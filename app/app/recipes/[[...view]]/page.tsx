@@ -8,7 +8,7 @@ import { recipesViews, viewFromParams } from "@/lib/app-views";
 import { readSpace } from "@/lib/spaces";
 import { findUserById } from "@/lib/users";
 
-// The Recipes app, the group's (For Couples, docs/decisions/0023). proxy.ts keeps logged-out users out.
+// The Recipes app, the group's (Shared, docs/decisions/0023). proxy.ts keeps logged-out users out.
 export const metadata: Metadata = { title: "Recipes", robots: { index: false } };
 
 export const viewport = appViewport;

@@ -11,21 +11,18 @@ import styles from "./Spaces.module.css";
 const subscribeNever = () => () => {};
 
 /**
- * Before there is a group: what For Couples is (a calendar, task lists and
+ * Before there is a group: what Shared is (a calendar, task lists and
  * recipes for a couple), then the two ways in: create one, and invite your
- * partner from it, or join theirs with the code from their invite. As a page
- * (Calendar, Tasks, Recipes and the group's settings without a group), with
- * its heading and a picture of Calendar; or in For Couples' folder on home
- * (`popup`), under the folder's own title, its two ways one over the other.
- * `busy` is for what comes after (home loading again with the group).
+ * partner from it, or join theirs with the code from their invite. On Shared
+ * itself, its apps (Calendar, Tasks, Recipes) and the group's settings without
+ * a group, with its heading and a picture of Calendar. `busy` is for what
+ * comes after (the page loading again with the group).
  */
 export function CouplesWelcome({
   onJoined,
-  variant = "page",
   busy: after = false,
 }: {
   onJoined: (space: Space) => void;
-  variant?: "page" | "popup";
   busy?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
@@ -38,8 +35,6 @@ export function CouplesWelcome({
     () => false,
   );
   const id = useId();
-  const popup = variant === "popup";
-  const Heading = popup ? "h3" : "h2";
   async function submit(event: FormEvent<HTMLFormElement>, join: boolean) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
@@ -60,23 +55,23 @@ export function CouplesWelcome({
   const working = busy || after;
   const disabled = working || !hydrated;
   return (
-    <section className={popup ? styles.welcomePopup : ui.view}>
-      {!popup && <h1 className={ui.heading}>For Couples</h1>}
+    <section className={ui.view}>
+      <h1 className={ui.heading}>Shared</h1>
       <p className={ui.muted}>
         A calendar, task lists and recipes for the two of you, with one shopping list. Create a group and invite your
         partner, or join theirs with the code from their invite.
       </p>
-      {!popup && <AppPreview href="/calendar" className={styles.preview} />}
+      <AppPreview href="/calendar" className={styles.preview} />
       <div className={styles.options}>
         <form className={ui.card} onSubmit={(event) => submit(event, false)}>
-          <Heading className={ui.cardHeading}>Create a group</Heading>
+          <h2 className={ui.cardHeading}>Create a group</h2>
           <p className={ui.muted}>Your calendar, tasks and recipes, then a link to send your partner.</p>
           <Button variant="primary" type="submit" disabled={disabled}>
             Create a group
           </Button>
         </form>
         <form className={ui.card} onSubmit={(event) => submit(event, true)}>
-          <Heading className={ui.cardHeading}>Join your partner&rsquo;s group</Heading>
+          <h2 className={ui.cardHeading}>Join your partner&rsquo;s group</h2>
           <div className={ui.field}>
             <label htmlFor={`${id}-code`}>Invite code</label>
             <input

@@ -325,12 +325,12 @@ function Settings({ userId, initialSpace }: { userId: string; initialSpace: Spac
 }
 
 /**
- * For Couples' settings (/couples, from the gear in its folder on home): the
+ * Shared's settings (/couples, from the gear on Shared): the
  * group's members, inviting your partner while you're alone in it, importing
  * calendars, the calendar subscription, recent activity and leaving. The group
  * is checked as the page is shown (useGroup), so members who came or went
- * show; leaving shows creating or joining a group again. Its data is For
- * Couples' (QueryProvider app "shared", as Calendar's and Tasks').
+ * show; leaving shows creating or joining a group again. Its data is
+ * Shared's (QueryProvider app "shared", as Calendar's and Tasks').
  */
 export function CouplesSettingsPage({
   userId,

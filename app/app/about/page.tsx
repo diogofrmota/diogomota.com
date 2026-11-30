@@ -4,7 +4,7 @@ import { getUser } from "@/auth";
 import { Avatar } from "@/components/common/Avatar";
 import { ContactForm } from "@/components/site/ContactForm";
 import { SiteFrame } from "@/components/site/SiteFrame";
-import { apps, appSlug } from "@/lib/apps";
+import { homeApps } from "@/lib/apps";
 import { aboutDescription, baseOpenGraph, contactEmail, siteName } from "@/lib/site";
 import { defaultTheme } from "@/lib/themes";
 import { sendContactMessage } from "./actions";
@@ -39,10 +39,10 @@ export default async function About() {
           <h2 id="about-site">This site</h2>
           <p>
             diogomota.com is where I build small apps for the things we share with the people close to us:{" "}
-            {apps.map((app, i) => (
-              <span key={app.href}>
-                {i > 0 && (i === apps.length - 1 ? ", and " : ", ")}
-                <Link href={user ? app.href : `/#${appSlug(app)}`}>{app.name}</Link>, {app.summary}
+            {homeApps.map((app, i) => (
+              <span key={app.id}>
+                {i > 0 && (i === homeApps.length - 1 ? ", and " : ", ")}
+                <Link href={user ? app.href : `/#${app.id}`}>{app.name}</Link>, {app.summary}
               </span>
             ))}
             . More are on the way.

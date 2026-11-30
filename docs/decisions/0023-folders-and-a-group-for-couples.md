@@ -1,6 +1,6 @@
 # 0023 — Home is folders; For Couples is a group of two
 
-**Decided:** 2026-11-21, unreleased. Updates [0006](0006-shared-for-couples.md) (the space), [0014](0014-home-is-the-apps.md) (home, logged in) and [0017](0017-recipes.md) (Recipes was each user's own).
+**Decided:** 2026-11-21, unreleased. Its folders are replaced by [0025](0025-three-apps-on-home.md): Shared, Trackers and Fitness are apps. Updates [0006](0006-shared-for-couples.md) (the space), [0014](0014-home-is-the-apps.md) (home, logged in) and [0017](0017-recipes.md) (Recipes was each user's own).
 
 ## What
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { groupActivity, type ActivityItem } from "@/lib/activity-types";
-import { apps, appsOf, folders } from "@/lib/apps";
+import { apps, appsOf, homeApps } from "@/lib/apps";
 import { dayOfEvent, layoutWeek, type CalendarEvent } from "@/lib/calendar";
 import { initials } from "@/lib/names";
 import { authHref, homeWithNext } from "@/lib/next-path";
@@ -11,12 +11,15 @@ describe("home (docs/decisions/0014)", () => {
     expect(authHref("/login", "/calendar")).toBe("/login?next=%2Fcalendar");
   });
 
-  test("every app is in one folder (docs/decisions/0023), in the order of the apps", () => {
-    expect(folders.flatMap(appsOf)).toEqual(apps);
-    expect(folders.map((folder) => folder.title)).toEqual(["For Couples", "Trackers", "Health"]);
-    expect(appsOf(folders[0]).map((app) => app.name)).toEqual(["Calendar", "Tasks", "Recipes"]);
-    // Only For Couples is the group's: a lock on its folder.
-    expect(folders.filter((folder) => folder.private).map((folder) => folder.id)).toEqual(["couples"]);
+  test("every app is in one home app (docs/decisions/0025), in the order of the apps", () => {
+    expect(homeApps.flatMap(appsOf)).toEqual(apps);
+    expect(homeApps.map((app) => app.name)).toEqual(["Shared", "Trackers", "Fitness"]);
+    expect(appsOf(homeApps[0]).map((app) => app.name)).toEqual(["Calendar", "Tasks", "Recipes"]);
+    // Trackers opens on Shows, with Books its other tab; Books isn't an app of its own on home.
+    expect(appsOf(homeApps[1]).map((app) => app.name)).toEqual(["Shows", "Books"]);
+    expect(homeApps[1].href).toBe("/shows");
+    // Only Shared is the group's: a lock on its page.
+    expect(homeApps.filter((app) => app.private).map((app) => app.id)).toEqual(["shared"]);
   });
 });
 

@@ -19,8 +19,8 @@ export const metadata: Metadata = {
 
 export const viewport = appViewport;
 
-// An invite link (SH14, components/shared/InviteLink) to a group of For
-// Couples: who sent it, then Log in or Sign up (which come back here), or,
+// An invite link (SH14, components/shared/InviteLink) to a group of
+// Shared: who sent it, then Log in or Sign up (which come back here), or,
 // logged in, Join. Opening it never joins by itself (a link preview or a
 // prefetch would). Codes work once, for 24 hours, while the group has room.
 export default async function JoinPage({ params }: PageProps<"/join/[code]">) {
@@ -61,7 +61,7 @@ export default async function JoinPage({ params }: PageProps<"/join/[code]">) {
             Sign up
           </Link>
         </p>
-        <p>Then you join, and For Couples opens.</p>
+        <p>Then you join, and Shared opens.</p>
       </AuthPage>
     );
   }

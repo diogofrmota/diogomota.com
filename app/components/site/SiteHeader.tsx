@@ -4,7 +4,7 @@ import { Avatar } from "@/components/common/Avatar";
 import { ChevronDownIcon, MenuIcon } from "@/components/common/icons";
 import { LinkPending } from "@/components/common/LinkPending";
 import ui from "@/components/common/ui.module.css";
-import { apps, appSlug } from "@/lib/apps";
+import { homeApps, type HomeApp } from "@/lib/apps";
 import { authHref } from "@/lib/next-path";
 import { SiteMenu } from "./SiteMenu";
 import styles from "./SiteHeader.module.css";
@@ -16,14 +16,14 @@ export type SiteUser = { username: string; name?: string | null; avatarUrl?: str
 export type SitePage = "home" | "about" | "privacy";
 
 /** Where an app's link goes: its section of the front page, or the app itself once logged in. */
-const appHref = (app: (typeof apps)[number], user: SiteUser) => (user ? app.href : `/#${appSlug(app)}`);
+const appHref = (app: HomeApp, user: SiteUser) => (user ? app.href : `/#${app.id}`);
 
 /** The apps, each its icon, name and what it is: in Apps, and in the menu on a phone. */
 function AppLinks({ user }: { user: SiteUser }) {
   return (
     <ul className={styles.appLinks}>
-      {apps.map((app) => (
-        <li key={app.href}>
+      {homeApps.map((app) => (
+        <li key={app.id}>
           <Link href={appHref(app, user)} className={styles.appLink}>
             <Image src={app.logo} alt="" width={40} height={40} className={styles.appIcon} />
             <span>

@@ -1,0 +1,64 @@
+/* An app's parts (SectionTabs: Trackers' Shows and Books), over its views:
+   side by side in the middle, each the same width, the one open raised in the
+   accent's soft color. Its own look, so it isn't read as one of the views'
+   switches (Shows' TV Shows | Movies) under it. */
+.sections {
+  display: flex;
+  justify-content: center;
+  margin-bottom: var(--space-5);
+}
+
+.sections ul {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--space-1);
+  width: min(100%, 22rem);
+  margin: 0;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  list-style: none;
+}
+
+.section {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-full);
+  color: var(--muted);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+  transition:
+    background var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.section[aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
+}
+
+@media (hover: hover) {
+  .section:not([aria-current="page"]):hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+}
+
+.section:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.logo {
+  display: block;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 22.5%;
+}

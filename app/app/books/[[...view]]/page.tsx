@@ -6,7 +6,7 @@ import { appViewport } from "@/lib/apps";
 import { booksViews, viewFromParams } from "@/lib/app-views";
 import { findUserById } from "@/lib/users";
 
-export const metadata: Metadata = { title: "Books", robots: { index: false } };
+export const metadata: Metadata = { title: "Trackers: Books", robots: { index: false } };
 export const viewport = appViewport;
 
 export default async function BooksPage({ params, searchParams }: PageProps<"/books/[[...view]]">) {

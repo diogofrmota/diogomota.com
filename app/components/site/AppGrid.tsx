@@ -28,10 +28,10 @@ function PendingRing() {
 }
 
 /**
- * The apps of a folder on /, logged in (AppFolders): a grid of their icons,
- * like a phone's home screen, each with its name under it and a count of what
- * is waiting in it on its corner. Each goes straight into its app, on its main
- * page. `className` sizes it for where it is (the folder's popup).
+ * The apps on /, logged in (Shared, Trackers and Fitness): a grid of their
+ * icons, like a phone's home screen, each with its name under it and a count
+ * of what is waiting in it on its corner. Each goes straight into its app, on
+ * its main page. `className` sizes it for where it is.
  */
 export function AppGrid({ apps, className = "" }: { apps: readonly GridApp[]; className?: string }) {
   const id = useId();
@@ -42,12 +42,12 @@ export function AppGrid({ apps, className = "" }: { apps: readonly GridApp[]; cl
           <Link
             href={href}
             className={styles.app}
-            // With a badge, the count is read out with the name: "Shared, 2 tasks due".
+            // With a badge, the count is read out with the name: "Shared, 2 waiting".
             aria-label={badge > 0 ? `${app.name}, ${badgeLabel}` : undefined}
             aria-describedby={`${id}-${i}`}
           >
             <span className={styles.icon}>
-              {/* Eager: in the folder's popup, it is there as the popup grows, not a moment after. */}
+              {/* Eager: it is there as the page comes in, not a moment after. */}
               <Image
                 unoptimized
                 src={app.logo}

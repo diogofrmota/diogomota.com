@@ -1,10 +1,10 @@
 // The service worker of the apps (registered by components/common/OfflineSupport
-// in production): Calendar, Tasks, Recipes, Shows, Books and Fitness open without a connection, with what
+// in production): Shared (Calendar, Tasks, Recipes), Trackers (Shows, Books) and Fitness open without a connection, with what
 // they last showed (their data is kept by components/common/QueryProvider, and
 // their changes wait there for the connection; recipes' photos are kept by the
 // browser, which may keep them for good: /api/recipes/photos).
 //
-// - Home and the apps' pages (/, /calendar, /tasks, /couples, /recipes, /shows, /books, /fitness
+// - Home and the apps' pages (/, /shared, /calendar, /tasks, /couples, /recipes, /shows, /books, /fitness
 //   and their views): from the network, and the copy from the last time they
 //   loaded when it can't be reached, so the installed app (which starts on
 //   home) opens offline.
@@ -18,7 +18,7 @@
 
 const cacheName = "diogomota-offline-v4";
 // Only the owner's Books shelves, never another member's profile document.
-const appPages = /^\/((calendar|tasks|couples|shows|recipes|fitness)(\/|$)|books(?:\/(?:library|discover|profile))?\/?$|$)/;
+const appPages = /^\/((calendar|tasks|couples|shows|recipes|fitness)(\/|$)|shared\/?$|books(?:\/(?:library|discover|profile))?\/?$|$)/;
 const staticFiles = /^\/(_next\/static|icons|logos)\//;
 let generation = 0;
 const writes = new Set();

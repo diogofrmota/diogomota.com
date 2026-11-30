@@ -2,6 +2,7 @@
 import { AppShell } from "@/components/common/AppShell";
 import { CompassIcon, LibraryIcon, UserIcon } from "@/components/common/icons";
 import { QueryProvider } from "@/components/common/QueryProvider";
+import { SectionTabs } from "@/components/common/SectionTabs";
 import { useAppView } from "@/hooks/useAppView";
 import type { AppViewState } from "@/lib/app-views";
 import type { Named } from "@/lib/names";
@@ -38,7 +39,8 @@ function MyProfile({ username }: { username: string }) {
   return <Profile app="shows" own username={username} onOpenTitle={(title) => openPanel(`title:${titleKey(title)}`)} />;
 }
 
-// Library (what you're watching, planned and completed) and Discover,
+// Trackers' Shows (docs/decisions/0025), under its Shows | Books tabs:
+// Library (what you're watching, planned and completed), Discover and Profile,
 // as tabs. The view and its open panels are in the URL: /shows/discover?p=title:tv:1396.
 export function ShowsApp({
   user,
@@ -59,6 +61,7 @@ export function ShowsApp({
       <FriendProfile
         app="shows"
         name="Shows"
+        title="Trackers"
         tabs={[
           { id: "library", label: "Library", icon: <LibraryIcon /> },
           { id: "discover", label: "Discover", icon: <CompassIcon /> },
@@ -74,6 +77,8 @@ export function ShowsApp({
       <LibraryProvider>
         <AppShell
           name="Shows"
+          title="Trackers"
+          sections={<SectionTabs of="trackers" current="/shows" />}
           basePath="/shows"
           initial={initial}
           username={user.username}

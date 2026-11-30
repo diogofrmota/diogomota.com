@@ -251,7 +251,7 @@ export function SettingsIcon() {
   );
 }
 
-/** A padlock: what only the two of a group see (For Couples' folder on home). */
+/** A padlock: what only the two of a group see (Shared, /shared). */
 export function LockIcon() {
   return (
     <Icon>

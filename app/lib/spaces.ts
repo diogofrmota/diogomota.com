@@ -9,11 +9,11 @@ import { adoptParked, removeGroupRecipes } from "./recipe-groups";
 import { groupSize, memberColors, type Invite, type InvitePreview, type Space } from "./space-types";
 import { avatarUrlSql } from "./users";
 
-// A space is a group of two in For Couples (docs/decisions/0006, 0023): its
+// A space is a group of two in Shared (docs/decisions/0006, 0023): its
 // calendar, task lists, recipes and shopping list. "Space" in the code, "group"
 // in what people read.
 
-// Locking. Every request of For Couples' apps locks the rows it depends on,
+// Locking. Every request of Shared's apps locks the rows it depends on,
 // always the user's row, then the space's, then (Recipes' shopping list) the
 // group's advisory lock (lib/recipe-groups.ts, lockShopping), then the rows
 // themselves, so two requests can't wait on each other:

@@ -406,8 +406,9 @@ test("an acknowledged write leaving its view is drained before another journal o
   await page.getByRole("button", { name: "250 ml", exact: true }).click();
   await received;
   await page.getByRole("banner").getByRole("link", { name: "Home", exact: true }).click();
-  // Books is in the Trackers folder on home.
-  await page.getByRole("main").getByRole("button", { name: "Trackers" }).click();
+  // Books is Trackers' other tab: Trackers on home opens on Shows.
+  await page.getByRole("main").getByRole("link", { name: "Trackers", exact: true }).click();
+  await expect(page).toHaveURL("/shows");
   await page.locator('main a[href="/books"]').click();
   await expect(page).toHaveURL("/books");
   release();

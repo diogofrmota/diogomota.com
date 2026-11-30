@@ -30,6 +30,7 @@ export const config = {
     "/calendar/:path*",
     "/tasks/:path*",
     "/couples/:path*",
+    "/shared",
     "/shows/:path*",
     "/api/social/:path*",
     "/recipes/:path*",

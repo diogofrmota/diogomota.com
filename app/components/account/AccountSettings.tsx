@@ -160,9 +160,7 @@ function NameForm({ name, onSaved }: { name: string | null; onSaved: OnSaved }) 
         maxLength={NAME_MAX}
         defaultValue={state.values?.name ?? name ?? ""}
       />
-      <p className={formStyles.hint}>
-        Your friends in Shows and your partner in For Couples see it, with your username.
-      </p>
+      <p className={formStyles.hint}>Your friends in Shows and your partner in Shared see it, with your username.</p>
       <FormMessage error={state.error} success={state.success} />
       <SubmitButton label="Save name" pending={pending} />
     </form>
@@ -387,7 +385,7 @@ function AvatarForm({
       </div>
       <p id={hintId} className={formStyles.hint}>
         JPEG, PNG or WebP, up to {avatarMaxMb} MB. You choose the part of it to show, and it&apos;s made smaller. Your
-        friends in Shows and your partner in For Couples see it.
+        friends in Shows and your partner in Shared see it.
       </p>
       {cropping && (
         <AvatarCrop
@@ -456,8 +454,8 @@ function DeleteForm() {
     <form action={action} noValidate className={formStyles.form}>
       <p>
         This deletes your account and everything it has here: your library, friends, recommendations and activity. You
-        leave your group in For Couples; if you&rsquo;re its last member, its calendar, tasks and recipes are deleted
-        too. It can&rsquo;t be undone.{" "}
+        leave your group in Shared; if you&rsquo;re its last member, its calendar, tasks and recipes are deleted too. It
+        can&rsquo;t be undone.{" "}
         <a href="/api/account/export" download>
           Download your data
         </a>{" "}

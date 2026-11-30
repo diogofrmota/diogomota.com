@@ -13,14 +13,14 @@ const steps = [
   ["Pick an app", "Every app is there from the start, on your phone or your computer."],
   [
     "Invite your friends",
-    "Invite your partner to your group in For Couples, or add friends in Shows or Books to share what you read and watch.",
+    "Invite your partner to your group in Shared, or add friends in Shows or Books to share what you read and watch.",
   ],
 ] as const;
 
 /**
  * The front page (home, logged out; docs/decisions/0016), in the website's
  * frame (SiteFrame): what the site is, Sign up and Login; then the apps in
- * three groups (AppSections: For Couples, Trackers, Health), How it works,
+ * three groups (AppSections: Shared, Trackers, Fitness), How it works,
  * Add to Home Screen (HomeScreenGuide, step by step on an iPhone), and
  * Sign up once more. `next` (from a protected page) makes Log in and Sign up
  * return there, and opens the prompt of the app it is in.

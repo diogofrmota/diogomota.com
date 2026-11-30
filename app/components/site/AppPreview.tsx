@@ -3,7 +3,7 @@ import styles from "./AppPreview.module.css";
 
 // A small picture of an app, drawn with the page's theme from the apps' own
 // parts, so it looks like the app does for this user: in its login prompt
-// on the front page and in For Couples' welcome. Decorative (the words beside it say what the app is): no text in it
+// on the front page and in Shared's welcome. Decorative (the words beside it say what the app is): no text in it
 // but the calendar's day numbers.
 
 const [blue, rose, green, gold] = memberColors.map((color) => color.hex);

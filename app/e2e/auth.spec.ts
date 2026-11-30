@@ -26,7 +26,7 @@ test("sign up logs the new user in, home, whose icons go straight into the apps;
 
   await expect(page).toHaveURL("/");
   await expect(accountButton(page, user.username)).toBeVisible();
-  // Logged in, no front page (the website's): the profile and the apps' folders, with no header or tab bar.
+  // Logged in, no front page (the website's): the profile and the apps, with no header or tab bar.
   await expect(page.getByRole("region", { name: "Small apps to share with friends" })).toHaveCount(0);
   await expect(page.getByRole("banner")).toHaveCount(0);
   await expect(page.getByRole("navigation")).toHaveCount(0);

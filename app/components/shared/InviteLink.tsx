@@ -34,7 +34,7 @@ export function InviteLink({ space, label = "Share invite link" }: { space: Spac
       const text = "Join my group on diogomota.com: our calendar, tasks and recipes";
       if (typeof navigator.share === "function") {
         try {
-          await navigator.share({ title: "For Couples", text, url });
+          await navigator.share({ title: "Shared", text, url });
           setNotice({ text: "Invite sent. It works once, for 24 hours." });
         } catch (error) {
           // Closing the share sheet isn't an error: the link is below to copy.

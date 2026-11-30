@@ -5,6 +5,8 @@
 # offline and upload regressions) against a production build. The rest of the
 # Playwright suite runs locally, only for what a change touches (`npm run
 # test:affected`), or all of it from Actions → CI → Run workflow with e2e: all.
+# GitHub lists each job by its name, after the caller's: "CI / Integration tests"
+# on a pull request, "Tests / Integration tests" in a deploy (deploy.yml).
 name: CI
 
 on:
@@ -28,6 +30,7 @@ permissions:
 
 jobs:
   check:
+    name: Lint, typecheck & unit tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -46,16 +49,23 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
 
-      - run: npm ci
-      - run: npm run format:check
-      - run: npm run lint
-      - run: npm run typecheck
+      - name: Install dependencies
+        run: npm ci
+      - name: Check formatting
+        run: npm run format:check
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
       # A migration may only drop or rename what the previous release stopped reading (README.md, Migrations).
-      - run: npm run check:migrations
-      - run: npm run test:unit
+      - name: Check the migrations
+        run: npm run check:migrations
+      - name: Unit tests
+        run: npm run test:unit
       # No `npm run build` here: the e2e job builds the app, and deploy.yml's image job builds the image.
 
   integration:
+    name: Integration tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -72,10 +82,13 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
 
-      - run: npm ci
-      - run: node scripts/run-e2e.mjs --integration
+      - name: Install dependencies
+        run: npm ci
+      - name: Integration tests
+        run: node scripts/run-e2e.mjs --integration
 
   e2e:
+    name: End-to-end tests
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.e2e == 'all' && 45 || 15 }}
     defaults:
@@ -98,11 +111,14 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
 
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
       # A production build (scripts/run-e2e.mjs builds it), so no route waits
       # to compile, with its service worker for production.spec.ts.
-      - run: |
+      - name: Playwright tests on a production build
+        run: |
           # shellcheck disable=SC2086 # E2E_ARGS splits into its arguments on purpose
           node scripts/run-e2e.mjs --production $E2E_ARGS
 
