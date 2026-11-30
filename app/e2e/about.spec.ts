@@ -29,12 +29,10 @@ test("about is in the website's look and the system font, with nothing from othe
   await expect(site).toContainText("I make them for my friends and family");
   await expect(site).not.toContainText("Diogo makes");
   await expect(site).toContainText(
-    "Calendar, a calendar for two, Tasks, task lists for two, Recipes, a recipe box with a shopping list for two, Shows, a watchlist with your friends, Books, a bookshelf and reading tracker, and Fitness, a workout and health tracker.",
+    "Shared, a calendar, task lists and recipes for two, Trackers, a watchlist and a bookshelf with your friends, and Fitness, a workout and health tracker.",
   );
-  await expect(site.getByRole("link", { name: "Calendar", exact: true })).toHaveAttribute("href", "/#calendar");
-  await expect(site.getByRole("link", { name: "Tasks", exact: true })).toHaveAttribute("href", "/#tasks");
-  await expect(site.getByRole("link", { name: "Shows", exact: true })).toHaveAttribute("href", "/#shows");
-  await expect(site.getByRole("link", { name: "Recipes", exact: true })).toHaveAttribute("href", "/#recipes");
+  await expect(site.getByRole("link", { name: "Shared", exact: true })).toHaveAttribute("href", "/#shared");
+  await expect(site.getByRole("link", { name: "Trackers", exact: true })).toHaveAttribute("href", "/#trackers");
   await expect(site.getByRole("link", { name: "Fitness", exact: true })).toHaveAttribute("href", "/#fitness");
   await expect(site.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
 
@@ -182,6 +180,9 @@ test("logged in, about's header has Account and Your apps, and the apps' links o
   await expect(header.getByRole("link", { name: "Your apps" })).toHaveAttribute("href", "/");
   await expect(header.getByRole("link", { name: "Log in" })).toHaveCount(0);
   await expect(
-    page.getByRole("main").getByRole("region", { name: "This site" }).getByRole("link", { name: "Shows", exact: true }),
+    page
+      .getByRole("main")
+      .getByRole("region", { name: "This site" })
+      .getByRole("link", { name: "Trackers", exact: true }),
   ).toHaveAttribute("href", "/shows");
 });
