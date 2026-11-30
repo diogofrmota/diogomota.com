@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { SearchIcon } from "@/components/common/icons";
 import { Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { useAppView } from "@/hooks/useAppView";
@@ -38,19 +37,8 @@ function Empty({ status, type }: { status: LibraryStatus; type: MediaType }) {
 }
 
 // The section's heading says the status, so its posters don't (LibraryGrid,
-// statusBadges): every one of them is of it. With a search, an empty section
-// says that nothing in it matches.
-function Section({
-  status,
-  type,
-  items,
-  search,
-}: {
-  status: LibraryStatus;
-  type: MediaType;
-  items: LibraryItem[] | null;
-  search: string;
-}) {
+// statusBadges): every one of them is of it.
+function Section({ status, type, items }: { status: LibraryStatus; type: MediaType; items: LibraryItem[] | null }) {
   const heading = statusNames[status];
   const kind = type === "tv" ? "TV shows" : "movies";
   return (
@@ -59,15 +47,12 @@ function Section({
       label={`${heading} ${kind}`}
       loadingLabel={`Loading your ${heading.toLowerCase()} ${kind}…`}
       items={items}
-      empty={search ? `No ${heading.toLowerCase()} ${kind} match “${search}”.` : <Empty status={status} type={type} />}
+      empty={<Empty status={status} type={type} />}
       plannedBadge={false}
       statusBadges={false}
     />
   );
 }
-
-/** Past this many titles of a type, the Library has a search. */
-const manyTitles = 6;
 
 // The Library's sections, in this order: what is being watched first.
 const sectionOrder: readonly LibraryStatus[] = ["watching", "planned", "completed"];
@@ -121,13 +106,7 @@ export function Watchlist() {
       left.current = true;
     };
   }, []);
-  // Search by title, for a long library.
-  const [search, setSearch] = useState("");
-  const allOfType = items?.filter((item) => item.type === type) ?? null;
-  const controls = (allOfType?.length ?? 0) > manyTitles;
-  const query = controls ? search.trim().toLocaleLowerCase() : "";
-  const matching = allOfType?.filter((item) => !query || item.title.toLocaleLowerCase().includes(query)) ?? null;
-  const ofType = matching;
+  const ofType = items?.filter((item) => item.type === type) ?? null;
   return (
     <div className={styles.view}>
       {/* The Library tab shows which view this is. */}
@@ -142,24 +121,9 @@ export function Watchlist() {
         <Welcome onSetUp={() => setGuide(true)} />
       ) : (
         <>
-          {/* On the left, as the posters are under it; then, for a long library, its search. */}
+          {/* On the left, as the posters are under it. */}
           <div className={styles.libraryTop}>
             <TypeSwitch type={type} onChange={setType} />
-            {controls && (
-              <div className={styles.libraryControls}>
-                <label className={styles.librarySearch}>
-                  <span className={ui.srOnly}>Search your library</span>
-                  <SearchIcon />
-                  <input
-                    type="search"
-                    value={search}
-                    placeholder={`Search your ${type === "tv" ? "TV shows" : "movies"}`}
-                    autoComplete="off"
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                </label>
-              </div>
-            )}
           </div>
           {/* Keyed by type, so each section starts collapsed. */}
           {sectionOrder.map((status) => (
@@ -168,7 +132,6 @@ export function Watchlist() {
               status={status}
               type={type}
               items={ofType && ofType.filter((item) => item.library.status === status)}
-              search={query ? search.trim() : ""}
             />
           ))}
         </>
