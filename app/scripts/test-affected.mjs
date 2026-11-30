@@ -150,6 +150,7 @@ const parts = [
     name: "Shows",
     files: [
       /^app\/shows\//,
+      /^app\/\(shows\)\//,
       /^app\/api\/shows\//,
       /^components\/shows\//,
       /^lib\/(shows|show-types|tmdb|tmdb-mock)\./,

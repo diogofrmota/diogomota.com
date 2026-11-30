@@ -375,7 +375,7 @@ test("Shows: every view and dialog, each closed with Back @smoke", async ({ page
   await asker.context.close();
 });
 
-test("Recipes: its one page and every dialog, each closed with Back @smoke", async ({ page }) => {
+test("Recipes: every view and dialog, each closed with Back @smoke", async ({ page }) => {
   await signUp(page, newUser(), "/signup?next=/recipes");
   // The group's, so a group first (Shared).
   await expect(page.getByRole("heading", { name: "Shared", exact: true })).toBeVisible();

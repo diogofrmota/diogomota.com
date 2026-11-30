@@ -184,5 +184,5 @@ test("logged in, about's header has Account and Your apps, and the apps' links o
       .getByRole("main")
       .getByRole("region", { name: "This site" })
       .getByRole("link", { name: "Trackers", exact: true }),
-  ).toHaveAttribute("href", "/shows");
+  ).toHaveAttribute("href", "/movies");
 });
