@@ -1,7 +1,7 @@
 "use client";
-import { useId, useState } from "react";
-import { HeartIcon } from "@/components/common/icons";
-import { IconSwap, SegmentThumb, successPulse } from "@/components/common/motion";
+import { useEffect, useId, useRef, useState } from "react";
+import { HeartIcon, TrashIcon } from "@/components/common/icons";
+import { IconSwap, reducedMotion, SegmentThumb, successPulse } from "@/components/common/motion";
 import { Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import {
@@ -21,23 +21,81 @@ import { EpisodePicker } from "./EpisodePicker";
 import { ChangeError, useLibrary } from "./library";
 import styles from "./Shows.module.css";
 
+// Each status's own little moment, on its icon, as the title moves to it:
+// Planned's bookmark drops in and settles; Watching's play button spins up
+// and nudges forward; Completed's tick pops in with a twist.
+const iconMoves: Record<LibraryStatus, { keyframes: Keyframe[]; duration: number }> = {
+  planned: {
+    keyframes: [
+      { transform: "translateY(-0.9em) scale(0.6)", opacity: 0 },
+      { transform: "translateY(0.15em) scale(1.1)", opacity: 1, offset: 0.55 },
+      { transform: "translateY(-0.05em) scale(0.97)", offset: 0.8 },
+      { transform: "none", opacity: 1 },
+    ],
+    duration: 520,
+  },
+  watching: {
+    keyframes: [
+      { transform: "scale(0.3) rotate(-120deg)", opacity: 0 },
+      { transform: "scale(1.25) rotate(0deg)", opacity: 1, offset: 0.5 },
+      { transform: "translateX(0.2em) scale(1)", offset: 0.75 },
+      { transform: "none", opacity: 1 },
+    ],
+    duration: 560,
+  },
+  completed: {
+    keyframes: [
+      { transform: "scale(0) rotate(-45deg)", opacity: 0 },
+      { transform: "scale(1.45) rotate(10deg)", opacity: 1, offset: 0.5 },
+      { transform: "scale(0.9) rotate(-4deg)", offset: 0.75 },
+      { transform: "none", opacity: 1 },
+    ],
+    duration: 600,
+  },
+};
+
+/**
+ * A title moved to `status`: its button says so, with the status's own move on
+ * its icon, a ring in the status's colour (--pulse, Shows.module.css), and,
+ * for Completed, a small bounce of the whole button. Nothing with reduced motion.
+ */
+export function celebrateStatus(button: HTMLElement | null, status: LibraryStatus) {
+  if (!button || reducedMotion()) return;
+  const { keyframes, duration } = iconMoves[status];
+  button.querySelector("svg")?.animate(keyframes, { duration, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+  successPulse(button);
+  if (status === "completed")
+    button.animate([{ scale: "1" }, { scale: "1.06", offset: 0.4 }, { scale: "1" }], { duration: 420 });
+}
+
 /**
  * Planned | Watching | Completed, the current one pressed; with each one's icon
  * in the detail panel. Its thumb is one object that slides to the status
- * chosen (a SegmentThumb, its layoutId this picker's own).
+ * chosen (a SegmentThumb, its layoutId this picker's own), in that status's
+ * colour; the status chosen plays its own move (celebrateStatus), and so does
+ * the first one, when the title was just added (`celebrate`).
  */
 export function StatusPicker({
   status,
   onChange,
   icons = false,
+  celebrate = false,
 }: {
   status: LibraryStatus;
   onChange: (status: LibraryStatus) => void;
   icons?: boolean;
+  celebrate?: boolean;
 }) {
   const layoutId = `status-picker:${useId()}`;
+  const group = useRef<HTMLDivElement>(null);
+  const celebrateFirst = useRef(celebrate);
+  useEffect(() => {
+    if (!celebrateFirst.current) return;
+    celebrateFirst.current = false;
+    celebrateStatus(group.current?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? null, status);
+  }, [status]);
   return (
-    <div className={styles.statusPicker} role="group" aria-label="Status">
+    <div ref={group} className={styles.statusPicker} role="group" aria-label="Status">
       {libraryStatuses.map((s) => {
         const Icon = statusIcons[s];
         return (
@@ -46,8 +104,10 @@ export function StatusPicker({
             type="button"
             aria-pressed={s === status}
             data-status={s}
-            onClick={() => {
-              if (s !== status) onChange(s);
+            onClick={(event) => {
+              if (s === status) return;
+              celebrateStatus(event.currentTarget, s);
+              onChange(s);
             }}
           >
             {icons && <Icon />}
@@ -123,11 +183,22 @@ function Progress({ item, seasons }: { item: LibraryItem; seasons: readonly numb
 /**
  * The detail panel's controls for a title in the library, under its poster and
  * facts: the status (Planned | Watching | Completed, one over the other beside
- * the overview, in a row on a phone), then Favourite. That adding it worked is
- * said to screen readers; on screen, the status shows it.
+ * the overview, in a row on a phone), then Favourite and Remove side by side,
+ * half each. Remove takes it out at once: the panel then says so, with Undo,
+ * which adds it back as it was (TitleDialog's `onRemoved`). That adding it
+ * worked is said to screen readers; on screen, the status shows it, with its
+ * move when `celebrate` (just added).
  */
-export function StatusControls({ item }: { item: LibraryItem }) {
-  const { change } = useLibrary();
+export function StatusControls({
+  item,
+  onRemoved,
+  celebrate = false,
+}: {
+  item: LibraryItem;
+  onRemoved: (entry: LibraryItem["library"]) => void;
+  celebrate?: boolean;
+}) {
+  const { change, remove } = useLibrary();
   const entry = item.library;
   return (
     <section className={styles.libraryStatus} aria-label="Your library">
@@ -135,22 +206,36 @@ export function StatusControls({ item }: { item: LibraryItem }) {
         In your library
       </p>
       <ChangeError className={styles.changeError} />
-      <StatusPicker icons status={entry.status} onChange={(status) => change(item, { status })} />
-      <button
-        type="button"
-        className={styles.favourite}
-        aria-pressed={entry.isFavourite}
-        onClick={(event) => {
-          // Made one: said with a ring from the button, as the heart fills.
-          if (!entry.isFavourite) successPulse(event.currentTarget);
-          change(item, { isFavourite: !entry.isFavourite });
-        }}
-      >
-        <IconSwap swapKey={entry.isFavourite ? "full" : "empty"}>
-          <HeartIcon filled={entry.isFavourite} />
-        </IconSwap>
-        Favourite
-      </button>
+      <StatusPicker icons celebrate={celebrate} status={entry.status} onChange={(status) => change(item, { status })} />
+      <div className={styles.libraryActions}>
+        <button
+          type="button"
+          className={styles.favourite}
+          aria-pressed={entry.isFavourite}
+          onClick={(event) => {
+            // Made one: said with a ring from the button, as the heart fills.
+            if (!entry.isFavourite) successPulse(event.currentTarget);
+            change(item, { isFavourite: !entry.isFavourite });
+          }}
+        >
+          <IconSwap swapKey={entry.isFavourite ? "full" : "empty"}>
+            <HeartIcon filled={entry.isFavourite} />
+          </IconSwap>
+          Favourite
+        </button>
+        <button
+          type="button"
+          className={styles.removeButton}
+          onClick={() => {
+            remove(item);
+            onRemoved(entry);
+          }}
+        >
+          <TrashIcon />
+          Remove
+          <span className={ui.srOnly}> from library</span>
+        </button>
+      </div>
     </section>
   );
 }
@@ -161,34 +246,6 @@ export function LibraryProgress({ item, detail }: { item: LibraryItem; detail: T
   return (
     <div className={styles.library}>
       <Progress item={item} seasons={detail.episodesPerSeason ?? []} />
-    </div>
-  );
-}
-
-/** Remove from library, which asks first; `onRemoved` once it's gone. */
-/**
- * Remove from library, at once: the title's panel then says so, with Undo,
- * which adds it back as it was (TitleDialog).
- */
-export function RemoveFromLibrary({
-  item,
-  onRemoved,
-}: {
-  item: LibraryItem;
-  onRemoved: (entry: LibraryItem["library"]) => void;
-}) {
-  const { remove } = useLibrary();
-  return (
-    <div className={styles.removeArea}>
-      <Button
-        variant="remove"
-        onClick={() => {
-          remove(item);
-          onRemoved(item.library);
-        }}
-      >
-        Remove from library
-      </Button>
     </div>
   );
 }

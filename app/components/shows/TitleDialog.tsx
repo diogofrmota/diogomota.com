@@ -3,11 +3,10 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { Dialog } from "@/components/common/Dialog";
 import { Avatar } from "@/components/common/Avatar";
-import { CheckIcon, CloseIcon, SendIcon } from "@/components/common/icons";
+import { CheckIcon, CloseIcon } from "@/components/common/icons";
 import { PersonName } from "@/components/common/PersonName";
-import { Alert, Button, Notice } from "@/components/common/ui";
+import { Alert, Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
-import type { FriendsState } from "@/lib/social-types";
 import {
   addStatuses,
   formatRuntime,
@@ -22,8 +21,8 @@ import {
 } from "@/lib/show-types";
 import { statusIcons } from "./AddToLibrary";
 import { useLibrary } from "./library";
-import { LibraryProgress, RemoveFromLibrary, StatusControls } from "./LibraryControls";
-import { seenTitle, showsRequest, useOpenTitle, useShowsData } from "./shows-data";
+import { LibraryProgress, StatusControls } from "./LibraryControls";
+import { seenTitle, useOpenTitle, useShowsData } from "./shows-data";
 import { TmdbAttribution } from "./TmdbAttribution";
 import { LoadError, Poster, TitleRow, titleFacts } from "./TitleGrid";
 import styles from "./Shows.module.css";
@@ -151,76 +150,6 @@ function FriendsWithIt({ friends }: { friends: TitleDetail["friends"] }) {
   );
 }
 
-/**
- * Recommend to a friend: the user's friends, one button each; the title shows
- * in their Discover (Recommended by Friends) until they add it.
- */
-function RecommendToFriend({ title }: { title: Pick<TitleSummary, "type" | "tmdbId" | "title"> }) {
-  const id = useId();
-  const [open, setOpen] = useState(false);
-  const friends = useShowsData<FriendsState>(open ? "/friends" : null, false);
-  const [sent, setSent] = useState<ReadonlySet<string>>(() => new Set());
-  const [busy, setBusy] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
-  async function send(friend: FriendsState["friends"][number]) {
-    setBusy(friend.id);
-    setNotice(null);
-    try {
-      await showsRequest("/recommendations", {
-        method: "POST",
-        body: { friendId: friend.id, type: title.type, tmdbId: title.tmdbId },
-      });
-      setSent((current) => new Set(current).add(friend.id));
-      setNotice({ text: `Sent ${title.title} to ${friend.name ?? friend.username}.` });
-    } catch (error) {
-      setNotice({ text: (error as Error).message, error: true });
-    } finally {
-      setBusy(null);
-    }
-  }
-  return (
-    <section className={styles.recommend} aria-labelledby={id}>
-      <h3 id={id} className={ui.srOnly}>
-        Recommend
-      </h3>
-      <Button aria-expanded={open} onClick={() => setOpen(!open)}>
-        <SendIcon />
-        Recommend to a friend
-      </Button>
-      {open &&
-        (friends.loading ? (
-          <p className={ui.muted}>Loading your friends…</p>
-        ) : friends.error ? (
-          <LoadError message={friends.error} onRetry={friends.retry} />
-        ) : !friends.data?.friends.length ? (
-          <p className={ui.muted}>
-            Add friends in <Link href="/shows/profile">your profile</Link> to recommend titles to them.
-          </p>
-        ) : (
-          <ul className={styles.recommendList}>
-            {friends.data.friends.map((friend) => (
-              <li key={friend.id}>
-                <Avatar
-                  username={friend.username}
-                  name={friend.name}
-                  url={friend.avatarUrl}
-                  className={styles.friendAvatar}
-                />
-                <Link href={`/shows/profile/${friend.id}`}>
-                  <PersonName person={friend} />
-                </Link>
-                <Button busy={busy === friend.id} disabled={sent.has(friend.id)} onClick={() => void send(friend)}>
-                  {sent.has(friend.id) ? "Sent" : "Send"}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        ))}
-      {notice && <Notice error={notice.error}>{notice.text}</Notice>}
-    </section>
-  );
-}
-
 /** More like this: TMDB's recommendations for people who liked the title, a row of posters that open their own panel. */
 function MoreLikeThis({ title }: { title: Pick<TitleSummary, "type" | "tmdbId"> }) {
   const id = useId();
@@ -245,10 +174,10 @@ function MoreLikeThis({ title }: { title: Pick<TitleSummary, "type" | "tmdbId"> 
  * A title's detail panel (panel id "title:tv:123"), laid out as the title's
  * page, over a blurred copy of the poster. On one side, the poster with the
  * title and its facts under it (beside it on a phone), then, for a title in
- * the library, its status and Favourite; on the other, the synopsis first,
- * then Add to Library (a title being watched: its progress, before the
- * synopsis), the seasons, and Remove from library last. On a wide screen the poster's side
- * stays in view.
+ * the library, its status, then Favourite and Remove side by side; on the
+ * other, the synopsis first, then Add to Library (a title being watched: its
+ * progress, before the synopsis) and the seasons. It fills the screen, as a
+ * page of its own. On a wide screen the poster's side stays in view.
  */
 export function TitleDialog({ title, onClose }: { title: Pick<TitleSummary, "type" | "tmdbId">; onClose: () => void }) {
   const headingId = useId();
@@ -259,6 +188,8 @@ export function TitleDialog({ title, onClose }: { title: Pick<TitleSummary, "typ
   const { data: detail, error, retry } = useShowsData<TitleDetail>(`/titles/${title.type}/${title.tmdbId}`, false);
   const [adding, setAdding] = useState<LibraryStatus | null>(null);
   const [addError, setAddError] = useState("");
+  // Added from this panel: its status then plays its move as it appears (StatusControls).
+  const [justAdded, setJustAdded] = useState(false);
   // Just removed: what it was, for Undo, which adds it back as it was.
   const [removed, setRemoved] = useState<LibraryEntry | null>(null);
   const firstAdd = useRef<HTMLButtonElement>(null);
@@ -285,9 +216,11 @@ export function TitleDialog({ title, onClose }: { title: Pick<TitleSummary, "typ
     setAdding(status);
     setAddError("");
     setRemoved(null);
+    setJustAdded(true);
     try {
       await library.add(title, status);
     } catch (err) {
+      setJustAdded(false);
       setAddError((err as Error).message);
     } finally {
       setAdding(null);
@@ -373,7 +306,7 @@ export function TitleDialog({ title, onClose }: { title: Pick<TitleSummary, "typ
                 ? length && <p className={styles.titleFacts}>{length}</p>
                 : !error && <span className={`${styles.skeletonLine} ${styles.skeleton} ${styles.skeletonShort}`} />}
             </div>
-            {detail && item && <StatusControls item={item} />}
+            {detail && item && <StatusControls item={item} onRemoved={setRemoved} celebrate={justAdded} />}
           </div>
           <div className={styles.titleMain}>
             {error ? (
@@ -400,9 +333,7 @@ export function TitleDialog({ title, onClose }: { title: Pick<TitleSummary, "typ
                 {detail.type === "tv" && !!detail.episodesPerSeason?.length && (
                   <Seasons seasons={detail.episodesPerSeason} item={item} />
                 )}
-                <RecommendToFriend title={detail} />
                 <MoreLikeThis title={title} />
-                {item && <RemoveFromLibrary item={item} onRemoved={setRemoved} />}
                 <TmdbAttribution />
               </>
             )}

@@ -108,7 +108,7 @@
   }
   .view .switcher button[aria-pressed="true"]:hover,
   .dialog .statusPicker button[aria-pressed="true"]:hover {
-    color: var(--accent);
+    color: var(--status-color);
   }
 }
 /* A label over a hidden bold copy of itself, as wide as the wider of the two. */
@@ -524,7 +524,7 @@
 }
 .view .chooserOption[data-status="planned"][aria-pressed="true"],
 .dialog .chooserOption[data-status="planned"][aria-pressed="true"] {
-  background: #525252;
+  background: #b45309;
 }
 .view .chooserOption[data-status="completed"][aria-pressed="true"],
 .dialog .chooserOption[data-status="completed"][aria-pressed="true"] {
@@ -742,7 +742,7 @@
   background: #1d4ed8;
 } /* white text: 6.7:1 */
 .badge.planned {
-  background: #525252;
+  background: #b45309;
 } /* 7.8:1 */
 .badge.completed {
   background: #15803d;
@@ -1002,19 +1002,38 @@
   min-height: 12rem;
 }
 
-/* The detail panel (TitleDialog.tsx), as the title's page. On a phone: the
-   poster beside the title and its facts, then everything else under both. On
-   a wide screen: the poster with the title and its facts under it in a column
-   of its own, staying in view, and the rest beside it, the overview first.
-   Behind the top, the poster again, blurred and faded out. */
-@media (min-width: 48rem) {
-  .titleDialog {
-    width: min(52rem, calc(100% - 2rem));
-  }
+/* The detail panel (TitleDialog.tsx), as the title's page: it fills the whole
+   screen, like a page of its own, so nothing of the view under it shows. Its
+   content is in a column in the middle. On a phone: the poster beside the
+   title and its facts, then everything else under both. On a wide screen: the
+   poster with the title and its facts under it in a column of its own,
+   staying in view, and the rest beside it, the overview first. Behind the
+   top, the poster again, blurred and faded out. Over every popup's own size
+   and its phone card (components/common/Dialog.module.css: .popup.popup[open]). */
+.dialog.titleDialog.titleDialog[open] {
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
-.titleDialog .dialogBody {
+.titleDialog::backdrop {
+  background: var(--surface);
+}
+.titleDialog.titleDialog .dialogBody {
   position: relative;
   isolation: isolate;
+  padding: calc(1.5rem + env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-right))
+    calc(2rem + env(safe-area-inset-bottom)) max(1.5rem, env(safe-area-inset-left));
+}
+.titleDialog .closeBar,
+.titleDialog .titlePage {
+  max-width: 60rem;
+  margin-inline: auto;
 }
 .titleBackdrop {
   position: absolute;
@@ -1022,7 +1041,7 @@
   left: 0;
   right: 0;
   z-index: -1;
-  height: 16rem;
+  height: 20rem;
   overflow: hidden;
   pointer-events: none;
   mask-image: linear-gradient(to bottom, #000 25%, transparent);
@@ -1109,9 +1128,35 @@
 .libraryStatus .statusPicker {
   margin: 0;
 }
-.dialog .libraryStatus .favourite {
+/* Favourite and Remove, half each. */
+.libraryActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.dialog .libraryActions button {
   justify-content: center;
   width: 100%;
+  min-width: 0;
+  padding-inline: 0.5rem;
+}
+.dialog .removeButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--danger);
+  font-weight: var(--weight-semibold);
+}
+.removeButton svg {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+@media (hover: hover) {
+  .dialog .removeButton:hover {
+    border-color: var(--danger);
+    background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+  }
 }
 @media (min-width: 48rem) {
   .titlePage {
@@ -1198,8 +1243,8 @@
   padding: 0.6rem 0.25rem;
   border-color: transparent;
   border-radius: var(--radius-lg);
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: color-mix(in srgb, var(--status-color) 14%, var(--surface));
+  color: var(--status-color);
   font-weight: var(--weight-semibold);
   transition:
     scale var(--duration-fast) var(--ease-out),
@@ -1212,7 +1257,7 @@
 }
 @media (hover: hover) {
   .dialog .addOption:hover {
-    background: var(--accent);
+    background: var(--status-color);
     color: var(--bg);
   }
 }
@@ -1328,11 +1373,38 @@
     color var(--duration-move) var(--ease-in-out),
     scale var(--duration-fast) var(--ease-out);
 }
-/* The status's thumb: one object sliding to the status chosen (LibraryControls.tsx). */
+/* Each status's own colour: Planned amber, Watching blue, Completed green; for
+   its pressed button, its thumb, its ring as it's chosen (--pulse, celebrateStatus)
+   and its Add to Library button. */
+.statusPicker,
+.addButtons {
+  --status-color: var(--accent);
+}
+.statusPicker button[data-status="planned"],
+.addOption[data-status="planned"] {
+  --status-color: light-dark(#b45309, #fbbf24);
+}
+.statusPicker button[data-status="watching"],
+.addOption[data-status="watching"] {
+  --status-color: light-dark(#1d4ed8, #7ab3ff);
+}
+.statusPicker button[data-status="completed"],
+.addOption[data-status="completed"] {
+  --status-color: light-dark(#15803d, #86cf9c);
+}
+.statusPicker button,
+.addOption {
+  --pulse: color-mix(in srgb, var(--status-color) 45%, transparent);
+}
+/* The status's thumb: one object sliding to the status chosen (LibraryControls.tsx),
+   taking on its colour as it goes. */
 .statusPicker .thumb {
   border-radius: var(--radius-md);
-  background: var(--accent-soft);
-  box-shadow: var(--shadow-sm);
+  background: color-mix(in srgb, var(--status-color) 16%, var(--surface));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--status-color) 40%, transparent),
+    var(--shadow-sm);
+  transition: background-color var(--duration-move) var(--ease-in-out);
 }
 .statusPicker svg {
   flex: none;
@@ -1345,7 +1417,7 @@
   }
 }
 .dialog .statusPicker button[aria-pressed="true"] {
-  color: var(--accent);
+  color: var(--status-color);
   font-weight: var(--weight-semibold);
 }
 .progress {
@@ -1950,7 +2022,7 @@ div.people {
 }
 .legend [data-status="planned"] svg,
 .allSetCounts [data-status="planned"] svg {
-  background: #525252;
+  background: #b45309;
 }
 .legend [data-status="completed"] svg,
 .allSetCounts [data-status="completed"] svg {
@@ -2206,7 +2278,6 @@ div.people {
   .menuDialog .dialogBody {
     padding: 1.25rem 1rem calc(1.25rem + env(safe-area-inset-bottom));
   }
-  .titleDialog,
   .searchDialog {
     margin: 0;
     width: 100%;
@@ -2220,7 +2291,7 @@ div.people {
     padding: 1rem max(1rem, env(safe-area-inset-right)) calc(1.5rem + env(safe-area-inset-bottom))
       max(1rem, env(safe-area-inset-left));
   }
-  .titleDialog .dialogBody {
+  .titleDialog.titleDialog .dialogBody {
     padding: calc(1rem + env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
       calc(1.5rem + env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
   }
@@ -2270,25 +2341,18 @@ div.people {
 .friendsWithIt h3 {
   margin: 0 0 0.5rem;
 }
-.friendsWithIt ul,
-.recommendList {
+.friendsWithIt ul {
   display: grid;
   gap: 0.5rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.friendsWithIt li,
-.recommendList li {
+.friendsWithIt li {
   display: flex;
   align-items: center;
   gap: 0.75rem;
   min-width: 0;
-}
-.recommendList li > :nth-child(2) {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
 }
 .friendAvatar {
   flex: none;
@@ -2300,14 +2364,6 @@ div.people {
   display: block;
   color: var(--muted);
   font-size: var(--text-sm);
-}
-.recommend {
-  display: grid;
-  gap: 0.75rem;
-  justify-items: start;
-}
-.recommend > ul {
-  width: 100%;
 }
 .moreLikeThis h3 {
   margin: 0 0 0.5rem;

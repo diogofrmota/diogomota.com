@@ -3,7 +3,7 @@ import { expect, test } from "./fixtures";
 import { card, mockBase, openShows, otherPerson, section, tab, typeSwitch, userId } from "./shows";
 
 // Shows' newer features: genres and More like this on a title, the friends who
-// have it, recommending it to a friend, what you both planned, your friends'
+// have it, what you both planned, your friends'
 // activity, the TMDB notice, and Discover remembering TV Shows or Movies.
 
 type Title = { type: "tv" | "movie"; tmdbId: number };
@@ -48,7 +48,7 @@ test("a library title's mobile popup fits its controls with wider font metrics",
   }
 });
 
-test("title sections put recommendations before similar titles and removal, with a visible scrollbar", async ({
+test("a title fills the screen, with Favourite and Remove side by side, and More like this after the seasons", async ({
   page,
 }) => {
   await openShows(page);
@@ -59,26 +59,35 @@ test("title sections put recommendations before similar titles and removal, with
     const panel = page.getByRole("dialog", { name: "Harbor Lights" });
     const similar = panel.getByRole("list", { name: "More like this", exact: true });
     await expect(similar.getByRole("listitem").first()).toBeVisible();
+    // A page of its own: the whole screen, nothing of the view under it showing.
+    // (Measured once it has grown in.)
+    await expect
+      .poll(async () => {
+        const box = (await panel.boundingBox())!;
+        return [box.x, box.y, box.width, box.height].map(Math.round);
+      })
+      .toEqual([0, 0, width, 844]);
     expect(
       await panel.evaluate((element) =>
-        [...element.querySelectorAll("h3, button")]
+        [...element.querySelectorAll("h3")]
           .map((node) => node.textContent?.trim())
-          .filter((text) =>
-            ["Seasons", "Recommend to a friend", "More like this", "Remove from library"].includes(text ?? ""),
-          ),
+          .filter((text) => ["Seasons", "More like this"].includes(text ?? "")),
       ),
-    ).toEqual(["Seasons", "Recommend to a friend", "More like this", "Remove from library"]);
+    ).toEqual(["Seasons", "More like this"]);
+    await expect(panel.getByRole("button", { name: "Recommend to a friend" })).toHaveCount(0);
     await expect(similar).toHaveCSS("scrollbar-width", "thin");
     await expect(panel.getByRole("button", { name: /^Scroll (left|right)$/ })).toHaveCount(0);
-    await expect(panel.getByRole("button", { name: "Remove from library" }).locator("..")).toHaveCSS(
-      "border-top-width",
-      "0px",
-    );
+    // Favourite and Remove share a row, half each.
+    const favourite = (await panel.getByRole("button", { name: "Favourite" }).boundingBox())!;
+    const remove = (await panel.getByRole("button", { name: "Remove from library" }).boundingBox())!;
+    expect(Math.abs(favourite.y - remove.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(favourite.width - remove.width)).toBeLessThanOrEqual(1);
+    expect(remove.x).toBeGreaterThan(favourite.x);
     await page.keyboard.press("Escape");
   }
 });
 
-test("a title's panel: its genres, the friends who have it, More like this, Recommend to a friend and TMDB's notice", async ({
+test("a title's panel: its genres, the friends who have it, More like this and TMDB's notice; a friend's recommendation in Discover", async ({
   page,
   browser,
 }) => {
@@ -106,14 +115,16 @@ test("a title's panel: its genres, the friends who have it, More like this, Reco
     await expect(panel.getByRole("link", { name: "TMDB" })).toHaveAttribute("href", "https://www.themoviedb.org/");
     await expect(panel).toContainText("This product uses the TMDB API but is not endorsed or certified by TMDB.");
 
-    // Recommend it to Ana: it shows in her Discover, from me, until she adds it.
-    await panel.getByRole("button", { name: "Recommend to a friend" }).click();
-    const row = panel.getByRole("listitem").filter({ hasText: ana.user.name });
-    await row.getByRole("button", { name: "Send" }).click();
-    await expect(
-      panel.getByRole("status").filter({ hasText: `Sent Harbor Lights to ${ana.user.name}.` }),
-    ).toBeVisible();
-    await expect(row.getByRole("button", { name: "Sent" })).toBeDisabled();
+    // Recommended to Ana (through the API: the panel has no button for it): it
+    // shows in her Discover, from me, until she adds it.
+    const anaId = await userId(ana.user.username);
+    expect(
+      (
+        await page.request.post("/api/shows/recommendations", {
+          data: { friendId: anaId, type: harbor.type, tmdbId: harbor.tmdbId },
+        })
+      ).ok(),
+    ).toBe(true);
 
     await add(page, orchard, "watching");
     await ana.page.request.delete(`/api/shows/library/tv/${harbor.tmdbId}`);
@@ -174,4 +185,33 @@ test("Discover remembers TV Shows or Movies on this device, and loads its sectio
   await last.scrollIntoViewIfNeeded();
   await expect(last.getByRole("list", { name: "Science Fiction movies" }).getByRole("listitem").first()).toBeVisible();
   await expect(page.getByRole("link", { name: "TMDB" })).toBeVisible();
+});
+
+test("each status has its own colour, and adding, starting and finishing a title each play their move", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await openShows(page);
+  await page.goto(`/shows?p=title:tv:${harbor.tmdbId}`);
+  const panel = page.getByRole("dialog", { name: "Harbor Lights" });
+  const status = panel.getByRole("group", { name: "Status", exact: true });
+  /** Whether the status's icon is moving (its celebration, LibraryControls.tsx). */
+  const moving = (name: string) =>
+    status.getByRole("button", { name }).evaluate((button) => button.querySelector("svg")!.getAnimations().length > 0);
+
+  // Planned, from Add to Library: its bookmark drops in as the status appears.
+  await panel.getByRole("group", { name: "Add to Library" }).getByRole("button", { name: "Planned" }).click();
+  await expect(status.getByRole("button", { name: "Planned" })).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => moving("Planned")).toBe(true);
+  const colours = new Set<string>();
+  colours.add(await status.getByRole("button", { name: "Planned" }).evaluate((b) => getComputedStyle(b).color));
+
+  // Watching, then Completed: each with its own move and colour.
+  for (const name of ["Watching", "Completed"]) {
+    await status.getByRole("button", { name }).click();
+    await expect(status.getByRole("button", { name })).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => moving(name)).toBe(true);
+    colours.add(await status.getByRole("button", { name }).evaluate((b) => getComputedStyle(b).color));
+  }
+  expect(colours.size).toBe(3);
 });
