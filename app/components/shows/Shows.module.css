@@ -1382,7 +1382,7 @@
 }
 .statusPicker button[data-status="planned"],
 .addOption[data-status="planned"] {
-  --status-color: light-dark(#b45309, #fbbf24);
+  --status-color: light-dark(#92400e, #fbbf24);
 }
 .statusPicker button[data-status="watching"],
 .addOption[data-status="watching"] {
@@ -1390,21 +1390,20 @@
 }
 .statusPicker button[data-status="completed"],
 .addOption[data-status="completed"] {
-  --status-color: light-dark(#15803d, #86cf9c);
+  --status-color: light-dark(#166534, #86cf9c);
 }
 .statusPicker button,
 .addOption {
   --pulse: color-mix(in srgb, var(--status-color) 45%, transparent);
 }
 /* The status's thumb: one object sliding to the status chosen (LibraryControls.tsx),
-   taking on its colour as it goes. */
+   in its colour. */
 .statusPicker .thumb {
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--status-color) 16%, var(--surface));
   box-shadow:
     inset 0 0 0 1px color-mix(in srgb, var(--status-color) 40%, transparent),
     var(--shadow-sm);
-  transition: background-color var(--duration-move) var(--ease-in-out);
 }
 .statusPicker svg {
   flex: none;

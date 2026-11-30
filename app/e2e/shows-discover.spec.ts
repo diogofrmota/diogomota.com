@@ -288,11 +288,13 @@ test.describe("on a phone", () => {
       /^Season 1\s*10 episodes$/,
       /^Season 2\s*8 episodes$/,
     ]);
-    // A centered popup with visible space around it.
-    const box = (await detail.boundingBox())!;
-    expect(box.width).toBeLessThan(390);
-    expect(box.y).toBeGreaterThan(0);
-    expect(box.height).toBeLessThan(844);
+    // A page of its own: the whole screen (measured once it has grown in).
+    await expect
+      .poll(async () => {
+        const box = (await detail.boundingBox())!;
+        return [box.x, box.y, box.width, box.height].map(Math.round);
+      })
+      .toEqual([0, 0, 390, 844]);
     await expectNoHorizontalScroll(page);
 
     // Opening it cached the title, with its seasons (no specials, no empty
