@@ -63,8 +63,12 @@ export const cardButtons = (list: Locator) =>
   list.getByRole("listitem").getByRole("button", { name: /^(?!Add .* to your library$|Quick actions for )/ });
 /** All of a card: its button (the poster and title), with its status badge and the facts under it. */
 export const wholeCard = (cardButton: Locator) => cardButton.locator("..");
+/** Trackers' Movies and TV Shows tabs (SectionTabs), over Shows' views: links to /movies and /shows. */
 export const typeSwitch = (page: Page, name: "TV Shows" | "Movies") =>
-  page.getByRole("group", { name: "Show" }).getByRole("button", { name, exact: true });
+  page.getByRole("navigation", { name: "Trackers" }).getByRole("link", { name, exact: true });
+/** Discover's search field, typed into where it is: its results take the place of the lists. */
+export const discoverSearch = (page: Page, kind: "TV shows" | "movies" = "TV shows") =>
+  page.getByRole("main").getByRole("searchbox", { name: `Search ${kind}` });
 
 /** The requests the fake TMDB answered for this path, e.g. "/tv/top_rated". */
 export async function tmdbRequests(

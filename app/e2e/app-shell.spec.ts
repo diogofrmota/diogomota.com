@@ -13,10 +13,11 @@ import {
 
 // The tabs, of the apps with views of their own. Calendar and Tasks have one
 // view each, so no tabs (the group's settings are a page of their own, /couples).
-// Shows and Books are Trackers' two tabs (docs/decisions/0025): Trackers in the
-// top bar, over their own tabs.
+// Shows (Movies and TV Shows) and Books are Trackers' tabs (docs/decisions/0025):
+// Trackers in the top bar, over their own tabs.
 const appViews = [
-  { path: "/shows", name: "Shows", title: "Trackers", views: ["Library", "Discover", "Profile"] },
+  { path: "/shows", name: "Shows", title: "Trackers", page: "TV Shows", views: ["Library", "Discover", "Profile"] },
+  { path: "/movies", name: "Shows", title: "Trackers", page: "Movies", views: ["Library", "Discover", "Profile"] },
   { path: "/books", name: "Books", title: "Trackers", views: ["Library", "Discover", "Profile"] },
   { path: "/fitness", name: "Fitness", title: "Fitness", views: ["Today", "Workouts", "Progress"] },
 ] as const;
@@ -82,7 +83,9 @@ test("each app's tabs switch views, each at its own URL, without loading a page,
   for (const app of appViews) {
     await page.goto(app.path);
     await expect(page).toHaveTitle(
-      app.title === app.name ? `${app.name} · diogo mota` : `${app.title}: ${app.name} · diogo mota`,
+      app.title === app.name
+        ? `${app.name} · diogo mota`
+        : `${app.title}: ${"page" in app ? app.page : app.name} · diogo mota`,
     );
     await expect(viewHeading(page)).toHaveText(app.views[0]);
     // On desktop one header: ‹ Home and the app's name, the tabs, then Account.
@@ -150,12 +153,16 @@ test("back and forward move between views, and out of the app to home", async ({
   await page.goForward();
   await expect(viewHeading(page)).toHaveText("Discover");
 
-  // Out of the app, to home, and back into it on the view it was left on.
+  // Out of the app, to home (past Movies, where Trackers opened), and back into it on the view it was left on.
   await page.goBack();
   await expect(viewHeading(page)).toHaveText("Library");
   await page.goBack();
+  await expect(page).toHaveURL("/movies");
+  await page.goBack();
   await expect(page).toHaveURL("/");
   await expect(page.getByRole("heading", { level: 1, name: user.name })).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL("/movies");
   await page.goForward();
   await expect(page).toHaveURL("/shows");
   await expect(viewHeading(page)).toHaveText("Library");

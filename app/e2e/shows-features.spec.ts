@@ -83,6 +83,27 @@ test("a title fills the screen, with Favourite and Remove side by side, and More
     expect(Math.abs(favourite.y - remove.y)).toBeLessThanOrEqual(1);
     expect(Math.abs(favourite.width - remove.width)).toBeLessThanOrEqual(1);
     expect(remove.x).toBeGreaterThan(favourite.x);
+    // Pulled past its top, no bare panel shows: it doesn't bounce, and where a browser bounces
+    // anyway, the poster's blur reaches above the top. TMDB's notice right under More like this,
+    // with no line between them.
+    const top = await panel.evaluate((element) => {
+      const body = element.querySelector("[class*='dialogBody']")!;
+      const backdrop = element.querySelector("[class*='titleBackdrop']")!;
+      const footer = element.querySelector("footer")!;
+      const more = [...element.querySelectorAll("section")].find(
+        (x) => x.querySelector("h3")?.textContent === "More like this",
+      )!;
+      return {
+        overscroll: getComputedStyle(body).overscrollBehaviorY,
+        above: body.getBoundingClientRect().top - backdrop.getBoundingClientRect().top,
+        border: getComputedStyle(footer).borderTopWidth,
+        gap: footer.getBoundingClientRect().top - more.getBoundingClientRect().bottom,
+      };
+    });
+    expect(top.overscroll).toBe("none");
+    expect(top.above).toBeGreaterThanOrEqual(300);
+    expect(top.border).toBe("0px");
+    expect(top.gap).toBeLessThanOrEqual(24);
     await page.keyboard.press("Escape");
   }
 });
@@ -166,19 +187,21 @@ test("a friend's profile has what you both want to watch", async ({ page, browse
   }
 });
 
-test("Discover remembers TV Shows or Movies on this device, and loads its sections as they come near", async ({
+test("Movies and TV Shows are Trackers' tabs, in the URL, and Discover loads its sections as they come near", async ({
   page,
 }) => {
   await openShows(page);
-  // With a title, so the Library has its switch too (and not the guide).
+  // With a title, so the Library shows its sections (and not the guide).
   await add(page, harbor, "watching");
   await tab(page, "Discover").click();
   await typeSwitch(page, "Movies").click();
+  await expect(page).toHaveURL("/movies/discover");
   await page.reload();
-  await expect(typeSwitch(page, "Movies")).toHaveAttribute("aria-pressed", "true");
-  // Library has its own.
+  await expect(typeSwitch(page, "Movies")).toHaveAttribute("aria-current", "page");
+  // Its Library is of movies.
   await tab(page, "Library").click();
-  await expect(typeSwitch(page, "TV Shows")).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL("/movies");
+  await expect(section(page, "Watching")).toHaveText(/not watching any movies yet/);
   // The last section only loads once scrolled to.
   await tab(page, "Discover").click();
   const last = section(page, "Science Fiction");

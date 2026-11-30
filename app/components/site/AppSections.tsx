@@ -13,7 +13,7 @@ import styles from "./FrontPage.module.css";
 const points: Record<HomeAppId, string[]> = {
   shared: [
     "One calendar and set of task lists for the two of you.",
-    "Share your favourite recipes and create a shopping list.",
+    "Keep the recipes you cook together in one place.",
   ],
   trackers: [
     "Every show, movie and book in one place. Track everything.",

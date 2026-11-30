@@ -16,6 +16,7 @@ import {
   tab,
   tmdbRequests,
   typeSwitch,
+  discoverSearch,
   userId,
   viewHeading,
   wholeCard,
@@ -121,8 +122,9 @@ test("Discover shows TMDB's lists, three genres and Added by Friends, for TV sho
 
   // Movies: the same, with what's in cinemas soon, and their own genres.
   await typeSwitch(page, "Movies").click();
-  await expect(typeSwitch(page, "Movies")).toHaveAttribute("aria-pressed", "true");
-  await expect(typeSwitch(page, "TV Shows")).toHaveAttribute("aria-pressed", "false");
+  await expect(page).toHaveURL("/movies/discover");
+  await expect(typeSwitch(page, "Movies")).toHaveAttribute("aria-current", "page");
+  await expect(typeSwitch(page, "TV Shows")).not.toHaveAttribute("aria-current");
   await loadSections(page);
   await expect(cardButtons(grid(page, "Top Rated movies"))).toHaveCount(20);
   await expect(cardButtons(grid(page, "Top Rated movies")).first()).toHaveAccessibleName(
@@ -169,6 +171,7 @@ test("Discover shows TMDB's lists, three genres and Added by Friends, for TV sho
     if (url.includes("/api/shows/")) requests.push(new URL(url).pathname);
   });
   await typeSwitch(page, "TV Shows").click();
+  await expect(typeSwitch(page, "TV Shows")).toHaveAttribute("aria-current", "page");
   await expect(cardButtons(grid(page, "Top Rated TV shows"))).toHaveCount(20);
   await expect(cardButtons(grid(page, "Popular TV shows"))).toHaveCount(20);
   await expect(section(page, "Added by Friends")).toContainText("No TV shows from friends yet.");
@@ -189,7 +192,7 @@ test("Discover shows TMDB's lists, three genres and Added by Friends, for TV sho
   expect([...browserHosts].filter((host) => /themoviedb|tmdb/.test(host))).toEqual(["image.tmdb.org"]);
 });
 
-test("search opens from Discover and an empty Library (not the top bar), waits for typing to pause, and finds TV shows and movies", async ({
+test("search is typed into Discover's own field (not the top bar, no popup), waits for typing to pause, and finds the tab's kind", async ({
   page,
 }) => {
   await openShows(page);
@@ -198,77 +201,61 @@ test("search opens from Discover and an empty Library (not the top bar), waits f
     const url = new URL(request.url());
     if (url.pathname === "/api/shows/discover/search") searches.push(url.searchParams.get("q") ?? "");
   });
-  const dialog = page.getByRole("dialog", { name: "Search" });
-  const input = dialog.getByRole("searchbox", { name: "Search TV shows and movies" });
   // The top bar has the tabs and the account menu, no search.
   await expect(page.getByRole("banner").getByRole("button", { name: /search/i })).toHaveCount(0);
-  // An empty Library without its guide (which searches in itself).
+  // An empty Library without its guide (which searches in itself): Go to Discover, no Search popup.
   await page.getByRole("main").getByRole("button", { name: "Skip" }).click();
+  await expect(page.getByRole("main").getByRole("button", { name: "Search", exact: true })).toHaveCount(0);
+  await tab(page, "Discover").click();
+  const input = discoverSearch(page);
+  const results = page.getByRole("main").getByRole("region", { name: "Search results" });
+  await expect(input).toBeVisible();
+  await expect(results).toHaveCount(0);
 
-  // Discover's search field at the top, and the Search button of an empty library.
-  const launchers = {
-    Library: page.getByRole("main").getByRole("button", { name: "Search", exact: true }),
-    Discover: page.getByRole("main").getByRole("button", { name: "Search TV shows and movies" }),
-  };
-  for (const [view, launcher] of Object.entries(launchers)) {
-    await tab(page, view).click();
-    await expect(viewHeading(page)).toHaveText(view);
-    await launcher.click();
-    await expect(dialog).toBeVisible();
-    await expect(input).toBeFocused();
-    await expect(dialog).toContainText("Find any TV show or movie by its title.");
-    // Back closes it, on the same view.
-    await page.goBack();
-    await expect(dialog).toBeHidden();
-    await expect(viewHeading(page)).toHaveText(view);
-  }
-  await launchers.Discover.click();
-  await expect(input).toBeFocused();
-
-  // Typing at a normal pace sends one search, once typing stops.
+  // Typing at a normal pace sends one search, once typing stops; the results take the lists' place, in no popup.
   await input.pressSequentially("Harbor", { delay: 60 });
-  const results = grid(dialog, "Search results");
-  await expect(cardButtons(results)).toHaveCount(2);
+  const found = grid(results, "TV shows found");
+  await expect(cardButtons(found)).toHaveCount(1);
   expect(searches).toEqual(["Harbor"]);
-  // TV shows and movies alike; the person TMDB also finds is left out.
-  await expect(cardButtons(results).nth(0)).toHaveAccessibleName("Harbor Lights, TV show, 2021, rated 7.8 out of 10");
-  await expect(cardButtons(results).nth(1)).toHaveAccessibleName(
-    "Harbor Lights: Low Tide, Movie, 2024, rated 6.4 out of 10",
-  );
-  await expect(dialog.getByRole("status")).toHaveText("2 results for “Harbor”");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("heading", { name: "Trending This Week" })).toHaveCount(0);
+  // Only TV shows here; the movie TMDB also finds is on Movies, and the person is left out.
+  await expect(cardButtons(found).nth(0)).toHaveAccessibleName("Harbor Lights, 2021, rated 7.8 out of 10");
+  await expect(results.getByRole("status")).toHaveText("1 result for “Harbor”");
 
-  // A result's detail opens over the search; back returns to the results.
-  await card(results, "Harbor Lights: Low Tide").click();
-  const detail = page.getByRole("dialog", { name: "Harbor Lights: Low Tide" });
+  // A result's detail opens over Discover; back returns to the results.
+  await card(found, "Harbor Lights").click();
+  const detail = page.getByRole("dialog", { name: "Harbor Lights" });
   await expect(detail).toBeVisible();
-  await expect(detail).toContainText("Movie · 2024 · ★ 6.4");
   await page.goBack();
   await expect(detail).toBeHidden();
   await expect(input).toHaveValue("Harbor");
-  await expect(cardButtons(results)).toHaveCount(2);
+  await expect(cardButtons(found)).toHaveCount(1);
 
   await input.fill("Nothing like this");
-  await expect(dialog.getByRole("status")).toHaveText("No TV shows or movies found for “Nothing like this”.");
+  await expect(results.getByRole("status")).toHaveText("No TV shows found for “Nothing like this”.");
 
   // When TMDB fails: a friendly message, and Retry asks again.
   await input.fill("tmdb-down");
-  const alert = dialog.getByRole("alert");
+  const alert = results.getByRole("alert");
   await expect(alert).toContainText("TMDB isn't answering right now. Try again in a moment.");
   await alert.getByRole("button", { name: "Retry" }).click();
   await expect.poll(() => searches.filter((q) => q === "tmdb-down").length).toBe(2);
   await expect(alert).toContainText("TMDB isn't answering right now.");
 
-  await dialog.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(dialog).toBeHidden();
-  await expect(viewHeading(page)).toHaveText("Discover");
-  // Reopened, it still has the last search.
-  await launchers.Discover.click();
-  await expect(input).toHaveValue("tmdb-down");
-  // Escape closes it (in a filled search field, browsers may clear it first).
-  await input.fill("");
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
-  await expect(viewHeading(page)).toHaveText("Discover");
+  // Escape in it clears it, and Discover's lists are back.
+  await input.press("Escape");
+  await expect(input).toHaveValue("");
+  await expect(results).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("heading", { name: "Trending This Week" })).toBeVisible();
+
+  // On Movies, its movies.
+  await typeSwitch(page, "Movies").click();
+  await expect(page).toHaveURL("/movies/discover");
+  await discoverSearch(page, "movies").fill("Harbor");
+  const movies = grid(results, "movies found");
+  await expect(cardButtons(movies)).toHaveCount(1);
+  await expect(cardButtons(movies).nth(0)).toHaveAccessibleName("Harbor Lights: Low Tide, 2024, rated 6.4 out of 10");
 });
 
 test.describe("on a phone", () => {
@@ -332,6 +319,7 @@ test.describe("on a phone", () => {
     await expect(detail).toBeHidden();
 
     await typeSwitch(page, "Movies").tap();
+    await expect(typeSwitch(page, "Movies")).toHaveAttribute("aria-current", "page");
     await card(grid(page, "Top Rated movies"), "Paper Moons").tap();
     const movie = page.getByRole("dialog", { name: "Paper Moons" });
     await expect(movie).toContainText("Movie · 1994 · ★ 8.9");
@@ -358,21 +346,18 @@ test.describe("on a phone", () => {
     await expectNoHorizontalScroll(page);
   });
 
-  test("the search panel keeps visible margins", async ({ page }) => {
+  test("search results fit the screen, in Discover", async ({ page }) => {
     await openShows(page);
     await tab(page, "Discover").tap();
-    await page.getByRole("main").getByRole("button", { name: "Search TV shows and movies" }).tap();
-    const dialog = page.getByRole("dialog", { name: "Search" });
+    const input = discoverSearch(page);
     // Popular Series 2 to 20 but 6 (the first popular TV show is Harbor Lights, the sixth Glass Meridian).
-    await dialog.getByRole("searchbox").fill("Popular Series");
-    await expect(cardButtons(grid(dialog, "Search results"))).toHaveCount(18);
-    const box = (await dialog.boundingBox())!;
+    await input.fill("Popular Series");
+    await expect(cardButtons(grid(page, "TV shows found"))).toHaveCount(18);
+    const box = (await input.boundingBox())!;
     expect(box.x).toBeGreaterThan(0);
-    expect(box.y).toBeGreaterThan(0);
-    expect(box.width).toBeLessThan(390);
-    expect(box.height).toBeLessThan(844);
+    expect(box.x + box.width).toBeLessThan(390);
     // At least 16px, so iOS doesn't zoom in on it.
-    await expect(dialog.getByRole("searchbox")).toHaveCSS("font-size", "16px");
+    await expect(input).toHaveCSS("font-size", "16px");
     await expectNoHorizontalScroll(page);
   });
 });
@@ -536,6 +521,7 @@ test("For You recommends titles like the ones in the library, leaving out the on
 
   // No movies in the library: no For You for movies, until one is added.
   await typeSwitch(page, "Movies").click();
+  await expect(typeSwitch(page, "Movies")).toHaveAttribute("aria-current", "page");
   await expect(cardButtons(grid(page, "Popular movies"))).toHaveCount(20);
   await expect(section(page, "For You")).toHaveCount(0);
   await card(grid(page, "Popular movies"), "Northern Line").click();
@@ -595,6 +581,7 @@ test("Added by Friends shows the titles in accepted friends' libraries", async (
     "Harbor Lights, 2021, rated 7.8 out of 10",
   );
   await typeSwitch(page, "Movies").click();
+  await expect(typeSwitch(page, "Movies")).toHaveAttribute("aria-current", "page");
   await loadSections(page);
   await expect(cardButtons(grid(friendsSection, "Added by Friends movies"))).toHaveText([
     /Northern Line/,

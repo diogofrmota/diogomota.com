@@ -28,7 +28,6 @@ export default async function FriendProfilePage({ params }: PageProps<"/shows/pr
       user={{ id, username: user.username, name: user.name, avatarUrl: user.avatarUrl }}
       theme={user.themePreference}
       initial={{ view: "profile", panels: [] }}
-      version={process.env.APP_VERSION ?? "dev"}
       profileId={targetId}
     />
   );

@@ -4,8 +4,7 @@ import { Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { useAppView } from "@/hooks/useAppView";
 import { statusNames, type LibraryItem, type LibraryStatus, type MediaType } from "@/lib/show-types";
-import { useRememberedType } from "./shows-data";
-import { TypeSwitch } from "./Discover";
+import { useShowsType } from "./shows-data";
 import { ChangeError, useLibrary } from "./library";
 import { LibrarySection } from "./LibraryGrid";
 import { Onboarding } from "./Onboarding";
@@ -59,7 +58,7 @@ const sectionOrder: readonly LibraryStatus[] = ["watching", "planned", "complete
 
 // An empty library once the guide is skipped or done, or emptied again.
 function Welcome({ onSetUp }: { onSetUp: () => void }) {
-  const { setView, openPanel } = useAppView();
+  const { setView } = useAppView();
   return (
     <div className={styles.welcome}>
       <h2>Start by discovering shows!</h2>
@@ -71,7 +70,6 @@ function Welcome({ onSetUp }: { onSetUp: () => void }) {
         <Button variant="primary" onClick={() => setView("discover")}>
           Go to Discover
         </Button>
-        <Button onClick={() => openPanel("search")}>Search</Button>
         <Button onClick={onSetUp}>Set up step by step</Button>
       </div>
     </div>
@@ -79,14 +77,14 @@ function Welcome({ onSetUp }: { onSetUp: () => void }) {
 }
 
 /**
- * Library, the user's library: Watching, Planned and Completed, for TV
- * shows or movies. A library that is empty when the app opens gets the guide
+ * Library, the user's library: Watching, Planned and Completed, of the
+ * tab's TV shows or movies. A library that is empty when the app opens gets the guide
  * (Onboarding) instead.
  */
 export function Watchlist() {
   const { items, loadError, checked, reload } = useLibrary();
-  // TV Shows or Movies: the last one chosen here, on this device.
-  const [type, setType] = useRememberedType("library");
+  // Movies or TV shows: Trackers' tab this is.
+  const type = useShowsType();
   // Whether the guide shows: decided once the library first loads (from the
   // server: one kept in this browser may be from before titles were added), then until
   // it is skipped or done, however many titles it adds; or until the user comes
@@ -121,11 +119,6 @@ export function Watchlist() {
         <Welcome onSetUp={() => setGuide(true)} />
       ) : (
         <>
-          {/* On the left, as the posters are under it. */}
-          <div className={styles.libraryTop}>
-            <TypeSwitch type={type} onChange={setType} />
-          </div>
-          {/* Keyed by type, so each section starts collapsed. */}
           {sectionOrder.map((status) => (
             <Section
               key={`${type}/${status}`}

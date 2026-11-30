@@ -409,13 +409,16 @@ test("logged in, / is who is here and the apps, Shared, Trackers and Fitness, no
   await homeLink(page).click();
   await expect(page).toHaveURL("/");
 
-  // Trackers opens on Shows, with its Shows | Books tabs over the views, and Trackers in the top bar.
+  // Trackers opens on Movies, with its Movies | TV Shows | Books tabs over the views, and Trackers in the top bar.
   await links[1].click();
-  await expect(page).toHaveURL("/shows");
+  await expect(page).toHaveURL("/movies");
   await expect(page.getByRole("banner")).toContainText("Trackers");
   const sections = main.getByRole("navigation", { name: "Trackers" });
-  await expect(sections.getByRole("link")).toHaveText(["Shows", "Books"]);
-  await expect(sections.getByRole("link", { name: "Shows" })).toHaveAttribute("aria-current", "page");
+  await expect(sections.getByRole("link")).toHaveText(["Movies", "TV Shows", "Books"]);
+  await expect(sections.getByRole("link", { name: "Movies" })).toHaveAttribute("aria-current", "page");
+  await sections.getByRole("link", { name: "TV Shows" }).click();
+  await expect(page).toHaveURL("/shows");
+  await expect(sections.getByRole("link", { name: "TV Shows" })).toHaveAttribute("aria-current", "page");
   await sections.getByRole("link", { name: "Books" }).click();
   await expect(page).toHaveURL("/books");
   await expect(page.getByRole("banner")).toContainText("Trackers");
@@ -462,7 +465,7 @@ test("Shared's apps moved: their old addresses go to the new ones for good, with
   }
 });
 
-test("badges: Tasks' due for you, Recipes' to buy, Shows' friend requests and new recommendations, added up on their apps", async ({
+test("badges: Tasks' due for you, Shows' friend requests and new recommendations, added up on their apps", async ({
   page,
   browser,
 }) => {
@@ -492,19 +495,19 @@ test("badges: Tasks' due for you, Recipes' to buy, Shows' friend requests and ne
     const created = await page.request.post(`/api/shared/tasks/lists/${list.id}/tasks`, { data: task });
     expect(created.ok(), task.title).toBe(true);
   }
-  // Recipes: what is left to buy on the group's list.
+  // Recipes has no shopping list any more: a line left on the group's list isn't counted.
   const shopping = await page.request.post("/api/recipes/shopping", { data: { items: [{ text: "Bread" }] } });
   expect(shopping.ok()).toBe(true);
   await page.reload();
   // On Shared's icon, added up.
-  await expect(icon("Shared")).toHaveAccessibleName("Shared, 3 waiting");
-  await expect(icon("Shared").getByText("3", { exact: true })).toBeVisible();
+  await expect(icon("Shared")).toHaveAccessibleName("Shared, 2 waiting");
+  await expect(icon("Shared").getByText("2", { exact: true })).toBeVisible();
   // And on each app's block in Shared; Calendar counts nothing.
   await icon("Shared").click();
   await expect(page).toHaveURL("/shared");
   const block = (name: string) => page.getByRole("main").getByRole("listitem").filter({ hasText: name });
   await expect(block("Tasks")).toContainText("2 tasks due");
-  await expect(block("Recipes")).toContainText("1 to buy");
+  await expect(block("Recipes")).not.toContainText("to buy");
   await expect(block("Calendar")).not.toContainText(/due|to buy/);
   await page.goto("/");
   await expect(icon("Trackers")).toHaveAccessibleName("Trackers");

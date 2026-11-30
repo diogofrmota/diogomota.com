@@ -4,6 +4,7 @@ import { expect, newUser, signUp, test } from "./fixtures";
 import { withDatabase } from "./db";
 import {
   card,
+  discoverSearch,
   expectNoHorizontalScroll,
   grid,
   libraryRows,
@@ -33,6 +34,7 @@ async function add(page: Page, title: Title, status: "watching" | "planned") {
 }
 const entryUrl = (title: Title) => `/api/shows/library/${title.type}/${title.tmdbId}`;
 const pressed = (button: Locator) => expect(button).toHaveAttribute("aria-pressed", "true");
+const opened = (link: Locator) => expect(link).toHaveAttribute("aria-current", "page");
 
 // A finger held still on the element for a while (Chrome turns it into pointer events).
 async function longPress(page: Page, locator: Locator) {
@@ -261,10 +263,13 @@ test("a poster's + adds the title as Planned, Watching or Completed; once it's i
   await expect(page.getByRole("dialog", { name: "Glass Meridian" })).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // In search results too, where Escape closes the chooser and not the search.
-  await page.getByRole("main").getByRole("button", { name: "Search TV shows and movies" }).click();
-  const search = page.getByRole("dialog", { name: "Search" });
-  await search.getByRole("searchbox").fill("Northern");
+  // In search results too, typed into Discover's own field; Escape closes the chooser, and the results stay.
+  // Search is of the tab's kind: on Movies, its movies.
+  await typeSwitch(page, "Movies").click();
+  await expect(page).toHaveURL("/movies/discover");
+  const field = discoverSearch(page, "movies");
+  await field.fill("Northern");
+  const search = page.getByRole("main").getByRole("region", { name: "Search results" });
   await search.getByRole("button", { name: "Add Northern Line to your library" }).click();
   await page.keyboard.press("Escape");
   await expect(search.getByRole("group", { name: "Add Northern Line as" })).toBeHidden();
@@ -279,9 +284,12 @@ test("a poster's + adds the title as Planned, Watching or Completed; once it's i
       row("movie", mockBase + 301, { status: "planned" }),
     ]);
 
-  // A TV show added as Watching from its +: then the last episode watched, over the poster.
-  await page.keyboard.press("Escape");
+  // Cleared, Discover's lists are back.
+  await field.fill("");
   await expect(search).toBeHidden();
+  await typeSwitch(page, "TV Shows").click();
+  await expect(page).toHaveURL("/shows/discover");
+  // A TV show added as Watching from its +: then the last episode watched, over the poster.
   await trending.getByRole("button", { name: /^Add Trending Series 2 to your library$/ }).click();
   await trending
     .getByRole("group", { name: "Add Trending Series 2 as" })
@@ -298,7 +306,7 @@ test("a poster's + adds the title as Planned, Watching or Completed; once it's i
     .toContainEqual(expect.objectContaining({ type: "tv", status: "watching", current_season: 1, current_episode: 6 }));
 });
 
-test("the Library starts with a welcome, fills up from Discover, and the TV Shows | Movies switch filters every section", async ({
+test("the Library starts with a welcome, fills up from Discover, and Trackers' Movies | TV Shows tabs filter every section", async ({
   page,
 }) => {
   const user = await openShows(page);
@@ -311,19 +319,23 @@ test("the Library starts with a welcome, fills up from Discover, and the TV Show
   await expect(main.getByRole("region", { name: "Which TV shows do you watch?" })).toBeVisible();
   await main.getByRole("button", { name: "Skip" }).click();
   await expect(main.getByRole("heading", { name: "Start by discovering shows!" })).toBeVisible();
-  await expect(typeSwitch(page, "TV Shows")).toHaveCount(0);
+  // Trackers' tabs over the views: Movies, TV Shows and Books, this one TV Shows.
+  await expect(page.getByRole("navigation", { name: "Trackers" }).getByRole("link")).toHaveText([
+    "Movies",
+    "TV Shows",
+    "Books",
+  ]);
+  await opened(typeSwitch(page, "TV Shows"));
+  await expect(page.getByRole("group", { name: "Show" })).toHaveCount(0);
   await main.getByRole("button", { name: "Go to Discover" }).click();
   await expect(viewHeading(page)).toHaveText("Discover");
-  // Discover's search field and its TV Shows | Movies switch are in the middle.
+  // Discover's search field is in the middle.
   const middle = async (locator: Locator) => {
     const box = (await locator.boundingBox())!;
     return box.x + box.width / 2;
   };
   const center = await middle(main);
-  expect(
-    Math.abs((await middle(main.getByRole("button", { name: "Search TV shows and movies" }))) - center),
-  ).toBeLessThanOrEqual(1);
-  expect(Math.abs((await middle(page.getByRole("group", { name: "Show" }))) - center)).toBeLessThanOrEqual(1);
+  expect(Math.abs((await middle(discoverSearch(page))) - center)).toBeLessThanOrEqual(1);
 
   // Added in Discover: on the Library at once.
   await card(grid(page, "Popular TV shows"), "Harbor Lights").click();
@@ -331,7 +343,10 @@ test("the Library starts with a welcome, fills up from Discover, and the TV Show
   await detail.getByRole("group", { name: "Add to Library" }).getByRole("button", { name: "Watching" }).click();
   await expect(detail.getByRole("status")).toHaveText("In your library");
   await page.keyboard.press("Escape");
+  // Movies opens on the same view, Discover.
   await typeSwitch(page, "Movies").click();
+  await expect(page).toHaveURL("/movies/discover");
+  await opened(typeSwitch(page, "Movies"));
   await card(grid(page, "Top Rated movies"), "Paper Moons").click();
   const movie = page.getByRole("dialog", { name: "Paper Moons" });
   await movie.getByRole("group", { name: "Add to Library" }).getByRole("button", { name: "Planned" }).click();
@@ -342,17 +357,15 @@ test("the Library starts with a welcome, fills up from Discover, and the TV Show
     row("movie", paperMoons.tmdbId, { status: "planned" }),
   ]);
 
+  // TV Shows' Library.
+  await typeSwitch(page, "TV Shows").click();
+  await expect(page).toHaveURL("/shows/discover");
   await tab(page, "Library").click();
   await expect(main.getByRole("heading", { name: "Start by discovering shows!" })).toHaveCount(0);
   // Watching, Planned, then Completed.
   await expect(main.getByRole("heading", { level: 2 })).toHaveText(["Watching", "Planned", "Completed"]);
-  // TV shows first; the switch on Discover is its own. On the left, lined up with the posters under it.
-  await pressed(typeSwitch(page, "TV Shows"));
   const watching = section(page, "Watching");
   await expect(grid(watching, "Watching TV shows").getByRole("listitem")).toHaveCount(1);
-  const switchBox = (await page.getByRole("group", { name: "Show" }).boundingBox())!;
-  const gridBox = (await grid(watching, "Watching TV shows").boundingBox())!;
-  expect(Math.abs(switchBox.x - gridBox.x)).toBeLessThanOrEqual(1);
   const harborCard = card(watching, "Harbor Lights");
   await expect(harborCard).toHaveAccessibleName("Harbor Lights, 2021, Watching, not started");
   // Not "Watching" on the poster: the section says it. Its next episode, a tap away.
@@ -370,7 +383,8 @@ test("the Library starts with a welcome, fills up from Discover, and the TV Show
   await expect(main.getByRole("button", { name: /^Paper Moons,/ })).toHaveCount(0);
 
   await typeSwitch(page, "Movies").click();
-  await pressed(typeSwitch(page, "Movies"));
+  await expect(page).toHaveURL("/movies");
+  await opened(typeSwitch(page, "Movies"));
   await expect(section(page, "Watching")).toHaveText(/not watching any movies yet — explore Discover!/);
   await expect(grid(section(page, "Planned"), "Planned movies").getByRole("listitem")).toHaveCount(1);
   await expect(card(section(page, "Planned"), "Paper Moons")).toHaveAccessibleName("Paper Moons, 1994, Planned");
@@ -383,9 +397,10 @@ test("the Library starts with a welcome, fills up from Discover, and the TV Show
   await add(page, orchard, "planned");
   await add(page, series2, "planned");
   await page.reload();
-  // The switch is remembered on this device: Movies, as it was left.
-  await pressed(typeSwitch(page, "Movies"));
+  // The tab is in the URL: Movies, as it was left.
+  await opened(typeSwitch(page, "Movies"));
   await typeSwitch(page, "TV Shows").click();
+  await expect(page).toHaveURL("/shows");
   await expect(grid(section(page, "Planned"), "Planned TV shows").getByRole("listitem")).toHaveText([
     /Top Rated Series 2/,
     /The Quiet Orchard/,
@@ -396,6 +411,7 @@ test("the Library starts with a welcome, fills up from Discover, and the TV Show
 
   // An empty section's link goes to Discover.
   await typeSwitch(page, "Movies").click();
+  await expect(typeSwitch(page, "Movies")).toHaveAttribute("aria-current", "page");
   await section(page, "Watching").getByRole("button", { name: "explore Discover!" }).click();
   await expect(viewHeading(page)).toHaveText("Discover");
 });

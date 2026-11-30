@@ -17,12 +17,10 @@ import { BookForm } from "./BookForm";
 import { ShelvesProvider, useShelves } from "./books-data";
 import { Discover } from "./Discover";
 import { Library } from "./Library";
-import { SearchDialog } from "./SearchDialog";
 
 const catalogIdPattern = /^OL\d+W$/;
 
-// The panels, as Shows': search stays open under a book opened from it, and
-// under Add a book yourself; the top one of the others shows. Their ids:
+// The panels, as Shows': the top one shows. Their ids:
 // "book:<id>", "work:OL…W", "actions:<id>", "new" and "edit:<id>".
 function Panels() {
   const { panels, closePanel } = useAppView();
@@ -32,7 +30,6 @@ function Panels() {
   const [kind, id = ""] = top.split(/:(.*)/);
   return (
     <>
-      {panels.includes("search") && <SearchDialog />}
       {kind === "book" && <BookDialog key={top} bookId={id} onClose={closePanel} />}
       {kind === "work" && catalogIdPattern.test(id) && <BookDialog key={top} catalogId={id} onClose={closePanel} />}
       {kind === "actions" && <BookActions key={top} id={id} />}
@@ -43,7 +40,7 @@ function Panels() {
   );
 }
 
-// Trackers' Books (docs/decisions/0025), under its Shows | Books tabs:
+// Trackers' Books (docs/decisions/0025), under its Movies | TV Shows | Books tabs:
 // Library (Currently Reading, Want to Read, Finished), Discover and Profile,
 // as tabs, as Shows'. The view and its open panels are in the URL:
 // /books/discover?p=work:OL893414W.

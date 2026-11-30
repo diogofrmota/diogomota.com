@@ -101,7 +101,6 @@ function Welcome() {
         <Button variant="primary" onClick={() => setView("discover")}>
           Go to Discover
         </Button>
-        <Button onClick={() => openPanel("search")}>Search</Button>
         <Button onClick={() => openPanel("new")}>Add a book yourself</Button>
       </div>
     </div>

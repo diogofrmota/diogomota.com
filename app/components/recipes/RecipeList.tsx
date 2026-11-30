@@ -1,8 +1,8 @@
 "use client";
 import Image from "next/image";
 import { useState } from "react";
-import { BookIcon, ChevronDownIcon, HeartIcon, PlusIcon, SearchIcon } from "@/components/common/icons";
-import { stagger, successPulse, useSettled } from "@/components/common/motion";
+import { BookIcon, ChevronDownIcon, PlusIcon, SearchIcon } from "@/components/common/icons";
+import { stagger, useSettled } from "@/components/common/motion";
 import { Alert, Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { useAppView } from "@/hooks/useAppView";
@@ -31,10 +31,9 @@ export function ChangeError() {
   );
 }
 
-/** A recipe's card: its cover (or a book), its title and tags, and its heart, which makes it a favourite in a tap. */
+/** A recipe's card: its cover (or a book), its title and its tags. */
 function RecipeCard({ recipe, index, settled }: { recipe: Recipe; index: number; settled: boolean }) {
   const { openPanel } = useAppView();
-  const { update } = useRecipes();
   const cover = recipe.photos[0];
   return (
     <li className={styles.cardItem} style={stagger(index, settled)}>
@@ -58,18 +57,6 @@ function RecipeCard({ recipe, index, settled }: { recipe: Recipe; index: number;
         </span>
         <span className={styles.cardTitle}>{recipe.title}</span>
         {recipe.tags.length > 0 && <span className={styles.cardTags}>{recipe.tags.join(" · ")}</span>}
-      </button>
-      <button
-        type="button"
-        className={styles.cardHeart}
-        aria-label={`Favourite ${recipe.title}`}
-        aria-pressed={recipe.isFavourite}
-        onClick={(event) => {
-          if (!recipe.isFavourite) successPulse(event.currentTarget);
-          update(recipe.id, { isFavourite: !recipe.isFavourite });
-        }}
-      >
-        <HeartIcon filled={recipe.isFavourite} />
       </button>
     </li>
   );
@@ -99,7 +86,7 @@ function Welcome() {
       <h2>Your recipes, in one place</h2>
       <p>
         Keep the recipes you want to cook again: their ingredients, steps, photos and where you found them. Scale them
-        to how many you&rsquo;re cooking for, and make your shopping list from them.
+        to how many you&rsquo;re cooking for.
       </p>
       <Button variant="primary" onClick={() => openPanel("new")}>
         <PlusIcon />
@@ -110,25 +97,25 @@ function Welcome() {
 }
 
 /**
- * Recipes, or with `favourites` only the favourite ones: a search (title,
- * tags, ingredients and notes), a sort, the tags as chips to pick one, and the
- * recipes' cards. A recipe opens its page (recipe:<id>); New recipe its form.
+ * Recipes, the app's one page: a search (title, tags, ingredients and notes),
+ * a sort, the tags as chips to pick one, and the recipes' cards. A recipe
+ * opens its page (recipe:<id>); New recipe its form.
  */
-export function RecipeList({ favourites = false }: { favourites?: boolean }) {
+export function RecipeList() {
   const { recipes, loadError, reload, hidden } = useRecipes();
-  const { openPanel, setView } = useAppView();
+  const { openPanel } = useAppView();
   const [search, setSearch] = useState("");
   const [tag, setTag] = useState<string | null>(null);
   const [sort, setSort] = useState<RecipeSort>("newest");
   const settled = useSettled(!!recipes);
 
-  const shown = recipes?.filter((recipe) => !hidden.has(recipe.id) && (!favourites || recipe.isFavourite)) ?? null;
+  const shown = recipes?.filter((recipe) => !hidden.has(recipe.id)) ?? null;
   const tags = shown ? allTags(shown) : [];
   // A tag no recipe here has any more (its last one deleted) isn't picked.
   const picked = tag && tags.some((t) => fold(t) === fold(tag)) ? tag : null;
   const matching = shown?.filter((recipe) => (!picked || hasTag(recipe, picked)) && matchesSearch(recipe, search));
   const sorted = matching && sortRecipes(matching, sort);
-  const name = favourites ? "Favourites" : "Recipes";
+  const name = "Recipes";
 
   return (
     <div className={styles.view}>
@@ -138,24 +125,18 @@ export function RecipeList({ favourites = false }: { favourites?: boolean }) {
       {loadError && <Alert onRetry={reload}>{loadError}</Alert>}
       {!shown ? (
         !loadError && <Skeleton />
-      ) : shown.length === 0 && favourites ? (
-        <div className={styles.welcome}>
-          <h2>No favourites yet</h2>
-          <p>Tap the heart on a recipe to keep it here, a tap away.</p>
-          <Button onClick={() => setView("recipes")}>Go to your recipes</Button>
-        </div>
       ) : shown.length === 0 ? (
         <Welcome />
       ) : (
         <>
           <div className={styles.toolbar}>
             <label className={styles.search}>
-              <span className={ui.srOnly}>Search {favourites ? "your favourites" : "your recipes"}</span>
+              <span className={ui.srOnly}>Search your recipes</span>
               <SearchIcon />
               <input
                 type="search"
                 value={search}
-                placeholder={favourites ? "Search your favourites" : "Search recipes or ingredients"}
+                placeholder="Search recipes or ingredients"
                 autoComplete="off"
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -168,12 +149,10 @@ export function RecipeList({ favourites = false }: { favourites?: boolean }) {
               </select>
               <ChevronDownIcon />
             </label>
-            {!favourites && (
-              <Button variant="primary" className={styles.newRecipe} onClick={() => openPanel("new")}>
-                <PlusIcon />
-                New recipe
-              </Button>
-            )}
+            <Button variant="primary" className={styles.newRecipe} onClick={() => openPanel("new")}>
+              <PlusIcon />
+              New recipe
+            </Button>
           </div>
           {tags.length > 0 && (
             <div className={styles.tagChips} role="group" aria-label="Tags">
@@ -194,8 +173,8 @@ export function RecipeList({ favourites = false }: { favourites?: boolean }) {
           )}
           <p className={styles.count} aria-live="polite">
             {sorted!.length === shown.length
-              ? countOf(shown.length, favourites ? "favourite" : "recipe")
-              : `${sorted!.length} of ${countOf(shown.length, favourites ? "favourite" : "recipe")}`}
+              ? countOf(shown.length, "recipe")
+              : `${sorted!.length} of ${countOf(shown.length, "recipe")}`}
           </p>
           {sorted!.length ? (
             <ul className={styles.grid} aria-label={name}>
@@ -205,7 +184,7 @@ export function RecipeList({ favourites = false }: { favourites?: boolean }) {
             </ul>
           ) : (
             <p className={styles.empty}>
-              No {favourites ? "favourites" : "recipes"} match
+              No recipes match
               {search.trim() ? ` “${search.trim()}”` : ""}
               {picked ? ` in ${picked}` : ""}.{" "}
               <button

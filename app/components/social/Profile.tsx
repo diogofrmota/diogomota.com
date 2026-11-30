@@ -24,7 +24,8 @@ import { Friends } from "./Friends";
 import { useSocialData, type SocialApp } from "./social-data";
 import styles from "./Social.module.css";
 
-export const showHref = (title: TitleSummary) => `/shows?p=title:${titleKey(title)}`;
+export const showHref = (title: TitleSummary) =>
+  `${title.type === "movie" ? "/movies" : "/shows"}?p=title:${titleKey(title)}`;
 
 function Shelf({
   heading,

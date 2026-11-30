@@ -120,8 +120,8 @@ export async function followAccountMenu(page: Page, name: "Account" | "Switch ap
 
 /**
  * On /, logged in: opens an app from its home app (docs/decisions/0025): its
- * icon on home, then for Shared's apps their block on /shared, and for Books
- * its tab in Trackers.
+ * icon on home, then for Shared's apps their block on /shared, and for Shows
+ * (its TV Shows) and Books their tab in Trackers, which opens on Movies.
  */
 export async function openFromHome(page: Page, name: string) {
   const homeApp = homeApps.find((app) => appsOf(app).some((part) => part.name === name))!;
@@ -138,7 +138,8 @@ export async function openFromHome(page: Page, name: string) {
       .click();
   } else if (homeApp.href !== appsOf(homeApp).find((part) => part.name === name)!.href) {
     await expect(page).toHaveURL(homeApp.href);
-    await page.getByRole("navigation", { name: homeApp.name }).getByRole("link", { name, exact: true }).click();
+    const tab = name === "Shows" ? "TV Shows" : name;
+    await page.getByRole("navigation", { name: homeApp.name }).getByRole("link", { name: tab, exact: true }).click();
   }
 }
 
