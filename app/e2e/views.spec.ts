@@ -186,6 +186,13 @@ test("Shared: Calendar, Tasks and the group's settings, every view and dialog, e
     await checkView(page, `Calendar, ${view.toLowerCase()}`);
   }
 
+  // Shared, the apps' blocks (the ‹ Shared of their top bar). Opened first, so the dev server isn't still
+  // building it (for that link's prefetch) while Tasks saves: a slow save shows "Saving…", which axe would catch
+  // half faded in.
+  await page.getByRole("banner").getByRole("link", { name: "Shared", exact: true }).click();
+  await expect(page).toHaveURL("/shared");
+  await expect(page.getByRole("main").getByRole("link", { name: /^Tasks/ })).toBeVisible();
+  await checkView(page, "Shared, its apps");
   await page.goto("/tasks");
   await expect(page.getByRole("heading", { name: "Start your first list" })).toBeVisible();
   await checkView(page, "Tasks, no lists");
@@ -238,6 +245,7 @@ test("Shared: Calendar, Tasks and the group's settings, every view and dialog, e
   await checkView(page, "Group settings, confirm leave");
 
   await goBackTo(page, "Tasks");
+  await goBackTo(page, "Shared");
   await goBackTo(page, "Calendar");
 });
 
