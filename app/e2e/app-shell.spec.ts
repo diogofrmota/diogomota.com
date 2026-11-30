@@ -251,6 +251,9 @@ test("Shared, its apps and settings offer a group until there is one; leaving it
   // Back to the settings from another page shows them as they are now (useGroup checks the group once shown): none.
   await followAccountMenu(page, "Switch app");
   await expect(page).toHaveURL("/");
+  // Home was reached through ‹ Shared.
+  await page.goBack();
+  await expect(page).toHaveURL("/shared");
   await page.goBack();
   await expect(page).toHaveURL("/couples");
   await expect(viewHeading(page)).toHaveText("Shared");
