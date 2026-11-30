@@ -42,9 +42,9 @@ export default async function PrivacyPage() {
           metadata).
         </li>
         <li>
-          <strong>For Couples:</strong> your group&rsquo;s two members, its calendar events and task lists, and its
-          recipes (their ingredients, steps, notes, tags and links), their photos (made smaller, without their location
-          or other metadata), favourites and shopping list. Both of you see and change them, and nobody else.
+          <strong>Shared:</strong> your group&rsquo;s two members, its calendar events and task lists, and its recipes
+          (their ingredients, steps, notes, tags and links), their photos (made smaller, without their location or other
+          metadata), favourites and shopping list. Both of you see and change them, and nobody else.
         </li>
         <li>
           <strong>Shows:</strong> your library (what you watch, plan and finished, and your progress), and what you

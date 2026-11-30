@@ -7,7 +7,7 @@ import { showsViews, viewFromParams } from "@/lib/app-views";
 import { findUserById } from "@/lib/users";
 
 // The Shows app. proxy.ts keeps logged-out users out.
-export const metadata: Metadata = { title: "Shows", robots: { index: false } };
+export const metadata: Metadata = { title: "Trackers: Shows", robots: { index: false } };
 
 export const viewport = appViewport;
 

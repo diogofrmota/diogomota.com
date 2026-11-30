@@ -30,6 +30,7 @@ env:
 
 jobs:
   check:
+    name: Tests
     # Only main is built and deployed; a rollback skips the build.
     if: github.ref == 'refs/heads/main' && !inputs.image_tag
     uses: ./.github/workflows/ci.yml
@@ -40,6 +41,7 @@ jobs:
   # At the same time as check: the image is built into the runner's Docker and
   # scanned, and its layers cached, but nothing is pushed until check passes too.
   build:
+    name: Build and scan the image
     if: github.ref == 'refs/heads/main' && !inputs.image_tag
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -99,6 +101,7 @@ jobs:
           output-format: table
 
   image:
+    name: Push the image and release
     needs: [check, build]
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -167,6 +170,7 @@ jobs:
           echo "Image \`$IMAGE:$VERSION\` (also \`:$TAG\` and \`:latest\`) pushed, commit tagged \`$VERSION\`, release published." >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
+    name: Deploy to the VPS
     needs: image
     # After a successful push, or on its own for a rollback (check, build and image skipped).
     if: >-

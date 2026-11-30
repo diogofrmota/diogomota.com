@@ -15,7 +15,7 @@ async function setup(page: Page) {
   await expect(page.getByRole("heading", { name: "Calendar", exact: true })).toBeVisible();
   return (await (await page.request.get("/api/shared/spaces")).json()).data as Space;
 }
-/** Tasks (/tasks), its own app since For Couples (docs/decisions/0023). */
+/** Tasks (/tasks), its own app in Shared since docs/decisions/0023. */
 async function openTasks(page: Page) {
   await page.goto("/tasks");
   await expect(page.getByRole("heading", { name: "Tasks", exact: true })).toBeVisible();
@@ -177,7 +177,7 @@ test("tasks: add, reorder with mouse and keyboard (persists after reload), compl
   try {
     const other = await context.newPage();
     await signUp(other, friend, "/signup?next=/calendar");
-    await expect(other.getByRole("heading", { name: "For Couples" })).toBeVisible();
+    await expect(other.getByRole("heading", { name: "Shared", exact: true })).toBeVisible();
     const code = (await (await page.request.post(`/api/shared/spaces/${space.id}/invites`, { data: {} })).json()).data
       .code;
     expect((await other.request.post("/api/shared/spaces/join", { data: { code } })).ok()).toBe(true);

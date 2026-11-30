@@ -4,8 +4,6 @@
 
 export type AppViewState = { view: string; panels: readonly string[] };
 
-/** Home, logged in: one view, its panels the folder open (folder:couples; components/site/AppFolders.tsx). */
-export const homeViews = ["home"] as const;
 export const calendarViews = ["calendar"] as const;
 export const tasksViews = ["tasks"] as const;
 export const showsViews = ["library", "discover", "profile"] as const;

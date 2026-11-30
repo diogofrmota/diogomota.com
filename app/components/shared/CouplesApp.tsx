@@ -3,6 +3,7 @@ import { AppShell } from "@/components/common/AppShell";
 import { CalendarIcon, TasksIcon } from "@/components/common/icons";
 import { QueryProvider } from "@/components/common/QueryProvider";
 import type { AppViewState } from "@/lib/app-views";
+import { sharedBack } from "@/lib/apps";
 import type { Space } from "@/lib/space-types";
 import type { User } from "@/lib/users";
 import { Calendar } from "./Calendar";
@@ -32,6 +33,7 @@ function Couples({ user, initialSpace, initial, name, basePath, icon, view }: Om
       username={user.username}
       avatarUrl={user.avatarUrl}
       theme={user.themePreference}
+      back={sharedBack}
       hideNavigation={!space}
       tabs={
         space
@@ -42,9 +44,9 @@ function Couples({ user, initialSpace, initial, name, basePath, icon, view }: Om
   );
 }
 
-// An app of For Couples (docs/decisions/0023) with its one view, for the
+// An app of Shared (docs/decisions/0023) with its one view, for the
 // user's group, or before there is one, creating or joining one (no tabs). Its
-// data is For Couples' (QueryProvider app "shared", for Calendar, Tasks and
+// data is Shared's (QueryProvider app "shared", for Calendar, Tasks and
 // the group's settings alike, as when they were one app: what waits in this
 // browser for the connection is sent from any of them). The open panel is in
 // the URL (/tasks?p=task:...).

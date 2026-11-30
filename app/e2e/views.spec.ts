@@ -111,19 +111,16 @@ test("the site's pages @smoke", async ({ page }) => {
   await signUp(page, user);
   await expect(page).toHaveURL("/");
   await checkView(page, "apps, logged in");
-  // A folder open: For Couples, before there is a group, offers one; Trackers has its apps.
-  await page.getByRole("main").getByRole("button", { name: "For Couples" }).click();
-  const couples = page.getByRole("dialog", { name: "For Couples" });
-  await expect(couples.getByRole("button", { name: "Create a group" })).toBeVisible();
-  await checkView(page, "apps, For Couples without a group");
-  await page.keyboard.press("Escape");
-  await expect(couples).toBeHidden();
-  await page.getByRole("main").getByRole("button", { name: "Trackers" }).click();
-  const trackers = page.getByRole("dialog", { name: "Trackers" });
-  await expect(trackers.getByRole("link", { name: "Books", exact: true })).toBeVisible();
-  await checkView(page, "apps, a folder");
+  // Shared, before there is a group, offers one; once made, its three apps' blocks.
+  await page.getByRole("main").getByRole("link", { name: "Shared", exact: true }).click();
+  await expect(page).toHaveURL("/shared");
+  await expect(page.getByRole("button", { name: "Create a group" })).toBeVisible();
+  await checkView(page, "Shared without a group");
+  await page.getByRole("button", { name: "Create a group" }).click();
+  await expect(page.getByRole("main").getByRole("link", { name: /^Calendar/ })).toBeVisible();
+  await checkView(page, "Shared");
   await page.goBack();
-  await expect(trackers).toBeHidden();
+  await expect(page).toHaveURL("/");
   await page.getByRole("main").getByRole("link", { name: "Account settings", exact: true }).click();
   await expect(page).toHaveURL("/account");
   await checkView(page, "account");
@@ -154,12 +151,12 @@ test("the site's pages @smoke", async ({ page }) => {
   await expect(crop).toBeHidden();
 });
 
-test("For Couples: Calendar, Tasks and the group's settings, every view and dialog, each closed with Back @smoke", async ({
+test("Shared: Calendar, Tasks and the group's settings, every view and dialog, each closed with Back @smoke", async ({
   page,
 }) => {
   await signUp(page, newUser(), "/signup?next=/calendar");
-  await expect(page.getByRole("heading", { name: "For Couples" })).toBeVisible();
-  await checkView(page, "For Couples welcome");
+  await expect(page.getByRole("heading", { name: "Shared", exact: true })).toBeVisible();
+  await checkView(page, "Shared welcome");
 
   await page.getByRole("button", { name: "Create a group" }).click();
   await expect(viewHeading(page)).toHaveText("Calendar");
@@ -379,8 +376,8 @@ test("Recipes: every view and dialog, each closed with Back @smoke", async ({ pa
   const recipesTab = (view: string) =>
     page.getByRole("navigation", { name: "Recipes", exact: true }).getByRole("button", { name: view, exact: true });
   await signUp(page, newUser(), "/signup?next=/recipes");
-  // The group's, so a group first (For Couples).
-  await expect(page.getByRole("heading", { name: "For Couples" })).toBeVisible();
+  // The group's, so a group first (Shared).
+  await expect(page.getByRole("heading", { name: "Shared", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Create a group" }).click();
   await expect(page.getByRole("heading", { name: "Your recipes, in one place" })).toBeVisible();
   await checkView(page, "Recipes, empty");

@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { AppShell } from "@/components/common/AppShell";
 import { CompassIcon, LibraryIcon, UserIcon } from "@/components/common/icons";
 import { QueryProvider } from "@/components/common/QueryProvider";
+import { SectionTabs } from "@/components/common/SectionTabs";
 import { UndoToast } from "@/components/common/Undo";
 import { FriendProfile } from "@/components/social/FriendProfile";
 import { Profile } from "@/components/social/Profile";
@@ -42,6 +43,7 @@ function Panels() {
   );
 }
 
+// Trackers' Books (docs/decisions/0025), under its Shows | Books tabs:
 // Library (Currently Reading, Want to Read, Finished), Discover and Profile,
 // as tabs, as Shows'. The view and its open panels are in the URL:
 // /books/discover?p=work:OL893414W.
@@ -77,6 +79,7 @@ export function BooksApp({
       <FriendProfile
         app="books"
         name="Books"
+        title="Trackers"
         tabs={[
           { id: "library", label: "Library", icon: <LibraryIcon /> },
           { id: "discover", label: "Discover", icon: <CompassIcon /> },
@@ -92,6 +95,8 @@ export function BooksApp({
       <ShelvesProvider>
         <AppShell
           name="Books"
+          title="Trackers"
+          sections={<SectionTabs of="trackers" current="/books" />}
           basePath="/books"
           initial={initial}
           username={user.username}

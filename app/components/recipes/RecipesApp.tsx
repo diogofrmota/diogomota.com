@@ -7,6 +7,7 @@ import { QueryProvider } from "@/components/common/QueryProvider";
 import { UndoToast } from "@/components/common/Undo";
 import { useAppView } from "@/hooks/useAppView";
 import type { AppViewState } from "@/lib/app-views";
+import { sharedBack } from "@/lib/apps";
 import type { Theme } from "@/lib/themes";
 import { photoUndoId, RecipeDialog } from "./RecipeDialog";
 import { RecipeForm } from "./RecipeForm";
@@ -69,6 +70,7 @@ export function RecipesApp({
             username={user.username}
             avatarUrl={user.avatarUrl}
             theme={theme}
+            back={sharedBack}
             tabs={tabs}
           >
             <Panels />

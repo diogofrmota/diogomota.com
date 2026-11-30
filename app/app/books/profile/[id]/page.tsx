@@ -7,7 +7,7 @@ import { HttpError } from "@/lib/http";
 import { socialPerson } from "@/lib/social";
 import { findUserById } from "@/lib/users";
 
-export const metadata: Metadata = { title: "Books", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Trackers: Books", robots: { index: false, follow: false } };
 export const viewport = appViewport;
 
 // A friend's books profile: only accepted friends (and yourself) are found.

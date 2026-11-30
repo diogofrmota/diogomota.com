@@ -18,6 +18,7 @@ import type { SocialApp } from "./social-data";
 export function FriendProfile({
   app,
   name,
+  title,
   tabs,
   user,
   theme,
@@ -26,6 +27,8 @@ export function FriendProfile({
   app: SocialApp;
   /** The app's name, which names its tab bar. */
   name: string;
+  /** The name in the top bar, when the app is one part of another (Trackers): `name` without it. */
+  title?: string;
   /** The app's tabs, without their views: the first is the app's own path. */
   tabs: Omit<AppTab, "view">[];
   user: { id: string; username: string; avatarUrl: string | null };
@@ -43,6 +46,7 @@ export function FriendProfile({
         theme={theme}
         username={user.username}
         avatarUrl={user.avatarUrl}
+        appName={title}
         back={{ label: "Back", href: `/${app}/profile`, history: true }}
         nav={{
           label: name,

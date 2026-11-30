@@ -1,15 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { getSession } from "@/auth";
 import { AppFrame } from "@/components/common/AppShell";
-import type { GridApp } from "@/components/site/AppGrid";
-import { AppFolders, type HomeFolder } from "@/components/site/AppFolders";
+import { AppGrid, type GridApp } from "@/components/site/AppGrid";
 import { FrontPage } from "@/components/site/FrontPage";
 import { ProfileHeader } from "@/components/site/ProfileHeader";
 import { SiteFrame } from "@/components/site/SiteFrame";
 import { VerifyNote } from "@/components/site/VerifyNote";
-import { homeViews, viewFromParams } from "@/lib/app-views";
-import { appViewport, appsOf, folders } from "@/lib/apps";
+import { appViewport, homeApps, type HomeAppId } from "@/lib/apps";
 import { homeBadges } from "@/lib/badges";
 import { safeNextPath } from "@/lib/next-path";
 import { baseOpenGraph, siteDescription as description, siteName } from "@/lib/site";
@@ -25,17 +24,19 @@ export const metadata: Metadata = {
 
 export const viewport = appViewport;
 
+/** Home's folders, before they were apps (docs/decisions/0025), and the app each is now. */
+const folderApps: Record<string, string> = { couples: "/shared", trackers: "/shows", health: "/fitness" };
+
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
-// / (docs/decisions/0014, 0016, 0023). Logged out, the website's front page
+// / (docs/decisions/0014, 0016, 0025). Logged out, the website's front page
 // (FrontPage, in SiteFrame): what the site is, Sign up, the apps in three
 // groups, How it works and Add to Home Screen; `next` is set when the user was sent here from a
 // protected page (proxy.ts): Log in and Sign up return there, and for an app
 // its prompt opens. Logged in, in the user's theme, without a top bar: who is
 // here at the top (ProfileHeader: the picture, the name, the username and
-// Account settings), then the apps in three folders, For Couples, Trackers and
-// Health (AppFolders), each with what is waiting in its apps (lib/badges.ts),
-// opening in a popup (?p=folder:couples) with its apps. The build's version,
+// Account settings), then the apps, Shared, Trackers and Fitness (AppGrid,
+// docs/decisions/0025), each with what is waiting in it (lib/badges.ts). The build's version,
 // Privacy and Report a bug are at the bottom of the page, however little is above them.
 export default async function Home({ searchParams }: PageProps<"/">) {
   const session = await getSession();
@@ -51,30 +52,24 @@ export default async function Home({ searchParams }: PageProps<"/">) {
     );
   }
 
+  // Old links to a folder of home (?p=folder:couples): its app now.
+  const folder = [query.p ?? []].flat().find((panel) => panel.startsWith("folder:"));
+  if (folder) redirect(folderApps[folder.slice(7)] ?? "/");
+
   // The image's Docker Hub version tag (Dockerfile, deploy.yml); unset outside the image.
   const version = process.env.APP_VERSION ?? "dev";
   const badges = await homeBadges(user.id);
-  const counts: Record<string, [number, string]> = {
-    "/tasks": [badges.tasks, plural(badges.tasks, "task due", "tasks due")],
-    "/shows": [badges.shows + badges.social, `${badges.shows + badges.social} new`],
-    "/recipes": [badges.recipes, `${badges.recipes} to buy`],
-    "/fitness": [badges.fitness, plural(badges.fitness, "supplement to take", "supplements to take")],
+  const shared = badges.tasks + badges.recipes;
+  const trackers = badges.shows + badges.social;
+  const counts: Record<HomeAppId, [number, string]> = {
+    shared: [shared, `${shared} waiting`],
+    trackers: [trackers, `${trackers} new`],
+    fitness: [badges.fitness, plural(badges.fitness, "supplement to take", "supplements to take")],
   };
-  const homeFolders: HomeFolder[] = folders.map((folder) => {
-    const apps: GridApp[] = appsOf(folder).map((app) => {
-      const [badge, badgeLabel] = counts[app.href] ?? [0, ""];
-      return { app, href: app.href, badge, badgeLabel };
-    });
-    return {
-      id: folder.id,
-      title: folder.title,
-      private: folder.private,
-      apps,
-      badge: apps.reduce((sum, app) => sum + app.badge, 0),
-    };
+  const gridApps: GridApp[] = homeApps.map((app) => {
+    const [badge, badgeLabel] = counts[app.id];
+    return { app, href: app.href, badge, badgeLabel };
   });
-  // Only home's one view: what isn't a folder in ?p= is left closed.
-  const initial = viewFromParams(homeViews, undefined, query.p)!;
 
   return (
     <AppFrame theme={user.themePreference} username={user.username} name={user.name} avatarUrl={user.avatarUrl} bare>
@@ -82,7 +77,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         {!user.emailVerified && <VerifyNote email={user.email} />}
         <div className={styles.launcher}>
           <ProfileHeader username={user.username} name={user.name} avatarUrl={user.avatarUrl} />
-          <AppFolders folders={homeFolders} inGroup={badges.inSpace} initial={initial} />
+          <AppGrid apps={gridApps} />
         </div>
         {/* Which build is live (for whoever deploys it, so out of the way), how the data is kept, and where to say what's broken. */}
         <footer className={styles.footer}>

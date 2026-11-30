@@ -318,7 +318,7 @@ test("‹ Back on a friend's profile goes back to where it was opened from, or t
     // Opened from the Friends list: Back is the browser's back, no page loaded and no entry added.
     await page.getByRole("list", { name: "Your friends" }).getByRole("link").first().click();
     await expect(page).toHaveURL(`/shows/profile/${friend.id}`);
-    await expect(banner).toContainText("Shows");
+    await expect(banner).toContainText("Trackers");
     await expect(banner.getByRole("link", { name: "Home", exact: true })).toHaveCount(0);
     await page.evaluate(() => Object.assign(window, { sameDocument: true }));
     const entries = await page.evaluate(() => history.length);

@@ -30,14 +30,14 @@ export type TabNavProps = {
  * The frame of the apps and every page around them (/ logged in, /account, the
  * login pages, /privacy, an invite, the group's settings, the 404), in the
  * user's theme, with a top bar (HeaderTabs' TopBar): ‹ Home on the left (to /:
- * logged in, the profile and the folders; logged out, the front page), the
+ * logged in, the profile and the apps; logged out, the front page), the
  * app's name in an app, and the user's picture on the right, the way to
  * Account. An app with views of its own has its tabs in it too: along the
  * bottom of a phone's screen, within reach of a thumb, and in the middle of
  * the bar on a wider one. In an app (its tabs, or its one view, as Calendar's)
- * the page has the whole width; without (/account and the rest, For Couples'
+ * the page has the whole width; without (/account and the rest, Shared's
  * apps before there is a group) it is a centered column. `bare` leaves the bar
- * out: on / logged in, whose profile and folders are the way to everything,
+ * out: on / logged in, whose profile and apps are the way to everything,
  * and on the error page, which can't tell who is logged in.
  */
 export function AppFrame({
@@ -63,7 +63,7 @@ export function AppFrame({
   avatarUrl?: string | null;
   /** On /account, which the top bar doesn't link to. */
   current?: "account";
-  /** An app's page: its name in the top bar, and its tabs (nav) once it has them (For Couples' apps before there is a group don't). */
+  /** An app's page: its name in the top bar, and its tabs (nav) once it has them (Shared's apps before there is a group don't). */
   inApp?: boolean;
   /** The app, named in the top bar: its tabs' name (nav's label) without it. */
   appName?: string;
@@ -126,6 +126,9 @@ export function AppShell({
   username,
   avatarUrl,
   theme,
+  title,
+  back,
+  sections,
   hideNavigation = false,
   children,
 }: {
@@ -141,6 +144,12 @@ export function AppShell({
   avatarUrl?: string | null;
   /** The user's saved theme, rendered by the server. It is changed in /account. */
   theme: Theme;
+  /** The app's name in the top bar, when its tabs are one part of it (Trackers' Shows): `name` without it. */
+  title?: string;
+  /** Where the top bar's link on the left goes: ‹ Home without it. */
+  back?: BackTarget;
+  /** The app's parts, over its views (Trackers' Shows and Books: SectionTabs). */
+  sections?: React.ReactNode;
   hideNavigation?: boolean;
   /** Shown over every view, such as the app's dialogs; can use useAppView(). */
   children?: React.ReactNode;
@@ -174,10 +183,12 @@ export function AppShell({
         username={username}
         avatarUrl={avatarUrl}
         inApp
-        appName={name}
+        appName={title ?? name}
+        back={back}
         nav={hideNavigation ? undefined : nav}
         overlay={children}
       >
+        {sections}
         <div className={styles.views} data-direction={direction}>
           {tabs.map((tab) => (
             <Activity key={tab.id} mode={tab.id === view ? "visible" : "hidden"}>

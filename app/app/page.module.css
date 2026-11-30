@@ -1,8 +1,8 @@
-/* /, logged in: who is here and the apps' folders in a column (the front
-   page, logged out, is the website's: components/site/FrontPage), with no tab
-   bar. At least as tall as the screen less the page's padding: the profile
-   at the top, the folders under it, and the footer at the bottom of the page
-   however little is above it. */
+/* /, logged in: who is here and the apps in a column (the front page,
+   logged out, is the website's: components/site/FrontPage), with no tab bar.
+   At least as tall as the screen less the page's padding: the profile at the
+   top, the apps under it, and the footer at the bottom of the page however
+   little is above it. */
 .view {
   display: grid;
   grid-template-rows: auto 1fr auto;

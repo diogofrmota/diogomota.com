@@ -6,7 +6,7 @@ import type { EventInput } from "@/lib/schemas";
 import type { Space } from "@/lib/space-types";
 import { applyTaskFields, moveBefore, type Task, type TaskFields, type TaskList } from "@/lib/task-types";
 
-// For Couples' data in the browser, for Calendar, Tasks and the group's
+// Shared's data in the browser, for Calendar, Tasks and the group's
 // settings (components/common/QueryProvider, app "shared" for all three, as
 // when they were one app): the queries of the group, its calendar and its
 // tasks, and the changes made to them.

@@ -13,10 +13,12 @@ import {
 
 // The tabs, of the apps with views of their own. Calendar and Tasks have one
 // view each, so no tabs (the group's settings are a page of their own, /couples).
+// Shows and Books are Trackers' two tabs (docs/decisions/0025): Trackers in the
+// top bar, over their own tabs.
 const appViews = [
-  { path: "/shows", name: "Shows", views: ["Library", "Discover", "Profile"] },
-  { path: "/books", name: "Books", views: ["Library", "Discover", "Profile"] },
-  { path: "/fitness", name: "Fitness", views: ["Today", "Workouts", "Progress"] },
+  { path: "/shows", name: "Shows", title: "Trackers", views: ["Library", "Discover", "Profile"] },
+  { path: "/books", name: "Books", title: "Trackers", views: ["Library", "Discover", "Profile"] },
+  { path: "/fitness", name: "Fitness", title: "Fitness", views: ["Today", "Workouts", "Progress"] },
 ] as const;
 const oneView = [
   { path: "/calendar", name: "Calendar" },
@@ -68,21 +70,23 @@ test("each app's tabs switch views, each at its own URL, without loading a page,
   page,
 }) => {
   await openApp(page, "/calendar");
-  // An app with one view: its name and ‹ Home in the top bar, and no tabs.
+  // An app of Shared with one view: its name and ‹ Shared in the top bar, and no tabs.
   for (const app of oneView) {
     await page.goto(app.path);
     await expect(page).toHaveTitle(`${app.name} · diogo mota`);
     await expect(viewHeading(page)).toHaveText(app.name);
     await expect(topBar(page)).toContainText(app.name);
-    expect(await linkNames(topBar(page))).toEqual(["Home", "Account"]);
+    expect(await linkNames(topBar(page))).toEqual(["Shared", "Account"]);
     await expect(page.getByRole("navigation")).toHaveCount(0);
   }
   for (const app of appViews) {
     await page.goto(app.path);
-    await expect(page).toHaveTitle(`${app.name} · diogo mota`);
+    await expect(page).toHaveTitle(
+      app.title === app.name ? `${app.name} · diogo mota` : `${app.title}: ${app.name} · diogo mota`,
+    );
     await expect(viewHeading(page)).toHaveText(app.views[0]);
     // On desktop one header: ‹ Home and the app's name, the tabs, then Account.
-    await expect(topBar(page)).toContainText(app.name);
+    await expect(topBar(page)).toContainText(app.title);
     expect(await linkNames(topBar(page))).toEqual(["Home", "Account"]);
     const nav = tabBar(page, app.name);
     await expect(topBar(page).getByRole("navigation", { name: app.name, exact: true })).toBeVisible();
@@ -110,7 +114,7 @@ test("each app's tabs switch views, each at its own URL, without loading a page,
     }
     expect(await page.evaluate(() => "sameDocument" in window)).toBe(true);
 
-    // ‹ Home goes to /, which has no header or tab bar: the profile, with Account settings, and the folders.
+    // ‹ Home goes to /, which has no header or tab bar: the profile, with Account settings, and the apps.
     await homeLink(page).click();
     await expect(page).toHaveURL("/");
     await expect(page.getByRole("banner")).toHaveCount(0);
@@ -146,13 +150,12 @@ test("back and forward move between views, and out of the app to home", async ({
   await page.goForward();
   await expect(viewHeading(page)).toHaveText("Discover");
 
-  // Out of the app, to home with the folder it was opened from still open, and back into it on the view it was left on.
+  // Out of the app, to home, and back into it on the view it was left on.
   await page.goBack();
   await expect(viewHeading(page)).toHaveText("Library");
   await page.goBack();
-  await expect(page).toHaveURL(/\/\?p=folder(%3A|:)trackers$/);
+  await expect(page).toHaveURL("/");
   await expect(page.getByRole("heading", { level: 1, name: user.name })).toBeVisible();
-  await expect(page.getByRole("dialog", { name: "Trackers" })).toBeVisible();
   await page.goForward();
   await expect(page).toHaveURL("/shows");
   await expect(viewHeading(page)).toHaveText("Library");
@@ -211,26 +214,27 @@ test("back pressed while the page is still loading still goes to the previous vi
   await expect(viewHeading(page)).toHaveText("Library");
 });
 
-test("For Couples' apps and settings offer a group until there is one; leaving it, from its settings, offers one again", async ({
+test("Shared, its apps and settings offer a group until there is one; leaving it, from its settings, offers one again", async ({
   page,
 }) => {
   await signUp(page, newUser(), "/signup?next=%2Fcalendar");
-  await expect(viewHeading(page)).toHaveText("For Couples");
-  // No tabs yet: the top bar has ‹ Home, the app's name and Account.
+  await expect(viewHeading(page)).toHaveText("Shared");
+  // No tabs yet: the top bar has ‹ Shared, the app's name and Account.
   await expect(topBar(page)).toContainText("Calendar");
-  expect(await linkNames(topBar(page))).toEqual(["Home", "Account"]);
+  expect(await linkNames(topBar(page))).toEqual(["Shared", "Account"]);
   await expect(page.getByRole("navigation")).toHaveCount(0);
   for (const [path, app] of [
     ["/tasks", "Tasks"],
     ["/recipes", "Recipes"],
+    ["/shared", "Shared"],
   ]) {
     await page.goto(path);
-    await expect(viewHeading(page)).toHaveText("For Couples");
+    await expect(viewHeading(page)).toHaveText("Shared");
     await expect(topBar(page)).toContainText(app);
     await expect(page.getByRole("navigation")).toHaveCount(0);
   }
   await page.goto("/couples");
-  await expect(viewHeading(page)).toHaveText("For Couples");
+  await expect(viewHeading(page)).toHaveText("Shared");
   await page.getByRole("button", { name: "Create a group" }).click();
   await expect(viewHeading(page)).toHaveText("Group settings");
   // A group has no name to change.
@@ -242,14 +246,17 @@ test("For Couples' apps and settings offer a group until there is one; leaving i
   // The last member: leaving deletes the group, so it asks first (no Undo).
   await page.getByRole("button", { name: "Leave the group", exact: true }).click();
   await page.getByRole("button", { name: "Leave and delete" }).click();
-  await expect(viewHeading(page)).toHaveText("For Couples");
+  await expect(viewHeading(page)).toHaveText("Shared");
 
   // Back to the settings from another page shows them as they are now (useGroup checks the group once shown): none.
   await followAccountMenu(page, "Switch app");
   await expect(page).toHaveURL("/");
+  // Home was reached through ‹ Shared.
+  await page.goBack();
+  await expect(page).toHaveURL("/shared");
   await page.goBack();
   await expect(page).toHaveURL("/couples");
-  await expect(viewHeading(page)).toHaveText("For Couples");
+  await expect(viewHeading(page)).toHaveText("Shared");
 });
 
 test("theme changes show on pages reached with the back button, and keep the view history", async ({ page }) => {
@@ -293,11 +300,12 @@ test.describe("on a phone", () => {
     await expect(page).toHaveURL("/shows");
     expect((await page.request.post("/api/shared/spaces", { data: {} })).ok()).toBe(true);
 
-    // The top bar: at the top of the screen, ‹ Home on the left, the app's name in the middle, Account on the right, each at least 44px to tap.
+    // The top bar: at the top of the screen, ‹ Home (‹ Shared in Shared's apps) on the left, the app's name in
+    // the middle, Account on the right, each at least 44px to tap.
     async function expectTopBar(name: string) {
       const bar = (await topBar(page).boundingBox())!;
       expect(bar.y).toBe(0);
-      const home = (await homeLink(page).boundingBox())!;
+      const home = (await topBar(page).getByRole("link").first().boundingBox())!;
       const account = (await topBar(page).getByRole("link", { name: "Account", exact: true }).boundingBox())!;
       const title = (await topBar(page).getByText(name, { exact: true }).boundingBox())!;
       expect(home.x).toBeLessThan(title.x);
@@ -321,7 +329,7 @@ test.describe("on a phone", () => {
     for (const app of appViews) {
       await page.goto(app.path);
       await expect(viewHeading(page)).toHaveText(app.views[0]);
-      await expectTopBar(app.name);
+      await expectTopBar(app.title);
       // The tabs at the bottom of the screen, side by side, each at least 44px to tap, with an icon.
       const bar = (await tabBar(page, app.name).boundingBox())!;
       expect(Math.abs(bar.y + bar.height - 740)).toBeLessThanOrEqual(1);

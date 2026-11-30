@@ -10,7 +10,7 @@ const contextOptions = () => ({ extraHTTPHeaders: { "X-Forwarded-For": `10.${[..
 async function register(page: Page) {
   const user = newUser();
   await signUp(page, user, "/signup?next=/calendar");
-  await expect(page.getByRole("heading", { name: "For Couples" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Shared", exact: true })).toBeVisible();
   return user;
 }
 /** Creates a group: a button, as a group has no name. */
@@ -45,7 +45,7 @@ async function leave(page: Page) {
   const undo = page.getByRole("status").filter({ hasText: "Leaving the group…" });
   await expect(confirm.or(undo)).toBeVisible();
   if (await confirm.isVisible()) await confirm.click();
-  await expect(page.getByRole("heading", { name: "For Couples" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Shared", exact: true })).toBeVisible({ timeout: 15_000 });
 }
 
 test("two users create, copy invite, join, transfer ownership and delete the last group @smoke", async ({
@@ -265,11 +265,11 @@ test("an invite link shows who sent it, and joins once logged in (never by itsel
     // Opening it joined nothing: the button does.
     expect((await (await other.request.get(base)).json()).data).toBeNull();
     await other.getByRole("button", { name: `Join ${owner.name}'s group` }).click();
-    // Home, with For Couples open: its apps, and the way to the group's settings.
-    await expect(other).toHaveURL(/\/\?p=folder(%3A|:)couples$/);
-    const folder = other.getByRole("dialog", { name: "For Couples" });
-    await expect(folder.getByRole("link", { name: "Calendar", exact: true })).toBeVisible();
-    await expect(folder.getByRole("link", { name: "Group settings" })).toHaveAttribute("href", "/couples");
+    // Shared: its apps, and the way to the group's settings.
+    await expect(other).toHaveURL("/shared");
+    const shared = other.getByRole("main");
+    await expect(shared.getByRole("link", { name: /^Calendar/ })).toBeVisible();
+    await expect(shared.getByRole("link", { name: "Group settings" })).toHaveAttribute("href", "/couples");
     expect((await (await other.request.get(base)).json()).data.id).toBe(space.id);
     // Used: it says so.
     await other.goto(`/join/${code}`);

@@ -6,7 +6,7 @@ import { otherPerson } from "./shows";
 // The Recipes app (/recipes): a recipe's form and page, its ingredients scaled
 // to the servings chosen, photos, tags, search and favourites, the shopping
 // list (from a recipe's ingredients, ticked off, cleared with Undo) and the
-// API's rules: only your group's recipes (For Couples, docs/decisions/0023),
+// API's rules: only your group's recipes (Shared, docs/decisions/0023),
 // shared by its two people, and what it refuses.
 
 const tab = (page: Page, view: "Recipes" | "Favourites" | "Shopping") =>
@@ -18,7 +18,7 @@ const cardTitles = (page: Page) => cards(page).locator("li > button:first-child 
 async function openRecipes(page: Page) {
   await signUp(page, newUser(), "/signup?next=/recipes");
   await expect(page).toHaveURL("/recipes");
-  await expect(page.getByRole("heading", { name: "For Couples" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Shared", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Create a group" }).click();
   await expect(page.getByRole("navigation", { name: "Recipes", exact: true }).getByRole("button")).toHaveCount(3);
 }
@@ -244,14 +244,13 @@ test("the shopping list: a recipe's ingredients scaled, typed lines, ticked off 
   await expect(page.getByRole("heading", { name: "To buy (3)" })).toBeVisible();
   expect((await typed).ok()).toBe(true);
 
-  // Home counts what is left to buy: on For Couples' folder, added up, and on Recipes' icon in it.
+  // Home counts what is left to buy: on Shared's icon, added up, and on Recipes' block in Shared.
   await page.goto("/");
-  const folder = page.getByRole("main").getByRole("button", { name: /^For Couples/ });
-  await expect(folder).toHaveAccessibleName("For Couples, 3 waiting");
-  await folder.click();
-  await expect(
-    page.getByRole("dialog", { name: "For Couples" }).getByRole("link", { name: /^Recipes/ }),
-  ).toHaveAccessibleName("Recipes, 3 to buy");
+  const shared = page.getByRole("main").getByRole("link", { name: /^Shared/ });
+  await expect(shared).toHaveAccessibleName("Shared, 3 waiting");
+  await shared.click();
+  await expect(page).toHaveURL("/shared");
+  await expect(page.getByRole("main").getByRole("listitem").filter({ hasText: "Recipes" })).toContainText("3 to buy");
   await page.goto("/recipes/shopping");
 
   // Ticked off: under Ticked off, and not counted.

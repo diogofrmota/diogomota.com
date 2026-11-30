@@ -39,7 +39,7 @@ test("Account settings on / opens the settings: only ‹ Home in the top bar, a 
   const user = newUser();
   await signUp(page, user);
   await expect(page).toHaveURL("/");
-  // / has no tab bar: Account settings, under the profile, and the folders are the way on.
+  // / has no tab bar: Account settings, under the profile, and the apps are the way on.
   await expect(page.getByRole("navigation")).toHaveCount(0);
 
   await page.getByRole("main").getByRole("link", { name: "Account settings", exact: true }).click();

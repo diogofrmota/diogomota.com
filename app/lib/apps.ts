@@ -1,9 +1,9 @@
 import type { Viewport } from "next";
 
-// The apps, in display order, folder by folder. Adding an app is one entry
-// here and its place in a folder (below), plus its logo in public/logos, its
-// route under app/, its views in lib/app-views.ts and its preview on the front
-// page (components/site/AppPreview.tsx).
+// The apps' pages, in display order, home app by home app. Adding one is one
+// entry here and its place in a home app (below), plus its logo in
+// public/logos, its route under app/, its views in lib/app-views.ts and its
+// preview on the front page (components/site/AppPreview.tsx).
 export type AppInfo = {
   name: string;
   /** Where the app lives. */
@@ -18,12 +18,11 @@ export type AppInfo = {
 
 export const apps: readonly AppInfo[] = [
   {
-    // Its logo is still shared.svg, from when the app was called Shared (at /shared, which redirects here).
     name: "Calendar",
     href: "/calendar",
     description: "Shared calendar for couples",
     summary: "a calendar for two",
-    logo: "/logos/shared.svg",
+    logo: "/logos/calendar.svg",
   },
   {
     name: "Tasks",
@@ -62,34 +61,72 @@ export const apps: readonly AppInfo[] = [
   },
 ];
 
-export type FolderId = "couples" | "trackers" | "health";
+export type HomeAppId = "shared" | "trackers" | "fitness";
 
-/** A folder of apps: on home, logged in (components/site/AppFolders.tsx), and the front page's groups (AppSections). */
-export type AppFolder = {
-  id: FolderId;
-  title: string;
+/**
+ * An app on home, logged in (docs/decisions/0025), and a group on the front
+ * page (AppSections): its icon opens it, at `href`, and its pages are some of
+ * the apps above. Shared is a page of its own with its three apps' blocks
+ * (/shared); Trackers opens on Shows, with Books its other tab; Fitness is
+ * its one app.
+ */
+export type HomeApp = Pick<AppInfo, "name" | "href" | "description" | "summary" | "logo"> & {
+  id: HomeAppId;
   /** Its apps, by href, in their order. */
   apps: readonly AppInfo["href"][];
-  /** Only the group's two people see what is in it: a lock on its folder on home. */
+  /** Only the group's two people see what is in it: a lock on its page. */
   private: boolean;
 };
 
-// Every app is in one folder (test/home-and-ux.test.ts), in the order of apps.
-export const folders: readonly AppFolder[] = [
-  { id: "couples", title: "For Couples", apps: ["/calendar", "/tasks", "/recipes"], private: true },
-  { id: "trackers", title: "Trackers", apps: ["/shows", "/books"], private: false },
-  { id: "health", title: "Health", apps: ["/fitness"], private: false },
+// Every app is in one home app (test/home-and-ux.test.ts), in the order of apps.
+export const homeApps: readonly HomeApp[] = [
+  {
+    id: "shared",
+    name: "Shared",
+    href: "/shared",
+    description: "A calendar, task lists and recipes for the two of you",
+    summary: "a calendar, task lists and recipes for two",
+    logo: "/logos/shared.svg",
+    apps: ["/calendar", "/tasks", "/recipes"],
+    private: true,
+  },
+  {
+    id: "trackers",
+    name: "Trackers",
+    href: "/shows",
+    description: "Track TV shows, movies and books with your friends",
+    summary: "a watchlist and a bookshelf with your friends",
+    logo: "/logos/trackers.svg",
+    apps: ["/shows", "/books"],
+    private: false,
+  },
+  {
+    id: "fitness",
+    name: "Fitness",
+    href: "/fitness",
+    description: "Plan workouts and track fitness, hydration, and body weight",
+    summary: "a workout and health tracker",
+    logo: "/logos/fitness.svg",
+    apps: ["/fitness"],
+    private: false,
+  },
 ];
 
-/** A folder's apps, in its order. */
-export const appsOf = (folder: AppFolder): AppInfo[] =>
-  folder.apps.map((href) => apps.find((app) => app.href === href)!);
+/** The top bar's link on the left in Shared's apps and its settings: ‹ Shared, back to their blocks. */
+export const sharedBack = { label: "Shared", href: "/shared" } as const;
+
+/** A home app's apps, in its order. */
+export const appsOf = (homeApp: HomeApp): AppInfo[] =>
+  homeApp.apps.map((href) => apps.find((app) => app.href === href)!);
+
+/** The home app an app is in. */
+export const homeAppOf = (href: AppInfo["href"]): HomeApp => homeApps.find((home) => home.apps.includes(href))!;
 
 /** "Calendar, Tasks, and Recipes". */
 export const appNames = new Intl.ListFormat("en", { type: "conjunction" }).format(apps.map((app) => app.name));
 
 /** The id of an app's place on the front page, and of its link there: "shows" (/#shows). */
-export const appSlug = (app: AppInfo) => app.href.slice(1);
+export const appSlug = (app: Pick<AppInfo, "href">) => app.href.slice(1);
 
 /** The app a path is in (its page, or a page under it), if any: where `next` goes. */
 export function appAt(path: string | null | undefined): AppInfo | undefined {

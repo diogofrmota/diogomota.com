@@ -8,7 +8,7 @@ import {
   type Page,
 } from "@playwright/test";
 
-import { appsOf, folders } from "../lib/apps";
+import { appsOf, homeApps } from "../lib/apps";
 
 export { expect };
 
@@ -95,12 +95,22 @@ export function homeLink(page: Page) {
   return page.getByRole("banner").getByRole("link", { name: "Home", exact: true });
 }
 
+/** ‹ Shared, on the left of the top bar of Shared's apps and its settings: the way to /shared. */
+export function sharedLink(page: Page) {
+  return page.getByRole("banner").getByRole("link", { name: "Shared", exact: true });
+}
+
 /**
  * Goes where the account menu went before the top bar had it all: / (its
  * Switch app, the top bar's ‹ Home now), and from there to Account (Account
  * settings under the profile on /, which has no top bar).
  */
 export async function followAccountMenu(page: Page, name: "Account" | "Switch app") {
+  const shared = sharedLink(page);
+  if (await shared.isVisible()) {
+    await shared.click();
+    await expect(page).toHaveURL("/shared");
+  }
   const home = homeLink(page);
   if (await home.isVisible()) await home.click();
   if (name === "Switch app") return;
@@ -109,17 +119,31 @@ export async function followAccountMenu(page: Page, name: "Account" | "Switch ap
 }
 
 /**
- * On /, logged in: opens an app from its folder (docs/decisions/0023), its
- * popup first, then the app's icon in it.
+ * On /, logged in: opens an app from its home app (docs/decisions/0025): its
+ * icon on home, then for Shared's apps their block on /shared, and for Books
+ * its tab in Trackers.
  */
 export async function openFromHome(page: Page, name: string) {
-  const folder = folders.find((f) => appsOf(f).some((app) => app.name === name))!;
-  await page.getByRole("main").getByRole("button", { name: folder.title }).click();
-  await page.getByRole("dialog", { name: folder.title }).getByRole("link", { name, exact: true }).click();
+  const homeApp = homeApps.find((app) => appsOf(app).some((part) => part.name === name))!;
+  // With a count, its name is followed by it: "Shared, 3 waiting".
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: new RegExp(`^${homeApp.name}(,|$)`) })
+    .click();
+  if (homeApp.id === "shared") {
+    await expect(page).toHaveURL("/shared");
+    await page
+      .getByRole("main")
+      .getByRole("link", { name: new RegExp(`^${name}\\b`) })
+      .click();
+  } else if (homeApp.href !== appsOf(homeApp).find((part) => part.name === name)!.href) {
+    await expect(page).toHaveURL(homeApp.href);
+    await page.getByRole("navigation", { name: homeApp.name }).getByRole("link", { name, exact: true }).click();
+  }
 }
 
 /**
- * Opens For Couples' settings (/couples, docs/decisions/0023): the group's
+ * Opens Shared's settings (/couples, docs/decisions/0023): the group's
  * members, inviting your partner, the calendar's import and subscription, and
  * leaving. The group loads again as the page is shown.
  */

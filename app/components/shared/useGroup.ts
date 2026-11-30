@@ -5,7 +5,7 @@ import type { Space } from "@/lib/space-types";
 import { spaceQuery } from "./shared-data";
 
 /**
- * The user's group (a space, in the code) on a page of For Couples (Calendar,
+ * The user's group (a space, in the code) on a page of Shared (Calendar,
  * Tasks, the group's settings), inside its QueryProvider: the one the server
  * rendered, checked once shown, and the way to show another (`showSpace`: one
  * left, or with members who came or went) or the one just created or joined

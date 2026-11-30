@@ -10,7 +10,7 @@ import { recipeLimits, type Recipe, type ShoppingItem } from "./recipe-types";
 import { isUuid, type recipeCreate, type recipePatch, type shoppingAdd, type shoppingPatch } from "./schemas";
 import { inSpace } from "./spaces";
 
-// The Recipes app's data: the recipes of the user's group (For Couples,
+// The Recipes app's data: the recipes of the user's group (Shared,
 // docs/decisions/0023), their photos and one shopping list, which both of its
 // people see and change. Every query is by the group, inside its locks
 // (inGroup), and another group's recipe answers 404 as one that doesn't exist;

@@ -48,20 +48,20 @@ test.describe("at 320px wide", () => {
     await signUp(page, newUser());
     await expect(page).toHaveURL("/");
     await expectNoHorizontalScroll(page);
-    // The three folders in a row, all of each on the screen, even this narrow; and one open.
+    // The three apps in a row, all of each on the screen, even this narrow; and Shared's blocks.
     const main = page.getByRole("main");
-    const folders = ["For Couples", "Trackers", "Health"].map((name) =>
-      main.getByRole("button", { name, exact: true }),
-    );
-    for (const folder of folders) await expect(folder).toBeInViewport({ ratio: 1 });
-    const tops = await Promise.all(folders.map(async (folder) => (await folder.boundingBox())!.y));
+    const icons = ["Shared", "Trackers", "Fitness"].map((name) => main.getByRole("link", { name, exact: true }));
+    for (const icon of icons) await expect(icon).toBeInViewport({ ratio: 1 });
+    const tops = await Promise.all(icons.map(async (icon) => (await icon.boundingBox())!.y));
     expect(new Set(tops).size).toBe(1);
-    await folders[1].tap();
-    const trackers = page.getByRole("dialog", { name: "Trackers" });
-    await expect(trackers).toBeInViewport({ ratio: 1 });
+    await icons[0].tap();
+    await expect(page).toHaveURL("/shared");
+    await page.getByRole("button", { name: "Create a group" }).tap();
+    await expect(main.getByRole("link", { name: /^Recipes/ })).toBeInViewport();
     await expectNoHorizontalScroll(page);
-    await trackers.getByRole("button", { name: "Close" }).tap();
-    await expect(trackers).toBeHidden();
+    await page.goto("/shows");
+    await expect(main.getByRole("navigation", { name: "Trackers" })).toBeInViewport({ ratio: 1 });
+    await expectNoHorizontalScroll(page);
 
     await page.goto("/account");
     await expectNoHorizontalScroll(page);
