@@ -26,8 +26,10 @@ test("Books shelves and panels @smoke", async ({ page }) => {
   await expect(page).toHaveURL("/books");
   await expect(page.getByRole("heading", { name: "Start by discovering books!" })).toBeVisible();
   await checkView(page, "Books empty library");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
-  const search = page.getByRole("dialog", { name: "Search books" });
+  await tab(page, "Discover").click();
+  await page.getByRole("main").getByRole("searchbox", { name: "Search books" }).fill("a book");
+  const search = page.getByRole("main").getByRole("region", { name: "Search results" });
+  await expect(search.getByRole("button", { name: "Add a book yourself" })).toBeVisible();
   await checkView(page, "Books search");
   await search.getByRole("button", { name: "Add a book yourself" }).click();
   const form = page.getByRole("dialog", { name: "Add a book" });
@@ -39,8 +41,7 @@ test("Books shelves and panels @smoke", async ({ page }) => {
   await checkView(page, "Books add a book");
   await form.getByRole("button", { name: "Save", exact: true }).click();
   await expect(form).toBeHidden();
-  await search.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(search).toBeHidden();
+  await tab(page, "Library").click();
   await expect(page.getByText("75 of 300 pages · 25%")).toBeVisible();
   await checkView(page, "Books library");
 
@@ -284,12 +285,12 @@ test("Shows: every view and dialog, each closed with Back @smoke", async ({ page
   await loadSections(page);
   await checkView(page, "Discover");
 
-  await page.getByRole("main").getByRole("button", { name: "Search TV shows and movies" }).click();
-  const search = page.getByRole("dialog", { name: "Search" });
-  await search.getByRole("searchbox").fill("harbor");
-  await expect(card(grid(search, "Search results"), "Harbor Lights")).toBeVisible();
+  const input = page.getByRole("main").getByRole("searchbox", { name: "Search TV shows" });
+  await input.fill("harbor");
+  const search = page.getByRole("main").getByRole("region", { name: "Search results" });
+  await expect(card(grid(search, "TV shows found"), "Harbor Lights")).toBeVisible();
   await checkView(page, "search");
-  await card(grid(search, "Search results"), "Harbor Lights").click();
+  await card(grid(search, "TV shows found"), "Harbor Lights").click();
   const title = page.getByRole("dialog", { name: "Harbor Lights" });
   await expect(title.getByRole("group", { name: "Add to Library" })).toBeVisible();
   await checkView(page, "title");
@@ -299,7 +300,7 @@ test("Shows: every view and dialog, each closed with Back @smoke", async ({ page
   await page.goBack();
   await expect(title).toBeHidden();
   await expect(search).toBeVisible();
-  await page.goBack();
+  await input.fill("");
   await expect(search).toBeHidden();
 
   await tab(page, "Library").click();
@@ -372,23 +373,15 @@ test("Shows: every view and dialog, each closed with Back @smoke", async ({ page
   await asker.context.close();
 });
 
-test("Recipes: every view and dialog, each closed with Back @smoke", async ({ page }) => {
-  const recipesTab = (view: string) =>
-    page.getByRole("navigation", { name: "Recipes", exact: true }).getByRole("button", { name: view, exact: true });
+test("Recipes: its one page and every dialog, each closed with Back @smoke", async ({ page }) => {
   await signUp(page, newUser(), "/signup?next=/recipes");
   // The group's, so a group first (Shared).
   await expect(page.getByRole("heading", { name: "Shared", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Create a group" }).click();
   await expect(page.getByRole("heading", { name: "Your recipes, in one place" })).toBeVisible();
   await checkView(page, "Recipes, empty");
-  await recipesTab("Favourites").click();
-  await expect(page.getByRole("heading", { name: "No favourites yet" })).toBeVisible();
-  await checkView(page, "Favourites, empty");
-  await recipesTab("Shopping").click();
-  await expect(page.getByText(/^Nothing to buy yet\./)).toBeVisible();
-  await checkView(page, "Shopping list, empty");
-  await goBackTo(page, "Favourites");
-  await goBackTo(page, "Recipes");
+  // One page: no tab bar.
+  await expect(page.getByRole("navigation", { name: "Recipes", exact: true })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Add your first recipe" }).click();
   const form = page.getByRole("dialog", { name: "New recipe" });
@@ -434,11 +427,9 @@ test("Recipes: every view and dialog, each closed with Back @smoke", async ({ pa
   // For six: 3 lemons.
   await dialog.getByRole("button", { name: "More servings" }).click();
   await dialog.getByRole("button", { name: "More servings" }).click();
-  await dialog.getByRole("button", { name: "Add to shopping list" }).click();
-  await expect(dialog.getByRole("checkbox")).toHaveCount(4);
-  await checkView(page, "recipe, adding to the shopping list");
-  await dialog.getByRole("button", { name: "Add 4 items to the list" }).click();
-  await expect(dialog.getByText(/^Added 4 items/)).toBeVisible();
+  await expect(dialog.getByText("3 lemons")).toBeVisible();
+  // No shopping list, and no favourites.
+  await expect(dialog.getByRole("button", { name: /shopping list|Favourite/ })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Edit" }).click();
   const edit = page.getByRole("dialog", { name: "Edit recipe" });
   await expect(edit.getByRole("button", { name: "Remove the tag Sunday" })).toBeVisible();
@@ -447,17 +438,7 @@ test("Recipes: every view and dialog, each closed with Back @smoke", async ({ pa
   await expect(edit).toBeHidden();
   await page.goBack();
   await expect(dialog).toBeHidden();
-
-  await page.getByRole("button", { name: /^Favourite Toast/ }).click();
-  await recipesTab("Favourites").click();
-  await expect(page.getByRole("button", { name: /^Toast/ })).toBeVisible();
-  await checkView(page, "Favourites, filled");
-  await recipesTab("Shopping").click();
-  await page.getByRole("checkbox", { name: "3 lemons" }).check();
-  await expect(page.getByRole("list", { name: "Ticked off" })).toBeVisible();
-  await checkView(page, "Shopping list, filled");
-  await goBackTo(page, "Favourites");
-  await goBackTo(page, "Recipes");
+  await expect(page.getByRole("button", { name: /^Favourite Toast/ })).toHaveCount(0);
 });
 
 test("Fitness: every view and dialog, each closed with Back @smoke", async ({ page }) => {

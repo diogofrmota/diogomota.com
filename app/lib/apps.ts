@@ -34,8 +34,8 @@ export const apps: readonly AppInfo[] = [
   {
     name: "Recipes",
     href: "/recipes",
-    description: "Save the recipes you cook together, and shop from one list",
-    summary: "a recipe box with a shopping list for two",
+    description: "Save the recipes you cook together",
+    summary: "a recipe box for two",
     logo: "/logos/recipes.svg",
   },
   {
@@ -67,7 +67,7 @@ export type HomeAppId = "shared" | "trackers" | "fitness";
  * An app on home, logged in (docs/decisions/0025), and a group on the front
  * page (AppSections): its icon opens it, at `href`, and its pages are some of
  * the apps above. Shared is a page of its own with its three apps' blocks
- * (/shared); Trackers opens on Shows, with Books its other tab; Fitness is
+ * (/shared); Trackers opens on Movies, with TV Shows (both Shows) and Books its other tabs; Fitness is
  * its one app.
  */
 export type HomeApp = Pick<AppInfo, "name" | "href" | "description" | "summary" | "logo"> & {
@@ -76,6 +76,8 @@ export type HomeApp = Pick<AppInfo, "name" | "href" | "description" | "summary" 
   apps: readonly AppInfo["href"][];
   /** Only the group's two people see what is in it: a lock on its page. */
   private: boolean;
+  /** Its tabs over its views (SectionTabs), when they aren't its apps one to one: Trackers' Movies, TV Shows and Books. */
+  sections?: readonly Pick<AppInfo, "name" | "href" | "logo">[];
 };
 
 // Every app is in one home app (test/home-and-ux.test.ts), in the order of apps.
@@ -93,12 +95,17 @@ export const homeApps: readonly HomeApp[] = [
   {
     id: "trackers",
     name: "Trackers",
-    href: "/shows",
+    href: "/movies",
     description: "Track TV shows, movies and books with your friends",
     summary: "a watchlist and a bookshelf with your friends",
     logo: "/logos/trackers.svg",
     apps: ["/shows", "/books"],
     private: false,
+    sections: [
+      { name: "Movies", href: "/movies", logo: "/logos/shows.svg" },
+      { name: "TV Shows", href: "/shows", logo: "/logos/shows.svg" },
+      { name: "Books", href: "/books", logo: "/logos/books.svg" },
+    ],
   },
   {
     id: "fitness",
@@ -115,6 +122,10 @@ export const homeApps: readonly HomeApp[] = [
 /** The top bar's link on the left in Shared's apps and its settings: ‹ Shared, back to their blocks. */
 export const sharedBack = { label: "Shared", href: "/shared" } as const;
 
+/** A home app's tabs over its views (SectionTabs), in its order. */
+export const sectionsOf = (homeApp: HomeApp): readonly Pick<AppInfo, "name" | "href" | "logo">[] =>
+  homeApp.sections ?? appsOf(homeApp);
+
 /** A home app's apps, in its order. */
 export const appsOf = (homeApp: HomeApp): AppInfo[] =>
   homeApp.apps.map((href) => apps.find((app) => app.href === href)!);
@@ -130,7 +141,9 @@ export const appSlug = (app: Pick<AppInfo, "href">) => app.href.slice(1);
 
 /** The app a path is in (its page, or a page under it), if any: where `next` goes. */
 export function appAt(path: string | null | undefined): AppInfo | undefined {
-  return path ? apps.find((app) => path === app.href || path.startsWith(`${app.href}/`)) : undefined;
+  // Movies is Shows, for movies.
+  const at = path?.replace(/^\/movies(?=\/|\?|$)/, "/shows");
+  return at ? apps.find((app) => at === app.href || at.startsWith(`${app.href}/`)) : undefined;
 }
 
 // Viewport of the app pages: edge to edge on phones with a notch or home

@@ -55,7 +55,7 @@ export function SharedHome({
                 <LockIcon />
                 Private group: only you and your partner.
               </p>
-              <Link href="/couples" className={styles.settings}>
+              <Link href="/couples" className={`${ui.button} ${styles.settings}`}>
                 <LinkPending icon={<SettingsIcon />} />
                 Group settings
               </Link>

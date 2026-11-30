@@ -39,88 +39,57 @@
   display: grid;
   justify-items: center;
 }
-.view .launcher {
+/* Discover's search field (SearchField), typed into where it is. */
+.searchField {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: var(--space-3);
   width: 100%;
   max-width: 40rem;
-  min-height: 3.25rem;
-  margin-bottom: var(--space-5);
-  padding: 0 var(--space-5);
-  border-radius: var(--radius-full);
-  background: var(--surface);
-  border-color: var(--border);
-  box-shadow: var(--shadow-sm);
-  color: var(--muted);
-  font-size: var(--text-md);
-  text-align: left;
+  margin: 0 0 var(--space-5);
 }
-@media (hover: hover) {
-  .view .launcher:hover {
-    background: var(--surface);
-    border-color: var(--muted);
-  }
-}
-.launcher svg {
+.searchField svg {
+  position: absolute;
+  left: var(--space-5);
   flex-shrink: 0;
   width: var(--icon-md);
   height: var(--icon-md);
+  color: var(--muted);
+  pointer-events: none;
 }
-
-/* Its corners: its buttons' (--radius-md), plus the 3px around them. The
-   raised thumb is one object (a SegmentThumb, Discover.tsx) that slides from
-   one option to the other, stretching on the way, as their colors cross over;
-   each label keeps the width of its bold self, so nothing shifts. */
-.switcher {
-  /* Its own stacking context: the thumb (z-index -1) goes over its background
-     and under both labels, whichever button it is in. */
-  isolation: isolate;
-  display: flex;
-  width: fit-content;
-  padding: 3px;
-  border-radius: calc(var(--radius-md) + 3px);
-  background: var(--hover);
-}
-.view .switcher button {
-  position: relative;
-  border: 0;
-  background: transparent;
-  padding-inline: 1.1rem;
-  transition:
-    color var(--duration-move) var(--ease-in-out),
-    scale var(--duration-fast) var(--ease-out);
-}
-.view .switcher button[aria-pressed="true"] {
-  color: var(--accent);
-  font-weight: var(--weight-semibold);
-}
-.switcher .thumb {
-  border-radius: var(--radius-md);
+.searchField input {
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0 var(--space-5) 0 calc(var(--space-5) + var(--icon-md) + var(--space-3));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-md);
+}
+.searchField input::placeholder {
+  color: var(--muted);
 }
 @media (hover: hover) {
-  .view .switcher button:hover,
+  .searchField input:hover {
+    border-color: var(--muted);
+  }
+}
+.searchField input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
   .dialog .statusPicker button:hover {
     background: transparent;
     color: var(--text);
   }
-  .view .switcher button[aria-pressed="true"]:hover,
   .dialog .statusPicker button[aria-pressed="true"]:hover {
     color: var(--status-color);
   }
-}
-/* A label over a hidden bold copy of itself, as wide as the wider of the two. */
-.switchLabel {
-  display: inline-grid;
-}
-.switchLabel > * {
-  grid-area: 1 / 1;
-}
-.switchLabel > :last-child {
-  font-weight: var(--weight-semibold);
-  visibility: hidden;
 }
 
 .section {
@@ -953,40 +922,6 @@
     color: var(--text);
   }
 }
-
-.searchDialog {
-  width: min(60rem, calc(100% - 2rem));
-  height: min(48rem, 90dvh);
-  margin-top: 5vh;
-}
-.searchBar {
-  position: sticky;
-  top: -1.5rem;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin: -1.5rem -1.5rem 1.25rem;
-  padding: 1rem 1.5rem;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
-}
-.searchBar svg {
-  flex-shrink: 0;
-  color: var(--muted);
-}
-.searchBar input {
-  flex: 1;
-  min-width: 0;
-  min-height: 44px;
-  padding: 0.6rem 0.75rem;
-  font: inherit;
-  font-size: var(--text-md);
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-}
 .dialog .textButton {
   flex-shrink: 0;
   border-color: transparent;
@@ -1024,9 +959,12 @@
 .titleDialog::backdrop {
   background: var(--surface);
 }
+/* No pulling past the top: the poster's blur behind the top stays at the top,
+   with no bare panel color above it. */
 .titleDialog.titleDialog .dialogBody {
   position: relative;
   isolation: isolate;
+  overscroll-behavior-y: none;
   padding: calc(1.5rem + env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-right))
     calc(2rem + env(safe-area-inset-bottom)) max(1.5rem, env(safe-area-inset-left));
 }
@@ -2152,7 +2090,6 @@ div.people {
   .collage li {
     animation: none;
   }
-  .view .switcher button,
   .dialog .statusPicker button,
   .progressTrack span,
   .dialog .addOption {
@@ -2226,12 +2163,6 @@ div.people {
     white-space: normal;
     overflow-wrap: anywhere;
   }
-  .switcher {
-    width: 100%;
-  }
-  .view .switcher button {
-    flex: 1;
-  }
   /* A friend: their picture, then the name and @username on one line, and
      under them Check profile, with the bin at the row's end. */
   .people > li {
@@ -2280,27 +2211,9 @@ div.people {
   .menuDialog .dialogBody {
     padding: 1.25rem 1rem calc(1.25rem + env(safe-area-inset-bottom));
   }
-  .searchDialog {
-    margin: 0;
-    width: 100%;
-    max-width: none;
-    height: 100dvh;
-    max-height: none;
-    border: 0;
-    border-radius: 0;
-  }
-  .searchDialog .dialogBody {
-    padding: 1rem max(1rem, env(safe-area-inset-right)) calc(1.5rem + env(safe-area-inset-bottom))
-      max(1rem, env(safe-area-inset-left));
-  }
   .titleDialog.titleDialog .dialogBody {
     padding: calc(1rem + env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
       calc(1.5rem + env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
-  }
-  .searchDialog .searchBar {
-    top: -1rem;
-    margin: -1rem -1rem 1rem;
-    padding: calc(0.75rem + env(safe-area-inset-top)) 1rem 0.75rem;
   }
 }
 
@@ -2312,10 +2225,12 @@ div.people {
   align-items: center;
   gap: var(--space-2) var(--space-4);
   margin-top: var(--space-8);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--border);
   color: var(--muted);
   font-size: var(--text-xs);
+}
+/* In a title's page, right under More like this: the page's gap is enough. */
+.titleMain .attribution {
+  margin-top: 0;
 }
 
 .attribution p {

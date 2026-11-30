@@ -208,19 +208,22 @@ test("books API: validation, duplicate prevention, ownership and deletion @smoke
   expect((await (await page.request.get("/api/books")).json()).data).toEqual([]);
 });
 
-test("search: results as typing pauses, a result put on a shelf, and a failed search", async ({ page }) => {
+test("search: typed into Discover's own field, results as typing pauses, a result put on a shelf, and a failed search", async ({
+  page,
+}) => {
   await openBooks(page);
   await page.route("**/api/books/search?*", (route) => route.fulfill({ json: { data: [dune] } }));
   await tab(page, "Discover").click();
-  await page.getByRole("button", { name: "Search books by title, author or ISBN" }).click();
-  await expect(page).toHaveURL("/books/discover?p=search");
-  const search = page.getByRole("dialog", { name: "Search books" });
-  await search.getByRole("searchbox", { name: "Search books" }).fill("Dune");
+  const input = page.getByRole("main").getByRole("searchbox", { name: "Search books" });
+  await input.fill("Dune");
+  // No popup: the results take the lists' place.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL("/books/discover");
+  const search = page.getByRole("main").getByRole("region", { name: "Search results" });
   const results = search.getByRole("list", { name: "Search results" });
   await results.getByRole("button", { name: "Add Dune to your shelves" }).click();
   await results.getByRole("button", { name: "Want to Read" }).click();
   await expect(results.getByRole("button", { name: "Quick actions for Dune" })).toBeVisible();
-  await search.getByRole("button", { name: "Close", exact: true }).click();
   await tab(page, "Library").click();
   await expect(card(section(page, "Want to Read"), "Dune")).toBeVisible();
 
@@ -232,10 +235,14 @@ test("search: results as typing pauses, a result put on a shelf, and a failed se
     }),
   );
   await tab(page, "Discover").click();
-  await page.getByRole("button", { name: "Search books by title, author or ISBN" }).click();
-  await search.getByRole("searchbox", { name: "Search books" }).fill("another book");
+  await input.fill("another book");
   await expect(search.getByRole("alert")).toContainText("Book search is unavailable");
   await search.getByRole("button", { name: "Add a book yourself" }).click();
   await expect(page.getByRole("dialog", { name: "Add a book" })).toBeVisible();
-  await expect(page).toHaveURL("/books/discover?p=search&p=new");
+  await expect(page).toHaveURL("/books/discover?p=new");
+
+  // Cleared, Discover's lists are back.
+  await page.keyboard.press("Escape");
+  await input.fill("");
+  await expect(search).toHaveCount(0);
 });

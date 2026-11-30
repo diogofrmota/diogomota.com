@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { requireUser } from "@/auth";
 import { RecipesApp } from "@/components/recipes/RecipesApp";
 import { GroupWelcomePage } from "@/components/shared/GroupWelcomePage";
@@ -13,12 +13,14 @@ export const metadata: Metadata = { title: "Recipes", robots: { index: false } }
 
 export const viewport = appViewport;
 
-// /recipes, /recipes/favourites, /recipes/shopping, with the open panels in ?p=
+// /recipes, with the open panels in ?p=
 // (hooks/useAppView.ts): the server renders the view and panels of the URL.
 // Without a group, creating or joining one: outside the app's data, so the
 // changes waiting in this browser for the connection wait until then too.
 export default async function RecipesPage({ params, searchParams }: PageProps<"/recipes/[[...view]]">) {
   const [{ view }, { p }] = await Promise.all([params, searchParams]);
+  // Old links to Favourites and the shopping list, which are no more: the recipes.
+  if (view?.length === 1 && (view[0] === "favourites" || view[0] === "shopping")) redirect("/recipes");
   const initial = viewFromParams(recipesViews, view, p);
   if (!initial) notFound();
   const { id } = await requireUser(view ? `/recipes/${view.join("/")}` : "/recipes");

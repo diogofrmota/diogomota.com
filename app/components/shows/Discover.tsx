@@ -1,15 +1,14 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
 import { SearchIcon } from "@/components/common/icons";
-import { SegmentThumb } from "@/components/common/motion";
 import ui from "@/components/common/ui.module.css";
-import { useAppView } from "@/hooks/useAppView";
+import { useDebounced } from "@/hooks/useDebounced";
 import { apiRequest } from "@/lib/api-request";
 import { discoverSections, type DiscoverSection, type MediaType, type TitleSummary } from "@/lib/show-types";
 import { useLibrary } from "./library";
-import { useOpenTitle, useRememberedType, useShowsData } from "./shows-data";
+import { useOpenTitle, useShowsData, useShowsType } from "./shows-data";
 import { TmdbAttribution } from "./TmdbAttribution";
-import { LoadError, SkeletonGrid, TitleRow } from "./TitleGrid";
+import { LoadError, SkeletonGrid, TitleGrid, TitleRow } from "./TitleGrid";
 import styles from "./Shows.module.css";
 
 // A line under the heading, for the sections whose heading doesn't say it all.
@@ -105,73 +104,108 @@ function Section({ type, section, heading }: { type: MediaType; section: Discove
   );
 }
 
-/** A search field look-alike that opens the search panel. */
-export function SearchLauncher() {
-  const { openPanel } = useAppView();
-  return (
-    <button type="button" className={styles.launcher} data-press="wide" onClick={() => openPanel("search")}>
-      <SearchIcon />
-      <span>Search TV shows and movies</span>
-    </button>
-  );
-}
-
-const typeOptions: readonly { type: MediaType; label: string }[] = [
-  { type: "tv", label: "TV Shows" },
-  { type: "movie", label: "Movies" },
-];
+// Searching starts once typing pauses for this long.
+const debounceMs = 300;
 
 /**
- * The TV Shows | Movies switch at the top of Discover and Library: the raised
- * thumb is one object that slides to the one chosen (a SegmentThumb, its
- * layoutId this switch's own), and each label keeps its bold width.
+ * Discover's search field, typed into where it is: while it has text, its
+ * results take the place of Discover's lists (SearchResults); cleared, the
+ * lists are back.
  */
-export function TypeSwitch({ type, onChange }: { type: MediaType; onChange: (type: MediaType) => void }) {
-  const layoutId = `type-switch:${useId()}`;
+export function SearchField({
+  label,
+  placeholder,
+  value,
+  onChange,
+  maxLength = 100,
+}: {
+  label: string;
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => void;
+  maxLength?: number;
+}) {
   return (
-    <div className={styles.switcher} role="group" aria-label="Show">
-      {typeOptions.map((option) => (
-        <button
-          key={option.type}
-          type="button"
-          aria-pressed={type === option.type}
-          onClick={() => onChange(option.type)}
-        >
-          <span className={styles.switchLabel}>
-            <span>{option.label}</span>
-            <span aria-hidden="true">{option.label}</span>
-          </span>
-          {type === option.type && <SegmentThumb layoutId={layoutId} className={styles.thumb} />}
-        </button>
-      ))}
-    </div>
+    <form role="search" className={styles.searchField} onSubmit={(event) => event.preventDefault()}>
+      <SearchIcon />
+      <input
+        type="search"
+        aria-label={label}
+        placeholder={placeholder}
+        value={value}
+        maxLength={maxLength}
+        autoComplete="off"
+        spellCheck={false}
+        enterKeyHint="search"
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => event.key === "Escape" && onChange("")}
+      />
+    </form>
+  );
+}
+
+// TMDB's titles matching what is typed, of the tab's type.
+function SearchResults({ type, text }: { type: MediaType; text: string }) {
+  const openTitle = useOpenTitle();
+  const debounced = useDebounced(text, debounceMs);
+  const { data, error, loading, retry } = useShowsData<TitleSummary[]>(
+    debounced ? `/discover/search?q=${encodeURIComponent(debounced)}` : null,
+  );
+  const kind = type === "tv" ? "TV shows" : "movies";
+  const found = data?.filter((title) => title.type === type);
+  // Typed, but not searched yet: the skeleton meanwhile.
+  const waiting = text !== debounced && !data;
+  return (
+    <section className={styles.results} aria-label="Search results" aria-busy={loading || waiting}>
+      {loading || waiting ? (
+        <SkeletonGrid count={8} label="Searching…" />
+      ) : error ? (
+        <LoadError message={error} onRetry={retry} />
+      ) : (
+        found && (
+          <>
+            <p role="status" className={found.length ? ui.srOnly : styles.empty}>
+              {found.length
+                ? `${found.length} result${found.length === 1 ? "" : "s"} for “${debounced}”`
+                : `No ${kind} found for “${debounced}”.`}
+            </p>
+            {found.length > 0 && <TitleGrid titles={found} label={`${kind} found`} onOpen={openTitle} />}
+          </>
+        )
+      )}
+    </section>
   );
 }
 
 /**
- * Discover: the search field and the TV Shows | Movies switch (the last one
- * chosen, on this device), centered, then what friends recommended, TMDB's
- * lists, recommendations and friends' titles, for TV shows or movies. TMDB's
- * logo and notice at the bottom.
+ * Discover, of the tab's TV shows or movies: the search field, centered, then
+ * what friends recommended, TMDB's lists, recommendations and friends'
+ * titles; while the field has text, what it finds instead. TMDB's logo and
+ * notice at the bottom.
  */
 export function Discover() {
-  const [type, setType] = useRememberedType("discover");
+  const type = useShowsType();
+  const [query, setQuery] = useState("");
+  const text = query.trim().replace(/\s+/g, " ");
   // For You is made from the library's titles of this type: none, no section.
   const { items } = useLibrary();
   const forYou = !!items?.some((item) => item.type === type);
   const sections = discoverSections[type].filter((section) => section.id !== "for-you" || forYou);
+  const kind = type === "tv" ? "TV shows" : "movies";
   return (
     <div className={styles.view}>
       {/* The Discover tab shows which view this is. */}
       <h1 className={ui.srOnly}>Discover</h1>
       <div className={styles.discoverTop}>
-        <SearchLauncher />
-        <TypeSwitch type={type} onChange={setType} />
+        <SearchField label={`Search ${kind}`} placeholder={`Search ${kind}`} value={query} onChange={setQuery} />
       </div>
-      {/* Keyed by type, so each list starts collapsed. */}
-      {sections.map((section) => (
-        <Section key={`${type}/${section.id}`} type={type} section={section.id} heading={section.heading} />
-      ))}
+      {text ? (
+        <SearchResults type={type} text={text} />
+      ) : (
+        sections.map((section) => (
+          <Section key={section.id} type={type} section={section.id} heading={section.heading} />
+        ))
+      )}
       <TmdbAttribution />
     </div>
   );

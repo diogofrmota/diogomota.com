@@ -1,23 +1,12 @@
 "use client";
 import Image from "next/image";
 import { useId, useRef, useState } from "react";
-import {
-  BasketIcon,
-  ExternalIcon,
-  HeartIcon,
-  MinusIcon,
-  PencilIcon,
-  PhotoIcon,
-  PlusIcon,
-  TrashIcon,
-} from "@/components/common/icons";
-import { successPulse } from "@/components/common/motion";
+import { ExternalIcon, MinusIcon, PencilIcon, PhotoIcon, PlusIcon, TrashIcon } from "@/components/common/icons";
 import { InlineSpinner, Spinner } from "@/components/common/Spinner";
-import { Alert, Button, Notice, SrOnly } from "@/components/common/ui";
+import { Alert, Button, SrOnly } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { useAppView } from "@/hooks/useAppView";
 import {
-  countOf,
   isHeading,
   photoSrc,
   recipeLimits,
@@ -251,40 +240,16 @@ function Servings({ value, written, onChange }: { value: number; written: number
   );
 }
 
-/**
- * The ingredients, scaled to the servings chosen; headings ("For the sauce:")
- * as headings. Add to shopping list ticks them all to start with, to untick
- * what's in the cupboard, then adds the rest to the list.
- */
+/** The ingredients, scaled to the servings chosen; headings ("For the sauce:") as headings. */
 function Ingredients({ recipe }: { recipe: Recipe }) {
-  const { addToShopping } = useRecipes();
-  const { setView } = useAppView();
   const [chosen, setChosen] = useState<number | null>(null);
   const servings = chosen ?? recipe.servings;
   const factor = servingsFactor(recipe, servings);
   const lines = recipe.ingredients.map((line) => ({
-    line,
     heading: isHeading(line),
     text: scaleIngredient(line, factor),
   }));
-  const buyable = lines.flatMap((line, i) => (line.heading ? [] : [i]));
-  const [picking, setPicking] = useState<Set<number> | null>(null);
-  const [added, setAdded] = useState(0);
   const heading = useId();
-
-  function add() {
-    if (!picking) return;
-    const items = buyable
-      .filter((i) => picking.has(i))
-      .map((i) => ({
-        id: crypto.randomUUID(),
-        text: lines[i].text.slice(0, recipeLimits.shoppingText),
-        recipeId: recipe.id,
-      }));
-    if (items.length) addToShopping(items);
-    setAdded(items.length);
-    setPicking(null);
-  }
 
   return (
     <section className={styles.ingredients} aria-labelledby={heading}>
@@ -294,81 +259,18 @@ function Ingredients({ recipe }: { recipe: Recipe }) {
       </div>
       {!lines.length ? (
         <p className={ui.muted}>No ingredients yet. Edit the recipe to add them.</p>
-      ) : picking ? (
-        <form
-          className={styles.picking}
-          onSubmit={(e) => {
-            e.preventDefault();
-            add();
-          }}
-        >
-          <p className={ui.muted}>Untick what you have already.</p>
-          <ul className={styles.ingredientList}>
-            {lines.map(({ heading: isHead, text }, i) =>
-              isHead ? (
-                <li key={i} className={styles.ingredientHeading}>
-                  {text.slice(0, -1)}
-                </li>
-              ) : (
-                <li key={i}>
-                  <label className={styles.pick}>
-                    <input
-                      type="checkbox"
-                      checked={picking.has(i)}
-                      onChange={(e) => {
-                        const next = new Set(picking);
-                        if (e.target.checked) next.add(i);
-                        else next.delete(i);
-                        setPicking(next);
-                      }}
-                    />
-                    {text}
-                  </label>
-                </li>
-              ),
-            )}
-          </ul>
-          <div className={ui.actions}>
-            <Button variant="primary" type="submit" disabled={!picking.size}>
-              Add {countOf(picking.size, "item")} to the list
-            </Button>
-            <Button onClick={() => setPicking(null)}>Cancel</Button>
-          </div>
-        </form>
       ) : (
-        <>
-          <ul className={styles.ingredientList}>
-            {lines.map(({ heading: isHead, text }, i) =>
-              isHead ? (
-                <li key={i} className={styles.ingredientHeading}>
-                  {text.slice(0, -1)}
-                </li>
-              ) : (
-                <li key={i}>{text}</li>
-              ),
-            )}
-          </ul>
-          {buyable.length > 0 && (
-            <Button
-              className={styles.toShopping}
-              onClick={() => {
-                setAdded(0);
-                setPicking(new Set(buyable));
-              }}
-            >
-              <BasketIcon />
-              Add to shopping list
-            </Button>
+        <ul className={styles.ingredientList}>
+          {lines.map(({ heading: isHead, text }, i) =>
+            isHead ? (
+              <li key={i} className={styles.ingredientHeading}>
+                {text.slice(0, -1)}
+              </li>
+            ) : (
+              <li key={i}>{text}</li>
+            ),
           )}
-          {added > 0 && (
-            <Notice className={styles.added}>
-              Added {countOf(added, "item")} to your shopping list.{" "}
-              <button type="button" className={styles.inlineLink} onClick={() => setView("shopping")}>
-                Open it
-              </button>
-            </Notice>
-          )}
-        </>
+        </ul>
       )}
     </section>
   );
@@ -376,12 +278,11 @@ function Ingredients({ recipe }: { recipe: Recipe }) {
 
 /**
  * A recipe's page (panel recipe:<id>): its photos, title, where it's from, its
- * tags, Favourite and Edit; the ingredients (scaled to the servings chosen,
- * and to the shopping list from there) beside the method; notes; and Delete
- * recipe, which closes it with Undo.
+ * tags and Edit; the ingredients (scaled to the servings chosen) beside the
+ * method; notes; and Delete recipe, which closes it with Undo.
  */
 export function RecipeDialog({ id }: { id: string }) {
-  const { find, recipes, loadError, update, remove, undo, hidden } = useRecipes();
+  const { find, recipes, loadError, remove, undo, hidden } = useRecipes();
   const { closePanel, openPanel } = useAppView();
   const recipe = hidden.has(id) ? undefined : find(id);
 
@@ -422,17 +323,6 @@ export function RecipeDialog({ id }: { id: string }) {
           </ul>
         )}
         <div className={ui.actions}>
-          <Button
-            aria-pressed={recipe.isFavourite}
-            className={styles.favourite}
-            onClick={(event) => {
-              if (!recipe.isFavourite) successPulse(event.currentTarget);
-              update(recipe.id, { isFavourite: !recipe.isFavourite });
-            }}
-          >
-            <HeartIcon filled={recipe.isFavourite} />
-            Favourite
-          </Button>
           <Button onClick={() => openPanel(`edit:${recipe.id}`)}>
             <PencilIcon />
             Edit

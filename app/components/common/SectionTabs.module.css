@@ -1,7 +1,6 @@
-/* An app's parts (SectionTabs: Trackers' Shows and Books), over its views:
-   side by side in the middle, each the same width, the one open raised in the
-   accent's soft color. Its own look, so it isn't read as one of the views'
-   switches (Shows' TV Shows | Movies) under it. */
+/* An app's parts (SectionTabs: Trackers' Movies, TV Shows and Books), over
+   its views: side by side in the middle, each the same width, the one open
+   raised in the accent's soft color. */
 .sections {
   display: flex;
   justify-content: center;
@@ -13,7 +12,7 @@
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
   gap: var(--space-1);
-  width: min(100%, 22rem);
+  width: min(100%, 28rem);
   margin: 0;
   padding: var(--space-1);
   border: 1px solid var(--border);
@@ -28,7 +27,8 @@
   justify-content: center;
   gap: var(--space-2);
   min-height: var(--control-height);
-  padding: 0 var(--space-4);
+  padding: 0 var(--space-2);
+  white-space: nowrap;
   border-radius: var(--radius-full);
   color: var(--muted);
   font-weight: var(--weight-medium);

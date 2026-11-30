@@ -1,14 +1,59 @@
 "use client";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { Alert } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
-import { useNearScreen } from "@/components/shows/Discover";
+import { SearchField, useNearScreen } from "@/components/shows/Discover";
 import shows from "@/components/shows/Shows.module.css";
 import { SkeletonGrid } from "@/components/shows/TitleGrid";
 import { bookListDetails, bookLists, type BookList } from "@/lib/book-discovery";
-import { CatalogRow } from "./BookCards";
-import { useBookList } from "./books-data";
-import { OpenLibraryAttribution, SearchLauncher } from "./BookParts";
+import { useAppView } from "@/hooks/useAppView";
+import { useDebounced } from "@/hooks/useDebounced";
+import { CatalogGrid, CatalogRow } from "./BookCards";
+import { useBookList, useBookSearch } from "./books-data";
+import { OpenLibraryAttribution } from "./BookParts";
+import styles from "./Books.module.css";
+
+// Searching starts once typing pauses for this long.
+const debounceMs = 400;
+
+// Books on Open Library by title, author or ISBN, as cards with + to put one
+// on a shelf; and, for one it doesn't have, Add a book yourself.
+function SearchResults({ text }: { text: string }) {
+  const { openPanel } = useAppView();
+  const debounced = useDebounced(text, debounceMs);
+  const search = useBookSearch(debounced);
+  const searched = debounced.length >= 2;
+  // Typed, but not searched yet: the skeleton meanwhile.
+  const waiting = text !== debounced || (searched && search.isPending);
+  return (
+    <section className={shows.results} aria-label="Search results" aria-busy={waiting}>
+      {text.length < 2 ? (
+        <p className={shows.hint}>Keep typing: at least 2 characters.</p>
+      ) : waiting ? (
+        <SkeletonGrid count={8} label="Searching…" />
+      ) : search.error ? (
+        <Alert onRetry={() => void search.refetch()}>{search.error.message}</Alert>
+      ) : (
+        search.data && (
+          <>
+            <p role="status" className={search.data.length ? ui.srOnly : shows.empty}>
+              {search.data.length
+                ? `${search.data.length} result${search.data.length === 1 ? "" : "s"} for “${debounced}”`
+                : `No books found for “${debounced}”.`}
+            </p>
+            {search.data.length > 0 && <CatalogGrid books={search.data} label="Search results" />}
+          </>
+        )
+      )}
+      <p className={styles.addYourself}>
+        Can&rsquo;t find it?{" "}
+        <button type="button" className={shows.inlineLink} onClick={() => openPanel("new")}>
+          Add a book yourself
+        </button>
+      </p>
+    </section>
+  );
+}
 
 // A list: its heading and what it is, then a row of up to 12 books that
 // scrolls sideways. It loads once it comes near the screen, as Shows' do.
@@ -38,18 +83,27 @@ function ListSection({ list }: { list: BookList }) {
   );
 }
 
-/** Discover: the search field, then Open Library's lists, and where they come from at the bottom. */
+/**
+ * Discover: the search field, then Open Library's lists (while the field has
+ * text, what it finds instead), and where they come from at the bottom.
+ */
 export function Discover() {
+  const [query, setQuery] = useState("");
+  const text = query.trim().replace(/\s+/g, " ");
   return (
     <div className={shows.view}>
       {/* The Discover tab shows which view this is. */}
       <h1 className={ui.srOnly}>Discover</h1>
       <div className={shows.discoverTop}>
-        <SearchLauncher />
+        <SearchField
+          label="Search books"
+          placeholder="Search books by title, author or ISBN"
+          value={query}
+          onChange={setQuery}
+          maxLength={200}
+        />
       </div>
-      {bookLists.map((list) => (
-        <ListSection key={list} list={list} />
-      ))}
+      {text ? <SearchResults text={text} /> : bookLists.map((list) => <ListSection key={list} list={list} />)}
       <OpenLibraryAttribution />
     </div>
   );

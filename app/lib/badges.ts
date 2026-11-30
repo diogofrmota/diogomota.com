@@ -12,8 +12,6 @@ export type HomeBadges = {
   shows: number;
   /** Social: incoming friend requests. */
   social: number;
-  /** Recipes: what is on the group's shopping list, not ticked off yet. */
-  recipes: number;
   /** Fitness: the supplements not ticked off yet today (in Lisbon). */
   fitness: number;
   /** Whether the user is in a group: without one, Shared opens on creating or joining one. */
@@ -33,12 +31,11 @@ export async function homeBadges(userId: string): Promise<HomeBadges> {
        (SELECT count(*) FROM recommendations r
            WHERE r.to_user = me.id AND r.seen_at IS NULL
              AND NOT EXISTS (SELECT 1 FROM user_shows us WHERE us.user_id = me.id AND us.show_id = r.show_id))::int AS shows,
-       (SELECT count(*) FROM shopping_items s WHERE s.space_id = me.space_id AND NOT s.is_checked)::int AS recipes,
        (SELECT count(*) FROM fitness_supplements s WHERE s.user_id = me.id
           AND NOT EXISTS (SELECT 1 FROM fitness_days d WHERE d.user_id = me.id
             AND d.date = (now() AT TIME ZONE $2)::date AND s.id = ANY (d.supplements_taken)))::int AS fitness
      FROM users me WHERE me.id = $1`,
     [userId, calendarZone],
   );
-  return rows[0] ?? { tasks: 0, shows: 0, social: 0, recipes: 0, fitness: 0, inSpace: false };
+  return rows[0] ?? { tasks: 0, shows: 0, social: 0, fitness: 0, inSpace: false };
 }

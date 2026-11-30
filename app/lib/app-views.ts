@@ -7,7 +7,7 @@ export type AppViewState = { view: string; panels: readonly string[] };
 export const calendarViews = ["calendar"] as const;
 export const tasksViews = ["tasks"] as const;
 export const showsViews = ["library", "discover", "profile"] as const;
-export const recipesViews = ["recipes", "favourites", "shopping"] as const;
+export const recipesViews = ["recipes"] as const;
 export const fitnessViews = ["today", "workouts", "progress"] as const;
 export const booksViews = ["library", "discover", "profile"] as const;
 

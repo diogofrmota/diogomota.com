@@ -1,6 +1,6 @@
 "use client";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
-import { useSyncExternalStore } from "react";
+import { createContext, use } from "react";
 import { useAppView } from "@/hooks/useAppView";
 import { apiRequest, type ApiError } from "@/lib/api-request";
 import { titleKey, type MediaType, type TitleSummary } from "@/lib/show-types";
@@ -68,39 +68,11 @@ export function useOpenTitle() {
   };
 }
 
-// The TV Shows | Movies switch of Library and of Discover, each remembered on
-// this device (in memory too, where the browser keeps no storage).
-const typeEvent = "shows-type-change";
-const typesInMemory = new Map<string, MediaType>();
-function readType(key: string): MediaType {
-  try {
-    const stored = localStorage.getItem(`shows-type:${key}`);
-    if (stored === "tv" || stored === "movie") return stored;
-  } catch {}
-  return typesInMemory.get(key) ?? "tv";
-}
-function subscribeType(onChange: () => void) {
-  window.addEventListener(typeEvent, onChange);
-  window.addEventListener("storage", onChange);
-  return () => {
-    window.removeEventListener(typeEvent, onChange);
-    window.removeEventListener("storage", onChange);
-  };
-}
+/** Which of Trackers' tabs this is: Movies (/movies) or TV Shows (/shows). */
+export const ShowsTypeContext = createContext<MediaType>("tv");
 
-/** A view's TV Shows | Movies choice, remembered on this device; TV Shows the first time. */
-export function useRememberedType(key: string): [MediaType, (type: MediaType) => void] {
-  const type = useSyncExternalStore(
-    subscribeType,
-    () => readType(key),
-    () => "tv" as MediaType,
-  );
-  const setType = (next: MediaType) => {
-    typesInMemory.set(key, next);
-    try {
-      localStorage.setItem(`shows-type:${key}`, next);
-    } catch {}
-    window.dispatchEvent(new Event(typeEvent));
-  };
-  return [type, setType];
-}
+/** Movies or TV shows: the tab this is (ShowsApp). */
+export const useShowsType = () => use(ShowsTypeContext);
+
+/** Its base path: /movies or /shows. */
+export const showsPath = (type: MediaType) => (type === "movie" ? "/movies" : "/shows");

@@ -109,7 +109,7 @@ test("multi-year data measurements and quota failure keep pending operations rec
     const started = performance.now();
     await controlled(page, `/${app}`);
     if (app === "fitness") await expect(page.getByRole("button", { name: "250 ml", exact: true })).toBeVisible();
-    else await expect(page.getByRole("button", { name: "Favourite Measured recipe 1", exact: true })).toBeVisible();
+    else await expect(page.getByRole("button", { name: /^Measured recipe 1(?!\d)/ })).toBeVisible();
     metrics[app] = { ...measurements, documentAndRenderMs: performance.now() - started };
   }
   // This snapshot exceeded localStorage in the initial measurement. Verify
@@ -142,7 +142,12 @@ test("multi-year data measurements and quota failure keep pending operations rec
     };
   });
   await context.setOffline(true);
-  await page.getByRole("button", { name: "Favourite Measured recipe 1", exact: true }).click();
+  await page.getByRole("button", { name: /^Measured recipe 1(?!\d)/ }).click();
+  await page.getByRole("dialog", { name: "Measured recipe 1" }).getByRole("button", { name: "Edit" }).click();
+  const form = page.getByRole("dialog", { name: "Edit recipe" });
+  await form.getByLabel("Title").fill("Measured recipe one");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form).toBeHidden();
   await expect
     .poll(() =>
       page.evaluate(() =>
@@ -168,17 +173,13 @@ test("multi-year data measurements and quota failure keep pending operations rec
     contentType: "application/json",
   });
   await page.reload();
-  await expect(page.getByRole("button", { name: "Favourite Measured recipe 1", exact: true })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(page.getByRole("dialog", { name: "Measured recipe one" })).toBeVisible();
   await context.setOffline(false);
   await expect
-    .poll(
-      async () =>
-        (await (await page.request.get("/api/recipes")).json()).data.find(
-          (recipe: { title: string }) => recipe.title === "Measured recipe 1",
-        ).isFavourite,
+    .poll(async () =>
+      (await (await page.request.get("/api/recipes")).json()).data.some(
+        (recipe: { title: string }) => recipe.title === "Measured recipe one",
+      ),
     )
     .toBe(true);
 });

@@ -10,17 +10,18 @@
   margin-inline: auto;
 }
 
+/* Who sees it and the group's settings, one under the other, in the middle. */
 .header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  text-align: center;
 }
 
 .note {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: var(--space-2);
   margin: 0;
   color: var(--muted);
@@ -33,34 +34,12 @@
   height: 1rem;
 }
 
-.settings {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: var(--control-height);
-  padding: 0 var(--space-3);
+/* A pill, as Account settings on home. Two classes, to win over ui.module.css's button whatever the order. */
+.settings.settings {
+  justify-self: center;
+  padding-inline: var(--space-4);
   border-radius: var(--radius-full);
-  color: var(--muted);
   font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  text-decoration: none;
-}
-
-.settings svg {
-  width: var(--icon-md);
-  height: var(--icon-md);
-}
-
-@media (hover: hover) {
-  .settings:hover {
-    background: var(--hover);
-    color: var(--text);
-  }
-}
-
-.settings:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 
 .blocks {

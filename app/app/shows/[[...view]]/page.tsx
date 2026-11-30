@@ -7,7 +7,7 @@ import { showsViews, viewFromParams } from "@/lib/app-views";
 import { findUserById } from "@/lib/users";
 
 // The Shows app. proxy.ts keeps logged-out users out.
-export const metadata: Metadata = { title: "Trackers: Shows", robots: { index: false } };
+export const metadata: Metadata = { title: "Trackers: TV Shows", robots: { index: false } };
 
 export const viewport = appViewport;
 
@@ -30,6 +30,7 @@ export default async function ShowsPage({ params, searchParams }: PageProps<"/sh
   const { username, name, avatarUrl } = user;
   return (
     <ShowsApp
+      type="tv"
       user={{ id, username, name, avatarUrl }}
       theme={user.themePreference}
       initial={initial}

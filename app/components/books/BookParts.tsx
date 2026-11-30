@@ -1,9 +1,8 @@
 "use client";
 import { useId, useState } from "react";
-import { BookIcon, BookmarkIcon, DoneIcon, SearchIcon } from "@/components/common/icons";
+import { BookIcon, BookmarkIcon, DoneIcon } from "@/components/common/icons";
 import { SegmentThumb } from "@/components/common/motion";
 import shows from "@/components/shows/Shows.module.css";
-import { useAppView } from "@/hooks/useAppView";
 import {
   coverUrl,
   shareRead,
@@ -135,17 +134,6 @@ export function ShelfPicker({
         );
       })}
     </div>
-  );
-}
-
-/** A search field look-alike that opens the search panel (Discover, as Shows'). */
-export function SearchLauncher() {
-  const { openPanel } = useAppView();
-  return (
-    <button type="button" className={shows.launcher} data-press="wide" onClick={() => openPanel("search")}>
-      <SearchIcon />
-      <span>Search books by title, author or ISBN</span>
-    </button>
   );
 }
 

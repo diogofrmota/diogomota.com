@@ -23,7 +23,6 @@ export default async function SharedPage() {
   if (!user) notFound();
   const counts: Record<string, [number, string]> = {
     "/tasks": [badges.tasks, plural(badges.tasks, "task due", "tasks due")],
-    "/recipes": [badges.recipes, `${badges.recipes} to buy`],
   };
   const shared = homeApps.find((app) => app.id === "shared")!;
   const blocks: GridApp[] = appsOf(shared).map((app) => {

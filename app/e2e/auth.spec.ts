@@ -145,7 +145,8 @@ test("logged out, the apps and Account send home, with the app's login prompt, a
   for (const [path, app] of [
     ["/shows/discover", "Shows"],
     ["/fitness/progress", "Fitness"],
-    ["/recipes/shopping", "Recipes"],
+    ["/recipes", "Recipes"],
+    ["/movies/discover", "Shows"],
   ]) {
     await page.goto(path);
     await expect(page).toHaveURL(`/?${next(path)}`);

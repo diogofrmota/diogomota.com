@@ -166,19 +166,21 @@ test("a friend's profile has what you both want to watch", async ({ page, browse
   }
 });
 
-test("Discover remembers TV Shows or Movies on this device, and loads its sections as they come near", async ({
+test("Movies and TV Shows are Trackers' tabs, in the URL, and Discover loads its sections as they come near", async ({
   page,
 }) => {
   await openShows(page);
-  // With a title, so the Library has its switch too (and not the guide).
+  // With a title, so the Library shows its sections (and not the guide).
   await add(page, harbor, "watching");
   await tab(page, "Discover").click();
   await typeSwitch(page, "Movies").click();
+  await expect(page).toHaveURL("/movies/discover");
   await page.reload();
-  await expect(typeSwitch(page, "Movies")).toHaveAttribute("aria-pressed", "true");
-  // Library has its own.
+  await expect(typeSwitch(page, "Movies")).toHaveAttribute("aria-current", "page");
+  // Its Library is of movies.
   await tab(page, "Library").click();
-  await expect(typeSwitch(page, "TV Shows")).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL("/movies");
+  await expect(section(page, "Watching")).toHaveText(/not watching any movies yet/);
   // The last section only loads once scrolled to.
   await tab(page, "Discover").click();
   const last = section(page, "Science Fiction");

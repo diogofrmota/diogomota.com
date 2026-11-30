@@ -4,14 +4,11 @@ import { expect, newUser, signUp, test } from "./fixtures";
 import { otherPerson } from "./shows";
 
 // The Recipes app (/recipes): a recipe's form and page, its ingredients scaled
-// to the servings chosen, photos, tags, search and favourites, the shopping
-// list (from a recipe's ingredients, ticked off, cleared with Undo) and the
+// to the servings chosen, photos, tags and search, all on one page, and the
 // API's rules: only your group's recipes (Shared, docs/decisions/0023),
 // shared by its two people, and what it refuses.
 
-const tab = (page: Page, view: "Recipes" | "Favourites" | "Shopping") =>
-  page.getByRole("navigation", { name: "Recipes", exact: true }).getByRole("button", { name: view, exact: true });
-const cards = (page: Page) => page.getByRole("main").getByRole("list", { name: /^(Recipes|Favourites)$/ });
+const cards = (page: Page) => page.getByRole("main").getByRole("list", { name: "Recipes", exact: true });
 const cardTitles = (page: Page) => cards(page).locator("li > button:first-child [class*='cardTitle']");
 
 /** Signs up, then creates a group, whose Recipes it is, from the welcome Recipes shows without one. */
@@ -20,7 +17,9 @@ async function openRecipes(page: Page) {
   await expect(page).toHaveURL("/recipes");
   await expect(page.getByRole("heading", { name: "Shared", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Create a group" }).click();
-  await expect(page.getByRole("navigation", { name: "Recipes", exact: true }).getByRole("button")).toHaveCount(3);
+  await expect(page.getByRole("heading", { name: "Your recipes, in one place" })).toBeVisible();
+  // One page: no tab bar.
+  await expect(page.getByRole("navigation", { name: "Recipes", exact: true })).toHaveCount(0);
 }
 
 const photo = (color: string, width = 1200, height = 900) =>
@@ -127,7 +126,7 @@ test("a new recipe: its form, then its page, with the ingredients scaled and a p
   await expect(page.getByText("1 recipe", { exact: true })).toBeVisible();
 });
 
-test("tags, search and sort find a recipe; a favourite is a tap; Edit changes it", async ({ page }) => {
+test("tags, search and sort find a recipe; Edit changes it", async ({ page }) => {
   await openRecipes(page);
   for (const recipe of [
     { title: "Lentil soup", tags: ["Dinner", "Vegan"], ingredients: ["200 g red lentils", "1 onion"] },
@@ -164,21 +163,15 @@ test("tags, search and sort find a recipe; a favourite is a tap; Edit changes it
   await page.getByRole("combobox", { name: "Sort" }).selectOption("az");
   await expect(cardTitles(page)).toHaveText(["Chilli", "Crème brûlée", "Lentil soup"]);
 
-  // A favourite, from its card: in Favourites at once, and on the server.
-  const favourited = page.waitForResponse((r) => r.request().method() === "PATCH");
-  await page.getByRole("button", { name: "Favourite Chilli" }).click();
-  await expect(page.getByRole("button", { name: "Favourite Chilli" })).toHaveAttribute("aria-pressed", "true");
-  expect((await favourited).ok()).toBe(true);
-  await tab(page, "Favourites").click();
-  await expect(page).toHaveURL("/recipes/favourites");
-  await expect(cardTitles(page)).toHaveText(["Chilli"]);
+  // No favourites: no heart on a card.
+  await expect(page.getByRole("button", { name: "Favourite Chilli" })).toHaveCount(0);
 
   // Edit: a new title, and it serves 6.
   await cards(page)
     .getByRole("button", { name: /^Chilli/ })
     .click();
   const chilli = page.getByRole("dialog", { name: "Chilli" });
-  await expect(chilli.getByRole("button", { name: "Favourite", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(chilli.getByRole("button", { name: "Favourite", exact: true })).toHaveCount(0);
   await chilli.getByRole("button", { name: "Edit" }).click();
   const form = page.getByRole("dialog", { name: "Edit recipe" });
   await expect(form.getByLabel(/^Ingredients/)).toHaveValue("500 g beef");
@@ -197,7 +190,7 @@ test("tags, search and sort find a recipe; a favourite is a tap; Edit changes it
   await expect(page.getByRole("dialog", { name: "Beef chilli" })).toContainText("Serves 6");
 });
 
-test("the shopping list: a recipe's ingredients scaled, typed lines, ticked off and cleared with Undo", async ({
+test("old links to Favourites and the shopping list open the recipes; a recipe has no shopping list", async ({
   page,
 }) => {
   await openRecipes(page);
@@ -206,85 +199,20 @@ test("the shopping list: a recipe's ingredients scaled, typed lines, ticked off 
     servings: 2,
     ingredients: ["For the batter:", "100 g flour", "1 egg", "150 ml milk"],
   });
+  for (const path of ["/recipes/favourites", "/recipes/shopping"]) {
+    await page.goto(path);
+    await expect(page).toHaveURL("/recipes");
+    await expect(cardTitles(page)).toHaveText(["Pancakes"]);
+  }
   await page.goto(`/recipes?p=recipe:${id}`);
   const recipe = page.getByRole("dialog", { name: "Pancakes" });
   await recipe.getByRole("button", { name: "More servings" }).click();
-  await recipe.getByRole("button", { name: "More servings" }).click();
-
-  // All of them ticked to start with (not the heading): the egg is in the fridge.
-  await recipe.getByRole("button", { name: "Add to shopping list" }).click();
-  const boxes = recipe.getByRole("checkbox");
-  await expect(boxes).toHaveCount(3);
-  await recipe.getByRole("checkbox", { name: "2 egg" }).uncheck();
-  const added = page.waitForResponse(
-    (r) => r.url().endsWith("/api/recipes/shopping") && r.request().method() === "POST",
-  );
-  await recipe.getByRole("button", { name: "Add 2 items to the list" }).click();
-  await expect(recipe.getByRole("status").filter({ hasText: "Added" })).toHaveText(
-    "Added 2 items to your shopping list. Open it",
-  );
-  expect((await added).status()).toBe(201);
-  await recipe.getByRole("button", { name: "Open it" }).click();
-  await expect(recipe).toBeHidden();
-  await expect(page).toHaveURL("/recipes/shopping");
-
-  const toBuy = page.getByRole("list", { name: "To buy" }).getByRole("listitem");
-  await expect(toBuy).toHaveCount(2);
-  await expect(toBuy.nth(0)).toContainText("200 g flour");
-  await expect(toBuy.nth(1)).toContainText("300 ml milk");
-  await expect(toBuy.nth(0).getByRole("button", { name: "From Pancakes" })).toBeVisible();
-
-  // Typed in.
-  const typed = page.waitForResponse(
-    (r) => r.url().endsWith("/api/recipes/shopping") && r.request().method() === "POST",
-  );
-  await page.getByLabel("Add an item").fill("Lemons");
-  await page.getByLabel("Add an item").press("Enter");
-  await expect(toBuy).toHaveCount(3);
-  await expect(page.getByRole("heading", { name: "To buy (3)" })).toBeVisible();
-  expect((await typed).ok()).toBe(true);
-
-  // Home counts what is left to buy: on Shared's icon, added up, and on Recipes' block in Shared.
-  await page.goto("/");
-  const shared = page.getByRole("main").getByRole("link", { name: /^Shared/ });
-  await expect(shared).toHaveAccessibleName("Shared, 3 waiting");
-  await shared.click();
-  await expect(page).toHaveURL("/shared");
-  await expect(page.getByRole("main").getByRole("listitem").filter({ hasText: "Recipes" })).toContainText("3 to buy");
-  await page.goto("/recipes/shopping");
-
-  // Ticked off: under Ticked off, and not counted.
-  const ticked = page.waitForResponse((r) => r.request().method() === "PATCH");
-  await page.getByRole("checkbox", { name: "Lemons" }).check();
-  await expect(page.getByRole("heading", { name: "To buy (2)" })).toBeVisible();
-  await expect(page.getByRole("list", { name: "Ticked off" }).getByRole("listitem")).toHaveText(["Lemons"]);
-  expect((await ticked).ok()).toBe(true);
-
-  // Clear ticked waits for its Undo: undone, then let go.
-  await page.getByRole("button", { name: "Clear ticked" }).click();
-  await expect(page.getByRole("list", { name: "Ticked off" })).toBeHidden();
-  await page
-    .getByRole("status")
-    .filter({ hasText: "Cleared 1 ticked item" })
-    .getByRole("button", { name: "Undo" })
-    .click();
-  await expect(page.getByRole("list", { name: "Ticked off" }).getByRole("listitem")).toHaveText(["Lemons"]);
-  const cleared = page.waitForResponse((r) => r.url().endsWith("/api/recipes/shopping/remove"));
-  await page.getByRole("button", { name: "Clear ticked" }).click();
-  expect((await cleared).ok()).toBe(true);
-  const items = async () => (await (await page.request.get("/api/recipes/shopping")).json()).data;
-  expect(await items()).toEqual([
-    expect.objectContaining({ text: "200 g flour", recipeId: id, isChecked: false }),
-    expect.objectContaining({ text: "300 ml milk", recipeId: id, isChecked: false }),
-  ]);
-
-  // A line's recipe opens from it; a line deleted waits for its Undo too.
-  await toBuy.nth(1).getByRole("button", { name: "From Pancakes" }).click();
-  await expect(page.getByRole("dialog", { name: "Pancakes" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Delete 200 g flour" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Deleted “200 g flour”" })).toBeVisible();
-  await expect(toBuy).toHaveCount(1);
+  await expect(recipe.getByText("200 g flour")).toBeVisible();
+  await expect(recipe.getByRole("button", { name: "Add to shopping list" })).toHaveCount(0);
+  await expect(recipe.getByRole("checkbox")).toHaveCount(0);
+  // Nothing to buy on home or on Shared's Recipes block.
+  await page.goto("/shared");
+  await expect(page.getByRole("main").getByRole("listitem").filter({ hasText: "Recipes" })).not.toContainText("to buy");
 });
 
 test("deleting a recipe closes it with Undo, then deletes it and its photos; photos can be the cover or go", async ({
@@ -418,7 +346,7 @@ test("the API: only your group's recipes and photos, and what it refuses @smoke"
   expect((await request.get("/api/recipes")).status()).toBe(401);
 });
 
-test("a group's two people share its recipes, their photos and one shopping list", async ({ page, browser }) => {
+test("a group's two people share its recipes and their photos", async ({ page, browser }) => {
   await openRecipes(page);
   const soup = await createRecipe(page.request, { title: "Carrot soup", ingredients: ["4 carrots"] });
   expect((await addPhoto(page.request, soup.id)).status()).toBe(201);
@@ -448,6 +376,4 @@ test("a group's two people share its recipes, their photos and one shopping list
   }
   await page.reload();
   await expect(cardTitles(page)).toHaveText(["Carrot and ginger soup"]);
-  await tab(page, "Shopping").click();
-  await expect(page.getByRole("checkbox", { name: "4 carrots" })).toBeVisible();
 });
