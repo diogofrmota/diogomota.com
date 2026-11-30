@@ -173,7 +173,8 @@ test("multi-year data measurements and quota failure keep pending operations rec
     contentType: "application/json",
   });
   await page.reload();
-  await expect(page.getByRole("dialog", { name: "Measured recipe one" })).toBeVisible();
+  // The change waiting offline, after a reload: on the recipe's card.
+  await expect(page.getByRole("button", { name: /^Measured recipe one/ })).toBeVisible();
   await context.setOffline(false);
   await expect
     .poll(async () =>
@@ -407,9 +408,9 @@ test("an acknowledged write leaving its view is drained before another journal o
   await page.getByRole("button", { name: "250 ml", exact: true }).click();
   await received;
   await page.getByRole("banner").getByRole("link", { name: "Home", exact: true }).click();
-  // Books is Trackers' other tab: Trackers on home opens on Shows.
+  // Books is one of Trackers' tabs: Trackers on home opens on Movies.
   await page.getByRole("main").getByRole("link", { name: "Trackers", exact: true }).click();
-  await expect(page).toHaveURL("/shows");
+  await expect(page).toHaveURL("/movies");
   await page.locator('main a[href="/books"]').click();
   await expect(page).toHaveURL("/books");
   release();
