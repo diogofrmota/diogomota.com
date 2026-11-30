@@ -973,16 +973,20 @@
   max-width: 60rem;
   margin-inline: auto;
 }
+/* It reaches 20rem above the page's top too, out of reach of scrolling: where
+   a browser still bounces when pulled past the top (overscroll-behavior isn't
+   honoured everywhere), the poster's blur shows there, not the bare panel. Seen
+   from the top: solid for its first 5rem, then fading out by 20rem, as before. */
 .titleBackdrop {
   position: absolute;
-  top: 0;
+  top: -20rem;
   left: 0;
   right: 0;
   z-index: -1;
-  height: 20rem;
+  height: 40rem;
   overflow: hidden;
   pointer-events: none;
-  mask-image: linear-gradient(to bottom, #000 25%, transparent);
+  mask-image: linear-gradient(to bottom, #000 62.5%, transparent);
 }
 .titleBackdrop img {
   width: 100%;
