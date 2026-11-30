@@ -33,9 +33,6 @@
   color: var(--muted);
   font-weight: var(--weight-medium);
   text-decoration: none;
-  transition:
-    background var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out);
 }
 
 .section[aria-current="page"] {
