@@ -1,7 +1,6 @@
 "use client";
 import { AppShell } from "@/components/common/AppShell";
 import { CompassIcon, LibraryIcon, UserIcon } from "@/components/common/icons";
-import { QueryProvider } from "@/components/common/QueryProvider";
 import { SectionTabs } from "@/components/common/SectionTabs";
 import { useAppView } from "@/hooks/useAppView";
 import type { AppViewState } from "@/lib/app-views";
@@ -11,7 +10,6 @@ import type { Theme } from "@/lib/themes";
 import { FriendProfile } from "@/components/social/FriendProfile";
 import { Profile } from "@/components/social/Profile";
 import { Discover } from "./Discover";
-import { LibraryProvider, setupShows } from "./library";
 import { QuickActions } from "./QuickActions";
 import { showsPath, ShowsTypeContext } from "./shows-data";
 import { TitleDialog } from "./TitleDialog";
@@ -46,7 +44,6 @@ export function ShowsApp({
   user,
   theme,
   initial,
-  version,
   profileId,
 }: {
   /** Movies (/movies) or TV shows (/shows). */
@@ -54,7 +51,6 @@ export function ShowsApp({
   user: Named & { id: string; avatarUrl: string | null };
   theme: Theme;
   initial: AppViewState;
-  version: string;
   /** A friend's profile (/shows/profile/id), in the app's frame. */
   profileId?: string;
 }) {
@@ -77,38 +73,34 @@ export function ShowsApp({
   const basePath = showsPath(type);
   return (
     <ShowsTypeContext value={type}>
-      <QueryProvider app="shows" userId={user.id} version={version} setup={setupShows}>
-        <LibraryProvider>
-          <AppShell
-            name="Shows"
-            title="Trackers"
-            sections={
-              <SectionTabs
-                of="trackers"
-                current={basePath}
-                sameViews={{ parts: ["/movies", "/shows"], first: "library" }}
-              />
-            }
-            basePath={basePath}
-            initial={initial}
-            username={user.username}
-            avatarUrl={user.avatarUrl}
-            theme={theme}
-            tabs={[
-              { id: "library", label: "Library", icon: <LibraryIcon />, view: <Watchlist /> },
-              { id: "discover", label: "Discover", icon: <CompassIcon />, view: <Discover /> },
-              {
-                id: "profile",
-                label: "Profile",
-                icon: <UserIcon />,
-                view: <MyProfile username={user.username} />,
-              },
-            ]}
-          >
-            <Panels />
-          </AppShell>
-        </LibraryProvider>
-      </QueryProvider>
+      <AppShell
+        name="Shows"
+        title="Trackers"
+        sections={
+          <SectionTabs
+            of="trackers"
+            current={basePath}
+            sameViews={{ parts: ["/movies", "/shows"], first: "library" }}
+          />
+        }
+        basePath={basePath}
+        initial={initial}
+        username={user.username}
+        avatarUrl={user.avatarUrl}
+        theme={theme}
+        tabs={[
+          { id: "library", label: "Library", icon: <LibraryIcon />, view: <Watchlist /> },
+          { id: "discover", label: "Discover", icon: <CompassIcon />, view: <Discover /> },
+          {
+            id: "profile",
+            label: "Profile",
+            icon: <UserIcon />,
+            view: <MyProfile username={user.username} />,
+          },
+        ]}
+      >
+        <Panels />
+      </AppShell>
     </ShowsTypeContext>
   );
 }

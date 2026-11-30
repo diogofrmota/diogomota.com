@@ -28,13 +28,5 @@ export default async function ShowsPage({ params, searchParams }: PageProps<"/sh
   if (!user) notFound();
 
   const { username, name, avatarUrl } = user;
-  return (
-    <ShowsApp
-      type="tv"
-      user={{ id, username, name, avatarUrl }}
-      theme={user.themePreference}
-      initial={initial}
-      version={process.env.APP_VERSION ?? "dev"}
-    />
-  );
+  return <ShowsApp type="tv" user={{ id, username, name, avatarUrl }} theme={user.themePreference} initial={initial} />;
 }

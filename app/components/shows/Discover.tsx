@@ -145,9 +145,8 @@ export function SearchField({
 }
 
 // TMDB's titles matching what is typed, of the tab's type.
-function SearchResults({ type, text }: { type: MediaType; text: string }) {
+function SearchResults({ type, text, debounced }: { type: MediaType; text: string; debounced: string }) {
   const openTitle = useOpenTitle();
-  const debounced = useDebounced(text, debounceMs);
   const { data, error, loading, retry } = useShowsData<TitleSummary[]>(
     debounced ? `/discover/search?q=${encodeURIComponent(debounced)}` : null,
   );
@@ -187,6 +186,8 @@ export function Discover() {
   const type = useShowsType();
   const [query, setQuery] = useState("");
   const text = query.trim().replace(/\s+/g, " ");
+  // Searched once typing pauses: from here, which is there before the first letter.
+  const debounced = useDebounced(text, debounceMs);
   // For You is made from the library's titles of this type: none, no section.
   const { items } = useLibrary();
   const forYou = !!items?.some((item) => item.type === type);
@@ -200,7 +201,7 @@ export function Discover() {
         <SearchField label={`Search ${kind}`} placeholder={`Search ${kind}`} value={query} onChange={setQuery} />
       </div>
       {text ? (
-        <SearchResults type={type} text={text} />
+        <SearchResults type={type} text={text} debounced={debounced} />
       ) : (
         sections.map((section) => (
           <Section key={section.id} type={type} section={section.id} heading={section.heading} />

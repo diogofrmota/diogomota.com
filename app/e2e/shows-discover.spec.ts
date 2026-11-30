@@ -171,6 +171,7 @@ test("Discover shows TMDB's lists, three genres and Added by Friends, for TV sho
     if (url.includes("/api/shows/")) requests.push(new URL(url).pathname);
   });
   await typeSwitch(page, "TV Shows").click();
+  await expect(typeSwitch(page, "TV Shows")).toHaveAttribute("aria-current", "page");
   await expect(cardButtons(grid(page, "Top Rated TV shows"))).toHaveCount(20);
   await expect(cardButtons(grid(page, "Popular TV shows"))).toHaveCount(20);
   await expect(section(page, "Added by Friends")).toContainText("No TV shows from friends yet.");
@@ -242,8 +243,8 @@ test("search is typed into Discover's own field (not the top bar, no popup), wai
   await expect.poll(() => searches.filter((q) => q === "tmdb-down").length).toBe(2);
   await expect(alert).toContainText("TMDB isn't answering right now.");
 
-  // Escape clears it, and Discover's lists are back.
-  await page.keyboard.press("Escape");
+  // Escape in it clears it, and Discover's lists are back.
+  await input.press("Escape");
   await expect(input).toHaveValue("");
   await expect(results).toHaveCount(0);
   await expect(page.getByRole("main").getByRole("heading", { name: "Trending This Week" })).toBeVisible();
@@ -318,6 +319,7 @@ test.describe("on a phone", () => {
     await expect(detail).toBeHidden();
 
     await typeSwitch(page, "Movies").tap();
+    await expect(typeSwitch(page, "Movies")).toHaveAttribute("aria-current", "page");
     await card(grid(page, "Top Rated movies"), "Paper Moons").tap();
     const movie = page.getByRole("dialog", { name: "Paper Moons" });
     await expect(movie).toContainText("Movie · 1994 · ★ 8.9");
@@ -519,6 +521,7 @@ test("For You recommends titles like the ones in the library, leaving out the on
 
   // No movies in the library: no For You for movies, until one is added.
   await typeSwitch(page, "Movies").click();
+  await expect(typeSwitch(page, "Movies")).toHaveAttribute("aria-current", "page");
   await expect(cardButtons(grid(page, "Popular movies"))).toHaveCount(20);
   await expect(section(page, "For You")).toHaveCount(0);
   await card(grid(page, "Popular movies"), "Northern Line").click();
@@ -578,6 +581,7 @@ test("Added by Friends shows the titles in accepted friends' libraries", async (
     "Harbor Lights, 2021, rated 7.8 out of 10",
   );
   await typeSwitch(page, "Movies").click();
+  await expect(typeSwitch(page, "Movies")).toHaveAttribute("aria-current", "page");
   await loadSections(page);
   await expect(cardButtons(grid(friendsSection, "Added by Friends movies"))).toHaveText([
     /Northern Line/,

@@ -411,6 +411,7 @@ test("the Library starts with a welcome, fills up from Discover, and Trackers' M
 
   // An empty section's link goes to Discover.
   await typeSwitch(page, "Movies").click();
+  await expect(typeSwitch(page, "Movies")).toHaveAttribute("aria-current", "page");
   await section(page, "Watching").getByRole("button", { name: "explore Discover!" }).click();
   await expect(viewHeading(page)).toHaveText("Discover");
 });

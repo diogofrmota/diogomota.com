@@ -23,12 +23,6 @@ export default async function MoviesPage({ params, searchParams }: PageProps<"/m
 
   const { username, name, avatarUrl } = user;
   return (
-    <ShowsApp
-      type="movie"
-      user={{ id, username, name, avatarUrl }}
-      theme={user.themePreference}
-      initial={initial}
-      version={process.env.APP_VERSION ?? "dev"}
-    />
+    <ShowsApp type="movie" user={{ id, username, name, avatarUrl }} theme={user.themePreference} initial={initial} />
   );
 }

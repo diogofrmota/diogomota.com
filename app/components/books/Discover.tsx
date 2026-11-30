@@ -18,9 +18,8 @@ const debounceMs = 400;
 
 // Books on Open Library by title, author or ISBN, as cards with + to put one
 // on a shelf; and, for one it doesn't have, Add a book yourself.
-function SearchResults({ text }: { text: string }) {
+function SearchResults({ text, debounced }: { text: string; debounced: string }) {
   const { openPanel } = useAppView();
-  const debounced = useDebounced(text, debounceMs);
   const search = useBookSearch(debounced);
   const searched = debounced.length >= 2;
   // Typed, but not searched yet: the skeleton meanwhile.
@@ -90,6 +89,8 @@ function ListSection({ list }: { list: BookList }) {
 export function Discover() {
   const [query, setQuery] = useState("");
   const text = query.trim().replace(/\s+/g, " ");
+  // Searched once typing pauses: from here, which is there before the first letter.
+  const debounced = useDebounced(text, debounceMs);
   return (
     <div className={shows.view}>
       {/* The Discover tab shows which view this is. */}
@@ -103,7 +104,11 @@ export function Discover() {
           maxLength={200}
         />
       </div>
-      {text ? <SearchResults text={text} /> : bookLists.map((list) => <ListSection key={list} list={list} />)}
+      {text ? (
+        <SearchResults text={text} debounced={debounced} />
+      ) : (
+        bookLists.map((list) => <ListSection key={list} list={list} />)
+      )}
       <OpenLibraryAttribution />
     </div>
   );

@@ -26,7 +26,9 @@ test("Books shelves and panels @smoke", async ({ page }) => {
   await expect(page).toHaveURL("/books");
   await expect(page.getByRole("heading", { name: "Start by discovering books!" })).toBeVisible();
   await checkView(page, "Books empty library");
-  await tab(page, "Discover").click();
+  const booksTab = (view: string) =>
+    page.getByRole("navigation", { name: "Books", exact: true }).getByRole("button", { name: view, exact: true });
+  await booksTab("Discover").click();
   await page.getByRole("main").getByRole("searchbox", { name: "Search books" }).fill("a book");
   const search = page.getByRole("main").getByRole("region", { name: "Search results" });
   await expect(search.getByRole("button", { name: "Add a book yourself" })).toBeVisible();
@@ -41,7 +43,7 @@ test("Books shelves and panels @smoke", async ({ page }) => {
   await checkView(page, "Books add a book");
   await form.getByRole("button", { name: "Save", exact: true }).click();
   await expect(form).toBeHidden();
-  await tab(page, "Library").click();
+  await booksTab("Library").click();
   await expect(page.getByText("75 of 300 pages · 25%")).toBeVisible();
   await checkView(page, "Books library");
 

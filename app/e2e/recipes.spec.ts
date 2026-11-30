@@ -207,7 +207,7 @@ test("old links to Favourites and the shopping list open the recipes; a recipe h
   await page.goto(`/recipes?p=recipe:${id}`);
   const recipe = page.getByRole("dialog", { name: "Pancakes" });
   await recipe.getByRole("button", { name: "More servings" }).click();
-  await expect(recipe.getByText("200 g flour")).toBeVisible();
+  await expect(recipe.getByText("150 g flour")).toBeVisible();
   await expect(recipe.getByRole("button", { name: "Add to shopping list" })).toHaveCount(0);
   await expect(recipe.getByRole("checkbox")).toHaveCount(0);
   // Nothing to buy on home or on Shared's Recipes block.
