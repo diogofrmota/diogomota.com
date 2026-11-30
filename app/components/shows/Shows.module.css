@@ -1640,8 +1640,11 @@ div.people {
   margin: 1.25rem 0 0.5rem;
   font-size: var(--text-md);
 }
+/* One column no wider than the form: an auto one would grow to the field's
+   own width, pushing Send request past a phone's edge. */
 .addFriend {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.4rem;
   max-width: 36rem;
   margin-bottom: 1rem;
