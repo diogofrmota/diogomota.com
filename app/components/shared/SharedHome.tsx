@@ -53,7 +53,7 @@ export function SharedHome({
             <div className={styles.header}>
               <p className={styles.note}>
                 <LockIcon />
-                Private group: only you and your partner.
+                Private group, data stored is encrypted.
               </p>
               <Link href="/couples" className={`${ui.button} ${styles.settings}`}>
                 <LinkPending icon={<SettingsIcon />} />

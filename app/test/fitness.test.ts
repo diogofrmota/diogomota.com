@@ -26,6 +26,7 @@ import {
   runRecords,
   setsLine,
   tickLabels,
+  trainingDone,
   weekStats,
   workoutFromRoutine,
   workoutLine,
@@ -139,6 +140,15 @@ describe("a workout", () => {
     expect(workoutLine(w)).toBe("2 exercises · 3 of 5 sets · 960 kg");
     expect(workoutLine(workout("2026-11-17", [["Plank", [done(null, 1)]]]))).toBe("1 exercise · 1 set");
     expect(workoutLine(workout("2026-11-17", []))).toBe("No exercises yet");
+  });
+
+  test("a day's training is done with a workout finished (every set done) or a run", () => {
+    const halfway = workout("2026-11-17", [["Bench press", [done(60, 8), planned(60, 8)]]]);
+    const finished = workout("2026-11-17", [["Bench press", [done(60, 8), done(60, 8)]]]);
+    expect(trainingDone([], [])).toBe(false);
+    expect(trainingDone([halfway, workout("2026-11-17", [])], [])).toBe(false);
+    expect(trainingDone([halfway, finished], [])).toBe(true);
+    expect(trainingDone([], [run("2026-11-17", 5000, 1500)])).toBe(true);
   });
 
   test("the last time an exercise was done: the latest earlier workout with a set done of it", () => {
@@ -342,11 +352,9 @@ describe("the Fitness API's schemas", () => {
   test("a run, a supplement, a day and the goals", () => {
     expect(runCreate.safeParse({ date: "2026-11-17", distanceM: 5200, durationS: 1710 }).success).toBe(true);
     expect(runCreate.safeParse({ date: "2026-11-17", distanceM: 5, durationS: 1710 }).success).toBe(false);
-    expect(supplementCreate.safeParse({ name: "Creatine", dose: "  5   g " }).data).toEqual({
-      name: "Creatine",
-      dose: "5 g",
-    });
-    expect(supplementCreate.safeParse({ name: "Vitamin D" }).data).toEqual({ name: "Vitamin D", dose: "" });
+    // A dose, from an older version's change still waiting to be sent, is left out.
+    expect(supplementCreate.safeParse({ name: "  Creatine ", dose: "5 g" }).data).toEqual({ name: "Creatine" });
+    expect(supplementCreate.safeParse({ name: "Vitamin D" }).data).toEqual({ name: "Vitamin D" });
     expect(dayPatch.safeParse({ weightKg: 78.44, steps: null }).data).toEqual({ weightKg: 78.4, steps: null });
     expect(dayPatch.safeParse({ weightKg: 15 }).success).toBe(false);
     expect(dayPatch.safeParse({ waterMl: 250.5 }).success).toBe(false);

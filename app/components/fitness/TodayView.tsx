@@ -31,12 +31,14 @@ import {
   roundTo,
   runLine,
   shortDate,
+  stepAmounts,
+  trainingDone,
   waterAmounts,
   workoutLine,
   type FitnessData,
 } from "@/lib/fitness-types";
 import { supplementUndoId, useFitness } from "./fitness-data";
-import { CardHeader, ChangeError, GoalBar, LoadError, Skeleton } from "./parts";
+import { CardHeader, ChangeError, FoldButton, FoldedCard, GoalBar, LoadError, Skeleton, useFold } from "./parts";
 import styles from "./Fitness.module.css";
 
 /** The day shown, with ‹ and › to the one before and after (not past today), and Back to today. */
@@ -81,7 +83,11 @@ function Training({ day, data }: { day: string; data: FitnessData }) {
   const workouts = data.workouts.filter((workout) => workout.date === day && !hidden.has(workout.id));
   const runs = data.runs.filter((run) => run.date === day && !hidden.has(run.id));
   return (
-    <section className={`${styles.card} ${styles.wideCard}`} aria-labelledby={id}>
+    <section
+      className={`${styles.card} ${styles.wideCard}`}
+      data-done={trainingDone(workouts, runs) || undefined}
+      aria-labelledby={id}
+    >
       <CardHeader id={id} icon={<DumbbellIcon />} title="Training" />
       {workouts.length || runs.length ? (
         <ul className={styles.rows}>
@@ -151,7 +157,7 @@ function Water({ day, data }: { day: string; data: FitnessData }) {
   const goal = data.goals.waterMl;
   const [glass] = waterAmounts;
   return (
-    <section className={styles.card} aria-labelledby={id}>
+    <section className={styles.card} data-done={water >= goal || undefined} aria-labelledby={id}>
       <CardHeader id={id} icon={<DropIcon />} title="Water" action={<GoalButton>Goal {formatMl(goal)}</GoalButton>} />
       <p className={styles.amount}>
         <data className={styles.big} value={water}>
@@ -262,14 +268,19 @@ function Entry({
   );
 }
 
-/** Steps: the day's, against the goal, typed in (from the phone's own count). */
+/**
+ * Steps: the day's, against the goal, with a short or a longer walk more (or
+ * less) a tap away, or typed in (from the phone's own count).
+ */
 function Steps({ day, data }: { day: string; data: FitnessData }) {
   const { updateDay } = useFitness();
   const id = useId();
   const steps = dayOf(data.days, day).steps;
+  const count = steps ?? 0;
   const goal = data.goals.steps;
+  const [walk] = stepAmounts;
   return (
-    <section className={styles.card} aria-labelledby={id}>
+    <section className={styles.card} data-done={count >= goal || undefined} aria-labelledby={id}>
       <CardHeader
         id={id}
         icon={<StepsIcon />}
@@ -282,7 +293,30 @@ function Steps({ day, data }: { day: string; data: FitnessData }) {
         </data>{" "}
         <span className={styles.of}>of {formatNumber(goal)}</span>
       </p>
-      <GoalBar value={steps ?? 0} goal={goal} />
+      <GoalBar value={count} goal={goal} />
+      <div className={styles.buttonRow}>
+        <Button
+          aria-label={`${formatNumber(walk)} steps less`}
+          disabled={count <= 0}
+          onClick={() => updateDay(day, (d) => ({ steps: Math.max(0, (d.steps ?? 0) - walk) }))}
+        >
+          <MinusIcon />
+        </Button>
+        {stepAmounts.map((more) => (
+          <Button
+            key={more}
+            aria-label={`${formatNumber(more)} steps`}
+            disabled={count + more > fitnessLimits.steps}
+            onClick={(event) => {
+              if (count < goal && count + more >= goal) successPulse(event.currentTarget);
+              updateDay(day, (d) => ({ steps: Math.min(fitnessLimits.steps, (d.steps ?? 0) + more) }));
+            }}
+          >
+            <PlusIcon />
+            {formatNumber(more)}
+          </Button>
+        ))}
+      </div>
       <Entry
         key={`${day}:${steps}`}
         label="Steps"
@@ -290,8 +324,8 @@ function Steps({ day, data }: { day: string; data: FitnessData }) {
         placeholder="Steps walked"
         inputMode="numeric"
         read={(text) => {
-          const count = parseCount(text);
-          return count !== null && count <= fitnessLimits.steps ? count : null;
+          const typed = parseCount(text);
+          return typed !== null && typed <= fitnessLimits.steps ? typed : null;
         }}
         invalid={`Enter the steps as a whole number, up to ${formatNumber(fitnessLimits.steps)}.`}
         onSave={(value) => updateDay(day, () => ({ steps: value }))}
@@ -300,16 +334,39 @@ function Steps({ day, data }: { day: string; data: FitnessData }) {
   );
 }
 
-/** Body weight: the day's, and the change since the last weigh-in; typed in kg. */
+/**
+ * Body weight: the day's, and the change since the last weigh-in; typed in kg.
+ * Once logged, the card folds to a line, green: the weight, and the change, red
+ * up and green down.
+ */
 function BodyWeight({ day, data }: { day: string; data: FitnessData }) {
   const { updateDay, today } = useFitness();
   const id = useId();
   const weight = dayOf(data.days, day).weightKg;
   const previous = previousWeight(data.days, day);
   const change = weight !== null && previous ? Math.round((weight - previous.weightKg) * 10) / 10 : null;
+  const fold = useFold(weight !== null);
+  if (fold.folded)
+    return (
+      <FoldedCard id={id} icon={<ScaleIcon />} title="Body weight" toggle={fold.toggle} onOpen={fold.unfold}>
+        <span className={styles.foldedAmount}>{formatKg(weight!)}</span>
+        {change !== null && (
+          <span className={styles.change} data-direction={change > 0 ? "up" : change < 0 ? "down" : undefined}>
+            {change > 0 ? "+" : change < 0 ? "−" : "±"}
+            {formatKg(Math.abs(change))}
+            <span className={ui.srOnly}> since {shortDate(previous!.date, today)}</span>
+          </span>
+        )}
+      </FoldedCard>
+    );
   return (
-    <section className={styles.card} aria-labelledby={id}>
-      <CardHeader id={id} icon={<ScaleIcon />} title="Body weight" />
+    <section className={styles.card} data-done={weight !== null || undefined} aria-labelledby={id}>
+      <CardHeader
+        id={id}
+        icon={<ScaleIcon />}
+        title="Body weight"
+        action={fold.open && <FoldButton toggle={fold.toggle} onFold={fold.fold} />}
+      />
       <p className={styles.amount}>
         <data className={styles.big} value={weight ?? ""}>
           {weight === null ? "–" : formatNumber(weight)}
@@ -341,7 +398,10 @@ function BodyWeight({ day, data }: { day: string; data: FitnessData }) {
             : null;
         }}
         invalid={`Enter a weight from ${fitnessLimits.bodyWeightMin} to ${fitnessLimits.bodyWeightMax} kg, like 78.4.`}
-        onSave={(value) => updateDay(day, () => ({ weightKg: value === null ? null : Math.round(value * 10) / 10 }))}
+        onSave={(value) => {
+          updateDay(day, () => ({ weightKg: value === null ? null : Math.round(value * 10) / 10 }));
+          if (value !== null) fold.fold();
+        }}
       />
     </section>
   );
@@ -356,22 +416,29 @@ function Supplements({ day, data }: { day: string; data: FitnessData }) {
   const known = new Set(data.supplements.map((s) => s.id));
   const taken = new Set(dayOf(data.days, day).taken.filter((t) => known.has(t)));
   const count = supplements.filter((s) => taken.has(s.id)).length;
+  const allTaken = supplements.length > 0 && count === supplements.length;
+  const fold = useFold(allTaken);
+  if (fold.folded)
+    return <FoldedCard id={id} icon={<PillIcon />} title="Supplements" toggle={fold.toggle} onOpen={fold.unfold} />;
   return (
-    <section className={styles.card} aria-labelledby={id}>
+    <section className={styles.card} data-done={allTaken || undefined} aria-labelledby={id}>
       <CardHeader
         id={id}
         icon={<PillIcon />}
         title="Supplements"
         action={
           supplements.length > 0 && (
-            <Button
-              variant="quiet"
-              className={styles.cardAction}
-              aria-label="Edit supplements"
-              onClick={() => openPanel("supplements")}
-            >
-              Edit
-            </Button>
+            <>
+              <Button
+                variant="quiet"
+                className={styles.cardAction}
+                aria-label="Edit supplements"
+                onClick={() => openPanel("supplements")}
+              >
+                Edit
+              </Button>
+              {fold.open && <FoldButton toggle={fold.toggle} onFold={fold.fold} />}
+            </>
           )
         }
       />
@@ -392,12 +459,11 @@ function Supplements({ day, data }: { day: string; data: FitnessData }) {
                           ...(on ? [supplement.id] : []),
                         ],
                       }));
+                      // The last one taken: the card folds to its line.
+                      if (on && count === supplements.length - 1) fold.fold();
                     }}
                   />
-                  <span className={styles.checkText}>
-                    {supplement.name}
-                    {supplement.dose && <span className={styles.dose}> · {supplement.dose}</span>}
-                  </span>
+                  <span className={styles.checkText}>{supplement.name}</span>
                 </label>
               </li>
             ))}
@@ -423,7 +489,8 @@ function Supplements({ day, data }: { day: string; data: FitnessData }) {
 
 /**
  * Today: a day of the log (today to start with, or one before it), with its
- * workouts and runs, water, steps, body weight and supplements.
+ * body weight, supplements, workouts and runs, water and steps. Each card turns
+ * green once it is done for the day; body weight and supplements fold to a line.
  */
 export function TodayView() {
   const { data, today, loadError } = useFitness();
@@ -441,11 +508,11 @@ export function TodayView() {
         !loadError && <Skeleton count={5} />
       ) : (
         <div className={styles.cards}>
+          <BodyWeight key={`weight:${day}`} day={day} data={data} />
+          <Supplements key={`supplements:${day}`} day={day} data={data} />
           <Training day={day} data={data} />
           <Water day={day} data={data} />
           <Steps day={day} data={data} />
-          <BodyWeight day={day} data={data} />
-          <Supplements day={day} data={data} />
         </div>
       )}
     </div>

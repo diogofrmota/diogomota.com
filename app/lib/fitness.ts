@@ -44,7 +44,8 @@ const workoutColumns = `id, date::text AS date, name, routine_id AS "routineId",
   created_at AS "createdAt", updated_at AS "updatedAt"`;
 const runColumns = `id, date::text AS date, distance_m AS "distanceM", duration_s AS "durationS", notes,
   created_at AS "createdAt", updated_at AS "updatedAt"`;
-const supplementColumns = `id, name, dose, created_at AS "createdAt"`;
+// A supplement's dose (fitness_supplements.dose) is no longer asked for or shown: new ones get its default, ''.
+const supplementColumns = `id, name, created_at AS "createdAt"`;
 const dayColumns = `date::text AS date, steps, water_ml AS "waterMl", weight_kg::float8 AS "weightKg",
   supplements_taken AS taken`;
 
@@ -231,8 +232,8 @@ export async function createSupplement(userId: string, input: z.output<typeof su
     if (counted[0].count >= fitnessLimits.supplements)
       throw new HttpError(`You can keep up to ${fitnessLimits.supplements} supplements.`, 409);
     await db.query(
-      `INSERT INTO fitness_supplements (id, user_id, name, dose) VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO NOTHING`,
-      [id, userId, input.name, input.dose],
+      `INSERT INTO fitness_supplements (id, user_id, name) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING`,
+      [id, userId, input.name],
     );
     const { rows } = await db.query<Supplement>(
       `SELECT ${supplementColumns} FROM fitness_supplements WHERE id = $1 AND user_id = $2`,

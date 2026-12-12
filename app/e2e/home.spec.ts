@@ -387,7 +387,7 @@ test("logged in, / is who is here and the apps, Shared, Trackers and Fitness, no
   await expect(page.getByRole("banner")).toContainText("Shared");
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("Shared");
   await main.getByRole("button", { name: "Create a group" }).click();
-  await expect(main).toContainText("Private group: only you and your partner.");
+  await expect(main).toContainText("Private group, data stored is encrypted.");
   const blocks = main.getByRole("list").getByRole("link");
   await expect(blocks).toHaveCount(3);
   for (const [i, app] of appsOf(homeApps[0]).entries()) {
@@ -398,7 +398,9 @@ test("logged in, / is who is here and the apps, Shared, Trackers and Fitness, no
   await main.getByRole("link", { name: "Group settings" }).click();
   await expect(page).toHaveURL("/couples");
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("Group settings");
-  await expect(main.getByRole("region", { name: "Invite your partner" })).toBeVisible();
+  await expect(
+    main.getByRole("region", { name: "Members" }).getByRole("button", { name: "Share invite link" }),
+  ).toBeVisible();
   // ‹ Shared goes back to the blocks, and from an app too; ‹ Home from Shared.
   await page.getByRole("banner").getByRole("link", { name: "Shared", exact: true }).click();
   await expect(page).toHaveURL("/shared");

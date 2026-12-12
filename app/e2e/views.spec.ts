@@ -228,10 +228,7 @@ test("Shared: Calendar, Tasks and the group's settings, every view and dialog, e
   // Without a share sheet: the link is copied, and shown.
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.evaluate(() => Object.defineProperty(Navigator.prototype, "share", { value: undefined }));
-  await page
-    .getByRole("region", { name: "Invite your partner" })
-    .getByRole("button", { name: "Share invite link" })
-    .click();
+  await page.getByRole("region", { name: "Members" }).getByRole("button", { name: "Share invite link" }).click();
   await expect(page.getByLabel("Invite link")).toHaveValue(/\/join\/.{8}$/);
   await expect(page.getByLabel("Calendar link")).toHaveValue(/\/api\/calendar\//);
   await checkView(page, "Group settings");
@@ -532,11 +529,15 @@ test("Fitness: every view and dialog, each closed with Back @smoke", async ({ pa
     });
     expect(response.ok()).toBe(true);
   }
-  await post("/supplements", { name: "Creatine", dose: "5 g" });
+  // Today: the water's goal met (its card green), and up on yesterday's weight
+  // (body weight folded to a line, green, with the change in red).
+  await page.request.patch(`/api/fitness/days/${day(0)}`, { data: { waterMl: 2000, weightKg: 80.5 } });
+  await post("/supplements", { name: "Creatine" });
   await post("/supplements", { name: "Vitamin D" });
   await page.reload();
-  await expect(page.getByRole("checkbox", { name: "Creatine · 5 g" })).toBeVisible();
-  await page.getByRole("checkbox", { name: "Creatine · 5 g" }).check();
+  await expect(page.getByRole("checkbox", { name: "Creatine" })).toBeVisible();
+  await page.getByRole("checkbox", { name: "Creatine" }).check();
+  await expect(page.getByRole("button", { name: /^Body weight\s*80\.5 kg\s*\+0\.5 kg\s*since/ })).toBeVisible();
   await checkView(page, "Today, filled");
   await page.getByRole("button", { name: "Edit supplements" }).click();
   const list = page.getByRole("dialog", { name: "Supplements" });

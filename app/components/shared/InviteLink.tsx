@@ -12,6 +12,15 @@ import styles from "./Spaces.module.css";
 /** The link that joins a group with an invite code (app/join/[code]). */
 export const inviteUrl = (code: string) => new URL(`/join/${code}`, window.location.origin).href;
 
+/** Copy, as its icon only, on the right of a link's field; a tick for a moment once copied. */
+export function CopyButton({ copied, onClick }: { copied: boolean; onClick: () => void }) {
+  return (
+    <Button className={styles.copy} aria-label="Copy link" title="Copy link" onClick={onClick}>
+      <CopiedIcon copied={copied} />
+    </Button>
+  );
+}
+
 /**
  * Inviting someone: a new single-use link, valid for 24 hours, sent with the
  * phone's share sheet (Messages, WhatsApp...) where there is one, and copied
@@ -72,18 +81,17 @@ export function InviteLink({ space, label = "Share invite link" }: { space: Spac
         <div className={styles.invite}>
           <div className={ui.field}>
             <label htmlFor="invite-url">Invite link</label>
-            <input
-              id="invite-url"
-              className={ui.input}
-              readOnly
-              value={inviteUrl(invite.code)}
-              onFocus={(e) => e.target.select()}
-            />
+            <div className={styles.linkRow}>
+              <input
+                id="invite-url"
+                className={ui.input}
+                readOnly
+                value={inviteUrl(invite.code)}
+                onFocus={(e) => e.target.select()}
+              />
+              <CopyButton copied={copied} onClick={copy} />
+            </div>
           </div>
-          <Button onClick={copy}>
-            <CopiedIcon copied={copied} />
-            Copy link
-          </Button>
           <p className={ui.muted}>
             Or the code{" "}
             <strong className={styles.code}>

@@ -1,4 +1,6 @@
 "use client";
+import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { ChevronDownIcon, ChevronUpIcon } from "@/components/common/icons";
 import { Alert } from "@/components/common/ui";
 import { useFitness } from "./fitness-data";
 import styles from "./Fitness.module.css";
@@ -20,7 +22,7 @@ export function LoadError() {
   return loadError ? <Alert onRetry={reload}>{loadError}</Alert> : null;
 }
 
-/** A card's heading: its icon, its title, and an action on the right (Edit, the goal). */
+/** A card's heading: its icon, its title, and an action on the right (Edit, the goal, Show less). */
 export function CardHeader({
   id,
   icon,
@@ -40,6 +42,73 @@ export function CardHeader({
       <h3 id={id}>{title}</h3>
       {action}
     </div>
+  );
+}
+
+/**
+ * A Today card done for the day (the weight logged, every supplement taken)
+ * folds to a line: open shows all of it until it is folded again (Show less)
+ * or done again (a weight saved, the last supplement ticked). The day's change
+ * starts it folded again (TodayView keys the card by the day). Focus follows
+ * the button that folds and opens it, which takes its place.
+ */
+export function useFold(done: boolean) {
+  const [open, setOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const set = (next: boolean) => {
+    setOpen(next);
+    requestAnimationFrame(() => toggle.current?.focus());
+  };
+  return { folded: done && !open, open: open && done, toggle, unfold: () => set(true), fold: () => set(false) };
+}
+
+/** A card folded to one line, done for the day: its icon, its title and what it says; the whole line opens it. */
+export function FoldedCard({
+  id,
+  icon,
+  title,
+  toggle,
+  onOpen,
+  children,
+}: {
+  id: string;
+  icon: ReactNode;
+  title: string;
+  toggle: RefObject<HTMLButtonElement | null>;
+  onOpen: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <section className={`${styles.card} ${styles.folded}`} data-done aria-labelledby={id}>
+      <h3 className={styles.foldedHeading}>
+        <button ref={toggle} type="button" className={styles.foldedButton} aria-expanded={false} onClick={onOpen}>
+          <span className={styles.cardIcon} aria-hidden="true">
+            {icon}
+          </span>
+          <span id={id} className={styles.foldedTitle}>
+            {title}
+          </span>
+          {children && <span className={styles.foldedValue}>{children}</span>}
+          <ChevronDownIcon />
+        </button>
+      </h3>
+    </section>
+  );
+}
+
+/** Show less: folds an opened card done for the day back to its line (FoldedCard). */
+export function FoldButton({ toggle, onFold }: { toggle: RefObject<HTMLButtonElement | null>; onFold: () => void }) {
+  return (
+    <button
+      ref={toggle}
+      type="button"
+      className={styles.iconButton}
+      aria-label="Show less"
+      aria-expanded={true}
+      onClick={onFold}
+    >
+      <ChevronUpIcon />
+    </button>
   );
 }
 

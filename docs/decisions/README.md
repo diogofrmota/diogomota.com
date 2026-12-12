@@ -29,3 +29,4 @@ One short record per decision that shapes the site: what was chosen, why, and wh
 | [0023](0023-folders-and-a-group-for-couples.md) | Home is folders (replaced by 0025); For Couples is a group of two | unreleased |
 | [0024](0024-a-top-bar-with-home.md) | A top bar with ‹ Home; tabs only for an app's own views | unreleased |
 | [0025](0025-three-apps-on-home.md) | Home is three apps: Shared, Trackers and Fitness | unreleased |
+| [0026](0026-followed-calendars-checked-daily.md) | Imported calendars are followed, checked daily by the app's own server | unreleased |

@@ -52,8 +52,8 @@ describe("Benfica fixtures", () => {
       ],
     });
     expect(upcomingBenficaMatches(response, now)).toEqual([
-      { kickoff: "2026-11-20T20:00:00Z", homeTeam: "Benfica", awayTeam: "Sporting" },
-      { kickoff: "2026-12-01T00:00:00Z", homeTeam: "Sporting", awayTeam: "Benfica" },
+      { id: 1, kickoff: "2026-11-20T20:00:00Z", homeTeam: "Benfica", awayTeam: "Sporting" },
+      { id: 2, kickoff: "2026-12-01T00:00:00Z", homeTeam: "Sporting", awayTeam: "Benfica" },
     ]);
   });
 

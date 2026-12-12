@@ -34,7 +34,7 @@ export const apps: readonly AppInfo[] = [
   {
     name: "Recipes",
     href: "/recipes",
-    description: "Save the recipes you cook together",
+    description: "Save your favourite recipes",
     summary: "a recipe box for two",
     logo: "/logos/recipes.svg",
   },

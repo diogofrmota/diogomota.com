@@ -58,7 +58,8 @@ test("two users create, copy invite, join, transfer ownership and delete the las
   // Without the phone's share sheet (a desktop browser), the link is copied; and shown, with its code.
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.evaluate(() => Object.defineProperty(Navigator.prototype, "share", { value: undefined }));
-  const invite = page.getByRole("region", { name: "Invite your partner" });
+  // Inviting is under the members, while there is room for one more.
+  const invite = page.getByRole("region", { name: "Members" });
   await invite.getByRole("button", { name: "Share invite link" }).click();
   await expect(invite.getByRole("status")).toHaveText("Link copied. Send it to them: it works once, for 24 hours.");
   const linkInput = invite.getByLabel("Invite link");
@@ -80,7 +81,7 @@ test("two users create, copy invite, join, transfer ownership and delete the las
     await expect(other.getByRole("heading", { name: "Calendar", exact: true })).toBeVisible();
     await settings(other);
     // A group is two people: with both in it, there is no one else to invite.
-    await expect(other.getByRole("region", { name: "Invite your partner" })).toHaveCount(0);
+    await expect(other.getByRole("button", { name: "Share invite link" })).toHaveCount(0);
     // Each with their picture (or initials), name and @username.
     const members = other.getByRole("region", { name: "Members" });
     await expect(members.getByRole("listitem")).toHaveText([
@@ -101,7 +102,9 @@ test("two users create, copy invite, join, transfer ownership and delete the las
     expect((await page.request.get(`${base}/${space.id}`)).status()).toBe(404);
     // Now the owner, once the page loads the group again; alone, they can invite again.
     await settings(other);
-    await expect(other.getByRole("region", { name: "Invite your partner" })).toBeVisible();
+    await expect(
+      other.getByRole("region", { name: "Members" }).getByRole("button", { name: "Share invite link" }),
+    ).toBeVisible();
     await expect(other.getByRole("region", { name: "Members" })).toContainText("Owner");
     await leave(other);
     await withDatabase(async (db) => {

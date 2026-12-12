@@ -11,14 +11,12 @@ import styles from "./Fitness.module.css";
 
 /**
  * Supplements (panel supplements): the ones taken each day, ticked off on
- * Today, each with its dose and a bin (at once, with Undo here); Add one, its
- * name and dose.
+ * Today, each with a bin (at once, with Undo here); Add one, by its name.
  */
 export function SupplementsDialog() {
   const { data, hidden, createSupplement, removeSupplement, undo } = useFitness();
   const { closePanel } = useAppView();
   const [name, setName] = useState("");
-  const [dose, setDose] = useState("");
   const [error, setError] = useState("");
   const id = useId();
   const nameField = useRef<HTMLInputElement>(null);
@@ -40,11 +38,9 @@ export function SupplementsDialog() {
     createSupplement({
       id: crypto.randomUUID(),
       name: tidied.slice(0, fitnessLimits.supplementName),
-      dose: tidy(dose).slice(0, fitnessLimits.dose),
       createdAt: new Date().toISOString(),
     });
     setName("");
-    setDose("");
     nameField.current?.focus();
   }
 
@@ -60,7 +56,6 @@ export function SupplementsDialog() {
               </span>
               <span className={styles.rowText}>
                 <span className={styles.rowTitle}>{supplement.name}</span>
-                {supplement.dose && <span className={styles.rowMeta}>{supplement.dose}</span>}
               </span>
               <button
                 type="button"
@@ -106,22 +101,11 @@ export function SupplementsDialog() {
             maxLength={fitnessLimits.supplementName}
             autoComplete="off"
             disabled={full}
+            enterKeyHint="done"
             data-autofocus
             aria-invalid={!!error || undefined}
             aria-describedby={error ? `${id}-error` : undefined}
             onChange={(e) => setName(e.target.value)}
-          />
-        </label>
-        <label className={styles.field}>
-          Dose <span className={styles.optional}>(optional)</span>
-          <input
-            value={dose}
-            placeholder="5 g"
-            maxLength={fitnessLimits.dose}
-            autoComplete="off"
-            disabled={full}
-            enterKeyHint="done"
-            onChange={(e) => setDose(e.target.value)}
           />
         </label>
         <Button type="submit" variant="primary" disabled={full}>

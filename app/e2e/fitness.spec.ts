@@ -176,6 +176,14 @@ test("Today: water, steps, body weight and supplements, day by day; home counts 
 }) => {
   await openFitness(page);
   await expect(page.getByRole("heading", { level: 2, name: "Today" })).toBeVisible();
+  // Body weight, supplements, training, water, steps.
+  await expect(page.getByRole("main").getByRole("heading", { level: 3 })).toHaveText([
+    "Body weight",
+    "Supplements",
+    "Training",
+    "Water",
+    "Steps",
+  ]);
   const water = page.getByRole("region", { name: "Water" });
   await expect(water).toContainText("0 of 2,000 ml");
   await water.getByRole("button", { name: "250 ml", exact: true }).click();
@@ -186,19 +194,35 @@ test("Today: water, steps, body weight and supplements, day by day; home counts 
   await expect(water).toContainText("750 of 2,000 ml");
 
   const steps = page.getByRole("region", { name: "Steps" });
-  await steps.getByLabel("Steps").fill("lots");
+  await steps.getByLabel("Steps", { exact: true }).fill("lots");
   await steps.getByRole("button", { name: "Save" }).click();
   await expect(steps.getByText("Enter the steps as a whole number, up to 200,000.")).toBeVisible();
-  await steps.getByLabel("Steps").fill("8,500");
+  await steps.getByLabel("Steps", { exact: true }).fill("8,500");
   await steps.getByRole("button", { name: "Save" }).click();
   await expect(steps).toContainText("8,500 of 10,000");
+  // A walk more (or less) a tap away; the goal met, the card turns green.
+  await steps.getByRole("button", { name: "1,000 steps", exact: true }).click();
+  await expect(steps).not.toHaveAttribute("data-done");
+  await steps.getByRole("button", { name: "500 steps", exact: true }).click();
+  await expect(steps).toContainText("10,000 of 10,000");
+  await expect(steps).toHaveAttribute("data-done");
+  await steps.getByRole("button", { name: "500 steps less" }).click();
+  await expect(steps).toContainText("9,500 of 10,000");
+  await expect(steps).not.toHaveAttribute("data-done");
 
   const weight = page.getByRole("region", { name: "Body weight" });
   await expect(weight).toContainText("Weigh yourself at the same time each day");
   await weight.getByLabel("Body weight in kg").fill("78,4");
   await weight.getByRole("button", { name: "Save" }).click();
-  await expect(weight).toContainText("78.4 kg");
+  // Logged, the card folds to a line, green, focus on it; opened, all of it, until Show less.
+  const folded = weight.getByRole("button", { name: /^Body weight/, expanded: false });
+  await expect(folded).toHaveText(/^Body weight\s*78\.4 kg$/);
+  await expect(folded).toBeFocused();
+  await expect(weight).toHaveAttribute("data-done");
+  await folded.click();
   await expect(weight).toContainText("Your first weigh-in.");
+  await weight.getByRole("button", { name: "Show less" }).click();
+  await expect(folded).toBeFocused();
 
   // The day before has its own log.
   await page.getByRole("button", { name: "Previous day" }).click();
@@ -209,7 +233,8 @@ test("Today: water, steps, body weight and supplements, day by day; home counts 
   await expect(page.getByRole("button", { name: "Next day" })).toBeEnabled();
   await page.getByRole("button", { name: "Back to today" }).click();
   await expect(page.getByRole("button", { name: "Next day" })).toBeDisabled();
-  await expect(weight).toContainText("−0.6 kg since");
+  // Down since the day before: in green (up would be in red).
+  await expect(weight.locator("[data-direction='down']")).toHaveText(/^−0\.6 kg since /);
 
   // The goals.
   await water.getByRole("button", { name: "Goal 2,000 ml" }).click();
@@ -228,13 +253,10 @@ test("Today: water, steps, body weight and supplements, day by day; home counts 
   const list = page.getByRole("dialog", { name: "Supplements" });
   await list.getByRole("button", { name: "Add", exact: true }).click();
   await expect(list.getByText("Enter the supplement's name, like Creatine.")).toBeVisible();
-  for (const [name, dose] of [
-    ["Creatine", "5 g"],
-    ["Vitamin D", ""],
-    ["Magnesium", ""],
-  ]) {
+  // By name only.
+  await expect(list.getByRole("textbox")).toHaveCount(1);
+  for (const name of ["Creatine", "Vitamin D", "Magnesium"]) {
     await list.getByLabel("Name").fill(name);
-    await list.getByLabel(/^Dose/).fill(dose);
     await list.getByRole("button", { name: "Add", exact: true }).click();
   }
   await expect(list.getByRole("list", { name: "Your supplements" }).getByRole("listitem")).toHaveCount(3);
@@ -245,7 +267,7 @@ test("Today: water, steps, body weight and supplements, day by day; home counts 
   await list.getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Removed “Magnesium”" })).toBeVisible();
   await expect(supplements.getByRole("checkbox")).toHaveCount(2);
-  await supplements.getByRole("checkbox", { name: "Creatine · 5 g" }).check();
+  await supplements.getByRole("checkbox", { name: "Creatine" }).check();
   await expect(supplements).toContainText("1 of 2 taken");
   expect((await removed).status()).toBe(200);
   const taken = async () =>
@@ -257,9 +279,16 @@ test("Today: water, steps, body weight and supplements, day by day; home counts 
   const icon = page.getByRole("main").getByRole("link", { name: /^Fitness\b/ });
   await expect(icon).toHaveAccessibleName("Fitness, 1 supplement to take");
   await page.goto("/fitness");
-  await page.getByRole("region", { name: "Supplements" }).getByRole("checkbox", { name: "Vitamin D" }).check();
-  await expect(page.getByRole("region", { name: "Supplements" })).toContainText("All taken.");
+  // A click, not check(): ticked, the last one folds the card, and its box goes.
+  await supplements.getByRole("checkbox", { name: "Vitamin D" }).click();
+  // All taken: the card folds to its icon and name, green; opened, they can be unticked.
+  await expect(supplements.getByRole("checkbox")).toHaveCount(0);
+  await expect(supplements.getByRole("button", { name: "Supplements", expanded: false })).toHaveText("Supplements");
+  await expect(supplements).toHaveAttribute("data-done");
   await expect.poll(taken).toHaveLength(2);
+  await supplements.getByRole("button", { name: "Supplements" }).click();
+  await expect(supplements).toContainText("All taken.");
+  await expect(supplements.getByRole("checkbox", { name: "Vitamin D" })).toBeChecked();
   await page.goto("/");
   await expect(icon).toHaveAccessibleName("Fitness");
 
@@ -271,7 +300,7 @@ test("Today: water, steps, body weight and supplements, day by day; home counts 
     { date: daysAgo(1), steps: null, waterMl: 0, weightKg: 79, taken: [] },
     {
       date: lisbonToday(),
-      steps: 8500,
+      steps: 9500,
       waterMl: 750,
       weightKg: 78.4,
       taken: expect.arrayContaining(data.supplements.map((s: { id: string }) => s.id)),

@@ -3,7 +3,9 @@ import { afterAll, expect, it } from "vitest";
 import { getPool } from "../lib/db";
 import { createSpace, inSpace } from "../lib/spaces";
 import { createList, addTask, updateTask, readLists } from "../lib/tasks";
-import { createEvent, importBenficaGames } from "../lib/events";
+import { createEvent } from "../lib/events";
+import { followBenfica, readBenficaImport, syncDueImports, unfollowBenfica } from "../lib/calendar-imports";
+import type { BenficaMatch } from "../lib/football-types";
 import { assertTestIsolation } from "../e2e/isolation";
 
 assertTestIsolation();
@@ -68,7 +70,7 @@ it("retains independent task patches when the first transaction holds its result
 
 it("concurrent fixture imports create one event and report accurate counts", async () => {
   const { id } = await fixture();
-  const matches = [{ kickoff: "2026-12-01T20:00:00Z", homeTeam: "Benfica", awayTeam: "Opponent" }];
+  const matches = [{ id: 1, kickoff: "2027-12-01T20:00:00Z", homeTeam: "Benfica", awayTeam: "Opponent" }];
   // Both transactions already hold shared membership locks, as two members do.
   let arrivals = 0;
   let release!: () => void;
@@ -79,17 +81,17 @@ it("concurrent fixture imports create one event and report accurate counts", asy
     inSpace(id, async (db, s) => {
       if (++arrivals === 2) release();
       await barrier;
-      return importBenficaGames(db, s, id, matches);
+      return followBenfica(db, s, id, matches);
     });
   const results = await Promise.all([run(), run()]);
-  expect(results.reduce((n, r) => n + r.added, 0)).toBe(1);
-  expect(results.reduce((n, r) => n + r.skipped, 0)).toBe(1);
+  expect(results.map((r) => r.added).sort()).toEqual([0, 1]);
+  for (const result of results) expect(result).toMatchObject({ moved: 0, removed: 0, following: true });
   for (let i = 0; i < 2; i++)
     await inSpace(id, (db, s) =>
       createEvent(db, s, id, {
         title: "Benfica vs Opponent",
         startsAt: matches[0].kickoff,
-        endsAt: "2026-12-01T22:00:00Z",
+        endsAt: "2027-12-01T22:00:00Z",
         allDay: false,
         isGroup: true,
         assigneeIds: [],
@@ -103,6 +105,88 @@ it("concurrent fixture imports create one event and report accurate counts", asy
       )
     ).rows[0].count,
   ).toBe(3);
+});
+
+it("Benfica's games, once followed, are checked daily: moved, new and called-off games follow the fixtures", async () => {
+  const { id, space } = await fixture();
+  const day = (days: number, hour = 20) => {
+    const date = new Date(Date.now() + days * 86_400_000);
+    date.setUTCHours(hour, 0, 0, 0);
+    return date.toISOString();
+  };
+  const game = (gameId: number, kickoff: string, homeTeam: string, awayTeam: string): BenficaMatch => ({
+    id: gameId,
+    kickoff,
+    homeTeam,
+    awayTeam,
+  });
+  const events = async () =>
+    (
+      await getPool().query(
+        `SELECT title, starts_at AS "startsAt", ends_at AS "endsAt", source_id AS "sourceId" FROM events
+         WHERE space_id = $1 ORDER BY starts_at`,
+        [space.id],
+      )
+    ).rows.map((row) => ({ ...row, startsAt: row.startsAt.toISOString(), endsAt: row.endsAt.toISOString() }));
+  const hoursLater = (iso: string, hours: number) => new Date(Date.parse(iso) + hours * 3_600_000).toISOString();
+
+  // Imported before events knew their game: taken as that game, not added again.
+  await inSpace(id, (db, s) =>
+    createEvent(db, s, id, {
+      title: "Benfica vs FC Porto",
+      startsAt: day(3),
+      endsAt: hoursLater(day(3), 2),
+      allDay: false,
+      isGroup: true,
+      assigneeIds: [],
+    }),
+  );
+  // A game already played stays, whatever the fixtures say.
+  await getPool().query(
+    `INSERT INTO events (space_id, title, starts_at, ends_at, is_group, source_id)
+     VALUES ($1, 'Benfica vs Arouca', $2, $3, true, 'benfica:9')`,
+    [space.id, day(-2), hoursLater(day(-2), 2)],
+  );
+  const first = [
+    game(1, day(3), "Benfica", "FC Porto"),
+    game(2, day(5), "SC Braga", "Benfica"),
+    game(3, day(7), "Benfica", "Opponent to be confirmed"),
+  ];
+  expect(await inSpace(id, (db, s) => followBenfica(db, s, id, first))).toMatchObject({
+    added: 2,
+    moved: 0,
+    removed: 0,
+    following: true,
+  });
+  expect((await events()).map((event) => event.sourceId)).toEqual(["benfica:9", "benfica:1", "benfica:2", "benfica:3"]);
+
+  // A day later: game 1 moved to the next day at 18:00, game 2 called off, game 3's opponent known, game 4 new.
+  const second = [
+    game(1, day(4, 18), "Benfica", "FC Porto"),
+    game(3, day(7), "Benfica", "Gil Vicente"),
+    game(4, day(10), "Benfica", "Rio Ave"),
+  ];
+  const load = async () => ({ matches: second, updatedAt: new Date().toISOString() });
+  // Not yet a day: nothing is checked.
+  await syncDueImports(load);
+  expect(await events()).toHaveLength(4);
+  await getPool().query("UPDATE calendar_imports SET synced_at = now() - interval '25 hours' WHERE space_id = $1", [
+    space.id,
+  ]);
+  expect(await syncDueImports(load)).toBeGreaterThanOrEqual(1);
+  expect(await events()).toEqual([
+    { title: "Benfica vs Arouca", startsAt: day(-2), endsAt: hoursLater(day(-2), 2), sourceId: "benfica:9" },
+    { title: "Benfica vs FC Porto", startsAt: day(4, 18), endsAt: hoursLater(day(4, 18), 2), sourceId: "benfica:1" },
+    { title: "Benfica vs Gil Vicente", startsAt: day(7), endsAt: hoursLater(day(7), 2), sourceId: "benfica:3" },
+    { title: "Benfica vs Rio Ave", startsAt: day(10), endsAt: hoursLater(day(10), 2), sourceId: "benfica:4" },
+  ]);
+  const state = await inSpace(id, readBenficaImport);
+  expect(Date.now() - Date.parse(state.syncedAt!)).toBeLessThan(60_000);
+
+  // Stopping: the games to come go, the one played stays.
+  expect(await inSpace(id, unfollowBenfica)).toEqual({ removed: 3 });
+  expect((await events()).map((event) => event.sourceId)).toEqual(["benfica:9"]);
+  expect(await inSpace(id, readBenficaImport)).toEqual({ following: false, syncedAt: null });
 });
 
 it("competing edits to the same task field serialize, retaining the last completed write", async () => {

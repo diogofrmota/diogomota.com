@@ -89,6 +89,9 @@
   border-radius: var(--radius-xl);
   background: var(--surface);
   animation: card-in var(--duration) var(--ease-out) backwards;
+  transition:
+    background-color var(--duration) var(--ease-out),
+    border-color var(--duration) var(--ease-out);
 }
 @keyframes card-in {
   from {
@@ -127,6 +130,88 @@
 .cardIcon svg {
   width: var(--icon-md);
   height: var(--icon-md);
+}
+
+/* Done for the day (Today: the goal met, the weight logged, a workout finished,
+   every supplement taken): the card light green, its icon green. */
+.card[data-done] {
+  border-color: color-mix(in oklch, var(--success) 40%, var(--border));
+  background: color-mix(in oklch, var(--success) 10%, var(--surface));
+}
+.card[data-done] .cardIcon {
+  background: color-mix(in oklch, var(--success) 22%, var(--surface));
+  color: var(--success);
+}
+
+/* A card done for the day, folded to one line (body weight, supplements): the
+   whole line is the button that opens it, its icon, title and what it says,
+   then a chevron. */
+.card.folded {
+  padding: 0;
+}
+.foldedHeading {
+  margin: 0;
+  font: inherit;
+}
+.foldedButton {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: calc(var(--control-height) + 2 * var(--space-2));
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.foldedButton > svg {
+  flex: none;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: var(--muted);
+}
+@media (hover: hover) {
+  .foldedButton:hover {
+    background: color-mix(in oklch, var(--success) 8%, transparent);
+  }
+}
+@media (min-width: 48rem) {
+  .foldedButton {
+    padding-inline: var(--space-5);
+  }
+}
+.foldedTitle {
+  margin-right: auto;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+.foldedValue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 0 var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+.foldedAmount {
+  font-weight: var(--weight-semibold);
+}
+/* The change since the last weigh-in: up in red, down in green. */
+.change {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+.change[data-direction="up"] {
+  color: var(--danger);
+}
+.change[data-direction="down"] {
+  color: var(--success);
 }
 .cardAction {
   min-width: var(--control-height);
@@ -422,9 +507,6 @@
   overflow-wrap: anywhere;
 }
 .check:has(input:checked) .checkText {
-  color: var(--muted);
-}
-.dose {
   color: var(--muted);
 }
 
@@ -970,9 +1052,6 @@
 .form [aria-invalid="true"],
 .details [aria-invalid="true"] {
   border-color: var(--danger);
-}
-.optional {
-  color: var(--muted);
 }
 .fieldError {
   margin: 0;

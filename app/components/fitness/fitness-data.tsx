@@ -150,8 +150,8 @@ function send(change: Change): Promise<unknown> {
     case "run-delete":
       return fitnessRequest<null>(`/runs/${change.id}`, { method: "DELETE" }).catch(unlessGone);
     case "supplement-create": {
-      const { id, name, dose } = change.supplement;
-      return fitnessRequest<Supplement>("/supplements", { method: "POST", body: { id, name, dose } });
+      const { id, name } = change.supplement;
+      return fitnessRequest<Supplement>("/supplements", { method: "POST", body: { id, name } });
     }
     case "supplement-delete":
       return fitnessRequest<null>(`/supplements/${change.id}`, { method: "DELETE" }).catch(unlessGone);

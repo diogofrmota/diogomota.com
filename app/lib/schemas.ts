@@ -385,15 +385,10 @@ export const runCreate = z.object({
 
 export const runPatch = z.object(runFields).partial();
 
-/** A new supplement: its name, and its dose if any ("5 g"). */
+/** A new supplement: its name. (A dose, which older versions sent, is left out.) */
 export const supplementCreate = z.object({
   id: uuid.optional(),
   name: title(fitnessLimits.supplementName, "a name"),
-  dose: z
-    .string({ error: `Keep the dose to ${fitnessLimits.dose} characters.` })
-    .transform((dose) => dose.replace(/\s+/g, " ").trim())
-    .pipe(z.string().max(fitnessLimits.dose, { error: `Keep the dose to ${fitnessLimits.dose} characters.` }))
-    .default(""),
 });
 
 /** A change to a day of the log: any of its fields; null clears the steps or the weight. */

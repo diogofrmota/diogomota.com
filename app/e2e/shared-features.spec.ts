@@ -293,23 +293,32 @@ test("the calendar loads a period at a time: the API takes a range", async ({ pa
   expect((await (await page.request.get(events)).json()).data).toHaveLength(2);
 });
 
-test("the group's settings import Benfica's games into the calendar, once each, for the whole group", async ({
+test("the group's settings follow Benfica's games: in the calendar once each, kept up to date, removed with Undo", async ({
   page,
 }) => {
   await setup(page);
   await openGroupSettings(page);
   const card = page.getByRole("region", { name: "Import calendars" });
-  await card.getByRole("button", { name: "Benfica games", exact: true }).click();
-  await expect(card.getByRole("status")).toHaveText("Added 2 Benfica games to your calendar.");
+  await expect(card).toContainText("Add events from another calendar.");
+  const benfica = card.getByRole("button", { name: "Benfica games", exact: true });
+  await expect(benfica).toHaveAttribute("aria-pressed", "false");
+  await benfica.click();
+  await expect(card.getByRole("status")).toHaveText(
+    "Added 2 Benfica games to your calendar. They're checked for changes every day.",
+  );
+  // Followed: the button turns green, with a tick (pressed), and stays so.
+  await expect(benfica).toHaveAttribute("aria-pressed", "true");
   const imported = (await (await page.request.get(events)).json()).data as CalendarEvent[];
   expect(imported.map((event) => event.title)).toEqual(["Benfica vs Sporting CP", "FC Porto vs Benfica"]);
   for (const event of imported) {
     expect(event).toMatchObject({ isGroup: true, allDay: false, assigneeIds: [] });
     expect(Date.parse(event.endsAt) - Date.parse(event.startsAt)).toBe(2 * 60 * 60_000);
   }
-  // Again: nothing new.
-  await card.getByRole("button", { name: "Benfica games", exact: true }).click();
-  await expect(card.getByRole("status")).toHaveText("Your calendar already has all of Benfica's upcoming games.");
+  const followed = (await (await page.request.get("/api/shared/import/benfica")).json()).data;
+  expect(followed).toEqual({ following: true, syncedAt: expect.any(String) });
+  // Following again (another device) adds nothing.
+  const again = await page.request.post("/api/shared/import/benfica", { data: {} });
+  expect((await again.json()).data).toMatchObject({ added: 0, moved: 0, removed: 0, following: true });
   expect((await (await page.request.get(events)).json()).data).toHaveLength(2);
   // And the calendar, which opens on the month, has them.
   await page.goto("/calendar");
@@ -318,6 +327,27 @@ test("the group's settings import Benfica's games into the calendar, once each, 
   await expect(
     page.getByRole("region", { name: "agenda calendar" }).getByRole("button", { name: /^Benfica vs Sporting CP,/ }),
   ).toBeVisible();
+
+  // Pressed again: the games to come go from the calendar, once its Undo has gone.
+  await openGroupSettings(page);
+  await expect(benfica).toHaveAttribute("aria-pressed", "true");
+  await benfica.click();
+  await expect(benfica).toHaveAttribute("aria-pressed", "false");
+  await page
+    .getByRole("status")
+    .filter({ hasText: "Removed Benfica games" })
+    .getByRole("button", { name: "Undo" })
+    .click();
+  await expect(benfica).toHaveAttribute("aria-pressed", "true");
+  await benfica.click();
+  await expect(benfica).toHaveAttribute("aria-pressed", "false");
+  await expect
+    .poll(async () => (await (await page.request.get(events)).json()).data.length, { timeout: 15_000 })
+    .toBe(0);
+  expect((await (await page.request.get("/api/shared/import/benfica")).json()).data).toEqual({
+    following: false,
+    syncedAt: null,
+  });
 });
 
 test("the group's settings have a calendar link that calendar apps subscribe to; a new link stops the old one", async ({

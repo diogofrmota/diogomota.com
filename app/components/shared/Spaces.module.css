@@ -93,6 +93,10 @@
 .inviteLink > * {
   max-width: 100%;
 }
+/* The link, once made, as wide as there is room: its field and Copy. */
+.inviteLink > .invite {
+  justify-self: stretch;
+}
 .code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.08em;
@@ -183,4 +187,54 @@
   .secret .show:hover::before {
     border-color: var(--muted);
   }
+}
+
+/* A link's field with Copy on its right, as an icon (the calendar link, an
+   invite link): the field takes the room, Copy is square. Two classes, to win
+   over the common button's padding whatever the order. */
+.linkRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.linkRow > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.copy.copy {
+  flex: none;
+  width: var(--control-height);
+  padding: 0;
+}
+
+/* A calendar followed (Import calendars): its button green, with a tick.
+   Three classes, to win over the common button's own hover. */
+.imports .follow[aria-pressed="true"] {
+  border-color: var(--success);
+  background: color-mix(in oklch, var(--success) 14%, var(--surface));
+  color: var(--success);
+  font-weight: var(--weight-semibold);
+}
+@media (hover: hover) {
+  .imports .follow[aria-pressed="true"]:hover {
+    background: color-mix(in oklch, var(--success) 22%, var(--surface));
+  }
+}
+
+/* Leaving the group: a button of its own, in the middle under the cards, in
+   the danger color (Leave and delete then confirms it, for the last member).
+   Room under it: its Undo message comes up below the button, never under the
+   pointer that pressed it, which would hold the message there. */
+.leave {
+  display: grid;
+  gap: var(--space-3);
+  padding-bottom: 3.5rem;
+}
+.leave .leaveButton {
+  justify-self: center;
+  padding-inline: var(--space-5);
+  border-color: color-mix(in oklch, var(--danger) 45%, var(--border));
+  color: var(--danger);
+  font-weight: var(--weight-semibold);
 }

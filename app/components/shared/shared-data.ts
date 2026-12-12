@@ -40,6 +40,8 @@ export const sharedKeys = {
   upcomingFrom: (from: string, count: number) => ["shared", "events", "upcoming", from, count] as const,
   activity: ["shared", "activity"] as const,
   feed: ["shared", "calendar-feed"] as const,
+  /** Whether the group follows Benfica's games (Import calendars). */
+  imports: ["shared", "imports", "benfica"] as const,
 };
 
 export const spaceQuery = {

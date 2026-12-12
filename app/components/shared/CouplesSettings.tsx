@@ -4,8 +4,8 @@ import { useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import { ActivityFeed } from "@/components/common/ActivityFeed";
 import { Avatar } from "@/components/common/Avatar";
-import { CalendarIcon } from "@/components/common/icons";
-import { CopiedIcon, reducedMotion, useBriefly } from "@/components/common/motion";
+import { CalendarIcon, CheckIcon } from "@/components/common/icons";
+import { reducedMotion, useBriefly } from "@/components/common/motion";
 import { PersonName } from "@/components/common/PersonName";
 import { QueryProvider } from "@/components/common/QueryProvider";
 import { Spinner } from "@/components/common/Spinner";
@@ -13,9 +13,10 @@ import { Alert, Button, Confirm, Notice } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { UndoToast, useUndo } from "@/components/common/Undo";
 import type { ActivityItem } from "@/lib/activity-types";
+import type { BenficaImport, BenficaSync } from "@/lib/football-types";
 import { groupSize, type Space } from "@/lib/space-types";
 import { CouplesWelcome } from "./CouplesWelcome";
-import { InviteLink } from "./InviteLink";
+import { CopyButton, InviteLink } from "./InviteLink";
 import { setupShared, sharedKeys, sharedRequest, spaceQuery } from "./shared-data";
 import styles from "./Spaces.module.css";
 import { useGroup } from "./useGroup";
@@ -85,44 +86,43 @@ function CalendarFeedCard() {
           {/* Secret, so hidden at first: blurred, with Show over it, which takes the blur away (and itself). */}
           <div className={ui.field}>
             <label htmlFor="feed-url">Calendar link</label>
-            <div className={styles.secret}>
-              <input
-                ref={field}
-                id="feed-url"
-                className={`${ui.input} ${shown ? "" : styles.hidden}`}
-                readOnly
-                value={shown ? feed.data.url : hiddenLink(feed.data.url)}
-                tabIndex={shown ? undefined : -1}
-                onFocus={(e) => e.target.select()}
-              />
-              {unveiling && (
-                <span className={styles.veil} aria-hidden="true" onAnimationEnd={() => setUnveiling(false)}>
-                  {hiddenLink(feed.data.url)}
-                </span>
-              )}
-              {!shown && (
-                <button
-                  type="button"
-                  className={styles.show}
-                  aria-label="Show the link"
-                  onClick={() => {
-                    flushSync(() => {
-                      setShown(true);
-                      setUnveiling(!reducedMotion());
-                    });
-                    field.current?.focus();
-                  }}
-                >
-                  Show
-                </button>
-              )}
+            <div className={styles.linkRow}>
+              <div className={styles.secret}>
+                <input
+                  ref={field}
+                  id="feed-url"
+                  className={`${ui.input} ${shown ? "" : styles.hidden}`}
+                  readOnly
+                  value={shown ? feed.data.url : hiddenLink(feed.data.url)}
+                  tabIndex={shown ? undefined : -1}
+                  onFocus={(e) => e.target.select()}
+                />
+                {unveiling && (
+                  <span className={styles.veil} aria-hidden="true" onAnimationEnd={() => setUnveiling(false)}>
+                    {hiddenLink(feed.data.url)}
+                  </span>
+                )}
+                {!shown && (
+                  <button
+                    type="button"
+                    className={styles.show}
+                    aria-label="Show the link"
+                    onClick={() => {
+                      flushSync(() => {
+                        setShown(true);
+                        setUnveiling(!reducedMotion());
+                      });
+                      field.current?.focus();
+                    }}
+                  >
+                    Show
+                  </button>
+                )}
+              </div>
+              <CopyButton copied={copied} onClick={copy} />
             </div>
           </div>
           <div className={ui.actions}>
-            <Button onClick={copy}>
-              <CopiedIcon copied={copied} />
-              Copy link
-            </Button>
             <a className={`${ui.button} ${ui.primary}`} href={feed.data.webcal}>
               <CalendarIcon />
               Add to my calendar
@@ -170,21 +170,39 @@ function ActivityCard() {
   );
 }
 
-/** Calendars that can be imported into this one: for now, just Benfica's games. */
-function ImportCalendarsCard() {
+/**
+ * Calendars that can be imported into this one: for now, just Benfica's games.
+ * Pressed, the group follows them (lib/calendar-imports.ts): the games to come
+ * are added now, and checked every day for new games and changed days and
+ * hours. Its button is then green, with a tick. Pressed again, the games to
+ * come go from the calendar, with Undo (the shared one, under the page).
+ */
+function ImportCalendarsCard({ undo }: { undo: ReturnType<typeof useUndo> }) {
   const client = useQueryClient();
+  const benfica = useQuery({
+    queryKey: sharedKeys.imports,
+    queryFn: ({ signal }) => sharedRequest<BenficaImport>("/import/benfica", { signal }),
+  });
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
-  async function importBenfica() {
-    setBusy(true);
+  // Stopping waits for its Undo: meanwhile, the button shows it stopped.
+  const following = !!benfica.data?.following && undo.pending?.id !== "benfica";
+
+  async function follow() {
     setNotice(null);
+    // Pressed again while stopping waits for its Undo: that is the Undo.
+    if (undo.pending?.id === "benfica") return undo.undo();
+    setBusy(true);
     try {
-      const { added } = await sharedRequest<{ added: number; skipped: number }>("/import/benfica", { method: "POST" });
+      const { added, ...state } = await sharedRequest<BenficaSync & BenficaImport>("/import/benfica", {
+        method: "POST",
+      });
+      client.setQueryData<BenficaImport>(sharedKeys.imports, { following: state.following, syncedAt: state.syncedAt });
       void client.invalidateQueries({ queryKey: sharedKeys.events });
       setNotice({
         text: added
-          ? `Added ${added} Benfica ${added === 1 ? "game" : "games"} to your calendar.`
-          : "Your calendar already has all of Benfica's upcoming games.",
+          ? `Added ${added} Benfica ${added === 1 ? "game" : "games"} to your calendar. They're checked for changes every day.`
+          : "Your calendar has all of Benfica's upcoming games. They're checked for changes every day.",
       });
     } catch (error) {
       setNotice({ text: (error as Error).message, error: true });
@@ -192,15 +210,36 @@ function ImportCalendarsCard() {
       setBusy(false);
     }
   }
+  async function unfollow() {
+    try {
+      await sharedRequest("/import/benfica", { method: "DELETE", keepalive: true });
+      client.setQueryData<BenficaImport>(sharedKeys.imports, { following: false, syncedAt: null });
+      void client.invalidateQueries({ queryKey: sharedKeys.events });
+    } catch (error) {
+      setNotice({ text: (error as Error).message, error: true });
+      void benfica.refetch();
+    }
+  }
+  function stop() {
+    setNotice(null);
+    undo.schedule({ label: "Removed Benfica games", id: "benfica", commit: () => void unfollow() });
+  }
+
   return (
     <section className={ui.card} aria-labelledby="import-heading">
       <h2 id="import-heading" className={ui.cardHeading}>
         Import calendars
       </h2>
-      <p className={ui.muted}>Add events from another calendar to yours. Games already there are not added twice.</p>
-      <div className={ui.actions}>
-        <Button onClick={importBenfica} busy={busy}>
-          <CalendarIcon />
+      <p className={ui.muted}>Add events from another calendar.</p>
+      {benfica.isError && <Alert onRetry={() => void benfica.refetch()}>{benfica.error.message}</Alert>}
+      <div className={`${ui.actions} ${styles.imports}`}>
+        <Button
+          className={styles.follow}
+          aria-pressed={following}
+          busy={busy || benfica.isPending}
+          onClick={following ? stop : follow}
+        >
+          {following ? <CheckIcon /> : <CalendarIcon />}
           Benfica games
         </Button>
       </div>
@@ -265,46 +304,40 @@ function SpaceCards({
             </li>
           ))}
         </ul>
+        {/* Under the last member, the way to invite the next. A group is two
+            people: once both are in, there is no one else to invite. */}
+        {space.members.length < groupSize && <InviteLink space={space} />}
       </section>
-      {/* A group is two people: once both are in, there is no one else to invite. */}
-      {space.members.length < groupSize && (
-        <section className={ui.card} aria-labelledby="invite-heading">
-          <h2 id="invite-heading" className={ui.cardHeading}>
-            Invite your partner
-          </h2>
-          <p className={ui.muted}>
-            Send them a link to join your calendar, tasks and recipes. It works once, for 24 hours.
-          </p>
-          <InviteLink space={space} />
-        </section>
-      )}
-      <ImportCalendarsCard />
+      <ImportCalendarsCard undo={undo} />
       <CalendarFeedCard />
       <ActivityCard />
-      {/* Leaving: a button after the cards. It can be undone for a few seconds;
-          as the last member it deletes the group, so it asks first instead. */}
-      {confirmLeave ? (
-        <Confirm
-          confirmLabel="Leave and delete"
-          busy={leaving}
-          onConfirm={leave}
-          onCancel={() => setConfirmLeave(false)}
-        >
-          You&rsquo;re the last member: leaving deletes this group, its calendar, its tasks and its recipes. Leave it?
-        </Confirm>
-      ) : (
-        <Button
-          variant="remove"
-          busy={leaving || !!undo.pending}
-          onClick={() => {
-            if (last) setConfirmLeave(true);
-            else undo.schedule({ label: "Leaving the group…", commit: () => void leave() });
-          }}
-        >
-          Leave the group
-        </Button>
-      )}
-      {leaveError && <Notice error>{leaveError}</Notice>}
+      {/* Leaving: a button of its own, in the middle under the cards. It can be
+          undone for a few seconds; as the last member it deletes the group, so
+          it asks first instead. */}
+      <div className={styles.leave}>
+        {confirmLeave ? (
+          <Confirm
+            confirmLabel="Leave and delete"
+            busy={leaving}
+            onConfirm={leave}
+            onCancel={() => setConfirmLeave(false)}
+          >
+            You&rsquo;re the last member: leaving deletes this group, its calendar, its tasks and its recipes. Leave it?
+          </Confirm>
+        ) : (
+          <Button
+            className={styles.leaveButton}
+            busy={leaving || undo.pending?.id === "leave"}
+            onClick={() => {
+              if (last) setConfirmLeave(true);
+              else undo.schedule({ label: "Leaving the group…", id: "leave", commit: () => void leave() });
+            }}
+          >
+            Leave the group
+          </Button>
+        )}
+        {leaveError && <Notice error>{leaveError}</Notice>}
+      </div>
       <UndoToast undo={undo} />
     </>
   );
@@ -325,8 +358,8 @@ function Settings({ userId, initialSpace }: { userId: string; initialSpace: Spac
 }
 
 /**
- * Shared's settings (/couples, from the gear on Shared): the
- * group's members, inviting your partner while you're alone in it, importing
+ * Shared's settings (/couples, from the gear on Shared): the group's members
+ * (and under them, inviting your partner while you're alone in it), importing
  * calendars, the calendar subscription, recent activity and leaving. The group
  * is checked as the page is shown (useGroup), so members who came or went
  * show; leaving shows creating or joining a group again. Its data is

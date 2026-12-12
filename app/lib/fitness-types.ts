@@ -54,8 +54,8 @@ export type Run = {
 
 export type RunFields = Pick<Run, "date" | "distanceM" | "durationS" | "notes">;
 
-/** A supplement taken every day ("Creatine", "5 g"). */
-export type Supplement = { id: string; name: string; dose: string; createdAt: string };
+/** A supplement taken every day ("Creatine"): its name only. */
+export type Supplement = { id: string; name: string; createdAt: string };
 
 /** A day of the log: steps (null: not logged), water, body weight (null: not logged), the supplements taken (ids). */
 export type Day = { date: string; steps: number | null; waterMl: number; weightKg: number | null; taken: string[] };
@@ -95,7 +95,6 @@ export const fitnessLimits = {
   reps: 1000,
   weightKg: 1000,
   supplementName: 60,
-  dose: 40,
   supplements: 30,
   steps: 200_000,
   waterMl: 20_000,
@@ -114,6 +113,9 @@ export const defaultGoals: Goals = { waterMl: 2000, steps: 10_000 };
 
 /** Today's water buttons: a glass and a bottle, in ml. */
 export const waterAmounts = [250, 500] as const;
+
+/** Today's steps buttons: a short walk and a longer one. */
+export const stepAmounts = [500, 1000] as const;
 
 /** A routine's sets and reps to start with. */
 export const defaultTarget = { sets: 3, reps: 10 } as const;
@@ -299,6 +301,16 @@ export function workoutSummary(workout: Pick<Workout, "exercises">): WorkoutSumm
     volumeKg: Math.round(sets.reduce((sum, set) => sum + setVolume(set), 0)),
   };
 }
+
+/** A workout finished: it has sets, and every one of them is done. */
+export function workoutDone(workout: Pick<Workout, "exercises">): boolean {
+  const { sets, done } = workoutSummary(workout);
+  return sets > 0 && done === sets;
+}
+
+/** A day's training done, which turns its card on Today green: a workout finished, or a run. */
+export const trainingDone = (workouts: readonly Pick<Workout, "exercises">[], runs: readonly Pick<Run, "id">[]) =>
+  runs.length > 0 || workouts.some(workoutDone);
 
 /** "4 exercises · 9 of 12 sets · 3,240 kg": a workout in a line. */
 export function workoutLine(workout: Pick<Workout, "exercises">): string {

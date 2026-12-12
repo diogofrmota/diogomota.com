@@ -52,8 +52,8 @@ function testSchedule(): BenficaSchedule {
   };
   return {
     matches: [
-      { kickoff: day(2, 20), homeTeam: "Benfica", awayTeam: "Sporting CP" },
-      { kickoff: day(9, 18), homeTeam: "FC Porto", awayTeam: "Benfica" },
+      { id: 1, kickoff: day(2, 20), homeTeam: "Benfica", awayTeam: "Sporting CP" },
+      { id: 2, kickoff: day(9, 18), homeTeam: "FC Porto", awayTeam: "Benfica" },
     ],
     updatedAt: new Date().toISOString(),
   };
