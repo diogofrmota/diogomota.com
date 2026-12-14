@@ -17,11 +17,20 @@ export type AppTab = {
   view: React.ReactNode;
 };
 
+/**
+ * A tab of the tab bar: one of the app's views, or (with `href`) another page,
+ * as Shared's Calendar, Tasks and Recipes are each other's tabs.
+ */
+export type NavTab = Pick<AppTab, "id" | "label" | "icon"> & {
+  /** The page it opens: a link, rather than a view of this page. */
+  href?: string;
+};
+
 /** What the tab bar needs to show the tabs and switch between them. */
 export type TabNavProps = {
   /** Names the navigation landmark: the app's name. */
   label: string;
-  tabs: readonly AppTab[];
+  tabs: readonly NavTab[];
   current: string;
   onSelect: (id: string) => void;
 };
@@ -50,6 +59,7 @@ export function AppFrame({
   appName,
   bare = false,
   back,
+  beside,
   nav,
   children,
   overlay,
@@ -70,6 +80,8 @@ export function AppFrame({
   bare?: boolean;
   /** Where the top bar's link on the left goes: ‹ Home without it. */
   back?: BackTarget;
+  /** Beside that link: Shared's group settings. */
+  beside?: React.ReactNode;
   nav?: TabNavProps;
   /** The page, in <main>. */
   children: React.ReactNode;
@@ -90,6 +102,7 @@ export function AppFrame({
         <TopBar
           title={app ? (appName ?? nav?.label) : undefined}
           back={back}
+          beside={beside}
           nav={nav}
           username={username}
           name={name}
@@ -97,11 +110,7 @@ export function AppFrame({
           onAccount={current === "account"}
         />
       )}
-      <main
-        className={`${styles.main} ${nav?.label === "Calendar" && nav.current === "calendar" ? styles.calendarMain : ""}`}
-      >
-        {children}
-      </main>
+      <main className={`${styles.main} ${nav?.current === "calendar" ? styles.calendarMain : ""}`}>{children}</main>
       {overlay}
     </div>
   );
@@ -128,6 +137,8 @@ export function AppShell({
   theme,
   title,
   back,
+  beside,
+  siblings,
   sections,
   hideNavigation = false,
   children,
@@ -148,6 +159,13 @@ export function AppShell({
   title?: string;
   /** Where the top bar's link on the left goes: ‹ Home without it. */
   back?: BackTarget;
+  /** Beside that link: Shared's group settings. */
+  beside?: React.ReactNode;
+  /**
+   * The tab bar, when its tabs are pages rather than this app's views (Shared:
+   * Calendar, Tasks and Recipes, each its one view), this one's current.
+   */
+  siblings?: Omit<TabNavProps, "onSelect">;
   /** The app's parts, over its views (Trackers' Shows and Books: SectionTabs). */
   sections?: React.ReactNode;
   hideNavigation?: boolean;
@@ -174,7 +192,9 @@ export function AppShell({
     setView(id);
   }
 
-  const nav = { label: name, tabs, current: view, onSelect: selectTab };
+  const nav = siblings
+    ? { ...siblings, onSelect: () => {} }
+    : { label: name, tabs, current: view, onSelect: selectTab };
   return (
     <AppViewContext value={appView}>
       <OfflineSupport />
@@ -185,6 +205,7 @@ export function AppShell({
         inApp
         appName={title ?? name}
         back={back}
+        beside={beside}
         nav={hideNavigation ? undefined : nav}
         overlay={children}
       >

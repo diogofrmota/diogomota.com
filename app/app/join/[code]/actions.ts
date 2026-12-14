@@ -11,8 +11,8 @@ import { joinInput } from "@/lib/schemas";
 import { joinSpace } from "@/lib/spaces";
 
 /**
- * Joins the group of an invite link's code, then opens Shared (/shared), with
- * its apps. In place of the invite's page, which works only once:
+ * Joins the group of an invite link's code, then opens Shared, on Calendar
+ * (/calendar), with its apps as tabs. In place of the invite's page, which works only once:
  * Back doesn't land on it.
  */
 export async function joinWithLink(_previous: FormState, formData: FormData): Promise<FormState> {
@@ -28,6 +28,6 @@ export async function joinWithLink(_previous: FormState, formData: FormData): Pr
     throw error;
   }
   revalidatePath("/");
-  revalidatePath("/shared");
-  redirect("/shared", RedirectType.replace);
+  revalidatePath("/calendar");
+  redirect("/calendar", RedirectType.replace);
 }

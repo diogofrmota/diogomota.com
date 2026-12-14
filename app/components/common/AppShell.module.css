@@ -305,10 +305,19 @@
   display: contents;
 }
 
-/* ‹ Home (‹ Back on a friend's profile), in the accent, as a phone's back is. */
-.back {
+/* ‹ Home and what goes beside it (Shared's group settings), on the left: no
+   gap, the icon's round target has room enough around it (and the two fit
+   beside the app's name on a 320px phone). */
+.start {
   grid-column: 1;
   justify-self: start;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+/* ‹ Home (‹ Back on a friend's profile), in the accent, as a phone's back is. */
+.back {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
@@ -352,6 +361,35 @@
   align-items: center;
 }
 
+/* An icon beside ‹ Home (Shared's group settings): a round 44px target. */
+.barIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  border-radius: var(--radius-full);
+  color: var(--muted);
+  text-decoration: none;
+  transition: scale var(--duration-fast) var(--ease-out);
+}
+
+.barIcon svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+
+.barIcon:active {
+  scale: var(--press);
+}
+
+@media (hover: hover) {
+  .barIcon:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+}
+
 /* Account: the user's profile picture, or their initials, a 44px target. */
 .account {
   display: grid;
@@ -383,6 +421,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .back:active,
+  .barIcon:active,
   .account:active {
     scale: none;
   }
@@ -423,7 +462,7 @@
   list-style: none;
 }
 
-.tabBar button {
+.tabBar :is(button, a) {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -443,7 +482,7 @@
   cursor: pointer;
 }
 
-.tabBar button span {
+.tabBar :is(button, a) > span {
   display: flex;
 }
 
@@ -452,17 +491,17 @@
   height: 1.5rem;
 }
 
-.tabBar button[aria-current="page"] {
+.tabBar [aria-current="page"] {
   color: var(--accent);
   font-weight: var(--weight-semibold);
 }
 
 @media (hover: hover) {
-  .tabBar button:hover {
+  .tabBar :is(button, a):hover {
     color: var(--text);
   }
 
-  .tabBar button[aria-current="page"]:hover {
+  .tabBar [aria-current="page"]:hover {
     color: var(--accent);
   }
 }
@@ -527,7 +566,7 @@
     height: 100%;
   }
 
-  .tabBar button {
+  .tabBar :is(button, a) {
     flex-direction: row;
     gap: var(--space-2);
     padding: 0 var(--space-3);
@@ -539,7 +578,7 @@
     height: var(--icon-md);
   }
 
-  .tabBar button[aria-current="page"] {
+  .tabBar [aria-current="page"] {
     font-weight: var(--weight-medium);
   }
 

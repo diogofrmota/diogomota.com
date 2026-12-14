@@ -1,4 +1,5 @@
 import "server-only";
+import { remember } from "./server-cache";
 import { tmdbImageUrl, type MediaType, type TitleSummary } from "./show-types";
 import { testHooksEnabled } from "./test-hooks";
 
@@ -6,18 +7,28 @@ import { testHooksEnabled } from "./test-hooks";
 // it sends TMDB_READ_TOKEN, which must never reach the browser. The browser asks
 // the app's /api/shows routes, which call this.
 //
-// List endpoints (Discover's lists, search) are kept in memory for a few
-// minutes, recommendations for hours; details are cached in the shows table
-// instead (lib/shows.ts).
+// List endpoints (Discover's lists, search, recommendations) are kept in
+// memory (lib/server-cache.ts): Discover's for half a day, and then shown
+// while they load again behind them, so nobody waits on TMDB for them;
+// details are cached in the shows table instead (lib/shows.ts).
 
 export { tmdbImageUrl };
 
 const apiBase = "https://api.themoviedb.org/3";
 const timeoutMs = 8_000;
-/** How long Discover's lists are kept. */
-export const listTtlMs = 10 * 60_000;
-const searchTtlMs = 5 * 60_000;
-const recommendationsTtlMs = 6 * 60 * 60_000;
+const hour = 60 * 60_000;
+/**
+ * How long a Discover list (lib/shows.ts) is kept as it is: TMDB's trending
+ * and popular change by the day. After that, for up to `listKeepMs`, it is
+ * still shown while it loads again.
+ */
+export const listTtlMs = 12 * hour;
+export const listKeepMs = 7 * 24 * hour;
+// A page of TMDB's lists that Discover's are made from: a little shorter than
+// the lists, so a list made again reads new pages.
+const pageTtlMs = 11 * hour;
+const searchTtlMs = hour;
+const recommendationsTtlMs = 24 * hour;
 
 export class TmdbError extends Error {
   constructor(
@@ -98,32 +109,6 @@ async function get<T>(path: string, params: Record<string, string> = {}): Promis
       { cause: error },
     );
   }
-}
-
-// In-memory cache of pending and finished requests, so concurrent callers share
-// one. Failures are dropped at once, so the next caller tries again. One store
-// across dev hot reloads, like the pg pool in db.ts.
-type Cached = { expiresAt: number; value: Promise<unknown> };
-const globalForTmdb = globalThis as typeof globalThis & { tmdbCache?: Map<string, Cached> };
-const cache = (globalForTmdb.tmdbCache ??= new Map());
-const maxCached = 500;
-
-/** `load()`, shared by every caller for `ttlMs` (a failure isn't kept). Lists built from TMDB's (lib/shows.ts) are kept here too. */
-export function remember<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
-  const now = Date.now();
-  const hit = cache.get(key);
-  if (hit && hit.expiresAt > now) return hit.value as Promise<T>;
-  if (cache.size >= maxCached) {
-    for (const [k, entry] of cache) if (entry.expiresAt <= now) cache.delete(k);
-    // Still full: drop the oldest (a Map keeps insertion order).
-    if (cache.size >= maxCached) cache.delete(cache.keys().next().value!);
-  }
-  const value = load();
-  cache.set(key, { expiresAt: now + ttlMs, value });
-  value.catch(() => {
-    if (cache.get(key)?.value === value) cache.delete(key);
-  });
-  return value;
 }
 
 const validId = (id: unknown): id is number => Number.isInteger(id) && (id as number) > 0 && (id as number) < 2 ** 31;
@@ -224,7 +209,7 @@ function sourceRequest(type: MediaType, source: TmdbSource): [string, Record<str
 function sourcePage(type: MediaType, source: TmdbSource, page: number): Promise<{ titles: Listed[]; last: boolean }> {
   const [path, params] = sourceRequest(type, source);
   const key = `${path}?${new URLSearchParams({ ...params, page: String(page) })}`;
-  return remember(key, listTtlMs, async () => {
+  return remember(key, pageTtlMs, async () => {
     const answer = await get<TmdbPage<TmdbTvItem | TmdbMovieItem>>(path, { ...params, page: String(page) });
     const total = typeof answer?.total_pages === "number" ? answer.total_pages : page;
     return { titles: listed(type, answer), last: page >= total };
@@ -261,8 +246,15 @@ export async function collectTitles(
 
 /** TMDB's recommendations for people who liked a title (page 1, 20 at most), with their votes. They change slowly. */
 export function recommendedFor(type: MediaType, tmdbId: number): Promise<Listed[]> {
-  return remember(`${type}/${tmdbId}/recommendations`, recommendationsTtlMs, async () =>
-    listed(type, await get<TmdbPage<TmdbTvItem | TmdbMovieItem>>(`/${type}/${tmdbId}/recommendations`, { page: "1" })),
+  return remember(
+    `${type}/${tmdbId}/recommendations`,
+    recommendationsTtlMs,
+    async () =>
+      listed(
+        type,
+        await get<TmdbPage<TmdbTvItem | TmdbMovieItem>>(`/${type}/${tmdbId}/recommendations`, { page: "1" }),
+      ),
+    listKeepMs,
   );
 }
 

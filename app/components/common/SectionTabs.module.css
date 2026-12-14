@@ -1,6 +1,7 @@
 /* An app's parts (SectionTabs: Trackers' Movies, TV Shows and Books), over
-   its views: side by side in the middle, each the same width, the one open
-   raised in the accent's soft color. */
+   its views: their names side by side in the middle, each the same width, the
+   one open raised in the accent's soft color; a spinner over the name of the
+   one loading. */
 .sections {
   display: flex;
   justify-content: center;
@@ -22,6 +23,7 @@
 }
 
 .section {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -53,9 +55,8 @@
   outline-offset: 2px;
 }
 
-.logo {
-  display: block;
-  width: 1.375rem;
-  height: 1.375rem;
-  border-radius: 22.5%;
+/* Loading its page: the spinner takes the name's place. */
+.section:has(> [data-pending]) {
+  --spinner-color: var(--accent);
+  color: transparent;
 }

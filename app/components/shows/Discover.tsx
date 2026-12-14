@@ -6,7 +6,7 @@ import { useDebounced } from "@/hooks/useDebounced";
 import { apiRequest } from "@/lib/api-request";
 import { discoverSections, type DiscoverSection, type MediaType, type TitleSummary } from "@/lib/show-types";
 import { useLibrary } from "./library";
-import { useOpenTitle, useShowsData, useShowsType } from "./shows-data";
+import { discoverList, useOpenTitle, useShowsData, useShowsType } from "./shows-data";
 import { TmdbAttribution } from "./TmdbAttribution";
 import { LoadError, SkeletonGrid, TitleGrid, TitleRow } from "./TitleGrid";
 import styles from "./Shows.module.css";
@@ -60,7 +60,13 @@ function Section({ type, section, heading }: { type: MediaType; section: Discove
     near ? `/discover/${type}/${section}` : null,
     // Friendships are managed in the Profile tab and can change outside this query client.
     // Both friend sections load again when opened, and when the page regains focus.
-    section !== "recommended" && section !== "friends",
+    // For You is the user's, made from the library. TMDB's lists, the same for
+    // everyone, change by the day: kept for hours (discoverList).
+    section === "recommended" || section === "friends"
+      ? { staleMs: 0, keep: false }
+      : section === "for-you"
+        ? {}
+        : discoverList,
   );
   const kind = type === "tv" ? "TV shows" : "movies";
   const note = notes[section];

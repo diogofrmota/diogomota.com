@@ -251,7 +251,7 @@ export function SettingsIcon() {
   );
 }
 
-/** A padlock: what only the two of a group see (Shared, /shared). */
+/** A padlock: what only the two of a group see (Shared's group settings). */
 export function LockIcon() {
   return (
     <Icon>

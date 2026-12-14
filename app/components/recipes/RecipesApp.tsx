@@ -6,8 +6,8 @@ import { OpenAfterCloseProvider, useOpenQueuedPanel } from "@/components/common/
 import { QueryProvider } from "@/components/common/QueryProvider";
 import { UndoToast } from "@/components/common/Undo";
 import { useAppView } from "@/hooks/useAppView";
+import { GroupSettingsLink, sharedNav } from "@/components/shared/SharedNav";
 import type { AppViewState } from "@/lib/app-views";
-import { sharedBack } from "@/lib/apps";
 import type { Theme } from "@/lib/themes";
 import { photoUndoId, RecipeDialog } from "./RecipeDialog";
 import { RecipeForm } from "./RecipeForm";
@@ -37,8 +37,8 @@ function Panels() {
   );
 }
 
-// Recipes, one page (one view: no tab bar, as Calendar and Tasks). Its open panels are in the URL:
-// /recipes?p=recipe:<id>.
+// Recipes, one page (one view), under Shared's tabs as Calendar and Tasks are. Its open panels are
+// in the URL: /recipes?p=recipe:<id>.
 export function RecipesApp({
   user,
   theme,
@@ -62,7 +62,9 @@ export function RecipesApp({
             username={user.username}
             avatarUrl={user.avatarUrl}
             theme={theme}
-            back={sharedBack}
+            title="Shared"
+            beside={<GroupSettingsLink />}
+            siblings={sharedNav("recipes")}
             tabs={tabs}
           >
             <Panels />

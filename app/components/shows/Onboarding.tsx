@@ -22,7 +22,7 @@ import {
 } from "./AddToLibrary";
 import { useLibrary } from "./library";
 import { useDebounced } from "@/hooks/useDebounced";
-import { useShowsData } from "./shows-data";
+import { discoverList, useShowsData } from "./shows-data";
 import { cardSizes, LoadError, Poster, SkeletonGrid, titleFacts } from "./TitleGrid";
 import styles from "./Shows.module.css";
 
@@ -138,8 +138,9 @@ function Titles({ step }: { step: TitlesStep }) {
   const [query, setQuery] = useState("");
   const text = query.trim().replace(/\s+/g, " ");
   const searched = useDebounced(text, debounceMs);
-  const trending = useShowsData<TitleSummary[]>(searched ? null : `/discover/${step.type}/trending`);
-  const popular = useShowsData<TitleSummary[]>(searched ? null : `/discover/${step.type}/popular`);
+  // As Discover keeps them (components/shows/Discover.tsx).
+  const trending = useShowsData<TitleSummary[]>(searched ? null : `/discover/${step.type}/trending`, discoverList);
+  const popular = useShowsData<TitleSummary[]>(searched ? null : `/discover/${step.type}/popular`, discoverList);
   const search = useShowsData<TitleSummary[]>(searched ? `/discover/search?q=${encodeURIComponent(searched)}` : null);
   const kind = kindOf(step.type);
   const label = searched ? `Results for “${searched}”` : `${step.label} to choose from`;

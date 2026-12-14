@@ -51,9 +51,10 @@ const nextConfig: NextConfig = {
   // profile to their Shows profile, the rest to your own.
   // Benfica is no longer an app: its games are imported into the calendar from
   // the group's settings, where its old links land.
-  // Shared's apps (docs/decisions/0023, 0025): Calendar was /shared, with Tasks
-  // and Settings as its tabs; now /calendar, /tasks and the group's settings at
-  // /couples, and /shared is Shared itself, its apps' blocks. Their open panels
+  // Shared's apps (docs/decisions/0023, 0025, 0027): Calendar was /shared, with
+  // Tasks and Settings as its tabs; now /calendar, /tasks and the group's
+  // settings at /couples. /shared was then Shared's page of its apps' blocks;
+  // now Shared opens on Calendar, its apps each other's tabs. Their open panels
   // (?p=) come along with the query.
   redirects() {
     return [
@@ -64,6 +65,7 @@ const nextConfig: NextConfig = {
       { source: "/shared/tasks", destination: "/tasks", permanent: true },
       { source: "/shared/settings", destination: "/couples", permanent: true },
       { source: "/shared/:path+", destination: "/calendar", permanent: true },
+      { source: "/shared", destination: "/calendar", permanent: false },
     ];
   },
 };

@@ -290,15 +290,20 @@
   border-radius: var(--radius-xs);
 }
 
-/* No recipes yet. */
+/* No recipes yet: one big block in the middle of the page, as wide as there
+   is room for (up to 56rem), with the page's margins either side; what it
+   says centered in it. */
 .welcome {
   display: grid;
-  gap: var(--space-3);
-  justify-items: start;
-  max-width: 36rem;
-  padding: var(--space-6);
+  gap: var(--space-4);
+  justify-items: center;
+  justify-self: center;
+  width: min(100%, 56rem);
+  margin-top: var(--space-4);
+  padding: calc(var(--space-8) * 1.5) var(--space-8);
   border-radius: var(--radius-xl);
   background: var(--accent-soft);
+  text-align: center;
 }
 .welcome h2 {
   margin: 0;
@@ -311,6 +316,16 @@
   margin: 0;
   max-width: var(--measure);
   text-wrap: pretty;
+}
+/* Under the text, in the middle like it (a button keeps to the start otherwise). */
+.welcome > button {
+  justify-self: center;
+}
+@media (max-width: 47.99rem) {
+  .welcome {
+    margin-top: 0;
+    padding: var(--space-8) var(--space-5);
+  }
 }
 
 /* --- Dialogs --------------------------------------------------------------- */

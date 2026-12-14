@@ -4,22 +4,28 @@
 // their changes wait there for the connection; recipes' photos are kept by the
 // browser, which may keep them for good: /api/recipes/photos).
 //
-// - Home and the apps' pages (/, /shared, /calendar, /tasks, /couples, /recipes, /shows, /books, /fitness
+// - Home and the apps' pages (/, /calendar, /tasks, /couples, /recipes, /movies, /shows, /books, /fitness
 //   and their views): from the network, and the copy from the last time they
 //   loaded when it can't be reached, so the installed app (which starts on
 //   home) opens offline.
 // - Next.js's built files (/_next/static, whose names change with their
-//   content), the icons and the logos: from this cache once fetched.
+//   content): from this cache once fetched.
+// - The icons and the logos, whose names stay the same when they change: from
+//   this cache at once, and fetched again behind it each time, so a new one
+//   shows from the next time the page is opened (stale-while-revalidate).
 // - Everything else, the APIs too, goes to the network as usual.
 // Logging out deletes the cache (clearOfflineData). v3: For Couples' apps
 // moved (/shared to /calendar, /tasks and /couples), so the pages kept at
 // their old addresses go with the old cache. v4: the site's new icon, so phones
-// that kept the old one (the icons are kept once fetched) fetch it again.
+// that kept the old one (the icons are kept once fetched) fetch it again. v5:
+// the same for the apps' logos (Calendar's and Shared's changed after v4, and
+// were kept for good then); from v5 they are fetched again behind the cache.
 
-const cacheName = "diogomota-offline-v4";
+const cacheName = "diogomota-offline-v5";
 // Only the owner's Books shelves, never another member's profile document.
-const appPages = /^\/((calendar|tasks|couples|shows|recipes|fitness)(\/|$)|shared\/?$|books(?:\/(?:library|discover|profile))?\/?$|$)/;
-const staticFiles = /^\/(_next\/static|icons|logos)\//;
+const appPages = /^\/((calendar|tasks|couples|movies|shows|recipes|fitness)(\/|$)|books(?:\/(?:library|discover|profile))?\/?$|$)/;
+const builtFiles = /^\/_next\/static\//;
+const images = /^\/(icons|logos)\//;
 let generation = 0;
 const writes = new Set();
 const unavailable = () => new Response(
@@ -82,7 +88,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (staticFiles.test(url.pathname)) {
+  if (builtFiles.test(url.pathname)) {
     event.respondWith(
       caches.match(request).then(
         (cached) =>
@@ -96,5 +102,20 @@ self.addEventListener("fetch", (event) => {
           }),
       ),
     );
+    return;
+  }
+
+  if (images.test(url.pathname)) {
+    // Fetched again every time (the browser's own cache asks the server
+    // whether it changed), the kept copy answering at once when there is one.
+    const fresh = fetch(request, { cache: "no-cache" }).then((response) => {
+      if (response.ok) {
+        const copy = response.clone();
+        keep(event, request, copy, started);
+      }
+      return response;
+    });
+    event.waitUntil(fresh.catch(() => {}));
+    event.respondWith(caches.match(request).then((cached) => cached ?? fresh));
   }
 });

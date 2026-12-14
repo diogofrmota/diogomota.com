@@ -25,7 +25,7 @@ export const metadata: Metadata = {
 export const viewport = appViewport;
 
 /** Home's folders, before they were apps (docs/decisions/0025), and the app each is now. */
-const folderApps: Record<string, string> = { couples: "/shared", trackers: "/movies", health: "/fitness" };
+const folderApps: Record<string, string> = { couples: "/calendar", trackers: "/movies", health: "/fitness" };
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 

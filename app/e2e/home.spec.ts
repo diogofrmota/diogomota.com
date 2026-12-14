@@ -380,34 +380,31 @@ test("logged in, / is who is here and the apps, Shared, Trackers and Fitness, no
   await expect(page).toHaveURL("/fitness");
   await page.goto("/");
 
-  // Shared, before there is a group, offers one; once made, its three apps as blocks, and the way to the group's settings.
+  // Shared opens on Calendar (docs/decisions/0027): before there is a group, it offers one; once made, its three
+  // apps are its tabs, and the group's settings are beside ‹ Home.
   const [shared] = links;
   await shared.click();
-  await expect(page).toHaveURL("/shared");
+  await expect(page).toHaveURL("/calendar");
   await expect(page.getByRole("banner")).toContainText("Shared");
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("Shared");
   await main.getByRole("button", { name: "Create a group" }).click();
-  await expect(main).toContainText("Private group, data stored is encrypted.");
-  const blocks = main.getByRole("list").getByRole("link");
-  await expect(blocks).toHaveCount(3);
-  for (const [i, app] of appsOf(homeApps[0]).entries()) {
-    await expect(blocks.nth(i)).toHaveAttribute("href", app.href);
-    await expect(blocks.nth(i)).toContainText(app.name);
-    await expect(blocks.nth(i)).toContainText(app.description);
-  }
-  await main.getByRole("link", { name: "Group settings" }).click();
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Calendar");
+  const tabs = page.getByRole("navigation", { name: "Shared", exact: true }).getByRole("link");
+  await expect(tabs).toHaveText(appsOf(homeApps[0]).map((app) => app.name));
+  for (const [i, app] of appsOf(homeApps[0]).entries()) await expect(tabs.nth(i)).toHaveAttribute("href", app.href);
+  await page.getByRole("banner").getByRole("link", { name: "Group settings", exact: true }).click();
   await expect(page).toHaveURL("/couples");
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("Group settings");
+  await expect(main).toContainText("Private group, data stored is encrypted.");
   await expect(
     main.getByRole("region", { name: "Members" }).getByRole("button", { name: "Share invite link" }),
   ).toBeVisible();
-  // ‹ Shared goes back to the blocks, and from an app too; ‹ Home from Shared.
+  // ‹ Shared goes back to the app the settings were opened from; ‹ Home from there.
   await page.getByRole("banner").getByRole("link", { name: "Shared", exact: true }).click();
-  await expect(page).toHaveURL("/shared");
-  await blocks.filter({ hasText: "Calendar" }).click();
   await expect(page).toHaveURL("/calendar");
-  await page.getByRole("banner").getByRole("link", { name: "Shared", exact: true }).click();
-  await expect(page).toHaveURL("/shared");
+  await tabs.filter({ hasText: "Tasks" }).click();
+  await expect(page).toHaveURL("/tasks");
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Tasks");
   await homeLink(page).click();
   await expect(page).toHaveURL("/");
 
@@ -416,7 +413,9 @@ test("logged in, / is who is here and the apps, Shared, Trackers and Fitness, no
   await expect(page).toHaveURL("/movies");
   await expect(page.getByRole("banner")).toContainText("Trackers");
   const sections = main.getByRole("navigation", { name: "Trackers" });
+  // Their names only.
   await expect(sections.getByRole("link")).toHaveText(["Movies", "TV Shows", "Books"]);
+  await expect(sections.locator("img, svg")).toHaveCount(0);
   await expect(sections.getByRole("link", { name: "Movies" })).toHaveAttribute("aria-current", "page");
   await sections.getByRole("link", { name: "TV Shows" }).click();
   await expect(page).toHaveURL("/shows");
@@ -453,7 +452,11 @@ test("logged in, / is who is here and the apps, Shared, Trackers and Fitness, no
 test("Shared's apps moved: their old addresses go to the new ones for good, with their open panels", async ({
   page,
 }) => {
-  // /shared itself is Shared now, its apps' blocks (docs/decisions/0025).
+  // /shared itself, Shared's page of its apps' blocks after that (docs/decisions/0025), opens Calendar now
+  // (docs/decisions/0027), for now: a page of its own could come back.
+  const shared = await page.request.get("/shared", { maxRedirects: 0 });
+  expect(shared.status()).toBe(307);
+  expect(shared.headers().location).toBe("/calendar");
   for (const [from, to] of [
     ["/shared/tasks", "/tasks"],
     ["/shared/tasks?p=task%3Aabc", "/tasks?p=task%3Aabc"],
@@ -504,14 +507,7 @@ test("badges: Tasks' due for you, Shows' friend requests and new recommendations
   // On Shared's icon, added up.
   await expect(icon("Shared")).toHaveAccessibleName("Shared, 2 waiting");
   await expect(icon("Shared").getByText("2", { exact: true })).toBeVisible();
-  // And on each app's block in Shared; Calendar counts nothing.
-  await icon("Shared").click();
-  await expect(page).toHaveURL("/shared");
-  const block = (name: string) => page.getByRole("main").getByRole("listitem").filter({ hasText: name });
-  await expect(block("Tasks")).toContainText("2 tasks due");
-  await expect(block("Recipes")).not.toContainText("to buy");
-  await expect(block("Calendar")).not.toContainText(/due|to buy/);
-  await page.goto("/");
+
   await expect(icon("Trackers")).toHaveAccessibleName("Trackers");
 
   // Shows: a friend request waiting, then a friend's recommendation, which Discover then shows.

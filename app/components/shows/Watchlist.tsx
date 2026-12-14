@@ -78,7 +78,7 @@ function Welcome({ onSetUp }: { onSetUp: () => void }) {
 
 /**
  * Library, the user's library: Watching, Planned and Completed, of the
- * tab's TV shows or movies. A library that is empty when the app opens gets the guide
+ * tab's TV shows or movies (Watching, for movies, only with one being watched). A library that is empty when the app opens gets the guide
  * (Onboarding) instead.
  */
 export function Watchlist() {
@@ -119,14 +119,13 @@ export function Watchlist() {
         <Welcome onSetUp={() => setGuide(true)} />
       ) : (
         <>
-          {sectionOrder.map((status) => (
-            <Section
-              key={`${type}/${status}`}
-              status={status}
-              type={type}
-              items={ofType && ofType.filter((item) => item.library.status === status)}
-            />
-          ))}
+          {sectionOrder.map((status) => {
+            const items = ofType && ofType.filter((item) => item.library.status === status);
+            // A movie is usually watched in one go: Movies has no Watching
+            // section unless one is being watched (the status is still there).
+            if (type === "movie" && status === "watching" && !items?.length) return null;
+            return <Section key={`${type}/${status}`} status={status} type={type} items={items} />;
+          })}
         </>
       )}
     </div>

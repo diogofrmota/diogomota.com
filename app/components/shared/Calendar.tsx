@@ -127,8 +127,8 @@ function agendaByDay(events: CalendarEvent[], first: string, more: boolean) {
   return [...days].sort(([a], [b]) => a.localeCompare(b));
 }
 
-/** The events a phone's day of the month shows as bars; past them, "+1" (and so on). */
-const phoneBars = 3;
+/** The events a phone's day of the month shows, each its title; past them, "+1" (and so on). */
+const phoneEvents = 2;
 
 // Invite your partner, dismissed (Not now) on this device, for this space: kept
 // in localStorage, and in memory where that can't be written. The server can't
@@ -387,11 +387,13 @@ export function Calendar({ space, userId }: { space: Space; userId: string }) {
       {space.members.length === 1 && !inviteHidden && (
         // A group is two people: right after creating one, the next step is asking the other person in.
         <section className={styles.invitePrompt} aria-labelledby="invite-prompt">
-          <div>
+          <div className={styles.inviteText}>
             <h2 id="invite-prompt">Invite your partner</h2>
             <p className={ui.muted}>Send them a link to join your group: the calendar, tasks and recipes.</p>
           </div>
-          <InviteLink space={space} />
+          <div className={styles.inviteShare}>
+            <InviteLink space={space} />
+          </div>
           <button type="button" className={styles.close} aria-label="Not now" onClick={() => dismissInvite(space.id)}>
             <CloseIcon />
           </button>
@@ -507,8 +509,9 @@ export function Calendar({ space, userId }: { space: Space; userId: string }) {
             )}
           </div>
         ) : phone ? (
-          // A phone's month: each day its number and a short bar for each event (no text: a seventh of a phone is
-          // too narrow for one), "+1" past three. A tap on a day picks it: its events are listed under the month.
+          // A phone's month: each day its number and its first two events, each a short bar of its color with
+          // its title in it (fading out where a seventh of a phone is too narrow for it), then "+1" (and so
+          // on). A tap on a day picks it: its events are listed under the month, in full.
           <div
             key={`month:${first}`}
             className={`${styles.month} ${styles.phoneMonth}`}
@@ -543,16 +546,20 @@ export function Calendar({ space, userId }: { space: Space; userId: string }) {
                   >
                     {Number(day.slice(-2))}
                   </button>
-                  <span className={styles.bars} aria-hidden="true">
-                    {onDay.slice(0, phoneBars).map((event) => (
+                  <span className={styles.chips} aria-hidden="true">
+                    {onDay.slice(0, phoneEvents).map((event) => (
                       <span
                         key={event.id}
-                        className={styles.bar}
+                        className={styles.chip}
                         data-split={membersOf(event).length > 1 || undefined}
                         style={eventColors(event)}
-                      />
+                      >
+                        <span className={styles.chipTitle}>{event.title}</span>
+                      </span>
                     ))}
-                    {onDay.length > phoneBars && <span className={styles.barsMore}>+{onDay.length - phoneBars}</span>}
+                    {onDay.length > phoneEvents && (
+                      <span className={styles.chipsMore}>+{onDay.length - phoneEvents}</span>
+                    )}
                   </span>
                 </div>
               );

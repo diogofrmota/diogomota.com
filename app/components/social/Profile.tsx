@@ -4,19 +4,17 @@ import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { Avatar } from "@/components/common/Avatar";
 import { BookIcon } from "@/components/common/icons";
-import { Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
-import { Poster, LoadError } from "../shows/TitleGrid";
+import { Poster, LoadError, useDragScroll } from "../shows/TitleGrid";
 import {
   formatEpisode,
   shareWatched,
   formatHours,
-  statusNames,
   titleKey,
   type FriendItem,
   type TitleSummary,
 } from "@/lib/show-types";
-import { progressPercent, shelfLabels, type Shelf } from "@/lib/book-types";
+import { progressPercent } from "@/lib/book-types";
 import type { SharedBook, SocialProfile } from "@/lib/social-types";
 import { ActivityFeed } from "@/components/common/ActivityFeed";
 import type { ActivityItem } from "@/lib/activity-types";
@@ -26,41 +24,6 @@ import styles from "./Social.module.css";
 
 export const showHref = (title: TitleSummary) =>
   `${title.type === "movie" ? "/movies" : "/shows"}?p=title:${titleKey(title)}`;
-
-function Shelf({
-  heading,
-  empty,
-  children,
-  count,
-}: {
-  heading: string;
-  empty: string;
-  children: React.ReactNode[];
-  count: number;
-}) {
-  const id = useId();
-  const [all, setAll] = useState(false);
-  return (
-    <section className={styles.shelf} aria-labelledby={id}>
-      <h3 id={id}>
-        {heading}{" "}
-        <span className={styles.count} aria-hidden="true">
-          {count}
-        </span>
-      </h3>
-      {!count ? (
-        <p className={ui.muted}>{empty}</p>
-      ) : (
-        <>
-          <ul className={styles.grid} aria-label={heading}>
-            {all ? children : children.slice(0, 12)}
-          </ul>
-          {!all && count > 12 && <Button onClick={() => setAll(true)}>Show all {count}</Button>}
-        </>
-      )}
-    </section>
-  );
-}
 
 /** Opens a title: its panel in Shows, in place, or Shows with its panel from elsewhere. */
 type OpenTitle = (title: TitleSummary) => void;
@@ -78,6 +41,7 @@ function TitleLink({
   return (
     <Link
       href={showHref(title)}
+      draggable={false}
       onClick={
         onOpen
           ? (event) => {
@@ -92,27 +56,35 @@ function TitleLink({
   );
 }
 
-function ShowCard({ item, onOpen }: { item: FriendItem; onOpen?: OpenTitle }) {
+const typeName = (title: Pick<TitleSummary, "type">) => (title.type === "tv" ? "TV show" : "Movie");
+
+function ShowCard({ item, onOpen }: { item: FriendItem | TitleSummary; onOpen?: OpenTitle }) {
+  const library = "library" in item ? item.library : null;
   const episode =
-    item.type === "tv" && item.library.currentSeason !== null && item.library.currentEpisode !== null
-      ? formatEpisode({ season: item.library.currentSeason, episode: item.library.currentEpisode })
+    item.type === "tv" &&
+    library?.status === "watching" &&
+    library.currentSeason !== null &&
+    library.currentEpisode !== null
+      ? formatEpisode({ season: library.currentSeason, episode: library.currentEpisode })
       : null;
+  const progress =
+    item.type === "tv" &&
+    library?.status === "watching" &&
+    "episodesPerSeason" in item &&
+    !!item.episodesPerSeason?.length;
   return (
     <li className={styles.card}>
       <TitleLink title={item} onOpen={onOpen}>
-        <Poster title={item} sizes="(max-width: 600px) 40vw, 150px" className={styles.cover} />
+        <Poster title={item} sizes="(max-width: 600px) 30vw, 130px" className={styles.cover} />
         <strong>{item.title}</strong>
-        <span>
-          {item.year ?? "Year unknown"} · {item.type === "tv" ? "TV show" : "Movie"}
-        </span>
-        <span>
-          {statusNames[item.library.status]}
-          {item.library.isFavourite ? " · Favourite" : ""}
-        </span>
-        {episode && <span>{episode}</span>}
-        {item.type === "tv" && item.library.status !== "planned" && item.episodesPerSeason?.length ? (
-          <progress aria-label={`Episodes watched for ${item.title}`} value={shareWatched(item)} max={1} />
-        ) : null}
+        <span>{[typeName(item), episode ?? item.year].filter(Boolean).join(" · ")}</span>
+        {progress && (
+          <progress
+            aria-label={`Episodes watched for ${item.title}`}
+            value={shareWatched(item as FriendItem)}
+            max={1}
+          />
+        )}
       </TitleLink>
     </li>
   );
@@ -129,6 +101,7 @@ function BookCover({ book }: { book: SharedBook }) {
           src={`https://covers.openlibrary.org/b/id/${book.coverId}-M.jpg?default=false`}
           alt=""
           loading="lazy"
+          draggable={false}
           onError={() => setFailed(true)}
         />
       ) : (
@@ -140,23 +113,51 @@ function BookCover({ book }: { book: SharedBook }) {
 
 function BookCard({ book }: { book: SharedBook }) {
   const percent = progressPercent(book);
+  const reading = book.shelf === "currently-reading";
+  const pages =
+    book.totalPages === null
+      ? `${book.pagesRead.toLocaleString("en-GB")} pages read`
+      : `${book.pagesRead.toLocaleString("en-GB")} / ${book.totalPages.toLocaleString("en-GB")} pages`;
   return (
     <li className={styles.card}>
-      <BookCover book={book} />
-      <strong>{book.title}</strong>
-      <span>{book.author || "Unknown author"}</span>
-      <span>
-        {book.pagesRead.toLocaleString("en-GB")}
-        {book.totalPages === null ? " pages read" : ` / ${book.totalPages.toLocaleString("en-GB")} pages`}
-      </span>
-      {percent !== null && <progress aria-label={`Reading progress for ${book.title}`} value={percent} max={100} />}
+      <div>
+        <BookCover book={book} />
+        <strong>{book.title}</strong>
+        <span>{["Book", reading ? pages : book.author || null].filter(Boolean).join(" · ")}</span>
+        {reading && percent !== null && (
+          <progress aria-label={`Reading progress for ${book.title}`} value={percent} max={100} />
+        )}
+      </div>
     </li>
   );
 }
 
-const bookKinds = new Set(["book-planned", "book-reading", "book-finished"]);
+/**
+ * A part of the profile: its heading and count, then its titles and books as
+ * one row of covers that scrolls sideways, so a long list is one row tall
+ * rather than a wall of posters. Not shown when it has nothing in it.
+ */
+function Shelf({ heading, count, children }: { heading: string; count: number; children: React.ReactNode }) {
+  const id = useId();
+  const drag = useDragScroll();
+  if (!count) return null;
+  return (
+    <section className={styles.shelf} aria-labelledby={id}>
+      <h2 id={id}>
+        {heading}
+        <span className={styles.count} aria-hidden="true">
+          {count}
+        </span>
+      </h2>
+      {/* data-scrolls-sideways: on purpose (e2e/checks.ts). */}
+      <ul className={styles.row} aria-label={heading} data-scrolls-sideways {...drag}>
+        {children}
+      </ul>
+    </section>
+  );
+}
 
-/** What friends did lately in this app (their shows, or their books). */
+/** What friends did lately, in Trackers: what they watched and what they read. */
 function FriendsActivity({
   app,
   username,
@@ -168,7 +169,6 @@ function FriendsActivity({
 }) {
   const router = useRouter();
   const { data, error, loading, retry } = useSocialData<ActivityItem[]>("/activity");
-  const items = (data ?? []).filter((item) => bookKinds.has(item.kind) === (app === "books"));
   return (
     <section className={styles.section} aria-labelledby="activity-heading">
       <h2 id="activity-heading">Friends&rsquo; activity</h2>
@@ -178,12 +178,8 @@ function FriendsActivity({
         <p role="status">Loading activity...</p>
       ) : (
         <ActivityFeed
-          items={items}
-          empty={
-            app === "books"
-              ? "Nothing yet. Add friends to keep up with their reading."
-              : "Nothing yet. Add friends to keep up with their watching."
-          }
+          items={data ?? []}
+          empty="Nothing yet. Add friends to keep up with what they watch and read."
           viewer={username}
           social={`/${app}`}
           limit={10}
@@ -194,6 +190,15 @@ function FriendsActivity({
   );
 }
 
+/**
+ * A profile in Trackers (/movies/profile, /shows/profile, /books/profile, the
+ * same in each, and a friend's at /shows/profile/:id or /books/profile/:id):
+ * who it is, the numbers of all of it (movies, TV shows and books), then (on
+ * a friend's) what you both want to watch, what they're on now, their
+ * favourites, what's next and what they've finished, movies, TV shows and
+ * books together, each a row of covers; for your own, friends' activity and
+ * your friends.
+ */
 export function Profile({
   app,
   personId,
@@ -201,6 +206,7 @@ export function Profile({
   username = "",
   onOpenTitle,
 }: {
+  /** Where its links to profiles go (/shows/profile/:id or /books/profile/:id). */
   app: SocialApp;
   personId?: string;
   own?: boolean;
@@ -228,9 +234,29 @@ export function Profile({
         <p role="status">Loading profile...</p>
       </div>
     );
-  const watching = profile.shows.items;
+  const titles = profile.shows.items;
   const books = profile.books.items;
   const stats = profile.shows.stats;
+  const bookStats = profile.books.stats;
+  const titleCards = (items: (FriendItem | TitleSummary)[]) =>
+    items.map((item) => <ShowCard key={titleKey(item)} item={item} onOpen={onOpenTitle} />);
+  const bookCards = (items: SharedBook[]) => items.map((book) => <BookCard key={book.id} book={book} />);
+  const withStatus = (status: FriendItem["library"]["status"]) =>
+    titles.filter((item) => item.library.status === status);
+  const onShelf = (shelf: SharedBook["shelf"]) => books.filter((book) => book.shelf === shelf);
+  const now = [withStatus("watching"), onShelf("currently-reading")] as const;
+  const favourites = titles.filter((item) => item.library.isFavourite);
+  const next = [withStatus("planned"), onShelf("want-to-read")] as const;
+  const finished = [withStatus("completed"), onShelf("finished")] as const;
+  const numbers: [string, string][] = [
+    ["Movies watched", stats.moviesCompleted.toLocaleString("en-GB")],
+    ["TV shows completed", stats.tvCompleted.toLocaleString("en-GB")],
+    ["Episodes watched", stats.episodesWatched.toLocaleString("en-GB")],
+    ["Hours watched", formatHours(stats.minutesWatched)],
+    ["Books finished", bookStats.finished.toLocaleString("en-GB")],
+    ["Pages read", bookStats.pagesRead.toLocaleString("en-GB")],
+  ];
+  const empty = !titles.length && !books.length;
   return (
     <div className={styles.view}>
       <header className={styles.profileHeader}>
@@ -241,92 +267,41 @@ export function Profile({
         <p className={ui.muted}>Visible to accepted friends.</p>
         {own && <Link href="/account">Edit profile in Account</Link>}
       </header>
-      {app === "shows" && (
-        <section aria-labelledby="shows-heading" className={styles.section}>
-          <h2 id="shows-heading">Shows</h2>
-          <dl className={styles.stats} aria-label="Shows statistics">
-            <div>
-              <dt>TV shows completed</dt>
-              <dd>{stats.tvCompleted.toLocaleString("en-GB")}</dd>
-            </div>
-            <div>
-              <dt>Movies completed</dt>
-              <dd>{stats.moviesCompleted.toLocaleString("en-GB")}</dd>
-            </div>
-            <div>
-              <dt>Episodes watched</dt>
-              <dd>{stats.episodesWatched.toLocaleString("en-GB")}</dd>
-            </div>
-            <div>
-              <dt>Hours watched</dt>
-              <dd>{formatHours(stats.minutesWatched)}</dd>
-            </div>
-          </dl>
-          {(["watching", "planned", "completed", "favourites"] as const).map((status) => {
-            const items = watching.filter((item) =>
-              status === "favourites" ? item.library.isFavourite : item.library.status === status,
-            );
-            return (
-              <Shelf
-                key={status}
-                heading={status === "favourites" ? "Favourites" : statusNames[status]}
-                count={items.length}
-                empty="Nothing here yet."
-              >
-                {items.map((item) => (
-                  <ShowCard key={titleKey(item)} item={item} onOpen={onOpenTitle} />
-                ))}
-              </Shelf>
-            );
-          })}
-          {profile.bothPlanned.length > 0 && (
-            <section className={styles.shelf} aria-labelledby="together-heading">
-              <h3 id="together-heading">You both want to watch</h3>
-              <ul className={styles.together}>
-                {profile.bothPlanned.map((item) => (
-                  <li key={titleKey(item)}>
-                    <TitleLink title={item} onOpen={onOpenTitle}>
-                      {item.title}
-                    </TitleLink>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-        </section>
-      )}
-      {app === "books" && (
-        <section aria-labelledby="books-heading" className={styles.section}>
-          <h2 id="books-heading">Books</h2>
-          <dl className={styles.stats} aria-label="Books statistics">
-            <div>
-              <dt>Want to Read</dt>
-              <dd>{profile.books.stats.wantToRead.toLocaleString("en-GB")}</dd>
-            </div>
-            <div>
-              <dt>Currently Reading</dt>
-              <dd>{profile.books.stats.currentlyReading.toLocaleString("en-GB")}</dd>
-            </div>
-            <div>
-              <dt>Finished</dt>
-              <dd>{profile.books.stats.finished.toLocaleString("en-GB")}</dd>
-            </div>
-            <div>
-              <dt>Pages read</dt>
-              <dd>{profile.books.stats.pagesRead.toLocaleString("en-GB")}</dd>
-            </div>
-          </dl>
-          {(["currently-reading", "want-to-read", "finished"] as Shelf[]).map((shelf) => {
-            const items = books.filter((book) => book.shelf === shelf);
-            return (
-              <Shelf key={shelf} heading={shelfLabels[shelf]} count={items.length} empty="No books on this shelf yet.">
-                {items.map((book) => (
-                  <BookCard key={book.id} book={book} />
-                ))}
-              </Shelf>
-            );
-          })}
-        </section>
+      <dl className={styles.stats} aria-label="Statistics">
+        {numbers.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {empty ? (
+        <p className={styles.nothing}>
+          {own
+            ? "Nothing here yet. Movies, TV shows and books you add show up here."
+            : "Nothing here yet: no movies, TV shows or books."}
+        </p>
+      ) : (
+        <div className={styles.shelves}>
+          <Shelf heading="You both want to watch" count={profile.bothPlanned.length}>
+            {titleCards(profile.bothPlanned)}
+          </Shelf>
+          <Shelf heading="Watching & reading" count={now[0].length + now[1].length}>
+            {titleCards(now[0])}
+            {bookCards(now[1])}
+          </Shelf>
+          <Shelf heading="Favourites" count={favourites.length}>
+            {titleCards(favourites)}
+          </Shelf>
+          <Shelf heading="Up next" count={next[0].length + next[1].length}>
+            {titleCards(next[0])}
+            {bookCards(next[1])}
+          </Shelf>
+          <Shelf heading="Finished" count={finished[0].length + finished[1].length}>
+            {titleCards(finished[0])}
+            {bookCards(finished[1])}
+          </Shelf>
+        </div>
       )}
       {own && <FriendsActivity app={app} username={username} onOpenTitle={onOpenTitle} />}
       {own && <Friends app={app} />}

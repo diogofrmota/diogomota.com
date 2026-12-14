@@ -4,7 +4,7 @@ import { useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import { ActivityFeed } from "@/components/common/ActivityFeed";
 import { Avatar } from "@/components/common/Avatar";
-import { CalendarIcon, CheckIcon } from "@/components/common/icons";
+import { CalendarIcon, CheckIcon, LockIcon } from "@/components/common/icons";
 import { reducedMotion, useBriefly } from "@/components/common/motion";
 import { PersonName } from "@/components/common/PersonName";
 import { QueryProvider } from "@/components/common/QueryProvider";
@@ -349,6 +349,11 @@ function Settings({ userId, initialSpace }: { userId: string; initialSpace: Spac
   return (
     <div className={ui.view}>
       <h1 className={ui.heading}>Group settings</h1>
+      {/* Who sees Shared: its two people only. */}
+      <p className={styles.privateNote}>
+        <LockIcon />
+        Private group, data stored is encrypted.
+      </p>
       <div className={ui.stack}>
         {checked.isError && <Alert onRetry={() => void checked.refetch()}>{checked.error.message}</Alert>}
         <SpaceCards space={space} userId={userId} onChange={showSpace} />

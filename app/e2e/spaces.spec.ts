@@ -268,11 +268,15 @@ test("an invite link shows who sent it, and joins once logged in (never by itsel
     // Opening it joined nothing: the button does.
     expect((await (await other.request.get(base)).json()).data).toBeNull();
     await other.getByRole("button", { name: `Join ${owner.name}'s group` }).click();
-    // Shared: its apps, and the way to the group's settings.
-    await expect(other).toHaveURL("/shared");
-    const shared = other.getByRole("main");
-    await expect(shared.getByRole("link", { name: /^Calendar/ })).toBeVisible();
-    await expect(shared.getByRole("link", { name: "Group settings" })).toHaveAttribute("href", "/couples");
+    // Shared, on Calendar: its apps as tabs, and the way to the group's settings beside ‹ Home.
+    await expect(other).toHaveURL("/calendar");
+    await expect(
+      other.getByRole("navigation", { name: "Shared", exact: true }).getByRole("link", { name: "Calendar" }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(other.getByRole("banner").getByRole("link", { name: "Group settings" })).toHaveAttribute(
+      "href",
+      "/couples",
+    );
     expect((await (await other.request.get(base)).json()).data.id).toBe(space.id);
     // Used: it says so.
     await other.goto(`/join/${code}`);

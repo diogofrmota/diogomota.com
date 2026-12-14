@@ -53,8 +53,9 @@ function Underline({ bar }: { bar: string }) {
 
 /**
  * An app's tabs, each its icon and name: along the bottom of a phone's screen,
- * in the middle of the top bar on a wider one (AppShell.module.css). Only for
- * an app with views of its own to switch between.
+ * in the middle of the top bar on a wider one (AppShell.module.css). For an
+ * app with views of its own to switch between, or (tabs with an `href`, as
+ * Shared's) pages to go to, the icon of the one loading turning into a spinner.
  */
 function TabBar({ label, tabs, current, onSelect }: TabNavProps) {
   return (
@@ -62,16 +63,32 @@ function TabBar({ label, tabs, current, onSelect }: TabNavProps) {
       <ul>
         {tabs.map((tab) => (
           <li key={tab.id}>
-            <button
-              type="button"
-              aria-current={tab.id === current ? "page" : undefined}
-              data-tab={tab.id}
-              onClick={() => onSelect(tab.id)}
-            >
-              <span aria-hidden="true">{tab.icon}</span>
-              {tab.label}
-              {tab.id === current && <Underline bar={label} />}
-            </button>
+            {tab.href ? (
+              <Link
+                href={tab.href}
+                aria-current={tab.id === current ? "page" : undefined}
+                data-tab={tab.id}
+                // Already there: nothing to load.
+                onClick={(event) => tab.id === current && event.preventDefault()}
+              >
+                <span aria-hidden="true">
+                  <LinkPending icon={tab.icon} />
+                </span>
+                {tab.label}
+                {tab.id === current && <Underline bar={label} />}
+              </Link>
+            ) : (
+              <button
+                type="button"
+                aria-current={tab.id === current ? "page" : undefined}
+                data-tab={tab.id}
+                onClick={() => onSelect(tab.id)}
+              >
+                <span aria-hidden="true">{tab.icon}</span>
+                {tab.label}
+                {tab.id === current && <Underline bar={label} />}
+              </button>
+            )}
           </li>
         ))}
       </ul>
@@ -81,7 +98,8 @@ function TabBar({ label, tabs, current, onSelect }: TabNavProps) {
 
 /**
  * The top bar of the apps and the pages around them (AppFrame): ‹ Home on the
- * left (‹ Back on a friend's profile), then the app's name in an app; the
+ * left (‹ Back on a friend's profile), with what goes beside it (Shared's
+ * group settings), then the app's name in an app; the
  * user's picture on the right, the way to Account (not on /account itself,
  * nor logged out). An app's tabs, when it has more than one, are in it too:
  * on a phone they are fixed along the bottom of the screen, within reach of a
@@ -90,6 +108,7 @@ function TabBar({ label, tabs, current, onSelect }: TabNavProps) {
 export function TopBar({
   title,
   back = home,
+  beside,
   nav,
   username,
   name,
@@ -99,6 +118,8 @@ export function TopBar({
   /** The app's name; none on the pages around the apps, whose heading is just under it. */
   title?: string;
   back?: BackTarget;
+  /** Beside ‹ Home: Shared's group settings. */
+  beside?: React.ReactNode;
   nav?: TabNavProps;
   /** Null when logged out: no Account. */
   username: string | null;
@@ -110,7 +131,10 @@ export function TopBar({
   return (
     <header className={shell.topBar}>
       <div className={shell.lead}>
-        <BackLink back={back} />
+        <div className={shell.start}>
+          <BackLink back={back} />
+          {beside}
+        </div>
         {title && <span className={shell.title}>{title}</span>}
       </div>
       {nav && nav.tabs.length > 1 && <TabBar {...nav} />}

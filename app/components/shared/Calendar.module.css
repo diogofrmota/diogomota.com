@@ -870,16 +870,32 @@
 }
 
 /* Inviting your partner, over the calendar of a space of one (it goes once
-   someone joins, or with its ×). */
+   someone joins, or with its ×). The × has a cell of its own, in the top
+   right corner, so nothing goes under it: on a phone the words beside it,
+   the share button (and the link, once made) under them. */
 .invitePrompt {
-  position: relative;
   display: grid;
-  gap: var(--space-3);
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "text close"
+    "share share";
+  align-items: start;
+  gap: var(--space-3) var(--space-2);
   margin-bottom: var(--space-4);
-  padding: var(--space-4) calc(var(--control-height) + var(--space-2)) var(--space-4) var(--space-4);
+  padding: var(--space-4);
   border: 1px solid var(--accent);
   border-radius: var(--radius-lg);
   background: var(--accent-soft);
+}
+.inviteText {
+  grid-area: text;
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.inviteShare {
+  grid-area: share;
+  min-width: 0;
 }
 .invitePrompt h2 {
   margin: 0;
@@ -888,10 +904,18 @@
 .invitePrompt p {
   margin: 0;
 }
-.invitePrompt > .close {
-  position: absolute;
-  top: var(--space-2);
-  right: var(--space-2);
+.calendar .invitePrompt > .close {
+  grid-area: close;
+  display: inline-grid;
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  margin: calc(var(--space-2) * -1) calc(var(--space-2) * -1) 0 0;
+  padding: 0;
+  border-color: transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
 }
 
 /* A swipe left or right on a phone moves the calendar; up and down still scroll it. */
@@ -905,12 +929,17 @@
 }
 
 /* On a wide screen, inviting a partner is one row over the calendar: the words,
-   then the share button, so the grid keeps its room. */
+   the share button, then the ×, so the grid keeps its room. */
 @media (min-width: 48rem) {
   .invitePrompt {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "text share close";
     align-items: center;
+    gap: var(--space-4);
     padding-block: var(--space-3);
+  }
+  .calendar .invitePrompt > .close {
+    margin: 0 calc(var(--space-2) * -1) 0 0;
   }
   .invitePrompt h2 {
     font-size: var(--text-md);
@@ -1202,9 +1231,10 @@
   }
 }
 
-/* A phone's month: compact weeks, each day its number and a short bar for each
-   event (no text), the picked day ringed in the accent; its events are listed
-   under the month (.dayList), which scrolls with the page. */
+/* A phone's month: compact weeks, each day its number and its first two
+   events, each a short bar of its color with its title (Calendar.tsx,
+   .chips), the picked day ringed in the accent; its events are listed under
+   the month (.dayList), which scrolls with the page. */
 .calendar:has(.phoneMonth) {
   height: auto;
 }
@@ -1215,42 +1245,65 @@
 }
 .month.phoneMonth {
   height: auto;
-  grid-template-rows: auto repeat(6, 3.25rem);
+  grid-template-rows: auto repeat(6, 4.375rem);
 }
 .phoneMonth .cell {
   display: grid;
   grid-template-rows: auto 1fr;
   justify-items: center;
   align-content: start;
-  gap: 3px;
-  padding: 3px 0 0;
+  gap: 2px;
+  padding: 2px 0 0;
   overflow: hidden;
 }
 .phoneMonth .cell[data-picked] {
   box-shadow: inset 0 0 0 2px var(--accent);
 }
 .calendar .phoneMonth .dayNumber {
-  width: 1.625rem;
-  height: 1.625rem;
+  width: 1.5rem;
+  height: 1.5rem;
   margin: 0;
   font-size: var(--text-xs);
 }
-.bars {
+.chips {
   display: grid;
   align-content: start;
   gap: 2px;
   width: 100%;
-  padding-inline: 4px;
+  min-width: 0;
+  padding-inline: 2px;
 }
-.bar {
-  height: 4px;
+/* An event: its member's color down its side and in its fill, as in the agenda;
+   its title on one line, fading out at the end where it doesn't fit. */
+.chip {
+  display: block;
+  min-width: 0;
+  height: 0.875rem;
+  padding: 0 1px 0 2px;
+  border-left: 2px solid var(--event-color);
   border-radius: 2px;
-  background: var(--event-color);
+  background: color-mix(in srgb, var(--event-color) 22%, var(--surface));
+  color: var(--text);
 }
-.bar[data-split] {
-  background: linear-gradient(90deg, var(--event-color) 50%, var(--event-color-2) 50%);
+.chip[data-split] {
+  border-image: linear-gradient(var(--event-color) 50%, var(--event-color-2) 50%) 1;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--event-color) 22%, var(--surface)),
+    color-mix(in srgb, var(--event-color-2) 22%, var(--surface))
+  );
 }
-.barsMore {
+.chipTitle {
+  display: block;
+  overflow: hidden;
+  font-size: 0.625rem;
+  font-weight: var(--weight-semibold);
+  line-height: 0.875rem;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  mask-image: linear-gradient(90deg, #000 calc(100% - 0.625rem), transparent);
+}
+.chipsMore {
   color: var(--muted);
   font-size: 0.5625rem;
   font-weight: var(--weight-semibold);

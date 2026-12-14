@@ -154,7 +154,13 @@ function FriendsWithIt({ friends }: { friends: TitleDetail["friends"] }) {
 function MoreLikeThis({ title }: { title: Pick<TitleSummary, "type" | "tmdbId"> }) {
   const id = useId();
   const openTitle = useOpenTitle();
-  const { data, error, loading, retry } = useShowsData<TitleSummary[]>(`/titles/${title.type}/${title.tmdbId}/similar`);
+  // TMDB's recommendations change slowly (the server keeps them for a day too).
+  const { data, error, loading, retry } = useShowsData<TitleSummary[]>(
+    `/titles/${title.type}/${title.tmdbId}/similar`,
+    {
+      staleMs: 24 * 60 * 60 * 1000,
+    },
+  );
   if (!loading && !error && !data?.length) return null;
   return (
     <section className={styles.moreLikeThis} aria-labelledby={id}>
@@ -185,7 +191,17 @@ export function TitleDialog({ title, onClose }: { title: Pick<TitleSummary, "typ
   const synopsisId = useId();
   const key = titleKey(title);
   const library = useLibrary();
-  const { data: detail, error, retry } = useShowsData<TitleDetail>(`/titles/${title.type}/${title.tmdbId}`, false);
+  // The copy this page (or, for a title in the library, this device) last
+  // loaded is shown at once, and loaded again behind it: its friends may have
+  // changed. The server has its details from TMDB (lib/shows.ts).
+  const {
+    data: detail,
+    error,
+    retry,
+  } = useShowsData<TitleDetail>(`/titles/${title.type}/${title.tmdbId}`, {
+    staleMs: 0,
+    persist: !!library.find(title),
+  });
   const [adding, setAdding] = useState<LibraryStatus | null>(null);
   const [addError, setAddError] = useState("");
   // Added from this panel: its status then plays its move as it appears (StatusControls).

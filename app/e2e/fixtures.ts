@@ -95,9 +95,14 @@ export function homeLink(page: Page) {
   return page.getByRole("banner").getByRole("link", { name: "Home", exact: true });
 }
 
-/** ‹ Shared, on the left of the top bar of Shared's apps and its settings: the way to /shared. */
+/** ‹ Shared, on the left of the top bar of Shared's settings (/couples): back to its apps. */
 export function sharedLink(page: Page) {
   return page.getByRole("banner").getByRole("link", { name: "Shared", exact: true });
+}
+
+/** Shared's tabs (docs/decisions/0027): Calendar, Tasks and Recipes, each a link to its page. */
+export function sharedTab(page: Page, name: "Calendar" | "Tasks" | "Recipes") {
+  return page.getByRole("navigation", { name: "Shared", exact: true }).getByRole("link", { name, exact: true });
 }
 
 /**
@@ -109,7 +114,7 @@ export async function followAccountMenu(page: Page, name: "Account" | "Switch ap
   const shared = sharedLink(page);
   if (await shared.isVisible()) {
     await shared.click();
-    await expect(page).toHaveURL("/shared");
+    await expect(page).not.toHaveURL("/couples");
   }
   const home = homeLink(page);
   if (await home.isVisible()) await home.click();
@@ -119,9 +124,10 @@ export async function followAccountMenu(page: Page, name: "Account" | "Switch ap
 }
 
 /**
- * On /, logged in: opens an app from its home app (docs/decisions/0025): its
- * icon on home, then for Shared's apps their block on /shared, and for Shows
- * (its TV Shows) and Books their tab in Trackers, which opens on Movies.
+ * On /, logged in: opens an app from its home app (docs/decisions/0025, 0027):
+ * its icon on home, then for Shared's Tasks and Recipes their tab in Shared,
+ * which opens on Calendar, and for Shows (its TV Shows) and Books their tab in
+ * Trackers, which opens on Movies.
  */
 export async function openFromHome(page: Page, name: string) {
   const homeApp = homeApps.find((app) => appsOf(app).some((part) => part.name === name))!;
@@ -131,11 +137,8 @@ export async function openFromHome(page: Page, name: string) {
     .getByRole("link", { name: new RegExp(`^${homeApp.name}(,|$)`) })
     .click();
   if (homeApp.id === "shared") {
-    await expect(page).toHaveURL("/shared");
-    await page
-      .getByRole("main")
-      .getByRole("link", { name: new RegExp(`^${name}\\b`) })
-      .click();
+    await expect(page).toHaveURL("/calendar");
+    if (name !== "Calendar") await sharedTab(page, name as "Tasks" | "Recipes").click();
   } else if (homeApp.href !== appsOf(homeApp).find((part) => part.name === name)!.href) {
     await expect(page).toHaveURL(homeApp.href);
     const tab = name === "Shows" ? "TV Shows" : name;

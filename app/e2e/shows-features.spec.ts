@@ -198,10 +198,19 @@ test("Movies and TV Shows are Trackers' tabs, in the URL, and Discover loads its
   await expect(page).toHaveURL("/movies/discover");
   await page.reload();
   await expect(typeSwitch(page, "Movies")).toHaveAttribute("aria-current", "page");
-  // Its Library is of movies.
+  // Its Library is of movies. A movie is mostly watched in one go: no Watching section unless one is being
+  // watched (Watching is still one of a movie's statuses).
   await tab(page, "Library").click();
   await expect(page).toHaveURL("/movies");
-  await expect(section(page, "Watching")).toHaveText(/not watching any movies yet/);
+  await expect(section(page, "Planned")).toHaveText(/No movies planned yet/);
+  await expect(section(page, "Watching")).toHaveCount(0);
+  await add(page, { type: "movie", tmdbId: mockBase + 201 }, "watching");
+  await page.reload();
+  await expect(section(page, "Watching").getByRole("listitem")).toHaveCount(1);
+  await page.request.delete(`/api/shows/library/movie/${mockBase + 201}`);
+  await page.reload();
+  await expect(section(page, "Planned")).toBeVisible();
+  await expect(section(page, "Watching")).toHaveCount(0);
   // The last section only loads once scrolled to.
   await tab(page, "Discover").click();
   const last = section(page, "Science Fiction");

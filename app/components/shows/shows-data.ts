@@ -27,20 +27,31 @@ export function forgetShowsData(client: QueryClient, test: (path: string) => boo
   });
 }
 
+const minute = 60 * 1000;
+const day = 24 * 60 * minute;
+
 /**
- * GETs /api/shows{path} (nothing while it is null). With `reuse`, an answer this
- * page already loaded for the same path is shown at once, and loaded again only
- * after `staleMs` (Discover's lists change slowly); without, it loads every time
- * it is asked for.
+ * GETs /api/shows{path} (nothing while it is null). An answer this page
+ * already loaded for the same path is shown at once (`keep`: one it no longer
+ * shows is kept for a day, `false`: not at all); with `staleMs`, it is
+ * loaded again only once it is that old (Discover's lists change slowly);
+ * with 0, loaded again behind it every time it is shown, and when the page is.
+ * With `persist`, it is also kept on this device (components/common/QueryProvider):
+ * shown at once after a reload, and offline.
  */
-export function useShowsData<T>(path: string | null, reuse = true, staleMs = 10 * 60 * 1000) {
+export function useShowsData<T>(
+  path: string | null,
+  { staleMs = 10 * minute, keep = true, persist = false }: { staleMs?: number; keep?: boolean; persist?: boolean } = {},
+) {
   const query = useQuery({
     queryKey: showsKey(path ?? ""),
     queryFn: ({ signal }) => showsRequest<T>(path!, { signal }),
     enabled: path !== null,
-    staleTime: reuse ? staleMs : 0,
-    gcTime: reuse ? 30 * 60 * 1000 : 0,
-    refetchOnWindowFocus: !reuse,
+    staleTime: staleMs,
+    // Kept for as long as the device keeps it (offline-client's 7 days), or a day.
+    gcTime: !keep ? 0 : persist ? 7 * day : day,
+    refetchOnWindowFocus: staleMs === 0,
+    meta: persist ? { persist: true } : undefined,
     retry: false,
   });
   const error = query.data === undefined && query.error ? query.error.message : undefined;
@@ -53,6 +64,12 @@ export function useShowsData<T>(path: string | null, reuse = true, staleMs = 10 
     retry: () => void query.refetch(),
   };
 }
+
+/**
+ * How TMDB's Discover lists are kept (the same for everyone, they change by the
+ * day; the server keeps them too, lib/tmdb.ts): six hours, on this device too.
+ */
+export const discoverList = { staleMs: 6 * 60 * minute, persist: true } as const;
 
 // The cards' titles by key, so a detail panel can show what the card showed
 // while it loads the rest.

@@ -48,16 +48,18 @@ test.describe("at 320px wide", () => {
     await signUp(page, newUser());
     await expect(page).toHaveURL("/");
     await expectNoHorizontalScroll(page);
-    // The three apps in a row, all of each on the screen, even this narrow; and Shared's blocks.
+    // The three apps in a row, all of each on the screen, even this narrow; and Shared's tabs.
     const main = page.getByRole("main");
     const icons = ["Shared", "Trackers", "Fitness"].map((name) => main.getByRole("link", { name, exact: true }));
     for (const icon of icons) await expect(icon).toBeInViewport({ ratio: 1 });
     const tops = await Promise.all(icons.map(async (icon) => (await icon.boundingBox())!.y));
     expect(new Set(tops).size).toBe(1);
     await icons[0].tap();
-    await expect(page).toHaveURL("/shared");
+    await expect(page).toHaveURL("/calendar");
     await page.getByRole("button", { name: "Create a group" }).tap();
-    await expect(main.getByRole("link", { name: /^Recipes/ })).toBeInViewport();
+    await expect(
+      page.getByRole("navigation", { name: "Shared", exact: true }).getByRole("link", { name: "Recipes" }),
+    ).toBeInViewport({ ratio: 1 });
     await expectNoHorizontalScroll(page);
     await page.goto("/shows");
     await expect(main.getByRole("navigation", { name: "Trackers" })).toBeInViewport({ ratio: 1 });

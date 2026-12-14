@@ -142,7 +142,14 @@ if (otherFiles.some((file) => file.startsWith("db/migrations/")))
 const parts = [
   {
     name: "Books",
-    files: [/^app\/books\//, /^app\/api\/books\//, /^components\/books\//, /^lib\/book/, /^hooks\/useDebounced\./],
+    files: [
+      /^app\/books\//,
+      /^app\/api\/books\//,
+      /^components\/books\//,
+      /^lib\/book/,
+      /^lib\/server-cache\./,
+      /^hooks\/useDebounced\./,
+    ],
     specs: ["books", "profiles"],
     views: ["Books shelves and panels"],
   },
@@ -153,7 +160,7 @@ const parts = [
       /^app\/\(shows\)\//,
       /^app\/api\/shows\//,
       /^components\/shows\//,
-      /^lib\/(shows|show-types|tmdb|tmdb-mock)\./,
+      /^lib\/(shows|show-types|tmdb|tmdb-mock|server-cache)\./,
       /^hooks\/useDebounced\./,
     ],
     specs: ["shows-home", "shows-discover", "shows-features", "shows-profile"],

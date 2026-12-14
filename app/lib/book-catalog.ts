@@ -1,5 +1,15 @@
+import { remember } from "./server-cache";
 import { z } from "./zod";
 import type { CatalogBook, CatalogBookDetail } from "@/lib/book-types";
+
+// Open Library's answers are kept in memory (lib/server-cache.ts), as TMDB's
+// are: a search for an hour; Discover's lists for half a day and a book's page
+// for a day, each then shown while it loads again, for up to a week.
+const hour = 60 * 60_000;
+const searchTtlMs = hour;
+const bookListTtlMs = 12 * hour;
+const workTtlMs = 24 * hour;
+const keepMs = 7 * 24 * hour;
 
 const catalogResponse = z.object({
   docs: z.array(
@@ -34,14 +44,21 @@ export function parseCatalogBooks(value: unknown): CatalogBook[] {
 
 const headers = { "User-Agent": "diogomota.com Books (https://diogomota.com)" };
 
-export async function fetchCatalogBooks(params: URLSearchParams): Promise<CatalogBook[]> {
-  const response = await fetch(`https://openlibrary.org/search.json?${params}`, {
-    headers,
-    signal: AbortSignal.timeout(10000),
-    next: { revalidate: 3600 },
-  });
-  if (!response.ok) throw new Error("Catalogue unavailable");
-  return parseCatalogBooks(await response.json());
+/** Open Library's books for a search; Discover's lists (`list`) are kept longer, and shown while they load again. */
+export function fetchCatalogBooks(params: URLSearchParams, { list = false } = {}): Promise<CatalogBook[]> {
+  return remember(
+    `openlibrary/search?${params}`,
+    list ? bookListTtlMs : searchTtlMs,
+    async () => {
+      const response = await fetch(`https://openlibrary.org/search.json?${params}`, {
+        headers,
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!response.ok) throw new Error("Catalogue unavailable");
+      return parseCatalogBooks(await response.json());
+    },
+    list ? keepMs : searchTtlMs,
+  );
 }
 
 // A work's own record (openlibrary.org/works/OL…W.json): its description, which
@@ -96,7 +113,7 @@ export function pickSubjects(subjects: readonly string[]): string[] {
 }
 
 async function getJson(url: string): Promise<unknown> {
-  const response = await fetch(url, { headers, signal: AbortSignal.timeout(10000), next: { revalidate: 86400 } });
+  const response = await fetch(url, { headers, signal: AbortSignal.timeout(10000) });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error("Catalogue unavailable");
   return response.json();
@@ -107,9 +124,13 @@ async function getJson(url: string): Promise<unknown> {
  * into another) for the description and subjects, and its search entry for
  * the authors' names, the cover, the page count and the year. Null for a work
  * Open Library doesn't have. Its catalogId stays the one asked for, the one on
- * the user's shelves.
+ * the user's shelves. Kept for a day, then shown while it loads again.
  */
-export async function fetchCatalogWork(catalogId: string): Promise<CatalogBookDetail | null> {
+export function fetchCatalogWork(catalogId: string): Promise<CatalogBookDetail | null> {
+  return remember(`openlibrary/work/${catalogId}`, workTtlMs, () => loadCatalogWork(catalogId), keepMs);
+}
+
+async function loadCatalogWork(catalogId: string): Promise<CatalogBookDetail | null> {
   let id = catalogId;
   let work = workResponse.safeParse(await getJson(`https://openlibrary.org/works/${id}.json`));
   const moved = work.success && work.data.type?.key === "/type/redirect" ? work.data.location : undefined;

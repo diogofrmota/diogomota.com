@@ -238,3 +238,18 @@
   color: var(--danger);
   font-weight: var(--weight-semibold);
 }
+
+/* Under Group settings' heading: a lock, and who sees what is in Shared. */
+.privateNote {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: calc(var(--space-2) * -1) 0 var(--space-5);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.privateNote svg {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}

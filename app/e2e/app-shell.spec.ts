@@ -11,19 +11,21 @@ import {
   test,
 } from "./fixtures";
 
-// The tabs, of the apps with views of their own. Calendar and Tasks have one
-// view each, so no tabs (the group's settings are a page of their own, /couples).
-// Shows (Movies and TV Shows) and Books are Trackers' tabs (docs/decisions/0025):
-// Trackers in the top bar, over their own tabs.
+// The tabs, of the apps with views of their own. Shows (Movies and TV Shows)
+// and Books are Trackers' tabs (docs/decisions/0025): Trackers in the top bar,
+// over their own tabs. Calendar, Tasks and Recipes have one view each, and are
+// Shared's tabs, each its page (docs/decisions/0027), with the group's settings
+// (a page of their own, /couples) beside ‹ Home.
 const appViews = [
   { path: "/shows", name: "Shows", title: "Trackers", page: "TV Shows", views: ["Library", "Discover", "Profile"] },
   { path: "/movies", name: "Shows", title: "Trackers", page: "Movies", views: ["Library", "Discover", "Profile"] },
   { path: "/books", name: "Books", title: "Trackers", views: ["Library", "Discover", "Profile"] },
   { path: "/fitness", name: "Fitness", title: "Fitness", views: ["Today", "Workouts", "Progress"] },
 ] as const;
-const oneView = [
+const sharedApps = [
   { path: "/calendar", name: "Calendar" },
   { path: "/tasks", name: "Tasks" },
+  { path: "/recipes", name: "Recipes" },
 ] as const;
 
 /** A view's URL: the app's own path for its first view, the view under it for the others. */
@@ -71,15 +73,35 @@ test("each app's tabs switch views, each at its own URL, without loading a page,
   page,
 }) => {
   await openApp(page, "/calendar");
-  // An app of Shared with one view: its name and ‹ Shared in the top bar, and no tabs.
-  for (const app of oneView) {
+  // Shared's apps, one view each: Shared in the top bar, the group's settings beside ‹ Home, and its apps as
+  // tabs, links to their pages.
+  for (const app of sharedApps) {
     await page.goto(app.path);
     await expect(page).toHaveTitle(`${app.name} · diogo mota`);
     await expect(viewHeading(page)).toHaveText(app.name);
-    await expect(topBar(page)).toContainText(app.name);
-    expect(await linkNames(topBar(page))).toEqual(["Shared", "Account"]);
-    await expect(page.getByRole("navigation")).toHaveCount(0);
+    await expect(topBar(page)).toContainText("Shared");
+    expect(await linkNames(topBar(page))).toEqual([
+      "Home",
+      "Group settings",
+      "Calendar",
+      "Tasks",
+      "Recipes",
+      "Account",
+    ]);
+    const nav = topBar(page).getByRole("navigation", { name: "Shared", exact: true });
+    await expect(nav.getByRole("link")).toHaveText(sharedApps.map((each) => each.name));
+    await expect(nav.getByRole("link", { name: app.name, exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(nav.locator("[aria-current]")).toHaveCount(1);
   }
+  // A tab opens its app's page; the gear, the group's settings, whose ‹ Shared goes back to it.
+  await tabBar(page, "Shared").getByRole("link", { name: "Calendar", exact: true }).click();
+  await expect(page).toHaveURL("/calendar");
+  await expect(viewHeading(page)).toHaveText("Calendar");
+  await topBar(page).getByRole("link", { name: "Group settings", exact: true }).click();
+  await expect(page).toHaveURL("/couples");
+  await expect(viewHeading(page)).toHaveText("Group settings");
+  await topBar(page).getByRole("link", { name: "Shared", exact: true }).click();
+  await expect(page).toHaveURL("/calendar");
   for (const app of appViews) {
     await page.goto(app.path);
     await expect(page).toHaveTitle(
@@ -226,20 +248,19 @@ test("Shared, its apps and settings offer a group until there is one; leaving it
 }) => {
   await signUp(page, newUser(), "/signup?next=%2Fcalendar");
   await expect(viewHeading(page)).toHaveText("Shared");
-  // No tabs yet: the top bar has ‹ Shared, the app's name and Account.
-  await expect(topBar(page)).toContainText("Calendar");
-  expect(await linkNames(topBar(page))).toEqual(["Shared", "Account"]);
+  // No tabs yet, nor the group's settings: the top bar has ‹ Home, Shared and Account.
+  await expect(topBar(page)).toContainText("Shared");
+  expect(await linkNames(topBar(page))).toEqual(["Home", "Account"]);
   await expect(page.getByRole("navigation")).toHaveCount(0);
-  for (const [path, app] of [
-    ["/tasks", "Tasks"],
-    ["/recipes", "Recipes"],
-    ["/shared", "Shared"],
-  ]) {
+  for (const path of ["/tasks", "/recipes"]) {
     await page.goto(path);
     await expect(viewHeading(page)).toHaveText("Shared");
-    await expect(topBar(page)).toContainText(app);
+    await expect(topBar(page)).toContainText("Shared");
     await expect(page.getByRole("navigation")).toHaveCount(0);
   }
+  // /shared, Shared's page of its apps before, opens Calendar.
+  await page.goto("/shared");
+  await expect(page).toHaveURL("/calendar");
   await page.goto("/couples");
   await expect(viewHeading(page)).toHaveText("Shared");
   await page.getByRole("button", { name: "Create a group" }).click();
@@ -258,9 +279,9 @@ test("Shared, its apps and settings offer a group until there is one; leaving it
   // Back to the settings from another page shows them as they are now (useGroup checks the group once shown): none.
   await followAccountMenu(page, "Switch app");
   await expect(page).toHaveURL("/");
-  // Home was reached through ‹ Shared.
+  // Home was reached through ‹ Shared (Calendar, as the settings were loaded there).
   await page.goBack();
-  await expect(page).toHaveURL("/shared");
+  await expect(page).toHaveURL("/calendar");
   await page.goBack();
   await expect(page).toHaveURL("/couples");
   await expect(viewHeading(page)).toHaveText("Shared");
@@ -307,31 +328,50 @@ test.describe("on a phone", () => {
     await expect(page).toHaveURL("/shows");
     expect((await page.request.post("/api/shared/spaces", { data: {} })).ok()).toBe(true);
 
-    // The top bar: at the top of the screen, ‹ Home (‹ Shared in Shared's apps) on the left, the app's name in
-    // the middle, Account on the right, each at least 44px to tap.
+    // The top bar: at the top of the screen, ‹ Home on the left (with the group's settings beside it in
+    // Shared's apps), the app's name in the middle, Account on the right, each at least 44px to tap.
     async function expectTopBar(name: string) {
       const bar = (await topBar(page).boundingBox())!;
       expect(bar.y).toBe(0);
       const home = (await topBar(page).getByRole("link").first().boundingBox())!;
       const account = (await topBar(page).getByRole("link", { name: "Account", exact: true }).boundingBox())!;
       const title = (await topBar(page).getByText(name, { exact: true }).boundingBox())!;
+      const settings = topBar(page).getByRole("link", { name: "Group settings", exact: true });
+      const beside = (await settings.count()) ? (await settings.boundingBox())! : null;
       expect(home.x).toBeLessThan(title.x);
       expect(title.x + title.width).toBeLessThan(account.x);
       expect(Math.abs(title.x + title.width / 2 - 160)).toBeLessThanOrEqual(2);
-      for (const box of [home, account]) {
+      if (beside) {
+        expect(beside.x).toBeGreaterThanOrEqual(home.x + home.width - 1);
+        expect(beside.x + beside.width).toBeLessThanOrEqual(title.x);
+      }
+      for (const box of [home, account, ...(beside ? [beside] : [])]) {
         expect(box.height).toBeGreaterThanOrEqual(44);
         expect(box.y + box.height).toBeLessThanOrEqual(bar.y + bar.height);
       }
     }
 
-    // One view: no tabs, so the view goes down to the bottom of the screen.
-    for (const app of oneView) {
+    // Shared's apps: Shared in the top bar, the group's settings beside ‹ Home, and its apps along the bottom,
+    // each a link to its page.
+    for (const app of sharedApps) {
       await page.goto(app.path);
       await expect(viewHeading(page)).toHaveText(app.name);
-      await expectTopBar(app.name);
-      await expect(page.getByRole("navigation")).toHaveCount(0);
+      await expectTopBar("Shared");
+      const bar = (await tabBar(page, "Shared").boundingBox())!;
+      expect(Math.abs(bar.y + bar.height - 740)).toBeLessThanOrEqual(1);
+      for (const each of sharedApps) {
+        const link = tabBar(page, "Shared").getByRole("link", { name: each.name, exact: true });
+        await expect(link).toBeInViewport({ ratio: 1 });
+        await expect(link.locator("svg")).toHaveCount(1);
+        const box = (await link.boundingBox())!;
+        expect(box.width).toBeGreaterThanOrEqual(44);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+      }
       await expectNoHorizontalScroll(page);
     }
+    await tabBar(page, "Shared").getByRole("link", { name: "Calendar", exact: true }).click();
+    await expect(page).toHaveURL("/calendar");
+    await expect(viewHeading(page)).toHaveText("Calendar");
 
     for (const app of appViews) {
       await page.goto(app.path);

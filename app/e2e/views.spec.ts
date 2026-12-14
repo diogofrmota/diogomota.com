@@ -114,13 +114,13 @@ test("the site's pages @smoke", async ({ page }) => {
   await signUp(page, user);
   await expect(page).toHaveURL("/");
   await checkView(page, "apps, logged in");
-  // Shared, before there is a group, offers one; once made, its three apps' blocks.
+  // Shared, before there is a group, offers one; once made, it is Calendar, with its apps as tabs.
   await page.getByRole("main").getByRole("link", { name: "Shared", exact: true }).click();
-  await expect(page).toHaveURL("/shared");
+  await expect(page).toHaveURL("/calendar");
   await expect(page.getByRole("button", { name: "Create a group" })).toBeVisible();
   await checkView(page, "Shared without a group");
   await page.getByRole("button", { name: "Create a group" }).click();
-  await expect(page.getByRole("main").getByRole("link", { name: /^Calendar/ })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Shared", exact: true })).toBeVisible();
   await checkView(page, "Shared");
   await page.goBack();
   await expect(page).toHaveURL("/");

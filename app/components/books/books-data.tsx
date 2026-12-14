@@ -196,13 +196,20 @@ export function ChangeError({ className = "" }: { className?: string }) {
 export const catalogInput = (book: CatalogBook, shelf: Shelf): BookInput =>
   normalizeProgress({ ...book, pagesRead: 0, shelf });
 
-/** A Discover list (up to 12 books), kept for an hour. */
+const hour = 60 * 60 * 1000;
+
+/**
+ * A Discover list (up to 12 books), the same for everyone: kept for six hours,
+ * on this device too (shown at once after a reload, and offline). The server
+ * keeps Open Library's lists too (lib/book-catalog.ts).
+ */
 export function useBookList(list: BookList, enabled = true) {
   return useQuery({
     queryKey: ["book-discover", list],
     queryFn: ({ signal }) => booksRequest<CatalogBook[]>(`/api/books/discover?list=${list}`, { signal }),
     enabled,
-    staleTime: 60 * 60 * 1000,
+    staleTime: 6 * hour,
+    meta: { persist: true },
     retry: false,
   });
 }
@@ -218,13 +225,17 @@ export function useBookSearch(text: string) {
   });
 }
 
-/** A catalogue book's page (its description and more), for its panel. */
+/**
+ * A catalogue book's page (its description and more), for its panel: kept for
+ * a day, on this device too, so a book on the shelves opens at once.
+ */
 export function useCatalogBook(catalogId: string | null) {
   return useQuery({
     queryKey: ["book-work", catalogId],
     queryFn: ({ signal }) => booksRequest<CatalogBookDetail>(`/api/books/works/${catalogId}`, { signal }),
     enabled: catalogId !== null,
-    staleTime: 24 * 60 * 60 * 1000,
+    staleTime: 24 * hour,
+    meta: { persist: true },
     retry: false,
   });
 }

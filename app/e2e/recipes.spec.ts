@@ -44,6 +44,17 @@ async function addPhoto(request: APIRequestContext, recipeId: string, color = "#
 test("a new recipe: its form, then its page, with the ingredients scaled and a photo added", async ({ page }) => {
   await openRecipes(page);
   await expect(page.getByRole("heading", { name: "Your recipes, in one place" })).toBeVisible();
+  // One big block in the middle of the page: as far from its left edge as from its right.
+  const welcome = (await page
+    .getByRole("heading", { name: "Your recipes, in one place" })
+    .locator("..")
+    .boundingBox())!;
+  const main = (await page.getByRole("main").boundingBox())!;
+  expect(Math.abs(welcome.x - main.x - (main.x + main.width - welcome.x - welcome.width))).toBeLessThanOrEqual(2);
+  expect(welcome.width).toBeGreaterThan(main.width * 0.6);
+  // Its button too, under the text.
+  const add = (await page.getByRole("button", { name: "Add your first recipe" }).boundingBox())!;
+  expect(Math.abs(add.x + add.width / 2 - (welcome.x + welcome.width / 2))).toBeLessThanOrEqual(2);
   await page.getByRole("button", { name: "Add your first recipe" }).click();
   const form = page.getByRole("dialog", { name: "New recipe" });
   await expect(page).toHaveURL("/recipes?p=new");
@@ -210,9 +221,9 @@ test("old links to Favourites and the shopping list open the recipes; a recipe h
   await expect(recipe.getByText("150 g flour")).toBeVisible();
   await expect(recipe.getByRole("button", { name: "Add to shopping list" })).toHaveCount(0);
   await expect(recipe.getByRole("checkbox")).toHaveCount(0);
-  // Nothing to buy on home or on Shared's Recipes block.
-  await page.goto("/shared");
-  await expect(page.getByRole("main").getByRole("listitem").filter({ hasText: "Recipes" })).not.toContainText("to buy");
+  // Nothing to buy on home.
+  await page.goto("/");
+  await expect(page.getByRole("main").getByRole("link", { name: /^Shared/ })).not.toContainText("to buy");
 });
 
 test("deleting a recipe closes it with Undo, then deletes it and its photos; photos can be the cover or go", async ({

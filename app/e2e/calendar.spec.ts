@@ -231,7 +231,7 @@ test(`a day of the month shows two events, then a small "+2 more", which opens t
     await expect(grid.getByRole("button", { name: new RegExp(`^${title},`) })).toBeAttached();
 });
 
-test("on a phone, a day of the month is its bars, three then +1, and a tap on it lists its events under the month", async ({
+test("on a phone, a day of the month shows its first two events' titles, then +2, and a tap on it lists its events under the month", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -244,12 +244,22 @@ test("on a phone, a day of the month is its bars, three then +1, and a tap on it
   });
   await page.reload();
   await showMonth(page);
-  // No text in the month: a bar for each event, three, then +1.
+  // In the month, the first two events, each a bar of its color with its title in it (cut short with a fade
+  // where it doesn't fit), then +2; not buttons of their own: a tap on the day lists them.
   const day = page.getByRole("button", { name: `${label}, 4 events` });
   const cell = day.locator("..");
-  await expect(cell.locator("[class*='bar']:not([class*='bars']):not([class*='barsMore'])")).toHaveCount(3);
-  await expect(cell).toContainText("+1");
+  const chips = cell.locator("[class*='chip']:not([class*='chips']):not([class*='chipTitle'])");
+  await expect(chips).toHaveText(["Breakfast", "Gym"]);
+  await expect(cell).toContainText("+2");
+  await expect(cell).not.toContainText(/Lunch|Walk/);
   await expect(cell.getByRole("button", { name: /^Breakfast,/ })).toHaveCount(0);
+  // Inside the day: each as wide as the day, at most, and all of them over the cell's bottom edge.
+  const box = (await cell.boundingBox())!;
+  for (const chip of await chips.all()) {
+    const each = (await chip.boundingBox())!;
+    expect(each.width).toBeLessThanOrEqual(box.width);
+    expect(each.y + each.height).toBeLessThanOrEqual(box.y + box.height);
+  }
   // Today is picked to start with: all four under the month, with their times, and Add event on it.
   await expect(day).toHaveAttribute("aria-pressed", "true");
   const list = page.getByRole("region", { name: "Today" });

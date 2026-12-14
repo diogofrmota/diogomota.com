@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useContext } from "react";
 import { AppViewContext } from "@/hooks/useAppView";
@@ -11,22 +10,27 @@ import styles from "./SectionTabs.module.css";
 /**
  * The parts of an app on home made of more than one (Trackers: Movies, TV
  * Shows and Books, lib/apps.ts), as tabs over its views (AppShell's `sections`): each
- * its small icon and name, a link to its page, the one open marked. Each part
- * has its own tabs (Library, Discover, Profile) under the top bar. Parts with
- * the same views (`sameViews`: Movies and TV Shows) open on the view showing.
+ * its name, a link to its page, the one open marked. Each part has its own
+ * tabs (Library, Discover, Profile) under the top bar. Parts with the same
+ * views (`sameViews`: Movies and TV Shows) open on the view showing. Not over
+ * the views in `hiddenOn` (Trackers' Profile, which is all of its parts at once).
  */
 export function SectionTabs({
   of,
   current,
   sameViews,
+  hiddenOn = [],
 }: {
   of: HomeAppId;
   current: `/${string}`;
   /** The parts with the same views as this one, and the first of those views (their own path). */
   sameViews?: { parts: readonly `/${string}`[]; first: string };
+  /** The views that are the same in every part: no tabs over them. */
+  hiddenOn?: readonly string[];
 }) {
   const homeApp = homeApps.find((app) => app.id === of)!;
   const view = useContext(AppViewContext)?.view;
+  if (view && hiddenOn.includes(view)) return null;
   const hrefOf = (href: `/${string}`) =>
     sameViews?.parts.includes(href) && view && view !== sameViews.first ? `${href}/${view}` : href;
   return (
@@ -41,10 +45,8 @@ export function SectionTabs({
               // Already there: nothing to load.
               onClick={(event) => app.href === current && event.preventDefault()}
             >
-              <LinkPending
-                icon={<Image unoptimized src={app.logo} alt="" width={22} height={22} className={styles.logo} />}
-              />
               {app.name}
+              <LinkPending />
             </Link>
           </li>
         ))}

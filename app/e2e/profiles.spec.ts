@@ -78,7 +78,7 @@ test("friend lifecycle in the Books profile: requests, decline, cancellation, cr
   }
 });
 
-test("Shows and Books profiles share planned shows, shelves, stats and progress only with accepted friends", async ({
+test("Trackers' profile shares planned shows, shelves, stats and progress only with accepted friends", async ({
   page,
   browser,
   playwright,
@@ -136,13 +136,37 @@ test("Shows and Books profiles share planned shows, shelves, stats and progress 
     await expect(page).toHaveURL(`/shows/profile/${friend.id}`);
     await expect(page.getByRole("heading", { name: friend.user.name, level: 1 })).toBeVisible();
     await page.screenshot({ path: test.info().outputPath("shows-profile.png"), fullPage: true });
-    // Shows' profile has their shows, not their books.
-    await expect(
-      page.getByRole("region", { name: "Planned", exact: true }).getByRole("link", { name: /The Quiet Orchard/ }),
-    ).toBeVisible();
-    await expect(page.getByRole("region", { name: "Books", exact: true })).toHaveCount(0);
-    await page
-      .getByRole("region", { name: "Watching", exact: true })
+    // One profile for all of Trackers: the numbers of it all, then rows of their shows and books together, by
+    // where they are with them.
+    const region = (name: string) => page.getByRole("region", { name, exact: true });
+    const stats = page.getByRole("definition");
+    await expect(page.getByRole("term")).toHaveText([
+      "Movies watched",
+      "TV shows completed",
+      "Episodes watched",
+      "Hours watched",
+      "Books finished",
+      "Pages read",
+    ]);
+    await expect(stats).toHaveText(["0", "1", "20", "15.2", "2", "410"]);
+    // Each shelf's heading, then how many it has.
+    await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText([
+      /^Watching & reading\s*2$/,
+      /^Favourites\s*1$/,
+      /^Up next\s*2$/,
+      /^Finished\s*3$/,
+    ]);
+    await expect(region("Watching & reading").getByRole("listitem")).toHaveText([
+      /Harbor Lights.*TV show · S1 E2/,
+      /Reading now.*Book · 40 \/ 200 pages/,
+    ]);
+    await expect(region("Favourites").getByRole("listitem")).toHaveText([/Harbor Lights/]);
+    await expect(region("Up next").getByRole("listitem")).toHaveText([/The Quiet Orchard/, /Read next/]);
+    await expect(region("Finished").getByRole("listitem")).toHaveCount(3);
+    await expect(region("Up next").getByRole("link", { name: /The Quiet Orchard/ })).toBeVisible();
+    // Trackers' tabs aren't over it: it's all of them.
+    await expect(page.getByRole("navigation", { name: "Trackers" })).toHaveCount(0);
+    await region("Watching & reading")
       .getByRole("link", { name: /Harbor Lights/ })
       .click();
     await expect(page.getByRole("dialog", { name: "Harbor Lights" })).toBeVisible();
@@ -154,15 +178,15 @@ test("Shows and Books profiles share planned shows, shelves, stats and progress 
     await page.goto("/social");
     await expect(page).toHaveURL("/shows/profile");
 
-    // Books' profile has their books, not their shows.
+    // From Books, the same profile.
     await page.goto(`/books/profile/${friend.id}`);
     await expect(page.getByRole("heading", { name: friend.user.name, level: 1 })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Currently Reading", exact: true })).toContainText("40 / 200 pages");
+    await expect(page.getByRole("region", { name: "Watching & reading", exact: true })).toContainText("40 / 200 pages");
     await expect(page.getByRole("progressbar", { name: "Reading progress for Reading now" })).toHaveAttribute(
       "value",
       "20",
     );
-    await expect(page.getByRole("region", { name: "Shows", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Up next", exact: true })).toContainText("The Quiet Orchard");
     await appTab(page, "Books", "Profile").click();
     await expect(page).toHaveURL("/books/profile");
     await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
@@ -171,7 +195,7 @@ test("Shows and Books profiles share planned shows, shelves, stats and progress 
       false,
     );
     await page.goto(`/books/profile/${friend.id}`);
-    await expect(page.getByRole("region", { name: "Books", exact: true })).toContainText("Reading now");
+    await expect(page.getByRole("region", { name: "Watching & reading", exact: true })).toContainText("Reading now");
     await friend.page.request.delete(`/api/social/friends/${me.id}`);
     const revoked = page.waitForResponse(
       (response) => response.url().endsWith(`/api/social/profiles/${friend.id}`) && response.status() === 404,
@@ -179,7 +203,7 @@ test("Shows and Books profiles share planned shows, shelves, stats and progress 
     await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
     await revoked;
     await expect(page.getByRole("main").getByRole("alert")).toContainText("Profile not found.");
-    await expect(page.getByRole("region", { name: "Books", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Watching & reading", exact: true })).toHaveCount(0);
   } finally {
     await friend.context.close();
     await stranger.context.close();
@@ -219,15 +243,15 @@ test("Books activity follows shelf changes, stays private, exports, and cascades
     await expect(page.getByRole("region", { name: "Friends’ activity", exact: true })).toContainText(
       `${friend.user.name} finished reading Feed book`,
     );
-    // Shows' profile has friends' watching, not their reading.
+    // The same in Shows' profile: friends' activity is their watching and their reading.
     await page.goto("/shows/profile");
     await expect(page.getByRole("region", { name: "Friends’ activity", exact: true })).toContainText(
-      "Nothing yet. Add friends to keep up with their watching.",
+      `${friend.user.name} finished reading Feed book`,
     );
     await page.goto("/books/profile");
     await page.getByRole("link", { name: "Feed book", exact: true }).click();
     await expect(page).toHaveURL(`/books/profile/${friend.id}`);
-    await expect(page.getByRole("region", { name: "Books", exact: true })).toContainText("Feed book");
+    await expect(page.getByRole("region", { name: "Finished", exact: true })).toContainText("Feed book");
     const exported = await friend.page.request.get("/api/account/export");
     const archive = await exported.json();
     expect(archive.activity).toContainEqual(
@@ -238,7 +262,7 @@ test("Books activity follows shelf changes, stays private, exports, and cascades
     expect(await feed()).toEqual([]);
     await page.request.delete(`/api/social/friends/${friend.id}`);
     await page.reload();
-    await expect(page.getByRole("heading", { name: "Books", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Finished", exact: true })).toHaveCount(0);
   } finally {
     await friend.context.close();
   }

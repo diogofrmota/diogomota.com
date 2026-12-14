@@ -401,6 +401,22 @@ test("a group of one is asked to invite their partner, until someone joins or No
   const prompt = page.getByRole("region", { name: "Invite your partner" });
   await expect(prompt).toBeVisible();
   await expect(prompt.getByRole("button", { name: "Share invite link" })).toBeVisible();
+  // The share button and the × side by side, apart, on a computer and on a phone (the × in its corner).
+  const apart = async () => {
+    const share = (await prompt.getByRole("button", { name: "Share invite link" }).boundingBox())!;
+    const close = (await prompt.getByRole("button", { name: "Not now" }).boundingBox())!;
+    const overlap =
+      share.x < close.x + close.width &&
+      close.x < share.x + share.width &&
+      share.y < close.y + close.height &&
+      close.y < share.y + share.height;
+    expect(overlap).toBe(false);
+  };
+  await apart();
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 375, height: 812 });
+  await apart();
+  await page.setViewportSize(size);
   await prompt.getByRole("button", { name: "Not now" }).click();
   await expect(prompt).toHaveCount(0);
   await page.reload();

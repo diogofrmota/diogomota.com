@@ -381,11 +381,16 @@ test("the Library starts with a welcome, fills up from Discover, and Trackers' M
   await expect(section(page, "Planned")).toHaveText(/No shows planned yet — explore Discover!/);
   await expect(section(page, "Completed")).toHaveText(/No shows completed yet\./);
   await expect(main.getByRole("button", { name: /^Paper Moons,/ })).toHaveCount(0);
+  // An empty section's link goes to Discover.
+  await section(page, "Planned").getByRole("button", { name: "explore Discover!" }).click();
+  await expect(viewHeading(page)).toHaveText("Discover");
+  await tab(page, "Library").click();
 
   await typeSwitch(page, "Movies").click();
   await expect(page).toHaveURL("/movies");
   await opened(typeSwitch(page, "Movies"));
-  await expect(section(page, "Watching")).toHaveText(/not watching any movies yet — explore Discover!/);
+  // No movie half-watched: no Watching section (a movie is mostly watched in one go).
+  await expect(main.getByRole("heading", { level: 2 })).toHaveText(["Planned", "Completed"]);
   await expect(grid(section(page, "Planned"), "Planned movies").getByRole("listitem")).toHaveCount(1);
   await expect(card(section(page, "Planned"), "Paper Moons")).toHaveAccessibleName("Paper Moons, 1994, Planned");
   // Planned isn't on the poster: the section's heading says it.
@@ -408,12 +413,6 @@ test("the Library starts with a welcome, fills up from Discover, and Trackers' M
   await expect(section(page, "Planned").getByText("2", { exact: true })).toBeVisible();
   // No TMDB notice here (Discover's, hidden while Library shows, stays in the page).
   await expect(page.getByRole("main").locator("footer").filter({ visible: true })).toHaveCount(0);
-
-  // An empty section's link goes to Discover.
-  await typeSwitch(page, "Movies").click();
-  await expect(typeSwitch(page, "Movies")).toHaveAttribute("aria-current", "page");
-  await section(page, "Watching").getByRole("button", { name: "explore Discover!" }).click();
-  await expect(viewHeading(page)).toHaveText("Discover");
 });
 
 test("the detail panel changes status, progress and favourite, and removes the title", async ({ page }) => {

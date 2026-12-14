@@ -3,12 +3,12 @@ import { AppShell } from "@/components/common/AppShell";
 import { CalendarIcon, TasksIcon } from "@/components/common/icons";
 import { QueryProvider } from "@/components/common/QueryProvider";
 import type { AppViewState } from "@/lib/app-views";
-import { sharedBack } from "@/lib/apps";
 import type { Space } from "@/lib/space-types";
 import type { User } from "@/lib/users";
 import { Calendar } from "./Calendar";
 import { CouplesWelcome } from "./CouplesWelcome";
 import { setupShared } from "./shared-data";
+import { GroupSettingsLink, sharedNav } from "./SharedNav";
 import { Tasks } from "./Tasks";
 import { useGroup } from "./useGroup";
 
@@ -16,7 +16,7 @@ type AppProps = { user: User; initialSpace: Space | null; initial: AppViewState;
 
 type CouplesAppProps = AppProps & {
   name: string;
-  basePath: string;
+  basePath: "/calendar" | "/tasks";
   icon: React.ReactNode;
   /** The app's one view, for the user's group. */
   view: (space: Space) => React.ReactNode;
@@ -33,7 +33,9 @@ function Couples({ user, initialSpace, initial, name, basePath, icon, view }: Om
       username={user.username}
       avatarUrl={user.avatarUrl}
       theme={user.themePreference}
-      back={sharedBack}
+      title="Shared"
+      beside={space && <GroupSettingsLink />}
+      siblings={sharedNav(basePath === "/calendar" ? "calendar" : "tasks")}
       hideNavigation={!space}
       tabs={
         space
@@ -44,8 +46,10 @@ function Couples({ user, initialSpace, initial, name, basePath, icon, view }: Om
   );
 }
 
-// An app of Shared (docs/decisions/0023) with its one view, for the
-// user's group, or before there is one, creating or joining one (no tabs). Its
+// An app of Shared (docs/decisions/0023, 0027) with its one view, for the
+// user's group, under Shared's tabs (Calendar, Tasks and Recipes) and with
+// the group's settings beside ‹ Home; or before there is one, creating or
+// joining one (no tabs). Its
 // data is Shared's (QueryProvider app "shared", for Calendar, Tasks and
 // the group's settings alike, as when they were one app: what waits in this
 // browser for the connection is sent from any of them). The open panel is in

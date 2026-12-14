@@ -81,6 +81,7 @@ export function ShowsApp({
             of="trackers"
             current={basePath}
             sameViews={{ parts: ["/movies", "/shows"], first: "library" }}
+            hiddenOn={["profile"]}
           />
         }
         basePath={basePath}

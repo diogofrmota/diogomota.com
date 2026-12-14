@@ -29,16 +29,17 @@ import {
 import {
   collectTitles,
   fetchTitle,
+  listKeepMs,
   listTtlMs,
   minVotes,
   recommendedFor,
-  remember,
   searchTitles,
   TmdbError,
   topRatedVotes,
   type TmdbSource,
   type TmdbTitle,
 } from "./tmdb";
+import { remember } from "./server-cache";
 
 // The shows table is the local copy of TMDB's details of every title that was
 // opened or added to a library. A copy older than this is fetched again when it
@@ -428,19 +429,25 @@ const sectionVotes = (type: MediaType, section: DiscoverSection) =>
 /**
  * A section made from TMDB's lists, the same for everyone: up to 20 titles
  * with enough votes, none of them in an earlier distinct section (a failed one
- * leaves nothing out). Kept for as long as TMDB's lists.
+ * leaves nothing out). Kept for half a day, then shown while it is made again
+ * (lib/server-cache.ts): it changes by the day, and nobody waits for it.
  */
 function tmdbSection(type: MediaType, section: DiscoverSection): Promise<TitleSummary[]> {
-  return remember(`${type}/section/${section}`, listTtlMs, async () => {
-    const order = distinctSections[type];
-    const earlier = order.includes(section) ? order.slice(0, order.indexOf(section)) : [];
-    const shown = await Promise.all(earlier.map((other) => tmdbSection(type, other).catch(() => [])));
-    return collectTitles(type, sources[type][section]!, {
-      count: sectionSize,
-      votes: sectionVotes(type, section),
-      exclude: new Set(shown.flat().map((title) => title.tmdbId)),
-    });
-  });
+  return remember(
+    `${type}/section/${section}`,
+    listTtlMs,
+    async () => {
+      const order = distinctSections[type];
+      const earlier = order.includes(section) ? order.slice(0, order.indexOf(section)) : [];
+      const shown = await Promise.all(earlier.map((other) => tmdbSection(type, other).catch(() => [])));
+      return collectTitles(type, sources[type][section]!, {
+        count: sectionSize,
+        votes: sectionVotes(type, section),
+        exclude: new Set(shown.flat().map((title) => title.tmdbId)),
+      });
+    },
+    listKeepMs,
+  );
 }
 
 // For You is made from at most this many of the user's titles.

@@ -93,7 +93,7 @@ export function BooksApp({
         <AppShell
           name="Books"
           title="Trackers"
-          sections={<SectionTabs of="trackers" current="/books" />}
+          sections={<SectionTabs of="trackers" current="/books" hiddenOn={["profile"]} />}
           basePath="/books"
           initial={initial}
           username={user.username}

@@ -1,6 +1,6 @@
 # 0025 — Home is three apps: Shared, Trackers and Fitness
 
-**Decided:** 2026-11-30, unreleased. Replaces the folders of [0023](0023-folders-and-a-group-for-couples.md) (the group of two stays as it was).
+**Decided:** 2026-11-30, unreleased. Replaces the folders of [0023](0023-folders-and-a-group-for-couples.md) (the group of two stays as it was). Shared's page of blocks is replaced by [0027](0027-shared-apps-are-tabs.md): Shared opens on Calendar, its apps each other's tabs.
 
 ## What
 
