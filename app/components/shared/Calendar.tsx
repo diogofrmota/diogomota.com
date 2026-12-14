@@ -31,6 +31,7 @@ import { Alert, Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { UndoToast, useUndo } from "@/components/common/Undo";
 import { useAppView } from "@/hooks/useAppView";
+import { useMedia } from "@/hooks/useMedia";
 import {
   dateLabel,
   datePlus,
@@ -153,33 +154,9 @@ function leaveGrid(scroller: HTMLElement | null, slide: "forward" | "back" | "fa
 const today = () => localParts(new Date()).date;
 
 // A phone's month is laid out differently from a larger screen's.
-const phoneQuery = "(max-width: 47.99rem)";
-function subscribePhone(onChange: () => void) {
-  const media = window.matchMedia(phoneQuery);
-  media.addEventListener("change", onChange);
-  return () => media.removeEventListener("change", onChange);
-}
-function usePhone(): boolean {
-  return useSyncExternalStore(
-    subscribePhone,
-    () => window.matchMedia(phoneQuery).matches,
-    () => false,
-  );
-}
+const usePhone = () => useMedia("(max-width: 47.99rem)");
 // A computer's screen has room for the small month and the calendars beside the calendar.
-const wideQuery = "(min-width: 64rem)";
-function subscribeWide(onChange: () => void) {
-  const media = window.matchMedia(wideQuery);
-  media.addEventListener("change", onChange);
-  return () => media.removeEventListener("change", onChange);
-}
-function useWide(): boolean {
-  return useSyncExternalStore(
-    subscribeWide,
-    () => window.matchMedia(wideQuery).matches,
-    () => false,
-  );
-}
+const useWide = () => useMedia("(min-width: 64rem)");
 
 // A new event's panel can include a date and time, including older saved links.
 function parseNewEvent(panel: string | undefined) {

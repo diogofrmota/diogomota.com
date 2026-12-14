@@ -9,7 +9,16 @@ import {
   type LibraryItem,
   type TitleSummary,
 } from "@/lib/show-types";
-import { applyTaskFields, moveBefore, nextDue, type Task } from "@/lib/task-types";
+import {
+  applyTaskFields,
+  moveBefore,
+  nextDue,
+  noFilters,
+  taskFilter,
+  type Task,
+  type TaskFilters,
+  type TaskList,
+} from "@/lib/task-types";
 
 test("task assignment handles several people, clearing everyone, and a queued single assignee", () => {
   const task: Task = {
@@ -38,6 +47,62 @@ test("a task added offline by an older release, without assigneeIds, shows as fo
   const task = { ...queued, isComplete: false, repeat: null } as Task;
   const [list] = applyTaskChange([{ id: "list", name: "Groceries", tasks: [] }], { kind: "addTask", task });
   expect(list.tasks[0].assigneeIds).toEqual([]);
+});
+
+const newTask = (id: string, fields: Partial<Task> = {}): Task => ({
+  id,
+  listId: "list",
+  title: id,
+  notes: "",
+  dueDate: null,
+  assigneeId: null,
+  assigneeIds: [],
+  isComplete: false,
+  repeat: null,
+  ...fields,
+});
+
+test("a task moved to another list goes before the one it was dropped on, else at the end", () => {
+  const lists: TaskList[] = [
+    { id: "home", name: "Home", tasks: [newTask("a", { listId: "home" }), newTask("b", { listId: "home" })] },
+    { id: "shop", name: "Shop", tasks: [newTask("c", { listId: "shop" }), newTask("d", { listId: "shop" })] },
+  ];
+  const order = (shown: TaskList[]) => shown.map((list) => list.tasks.map((task) => task.id).join(""));
+  const moved = applyTaskChange(lists, { kind: "moveTaskTo", id: "a", listId: "shop", beforeId: "d" });
+  expect(order(moved)).toEqual(["b", "cad"]);
+  expect(moved[1].tasks[1].listId).toBe("shop");
+  // At the end: to no task, from an older release (none given), or before one gone meanwhile.
+  for (const beforeId of [null, undefined, "gone"])
+    expect(order(applyTaskChange(lists, { kind: "moveTaskTo", id: "a", listId: "shop", beforeId }))).toEqual([
+      "b",
+      "cda",
+    ]);
+});
+
+test("the board's filters: words in titles and notes, who it's for, and when it's due", () => {
+  const today = "2026-12-14"; // A Monday: the week runs to Sunday the 20th.
+  const tasks = [
+    newTask("overdue", { title: "Buy café", dueDate: "2026-12-13", assigneeIds: ["ana"] }),
+    newTask("today", { title: "Call", notes: "About the CAFE", dueDate: today }),
+    newTask("sunday", { title: "Plan the trip", dueDate: "2026-12-20", assigneeIds: ["ana", "diogo"] }),
+    newTask("next week", { title: "Paint", dueDate: "2026-12-21" }),
+    newTask("no date", { title: "Read", assigneeIds: ["diogo"] }),
+    newTask("done", { title: "Old", dueDate: "2026-12-01", isComplete: true }),
+  ];
+  const shown = (filters: Partial<TaskFilters>) => {
+    const filter = taskFilter({ ...noFilters, ...filters }, today);
+    return tasks.filter((task) => !filter || filter(task)).map((task) => task.id);
+  };
+  expect(taskFilter(noFilters, today)).toBeNull();
+  expect(taskFilter({ ...noFilters, search: "  " }, today)).toBeNull();
+  expect(shown({ search: "cafe" })).toEqual(["overdue", "today"]);
+  expect(shown({ who: "ana" })).toEqual(["overdue", "sunday"]);
+  expect(shown({ who: "nobody" })).toEqual(["today", "next week", "done"]);
+  expect(shown({ when: "overdue" })).toEqual(["overdue"]);
+  expect(shown({ when: "today" })).toEqual(["today"]);
+  expect(shown({ when: "week" })).toEqual(["today", "sunday"]);
+  expect(shown({ when: "none" })).toEqual(["no date"]);
+  expect(shown({ search: "CAFÉ", who: "nobody" })).toEqual(["today"]);
 });
 
 describe("repeating tasks", () => {

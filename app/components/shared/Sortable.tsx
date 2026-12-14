@@ -26,6 +26,14 @@ const verticalOnly: Modifier = ({ transform }) => ({ ...transform, x: 0 });
 const instructions =
   "To reorder, press Space or Enter, move with the arrow keys, then press Space or Enter again to drop it, or Escape to cancel.";
 
+/** A mouse or a finger, once it has moved 4px (a tap stays a tap), or the keyboard. */
+export function useDragSensors() {
+  return useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+}
+
 // A vertical list whose items are dragged by their handle: with a mouse, a
 // finger (the handle has touch-action: none, so the rest of the row still
 // scrolls and swipes) or the keyboard. onMove gets the item that now follows
@@ -44,10 +52,7 @@ export function SortableList({
   container?: Element | null;
   children: React.ReactNode;
 }) {
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
+  const sensors = useDragSensors();
   const ids = items.map((item) => item.id);
   // Whether the item has left its place yet: dnd-kit reports it over its own
   // place as soon as it is picked up, which needs no announcement.

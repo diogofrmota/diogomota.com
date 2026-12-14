@@ -155,24 +155,28 @@ export function useTasks() {
         change({ kind: "deleteList", id });
       },
       moveList: (id: string, beforeId: string | null) => change({ kind: "moveList", id, beforeId }),
-      addTask(listId: string, title: string) {
+      /** With what quick add read from the words, if anything: when it's due, how often, for whom. */
+      addTask(listId: string, title: string, fields: Partial<Pick<Task, "dueDate" | "repeat" | "assigneeIds">> = {}) {
+        const assigneeIds = fields.assigneeIds ?? [];
         const task: Task = {
           id: newId(),
           listId,
           title,
           notes: "",
-          dueDate: null,
-          assigneeId: null,
-          assigneeIds: [],
+          dueDate: fields.dueDate ?? null,
+          assigneeId: assigneeIds[0] ?? null,
+          assigneeIds,
           isComplete: false,
-          repeat: null,
+          repeat: fields.repeat ?? null,
         };
         change({ kind: "addTask", task });
       },
       updateTask: (id: string, fields: TaskFields) => change({ kind: "updateTask", id, fields, today: today() }),
       moveTask: (listId: string, id: string, beforeId: string | null) =>
         change({ kind: "moveTask", listId, id, beforeId }),
-      moveTaskTo: (id: string, listId: string) => change({ kind: "moveTaskTo", id, listId }),
+      /** To another list: before beforeId there, or at its end. */
+      moveTaskTo: (id: string, listId: string, beforeId: string | null = null) =>
+        change({ kind: "moveTaskTo", id, listId, beforeId }),
       /** Ticks a task off: it moves to Done (or comes back, repeating) once tickedMs has passed. */
       tickTask,
       /** Unticks a task ticked off within tickedMs, which leaves it where it was. */

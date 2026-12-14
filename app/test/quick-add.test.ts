@@ -64,6 +64,15 @@ describe("quick add: times", () => {
     expect(parse("Read pages 8-10")).toMatchObject({ title: "Read pages 8-10", time: null });
     expect(parse("Buy sun cream")).toMatchObject({ title: "Buy sun cream", date: null });
   });
+
+  test("a task has no time: its times stay in the title, its day still counts", () => {
+    expect(parse("Book the 8pm table fri", { times: false })).toMatchObject({
+      title: "Book the 8pm table",
+      date: "2026-12-18",
+      time: null,
+    });
+    expect(parse("Call at 9:30 for 2h", { times: false })).toMatchObject({ title: "Call at 9:30 for 2h", time: null });
+  });
 });
 
 describe("quick add: repeats, people and lists", () => {

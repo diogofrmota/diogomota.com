@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, expect, it } from "vitest";
 import { getPool } from "../lib/db";
 import { createSpace, inSpace } from "../lib/spaces";
-import { createList, addTask, updateTask, readLists } from "../lib/tasks";
+import { createList, addTask, updateTask, readLists, moveTask } from "../lib/tasks";
 import { createEvent } from "../lib/events";
 import { followBenfica, readBenficaImport, syncDueImports, unfollowBenfica } from "../lib/calendar-imports";
 import type { BenficaMatch } from "../lib/football-types";
@@ -31,6 +31,35 @@ async function fixture() {
   );
   return { id, space, task };
 }
+
+it("moves a task to another list before a given task there, or to its end when that one isn't there", async () => {
+  const { id, task: elsewhere } = await fixture();
+  const [home, shop] = await inSpace(id, async (db, s) => [
+    await createList(db, s, id, { name: "Home" }),
+    await createList(db, s, id, { name: "Shop" }),
+  ]);
+  const add = (listId: string, title: string) =>
+    inSpace(id, (db, s) =>
+      addTask(db, s, id, listId, {
+        title,
+        notes: "",
+        dueDate: null,
+        assigneeId: null,
+        isComplete: false,
+        repeat: null,
+      }),
+    );
+  const a = await add(home.id, "A");
+  const b = await add(home.id, "B");
+  await add(shop.id, "C");
+  const d = await add(shop.id, "D");
+  await inSpace(id, (db, s) => moveTask(db, s, a.id, d.id, shop.id));
+  await inSpace(id, (db, s) => moveTask(db, s, b.id, elsewhere.id, shop.id));
+  const lists = await inSpace(id, readLists);
+  const titles = (listId: string) => lists.find((list) => list.id === listId)!.tasks.map((task) => task.title);
+  expect(titles(home.id)).toEqual([]);
+  expect(titles(shop.id)).toEqual(["C", "A", "D", "B"]);
+});
 
 it("retains independent task patches when the first transaction holds its result uncommitted", async () => {
   const { id, task } = await fixture();

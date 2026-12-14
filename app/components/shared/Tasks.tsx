@@ -1,16 +1,20 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useState, useSyncExternalStore, type FormEvent } from "react";
 import { ChevronDownIcon, PlusIcon } from "@/components/common/icons";
-import { stagger, useSettled } from "@/components/common/motion";
+import { SegmentThumb, stagger, useSettled } from "@/components/common/motion";
 import { Spinner } from "@/components/common/Spinner";
 import { Alert, Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { UndoToast } from "@/components/common/Undo";
 import { useAppView } from "@/hooks/useAppView";
-import { localParts } from "@/lib/calendar";
+import { useMedia } from "@/hooks/useMedia";
+import { datePlus, localParts } from "@/lib/calendar";
+import { memberName } from "@/lib/names";
 import type { Space } from "@/lib/space-types";
-import type { Task } from "@/lib/task-types";
+import { noFilters, taskFilter, type Task, type TaskFilters } from "@/lib/task-types";
+import { AddTaskForm, type NewTask } from "./AddTaskForm";
 import { SortableList } from "./Sortable";
+import { TaskBoard, TaskFilterBar } from "./TaskBoard";
 import { ListsDialog, TaskDialog } from "./TaskDialogs";
 import { SortableTask, TaskRow } from "./TaskItem";
 import { useTasks } from "./useTasks";
@@ -26,7 +30,42 @@ function storedList() {
   }
 }
 
-export function Tasks({ space }: { space: Space }) {
+// The view picked last on this device: one list, or all of them as a board's
+// columns (from 48rem up; a phone always shows the list). Kept in localStorage
+// (in memory where that can't be written).
+type View = "list" | "board";
+const views: { id: View; label: string }[] = [
+  { id: "list", label: "List" },
+  { id: "board", label: "Board" },
+];
+const viewKey = "shared-tasks-view";
+let viewHere: View | null = null;
+const viewListeners = new Set<() => void>();
+function subscribeView(onChange: () => void) {
+  viewListeners.add(onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    viewListeners.delete(onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+function storedView(): View | null {
+  try {
+    const value = localStorage.getItem(viewKey);
+    return views.find((option) => option.id === value)?.id ?? viewHere;
+  } catch {
+    return viewHere;
+  }
+}
+function storeView(view: View) {
+  viewHere = view;
+  try {
+    localStorage.setItem(viewKey, view);
+  } catch {}
+  for (const listener of viewListeners) listener();
+}
+
+export function Tasks({ space, userId }: { space: Space; userId: string }) {
   // Loaded when Tasks is shown (Activity runs its effects again), every few
   // seconds while it is (what the others change shows up), and when the browser
   // tab comes back into view: useTasks.
@@ -34,6 +73,10 @@ export function Tasks({ space }: { space: Space }) {
   const { panels, openPanel, closePanel } = useAppView();
   const [selectedId, setSelectedId] = useState(storedList);
   const [doneOpen, setDoneOpen] = useState(false);
+  const roomy = useMedia("(min-width: 48rem)");
+  const savedView = useSyncExternalStore(subscribeView, storedView, () => null);
+  const view: View = roomy ? (savedView ?? "list") : "list";
+  const [filters, setFilters] = useState<TaskFilters>(noFilters);
   // The rows come in one after another the first time the tasks show; later ones at once.
   const settled = useSettled(!!lists);
 
@@ -45,6 +88,14 @@ export function Tasks({ space }: { space: Space }) {
   const active = list?.tasks.filter((t) => !t.isComplete) ?? [];
   const toDo = active.filter((t) => !ticking.has(t.id)).length;
   const done = list?.tasks.filter((t) => t.isComplete) ?? [];
+  // The board's filters, and what they leave to do in all the lists.
+  const filter = taskFilter(filters, today);
+  const shown = (lists ?? [])
+    .flatMap((l) => l.tasks)
+    .filter((t) => !t.isComplete && !ticking.has(t.id) && (!filter || filter(t)));
+  const overdue = shown.filter((t) => t.dueDate && t.dueDate < today).length;
+  // In a group of two, the other one: a task swiped right can go to them.
+  const other = space.members.length === 2 ? space.members.find((m) => m.id !== userId) : undefined;
   const panel = panels.at(-1);
   const opened = panel?.startsWith("task:")
     ? lists?.flatMap((l) => l.tasks).find((t) => t.id === panel.slice(5))
@@ -62,6 +113,44 @@ export function Tasks({ space }: { space: Space }) {
     input.value = "";
     return value;
   }
+  function add(task: NewTask) {
+    actions.addTask(task.listId, task.title, task);
+  }
+  // A change from a swipe, at once, with Undo putting back what it was.
+  function swipeChange(task: Task, label: string, fields: Partial<Task>, before: Partial<Task>) {
+    actions.updateTask(task.id, fields);
+    undo.schedule({ label, commit: () => {}, onUndo: () => actions.updateTask(task.id, before) });
+  }
+  const swipeActions = (task: Task) =>
+    task.isComplete
+      ? undefined
+      : [
+          {
+            label: "Tomorrow",
+            run: () =>
+              swipeChange(
+                task,
+                `Moved “${task.title}” to tomorrow`,
+                { dueDate: datePlus(today, 1) },
+                { dueDate: task.dueDate },
+              ),
+          },
+          ...(other && !(task.assigneeIds.length === 1 && task.assigneeIds[0] === other.id)
+            ? [
+                {
+                  label: `To ${memberName(other).split(/\s+/)[0]}`,
+                  color: other.color,
+                  run: () =>
+                    swipeChange(
+                      task,
+                      `Gave “${task.title}” to ${memberName(other)}`,
+                      { assigneeIds: [other.id] },
+                      { assigneeIds: task.assigneeIds },
+                    ),
+                },
+              ]
+            : []),
+        ];
   const rowProps = (task: Task, index: number) => ({
     task,
     space,
@@ -76,11 +165,14 @@ export function Tasks({ space }: { space: Space }) {
           : actions.untickTask(task.id),
     onOpen: () => openPanel(`task:${task.id}`),
     onDelete: () => actions.deleteTask(task),
+    swipeActions: swipeActions(task),
   });
 
-  // The view's title (for screen readers), then the lists to pick from, with Edit lists at their end.
+  // The view's title (for screen readers); from 48rem up, List or Board (with
+  // the board's filters); then the lists to pick from, with Edit lists at their
+  // end, and the tasks of the one picked, or the board.
   return (
-    <section className={styles.tasks} aria-label="Shared tasks">
+    <section className={styles.tasks} aria-label="Shared tasks" data-view={view}>
       {/* The Tasks tab shows which view this is, as in the other views. */}
       <h1 className={ui.srOnly}>Tasks</h1>
       {error && <Alert onDismiss={dismissError}>{error}</Alert>}
@@ -110,7 +202,56 @@ export function Tasks({ space }: { space: Space }) {
           </Button>
         </form>
       )}
-      {lists && lists.length > 0 && (
+      {lists && lists.length > 0 && roomy && (
+        <div className={styles.head}>
+          {view === "board" && (
+            <>
+              <TaskFilterBar
+                filters={filters}
+                space={space}
+                toDo={shown.length}
+                overdue={overdue}
+                onChange={setFilters}
+              />
+              {saving && !offline && <span className={styles.saving}>Saving…</span>}
+              <button type="button" className={styles.editLists} onClick={() => openPanel("lists")}>
+                Edit lists
+              </button>
+            </>
+          )}
+          <div className={styles.viewSwitch} role="group" aria-label="Tasks view">
+            {views.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                aria-pressed={view === option.id}
+                onClick={() => storeView(option.id)}
+              >
+                <span className={styles.switchLabel}>
+                  <span>{option.label}</span>
+                  <span aria-hidden="true">{option.label}</span>
+                </span>
+                {view === option.id && <SegmentThumb layoutId="tasks-view" className={styles.thumb} />}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {lists && lists.length > 0 && view === "board" && (
+        <TaskBoard
+          lists={lists}
+          filter={filter}
+          ticking={ticking}
+          row={rowProps}
+          space={space}
+          userId={userId}
+          onAdd={add}
+          onMove={actions.moveTask}
+          onMoveTo={actions.moveTaskTo}
+          onNewList={() => openPanel("lists:new")}
+        />
+      )}
+      {lists && lists.length > 0 && view === "list" && (
         // The lists to pick from (each list, then New list and Edit): chips in a row that scrolls sideways,
         // or a column beside the tasks on a wide screen. Then the tasks of the one picked.
         <div className={styles.layout}>
@@ -139,23 +280,18 @@ export function Tasks({ space }: { space: Space }) {
                 </h2>
                 {saving && !offline && <span className={styles.saving}>Saving…</span>}
               </div>
-              <form
-                className={styles.add}
-                onSubmit={(e) => {
-                  const title = submitted(e, "title");
-                  if (title) actions.addTask(list.id, title);
+              <AddTaskForm
+                label="Write a task"
+                listId={list.id}
+                lists={lists}
+                space={space}
+                userId={userId}
+                onAdd={(task) => {
+                  add(task);
+                  // Into another list (#home): that one opens, to show it there.
+                  if (task.listId !== list.id) select(task.listId);
                 }}
-              >
-                <input
-                  name="title"
-                  aria-label="Write a task"
-                  placeholder="Write a task"
-                  required
-                  maxLength={200}
-                  autoComplete="off"
-                />
-                <button type="submit">Add</button>
-              </form>
+              />
               {active.length > 0 ? (
                 <SortableList
                   id="task-order"

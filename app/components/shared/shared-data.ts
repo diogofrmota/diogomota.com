@@ -63,7 +63,8 @@ export type TaskChange =
   | { kind: "addTask"; task: Task }
   | { kind: "updateTask"; id: string; fields: TaskFields; today: string }
   | { kind: "moveTask"; listId: string; id: string; beforeId: string | null }
-  | { kind: "moveTaskTo"; id: string; listId: string }
+  // beforeId: where in the list (none from an older release: at its end).
+  | { kind: "moveTaskTo"; id: string; listId: string; beforeId?: string | null }
   | { kind: "deleteTask"; id: string };
 
 const withoutTask = (lists: TaskList[], id: string) =>
@@ -112,9 +113,12 @@ export function applyTaskChange(lists: TaskList[], change: TaskChange): TaskList
     case "moveTaskTo": {
       const task = lists.flatMap((l) => l.tasks).find((t) => t.id === change.id);
       if (!task || task.listId === change.listId || !lists.some((l) => l.id === change.listId)) return lists;
-      return withoutTask(lists, change.id).map((l) =>
-        l.id === change.listId ? { ...l, tasks: [...l.tasks, { ...task, listId: change.listId }] } : l,
-      );
+      return withoutTask(lists, change.id).map((l) => {
+        if (l.id !== change.listId) return l;
+        const tasks = [...l.tasks, { ...task, listId: change.listId }];
+        // Before a task that has gone meanwhile: at the end, as the API does.
+        return { ...l, tasks: (change.beforeId && moveBefore(tasks, change.id, change.beforeId)) || tasks };
+      });
     }
     case "deleteTask":
       return withoutTask(lists, change.id);
@@ -140,13 +144,20 @@ function sendTaskChange(change: TaskChange): Promise<unknown> {
     case "moveList":
       return send(`/lists/${change.id}/move`, "POST", { beforeId: change.beforeId });
     case "addTask":
-      return send(`/lists/${change.task.listId}/tasks`, "POST", { id: change.task.id, title: change.task.title });
+      // With what quick add read (one queued by an older release has only a title).
+      return send(`/lists/${change.task.listId}/tasks`, "POST", {
+        id: change.task.id,
+        title: change.task.title,
+        dueDate: change.task.dueDate ?? null,
+        repeat: change.task.repeat ?? null,
+        assigneeIds: change.task.assigneeIds,
+      });
     case "updateTask":
       return send(`/${change.id}`, "PATCH", change.fields);
     case "moveTask":
       return send(`/${change.id}/move`, "POST", { beforeId: change.beforeId });
     case "moveTaskTo":
-      return send(`/${change.id}/move`, "POST", { beforeId: null, listId: change.listId });
+      return send(`/${change.id}/move`, "POST", { beforeId: change.beforeId ?? null, listId: change.listId });
     case "deleteTask":
       return send(`/${change.id}`, "DELETE");
   }

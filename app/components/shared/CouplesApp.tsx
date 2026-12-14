@@ -83,7 +83,7 @@ export function TasksApp(props: AppProps) {
       name="Tasks"
       basePath="/tasks"
       icon={<TasksIcon />}
-      view={(space) => <Tasks space={space} />}
+      view={(space) => <Tasks space={space} userId={props.user.id} />}
     />
   );
 }

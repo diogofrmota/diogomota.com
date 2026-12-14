@@ -37,6 +37,8 @@ export type QuickAddContext = {
   lists?: { id: string; name: string }[];
   /** Tokens' texts to keep as words (a chip's ×), as their text was. */
   keep?: string[];
+  /** False for a task, which has a day but no time: "8pm" stays in its title. */
+  times?: boolean;
 };
 
 const weekdays = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
@@ -134,6 +136,7 @@ export function parseQuickAdd(text: string, context: QuickAddContext): QuickAdd 
 
   // Each pattern, at every place it matches that is still free; apply says whether it meant anything.
   function find(kind: QuickAddKind, pattern: RegExp, apply: (m: RegExpExecArray) => boolean) {
+    if (kind === "time" && context.times === false) return;
     for (const m of folded.matchAll(pattern)) {
       const start = m.index,
         end = m.index + m[0].length;

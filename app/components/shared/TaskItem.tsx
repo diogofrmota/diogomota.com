@@ -1,7 +1,7 @@
 "use client";
-import { useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
 import { Avatar } from "@/components/common/Avatar";
-import { rubberBand } from "@/lib/motion";
+import { elastic } from "@/lib/motion";
 import { memberName } from "@/lib/names";
 import { GripIcon, RepeatIcon, TrashIcon } from "@/components/common/icons";
 import { dateLabel, datePlus } from "@/lib/calendar";
@@ -10,7 +10,7 @@ import { repeatNames, type Task } from "@/lib/task-types";
 import { useSortableItem } from "./Sortable";
 import styles from "./Tasks.module.css";
 
-type RowProps = {
+export type RowProps = {
   task: Task;
   space: Space;
   /** YYYY-MM-DD in the calendar's time zone. */ today: string;
@@ -20,9 +20,15 @@ type RowProps = {
   onToggle: (isComplete: boolean) => void;
   onOpen: () => void;
   onDelete: () => void;
+  /** Behind the row, swiped right with a finger: Tomorrow, and To the other member. */
+  swipeActions?: SwipeAction[];
 };
+export type SwipeAction = { label: string; /** The member's color, for To <them>. */ color?: string; run: () => void };
+/** Each action behind the row is this wide. */
+const actionWidth = 96;
 
-function dueText(date: string, today: string, isComplete: boolean) {
+/** "Due today", "Due tomorrow", "Due 16 Dec", "Overdue · 12 Dec". */
+export function dueText(date: string, today: string, isComplete: boolean) {
   if (date === today) return "Due today";
   if (date === datePlus(today, 1)) return "Due tomorrow";
   const label = dateLabel(date, {
@@ -34,24 +40,41 @@ function dueText(date: string, today: string, isComplete: boolean) {
 }
 
 // Swipe left with a finger (or pen) to delete; a mouse uses the delete button.
-// The row has touch-action: pan-y, so vertical moves still scroll the page.
-// It follows the finger (no transition while held); taken back past where it
-// started, it rubber-bands; let go short of deleting, it eases back.
-function useSwipe(onSwipe: () => void) {
-  const [offset, setOffset] = useState<number | null>(null);
-  const start = useRef<{ x: number; y: number; pointer: number; swiping: boolean } | null>(null);
+// Swipe right, where the row has actions behind it (`tray`, their width), and
+// let go past half of them: they stay showing, until a tap elsewhere or a swipe
+// back. The row has touch-action: pan-y, so vertical moves still scroll the
+// page. It follows the finger (no transition while held); taken past where it
+// can go, it rubber-bands; let go, it eases to where it stays.
+function useSwipe(onSwipe: () => void, tray: number) {
+  const [held, setHeld] = useState<number | null>(null);
+  const [open, setOpen] = useState(false);
+  const start = useRef<{ x: number; y: number; pointer: number; swiping: boolean; from: number } | null>(null);
   const swiped = useRef(false);
+  // A tap anywhere but on this row (its actions included) puts them away.
+  const id = useId();
+  useEffect(() => {
+    if (!open) return;
+    function away(e: Event) {
+      if (!(e.target as Element).closest?.(`[data-swipe-open="${id}"]`)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", away, true);
+    return () => document.removeEventListener("pointerdown", away, true);
+  }, [open, id]);
   function cancel() {
     start.current = null;
-    setOffset(null);
+    setHeld(null);
   }
   return {
-    offset,
+    /** Where the row is: under the finger, or open, or 0. */
+    offset: held ?? (open && tray ? tray : 0),
+    held: held !== null,
+    open: open && tray > 0 ? id : undefined,
+    close: () => setOpen(false),
     handlers: {
       onPointerDown(e: PointerEvent<HTMLElement>) {
         swiped.current = false;
         if (e.pointerType === "mouse" || (e.target as Element).closest("[data-drag-handle]")) return;
-        start.current = { x: e.clientX, y: e.clientY, pointer: e.pointerId, swiping: false };
+        start.current = { x: e.clientX, y: e.clientY, pointer: e.pointerId, swiping: false, from: open ? tray : 0 };
       },
       onPointerMove(e: PointerEvent<HTMLElement>) {
         const s = start.current;
@@ -60,15 +83,18 @@ function useSwipe(onSwipe: () => void) {
           dy = e.clientY - s.y;
         if (!s.swiping) {
           if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
-          // A scroll, or a swipe to the right: not ours.
-          if (Math.abs(dy) >= Math.abs(dx) || dx > 0) {
+          // A scroll, or a swipe to the right with nothing behind: not ours.
+          if (Math.abs(dy) >= Math.abs(dx) || (dx > 0 && !tray)) {
             start.current = null;
             return;
           }
           s.swiping = true;
           e.currentTarget.setPointerCapture(e.pointerId);
         }
-        setOffset(dx <= 0 ? dx : rubberBand(dx, e.currentTarget.offsetWidth));
+        const x = s.from + dx,
+          width = e.currentTarget.offsetWidth;
+        // Open, it only closes; closed, left is free (to delete) and right goes as far as the actions.
+        setHeld(s.from ? elastic(x, 0, tray, width) : x <= 0 ? x : elastic(x, 0, tray, width));
       },
       onPointerUp(e: PointerEvent<HTMLElement>) {
         const s = start.current;
@@ -77,16 +103,17 @@ function useSwipe(onSwipe: () => void) {
           return;
         }
         swiped.current = true;
-        if (s.x - e.clientX > Math.min(120, e.currentTarget.offsetWidth * 0.35)) {
-          start.current = null;
-          onSwipe();
-        } else cancel();
+        const x = s.from + e.clientX - s.x;
+        cancel();
+        if (!s.from && -x > Math.min(120, e.currentTarget.offsetWidth * 0.35)) onSwipe();
+        else setOpen(tray > 0 && x > tray / 2);
       },
       onPointerCancel: cancel,
-      // A swipe that ends on a button isn't a tap on it.
+      // A swipe that ends on a button isn't a tap on it; with the actions out, a tap puts them away.
       onClickCapture(e: MouseEvent) {
-        if (swiped.current) {
+        if (swiped.current || (open && tray)) {
           swiped.current = false;
+          setOpen(false);
           e.preventDefault();
           e.stopPropagation();
         }
@@ -104,9 +131,10 @@ export function TaskRow({
   onToggle,
   onOpen,
   onDelete,
+  swipeActions = [],
   sortable,
 }: RowProps & { sortable?: ReturnType<typeof useSortableItem> }) {
-  const swipe = useSwipe(onDelete);
+  const swipe = useSwipe(onDelete, swipeActions.length * actionWidth);
   const members = space.members.filter((m) => task.assigneeIds.includes(m.id));
   const due = task.dueDate && dueText(task.dueDate, today, task.isComplete);
   return (
@@ -114,15 +142,34 @@ export function TaskRow({
       ref={sortable?.ref}
       style={{ ...enter, ...sortable?.style }}
       className={`${styles.task} ${sortable?.isDragging ? styles.dragging : ""} ${task.isComplete || ticking ? styles.complete : ""} ${ticking ? styles.ticking : ""}`}
+      data-swipe-open={swipe.open}
     >
-      {swipe.offset !== null && swipe.offset < 0 && (
+      {swipe.offset < 0 && (
         <div className={styles.swipeBehind} aria-hidden="true">
           <TrashIcon />
           Delete
         </div>
       )}
+      {swipe.offset > 0 && (
+        <div className={styles.swipeAhead}>
+          {swipeActions.map((action) => (
+            <button
+              key={action.label}
+              type="button"
+              data-member={action.color ? "" : undefined}
+              style={action.color ? ({ "--member-color": action.color } as CSSProperties) : undefined}
+              onClick={() => {
+                swipe.close();
+                action.run();
+              }}
+            >
+              {action.label}
+            </button>
+          ))}
+        </div>
+      )}
       <div
-        className={`${styles.row} ${swipe.offset !== null ? styles.swiping : ""}`}
+        className={`${styles.row} ${swipe.held ? styles.swiping : ""}`}
         style={swipe.offset ? { transform: `translateX(${swipe.offset}px)` } : undefined}
         {...swipe.handlers}
       >

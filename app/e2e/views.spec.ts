@@ -223,6 +223,14 @@ test("Shared: Calendar, Tasks and the group's settings, every view and dialog, e
   await task.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Deleted “Bread”" })).toBeVisible();
   await checkView(page, "undo delete");
+  // From 48rem up (not on a phone), the board: every list a column.
+  const tasksView = page.getByRole("group", { name: "Tasks view" });
+  if (await tasksView.isVisible()) {
+    await tasksView.getByRole("button", { name: "Board" }).click();
+    await expect(page.getByRole("region", { name: /^Groceries \(/ })).toBeVisible();
+    await checkView(page, "Tasks, board");
+    await tasksView.getByRole("button", { name: "List" }).click();
+  }
 
   await page.goto("/couples");
   await expect(viewHeading(page)).toHaveText("Group settings");

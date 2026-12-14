@@ -215,7 +215,8 @@ export async function deleteTask(db: PoolClient, space: Space, userId: string, i
 
 /**
  * Moves a task before another of its list, or to its end (null). With
- * `listId`, to the end of that list of the space instead (the task's popup, List).
+ * `listId`, to that list of the space instead: before `beforeId` there (the
+ * board), or at its end (null, or a task no longer there; the task's popup, List).
  */
 export async function moveTask(
   db: PoolClient,
@@ -232,6 +233,11 @@ export async function moveTask(
        WHERE id = $1`,
       [id, listId],
     );
+    // Then before beforeId (the board), if it is still in that list; if not, it stays at the end.
+    if (beforeId) {
+      const { rowCount } = await db.query("SELECT 1 FROM tasks WHERE id = $1 AND list_id = $2", [beforeId, listId]);
+      if (rowCount) await move(db, "tasks", "list_id", listId, id, beforeId);
+    }
     return null;
   }
   await move(db, "tasks", "list_id", task.listId, id, beforeId);

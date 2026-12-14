@@ -1,3 +1,6 @@
+import { datePlus } from "./calendar";
+import { foldText } from "./quick-add";
+
 /** How often a repeating task comes back (018_repeating_tasks.sql). */
 export const repeats = ["daily", "weekly", "monthly", "yearly"] as const;
 export type Repeat = (typeof repeats)[number];
@@ -90,4 +93,43 @@ export function moveBefore<T extends { id: string }>(
   const index = beforeId === null ? rest.length : rest.findIndex((i) => i.id === beforeId);
   if (!item || index < 0) return null;
   return [...rest.slice(0, index), item, ...rest.slice(index)];
+}
+
+// --- The board's filters (components/shared/TaskBoard.tsx) ---------------------
+
+export type TaskFilters = {
+  search: string;
+  /** A member's id, "nobody", or "" for anyone. */
+  who: string;
+  when: "" | "overdue" | "today" | "week" | "none";
+};
+export const noFilters: TaskFilters = { search: "", who: "", when: "" };
+
+/**
+ * Whether a task shows with these filters, or null while none is on. The search
+ * looks in titles and notes, ignoring case and accents; "this week" runs from
+ * today to Sunday.
+ */
+export function taskFilter(filters: TaskFilters, today: string): ((task: Task) => boolean) | null {
+  const search = foldText(filters.search.trim());
+  if (!search && !filters.who && !filters.when) return null;
+  const sunday = datePlus(today, (7 - new Date(`${today}T12:00:00Z`).getUTCDay()) % 7);
+  return (task) => {
+    if (search && !foldText(`${task.title}\n${task.notes}`).includes(search)) return false;
+    if (filters.who === "nobody" ? task.assigneeIds.length > 0 : filters.who && !task.assigneeIds.includes(filters.who))
+      return false;
+    const due = task.dueDate;
+    switch (filters.when) {
+      case "overdue":
+        return !!due && due < today && !task.isComplete;
+      case "today":
+        return due === today;
+      case "week":
+        return !!due && due >= today && due <= sunday;
+      case "none":
+        return !due;
+      default:
+        return true;
+    }
+  };
 }

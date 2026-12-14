@@ -398,7 +398,10 @@
   background: var(--accent-soft);
   color: var(--accent);
 }
+/* The field and Add, then what quick add read from the words, and the lists a # could be. */
 .add {
+  display: grid;
+  align-items: stretch;
   padding: 0.5rem 0.5rem 0;
 }
 .add button {
@@ -744,4 +747,266 @@
   .tasks .layout .editLists {
     justify-self: start;
   }
+}
+
+/* --- From 48rem up: List or Board, and the board's filters ------------------- */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+.head > .viewSwitch,
+.head > .editLists {
+  margin-left: auto;
+}
+.head > .editLists ~ .viewSwitch {
+  margin-left: 0;
+}
+/* As the calendar's views: the one showing on a thumb that slides to the one picked. */
+.viewSwitch {
+  /* Its own stacking context: the thumb (z-index -1) goes over its background
+     and under both labels, whichever button it is in. */
+  isolation: isolate;
+  display: flex;
+  flex: none;
+  border-radius: calc(var(--radius-md) + 3px);
+  background: var(--hover);
+}
+.tasks .viewSwitch button {
+  position: relative;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: calc(var(--radius-md) + 3px);
+  background: none;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  transition: color var(--duration-move) var(--ease-in-out);
+}
+.tasks .viewSwitch .thumb {
+  inset: 3px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.tasks .viewSwitch button[aria-pressed="true"] {
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
+}
+@media (hover: hover) {
+  .tasks .viewSwitch button:hover {
+    background: none;
+    color: var(--text);
+  }
+  .tasks .viewSwitch button[aria-pressed="true"]:hover {
+    color: var(--accent);
+  }
+}
+/* Each label over a hidden bold copy, as wide as the wider of the two: the
+   switch keeps its width whichever is showing. */
+.switchLabel {
+  display: inline-grid;
+}
+.switchLabel > * {
+  grid-area: 1 / 1;
+}
+.switchLabel > :last-child {
+  font-weight: var(--weight-semibold);
+  visibility: hidden;
+}
+/* Its fields, then the count, wrap with Edit lists and the switch: where they don't all fit in
+   a row, the count goes under, with them. */
+.filters {
+  display: contents;
+}
+.tasks .search {
+  flex: 0 1 16rem;
+  width: auto;
+}
+.filters .select {
+  flex: none;
+}
+.tasks .filters select {
+  width: auto;
+  font-size: var(--text-md);
+}
+.summary {
+  margin: 0 var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The board: the lists side by side as columns, scrolling sideways, each its
+   tasks as cards. It takes the whole width. */
+.tasks[data-view="board"] {
+  max-width: none;
+}
+.board {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding-bottom: var(--space-4);
+}
+.column {
+  flex: none;
+  display: grid;
+  gap: var(--space-2);
+  width: 19rem;
+  padding: var(--space-3) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.columnHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-left: var(--space-2);
+}
+.tasks .columnHeader h2 {
+  font-size: var(--text-md);
+}
+/* Where a card can be dropped: the whole of the cards, and an empty column's note. */
+.columnBody {
+  min-height: 3rem;
+}
+.columnEmpty {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+.cards {
+  display: grid;
+  gap: var(--space-2);
+}
+.cards .task {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.cards .task + .task {
+  box-shadow: none;
+}
+.cards .dragging {
+  box-shadow: 0 8px 28px #0005;
+}
+/* A card's title has its own line, what goes with it under it. Deleting is in
+   the task's dialog (or a swipe), so the card keeps its width for the title. */
+.cards .title {
+  flex-basis: 100%;
+}
+.tasks .cards .rowDelete {
+  display: none;
+}
+.cards .open {
+  padding-right: var(--space-3);
+}
+.column .add {
+  padding: 0;
+}
+.column .done {
+  margin-top: 0;
+}
+.column .done .cards {
+  padding-bottom: var(--space-1);
+}
+.tasks .newColumn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  width: 12rem;
+  border-style: dashed;
+  color: var(--muted);
+}
+.newColumn svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+
+/* --- Quick add: what the words say, each with × to keep them as words --------- */
+.quickChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.quickChips li {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding-left: var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+/* 44px to tap, though the chip looks 2rem tall. */
+.tasks .quickChips button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  margin: -6px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+.quickChips svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.quickLists {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.tasks .quickLists button {
+  border-style: dashed;
+  border-radius: var(--radius-full);
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+/* --- Swiped right: what can be done at once, behind the row's start ------------ */
+.swipeAhead {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  background: var(--accent);
+}
+.tasks .swipeAhead button {
+  flex: none;
+  width: 96px;
+  height: 100%;
+  min-height: 0;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: 0;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: 1.2;
+  overflow-wrap: normal;
+}
+/* To the other member: their color, light enough for the text on it. */
+.tasks .swipeAhead button[data-member] {
+  background: color-mix(in oklab, var(--member-color) 35%, var(--surface));
+  color: var(--text);
 }
