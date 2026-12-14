@@ -135,9 +135,20 @@ async function seriousAxeViolations(page: Page): Promise<string[]> {
     .map((v) => `${v.id} (${v.impact}): ${v.help}\n    ${v.nodes.map((node) => node.target.join(" ")).join("\n    ")}`);
 }
 
-/** Shows an app in a theme without saving it: every color comes from the shell's data-theme. */
+/**
+ * Shows an app in a theme without saving it: every color comes from the shell's
+ * data-theme. Returns once the colors have arrived: a card or button that fades
+ * its color (Fitness's cards, a button's label) is halfway between the two
+ * themes for a moment, its text already the new theme's over the old one's
+ * background, which axe would count, on a slow machine, as too little contrast.
+ */
 export async function showTheme(page: Page, theme: string) {
-  await page.locator("[data-theme]").evaluate((shell, value) => shell.setAttribute("data-theme", value), theme);
+  await page.locator("[data-theme]").evaluate(async (shell, value) => {
+    shell.setAttribute("data-theme", value);
+    void document.body.offsetHeight; // the new colors' transitions start now
+    const fades = document.getAnimations().filter((animation) => animation instanceof CSSTransition);
+    await Promise.all(fades.map((fade) => fade.finished.catch(() => {})));
+  }, theme);
 }
 
 /** "#faf8f5" as getComputedStyle has it: "rgb(250, 248, 245)". */
