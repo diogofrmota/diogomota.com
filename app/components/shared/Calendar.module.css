@@ -5,8 +5,14 @@
   display: flex;
   flex-direction: column;
 }
-.calendar > * {
+.calendar > *,
+.main > * {
   flex-shrink: 0;
+}
+/* The calendar's own column (toolbar, grid): of the calendar itself, but on a
+   computer, where it is beside the small month and the calendars (.side). */
+.main {
+  display: contents;
 }
 .calendar h2 {
   font-size: var(--text-lg);
@@ -209,13 +215,14 @@
    or fades in, easing out; the old one, a copy over it (Calendar.tsx, leaveGrid),
    slides out the other way meanwhile, 20% quicker: the two overlap rather than
    one replacing the other. */
-.month[data-slide] {
+.month[data-slide],
+.week[data-slide] {
   animation: grid-from-end var(--duration-move) var(--ease-out) backwards;
 }
-.month[data-slide="back"] {
+:is(.month, .week)[data-slide="back"] {
   animation-name: grid-from-start;
 }
-.month[data-slide="fade"] {
+:is(.month, .week)[data-slide="fade"] {
   animation-name: grid-fade;
   animation-duration: var(--duration);
 }
@@ -268,7 +275,8 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .month[data-slide] {
+  .month[data-slide],
+  .week[data-slide] {
     animation: none;
   }
 }
@@ -1113,7 +1121,7 @@
     --agenda-margin: max(2.5rem, (100% - 43rem) / 2);
   }
 }
-.agendaView > :is(.agendaScroller, [role="alert"], p[role="status"]) {
+.agendaView .main > :is(.agendaScroller, [role="alert"], p[role="status"]) {
   margin-inline: max(var(--agenda-margin), env(safe-area-inset-left))
     max(var(--agenda-margin), env(safe-area-inset-right));
 }
@@ -1122,7 +1130,7 @@
 }
 /* Inviting a partner, over either view: inset as the toolbar is, so the
    toolbar under it doesn't move either. */
-.calendar > .invitePrompt {
+.main > .invitePrompt {
   margin-inline: max(var(--space-2), env(safe-area-inset-left)) max(var(--space-2), env(safe-area-inset-right));
 }
 /* The page's scrollbar keeps its room while Shared is open: the agenda
@@ -1351,4 +1359,690 @@
 }
 .dayList p {
   margin: 0;
+}
+
+/* The week (a tablet or computer): the seven days side by side, an hour every
+   --hour down them, under their names and the row of events of a day or more,
+   which stay at the top as the hours scroll. Each other event is as tall as it
+   is long, beside the ones it overlaps (Calendar.tsx, layoutDay); today is
+   tinted, with a line where now is. */
+.week {
+  --hour: 3rem;
+  display: grid;
+  grid-template-columns: 3.25rem repeat(7, minmax(0, 1fr));
+  grid-template-rows: auto calc(24 * var(--hour));
+  min-height: 100%;
+}
+.weekHead {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.calendar .weekDay {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 0;
+  padding: 0.375rem 0 0.25rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.weekDayNumber {
+  display: grid;
+  place-items: center;
+  width: 1.875rem;
+  height: 1.875rem;
+  border-radius: 50%;
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+.calendar .weekDay[data-today] {
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
+}
+.weekDay[data-today] .weekDayNumber {
+  background: var(--accent);
+  color: var(--surface);
+}
+.allDayLabel {
+  grid-column: 1;
+  align-self: center;
+  padding-right: 0.4rem;
+  color: var(--muted);
+  font-size: var(--text-2xs);
+  text-align: right;
+}
+.allDayRow {
+  grid-column: 2 / -1;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-auto-rows: 1.375rem;
+  gap: 2px 0;
+  min-height: 1.75rem;
+  padding: 2px 0 4px;
+}
+.allDayRow > * {
+  min-width: 0;
+  padding-inline: 1px;
+}
+.calendar .allDayRow .event {
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0 0.35rem;
+}
+.hours {
+  grid-column: 1;
+  display: grid;
+  grid-template-rows: repeat(24, var(--hour));
+}
+.hours span {
+  position: relative;
+  top: -0.55em;
+  padding-right: 0.4rem;
+  color: var(--muted);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.dayColumn {
+  position: relative;
+  min-width: 0;
+  border-left: 1px solid var(--border);
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0 calc(var(--hour) - 1px),
+    color-mix(in srgb, var(--border) 70%, transparent) calc(var(--hour) - 1px) var(--hour)
+  );
+  cursor: pointer;
+}
+.dayColumn[data-today] {
+  background-color: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+@media (hover: hover) {
+  .dayColumn:hover {
+    background-color: color-mix(in srgb, var(--accent) 4%, transparent);
+  }
+  .calendar .weekDay:hover {
+    background: var(--hover);
+  }
+}
+.calendar .timed {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--start) * var(--hour) / 60 + 1px);
+  left: calc(var(--column) * (100% - 6px) / var(--columns) + 2px);
+  width: calc((100% - 6px) / var(--columns) - 1px);
+  height: calc(var(--length) * var(--hour) / 60 - 2px);
+  min-height: 0;
+  margin: 0;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 0 0.25rem;
+  padding: 2px 4px;
+  border-left-width: 3px;
+}
+.calendar .timed[data-short] {
+  flex-wrap: nowrap;
+  align-content: center;
+  padding-block: 0;
+}
+/* Its title on as many lines as it has room for, then its times; where it is
+   narrow (a tablet's week, or beside others), without the pictures. */
+.calendar .timed {
+  container-type: inline-size;
+}
+.timed .eventTitle {
+  flex-basis: 0;
+  line-height: 1.125rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.timed[data-short] .eventTitle {
+  white-space: nowrap;
+}
+@container (max-width: 5.5rem) {
+  .timed .eventAvatar,
+  .timed .eventAvatars {
+    display: none;
+  }
+}
+.eventTimes {
+  flex-basis: 100%;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Now: a line in the danger red across today, a dot at its start. */
+.nowLine {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--at) * var(--hour) / 60 - 1px);
+  left: -1px;
+  right: 0;
+  height: 2px;
+  background: var(--danger);
+  pointer-events: none;
+}
+.nowLine::before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+/* A followed calendar's event (Benfica's games): its color, dashed round the
+   other three sides, so it is told from the group's own at a glance. */
+.calendar .event[data-followed] {
+  border-top: 1px dashed var(--event-color);
+  border-right: 1px dashed var(--event-color);
+  border-bottom: 1px dashed var(--event-color);
+}
+/* Today, in the week: back to the week with today, quietly beside the period. */
+.calendar .todayButton {
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+/* A computer's sidebar: the small month and the calendars, beside the toolbar
+   and the grid (which keep the rest of the width); in the agenda, which
+   scrolls with the page, it stays in view. */
+@media (min-width: 64rem) {
+  .calendar:has(> .side) {
+    flex-direction: row;
+    align-items: stretch;
+  }
+  .calendar:has(> .side) > .main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .side {
+    display: grid;
+    flex: none;
+    align-content: start;
+    gap: var(--space-6);
+    width: 15rem;
+    padding: var(--space-2) var(--space-2) var(--space-4) max(var(--space-4), env(safe-area-inset-left));
+    overflow-y: auto;
+  }
+  .agendaView > .side {
+    position: sticky;
+    top: 0;
+    align-self: flex-start;
+    max-height: var(--app-view-height);
+  }
+}
+.mini {
+  display: grid;
+  gap: var(--space-2);
+}
+.miniHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.miniHead h3 {
+  flex: 1;
+  margin: 0;
+  padding-left: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+:is(.calendar, .dialog) .miniHead button {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  min-height: 0;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+}
+.miniHead svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.miniGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  row-gap: 2px;
+}
+.miniWeekday {
+  padding-bottom: 2px;
+  color: var(--muted);
+  font-size: var(--text-2xs);
+  text-align: center;
+}
+/* A day: its number, today's on a disc in the accent, and under it a dot of
+   each calendar with events that day. The days showing are on a band. */
+:is(.calendar, .dialog) .miniDay {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 1px;
+  min-height: 0;
+  height: 2.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.miniDay > :first-child {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+}
+:is(.calendar, .dialog) .miniDay[data-outside] {
+  color: var(--muted);
+}
+:is(.calendar, .dialog) .miniDay[data-shown] {
+  background: var(--accent-soft);
+}
+.miniDay[data-today] > :first-child {
+  background: var(--accent);
+  color: var(--surface);
+  font-weight: var(--weight-bold);
+}
+.miniDots {
+  display: flex;
+  gap: 2px;
+  height: 4px;
+}
+.miniDots i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+}
+@media (hover: hover) {
+  :is(.calendar, .dialog) .miniDay:hover {
+    background: none;
+  }
+  :is(.calendar, .dialog) .miniDay[data-shown]:hover {
+    background: var(--accent-soft);
+  }
+  :is(.calendar, .dialog) .miniDay:hover > :first-child {
+    background: var(--hover);
+  }
+  :is(.calendar, .dialog) .miniDay[data-today]:hover > :first-child {
+    background: var(--accent);
+  }
+  :is(.calendar, .dialog) .miniHead button:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+}
+/* The calendars: each its box in its color, its name, a tap on either hides or shows it. */
+.layers {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.layers legend {
+  margin-bottom: var(--space-2);
+  padding: 0 0 0 var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+.layer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.25rem;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.layer input {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  accent-color: var(--layer-color);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .layer:hover {
+    background: var(--hover);
+  }
+}
+.layersHeading {
+  margin: var(--space-3) 0 var(--space-1);
+  padding-left: var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+.followLink {
+  display: flex;
+  align-items: center;
+  min-height: 2.25rem;
+  margin-top: var(--space-2);
+  padding: 0 var(--space-2);
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+/* Without the sidebar: the period's name opens them, in a sheet, with room for a finger. */
+.calendar .periodButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0 var(--space-1);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.periodButton svg {
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted);
+}
+.sideSheet {
+  display: grid;
+  gap: var(--space-6);
+  margin-top: var(--space-4);
+}
+.sideSheet .miniDay,
+.sideSheet .miniHead button,
+.sideSheet .layer,
+.sideSheet .followLink {
+  min-height: 44px;
+}
+.dialog .sideSheet .miniDay {
+  height: 2.75rem;
+}
+.dialog .sideSheet .miniHead button {
+  width: 44px;
+  height: 44px;
+}
+/* The sheet's × (components/common/Sheet), as the event dialog's. */
+.dialog .dialogHeader > button:last-child {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-color: transparent;
+  border-radius: 50%;
+  background: var(--hover);
+  color: var(--muted);
+}
+.dialog .followLink {
+  border: 0;
+  background: none;
+}
+
+/* A phone's agenda: the week's days over it, staying under the top bar as the
+   agenda scrolls; the day it starts on a pill in the accent, today's number in
+   the accent, and under each a dot of each calendar with events that day. */
+.strip {
+  position: sticky;
+  z-index: 4;
+  top: var(--top-bar-height, 0px);
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin: 0 max(var(--space-2), env(safe-area-inset-right)) var(--space-3)
+    max(var(--space-2), env(safe-area-inset-left));
+  padding-block: var(--space-1);
+  background: var(--bg);
+  touch-action: pan-y;
+}
+.calendar .stripDay {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: var(--space-1) 0;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: none;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.stripNumber {
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+.stripDay[data-today] .stripNumber {
+  color: var(--accent);
+}
+.calendar .stripDay[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--surface);
+}
+.stripDay[aria-pressed="true"] .stripNumber {
+  color: var(--surface);
+}
+.stripDay[aria-pressed="true"] .miniDots i {
+  box-shadow: 0 0 0 1px var(--surface);
+}
+.stripDay .miniDots {
+  min-height: 4px;
+}
+/* Now, in today's events: a line in the danger red, a dot at its start. */
+.calendar .nowRow {
+  position: relative;
+  display: block;
+  height: 2px;
+  margin: 2px 0;
+  background: var(--danger);
+  animation: none;
+}
+.nowRow::before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+/* "in 2h", "Now": under the time of what is next today, or on now. */
+.soon {
+  display: block;
+  width: fit-content;
+  margin-top: 2px;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  line-height: 1.125rem;
+}
+.soon[data-now] {
+  background: var(--danger);
+  color: var(--surface);
+}
+/* Quick add, on a phone: a round button in the accent, over the bottom right,
+   above the tabs (and the Undo message, while it shows). */
+.calendar .fab {
+  position: fixed;
+  z-index: 15;
+  right: max(var(--space-4), env(safe-area-inset-right));
+  bottom: calc(var(--bottom-bar, 0px) + env(safe-area-inset-bottom) + var(--space-4));
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--surface);
+  box-shadow: var(--shadow-lg);
+  transition: translate var(--duration-move) var(--ease-out);
+}
+.fab svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.calendar .fab[data-lifted] {
+  translate: 0 -4.5rem;
+}
+@media (hover: hover) {
+  .calendar .fab:hover {
+    background: color-mix(in srgb, var(--accent) 88%, var(--text));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .calendar .fab {
+    transition: none;
+  }
+}
+/* Room under the last of the agenda's events (and Show more) for quick add's button. */
+@media (max-width: 47.99rem) {
+  .agenda {
+    padding-bottom: 4.5rem;
+  }
+  .calendar:has(.phoneMonth) .dayList {
+    padding-bottom: 4.5rem;
+  }
+}
+/* Quick add's sheet: the line written, then what was read from it (the
+   title, its day, time and people, and the words it came from, each with a
+   × to keep them in the title), whether they're free then, and the buttons. */
+.quick {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+.quickField input {
+  width: 100%;
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+}
+.quickHint,
+.quickTitle,
+.quickFree {
+  margin: 0;
+}
+.quickHint {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.quickTitle {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+.quickChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.quickChips li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 2rem;
+  padding: 0 var(--space-3);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+.quickChips svg {
+  width: 1rem;
+  height: 1rem;
+}
+.quickWords {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.quickWords p {
+  margin: 0;
+}
+.quickWords ul {
+  display: contents;
+  list-style: none;
+}
+.quickWords li {
+  display: inline-flex;
+  align-items: center;
+}
+.quickWords mark {
+  padding: 0 0.3rem;
+  border-radius: var(--radius-xs);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.dialog .quickWords button {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  margin-left: -0.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+.quickWords svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.quickFree {
+  color: var(--success);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+.quickFree[data-clash] {
+  color: var(--danger);
+}
+.quickActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }

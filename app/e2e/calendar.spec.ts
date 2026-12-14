@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { expect, newUser, signUp, test } from "./fixtures";
 import { withDatabase } from "./db";
-import { localParts, localInstants, dateLabel, type CalendarEvent } from "../lib/calendar";
+import { allDayInstants, datePlus, localParts, localInstants, dateLabel, type CalendarEvent } from "../lib/calendar";
 import { initials } from "../lib/names";
 import type { Space } from "../lib/space-types";
 
@@ -539,4 +539,244 @@ test("a tap on a day or an hour adds an event then; all-day events have no times
       })
     ).status(),
   ).toBe(201);
+});
+
+test("the week: events among their hours, side by side where they overlap; a day or more over them; a click at an hour adds an event then", async ({
+  page,
+}) => {
+  const { space } = await setup(page);
+  const me = space.members[0];
+  const today = localParts(new Date()).date;
+  const at = (time: string) => localInstants(today, time)[0];
+  for (const data of [
+    { title: "Standup", startsAt: at("09:00"), endsAt: at("10:00"), isGroup: true },
+    { title: "Dentist", startsAt: at("09:30"), endsAt: at("11:00"), isGroup: false, assigneeIds: [me.id] },
+    { title: "Holiday", ...allDayInstants(today, today), allDay: true, isGroup: true },
+  ])
+    expect((await page.request.post(base, { data })).status()).toBe(201);
+
+  await page.getByRole("button", { name: "Week", exact: true }).click();
+  const week = page.getByRole("region", { name: "week calendar", exact: true });
+  await expect(week).toBeVisible();
+  // Its heading is its days: "14 – 20 December 2026" (or across two months, "28 Dec – 3 Jan 2027").
+  const monday = datePlus(today, -((new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7));
+  await expect(page.getByRole("heading", { level: 2 })).toContainText(
+    dateLabel(datePlus(monday, 6), { day: "numeric", month: "long", year: "numeric" }),
+  );
+  // Two that overlap, side by side and as wide as each other, each as tall as it is long.
+  const standup = week.getByRole("button", { name: /^Standup, 09:00 – 10:00, Group/ });
+  const dentist = week.getByRole("button", { name: new RegExp(`^Dentist, 09:30 – 11:00, ${me.name}`) });
+  await expect(standup).toBeVisible();
+  const [a, b] = [(await standup.boundingBox())!, (await dentist.boundingBox())!];
+  expect(b.x).toBeGreaterThanOrEqual(a.x + a.width - 1);
+  expect(Math.abs(a.width - b.width)).toBeLessThan(2);
+  const hour = a.height + 2;
+  expect((b.height + 2) / hour).toBeCloseTo(1.5, 1);
+  // A whole day's, over the hours, without times.
+  const holiday = week.getByRole("button", { name: /^Holiday, All day, Group/ });
+  await expect(holiday).toBeVisible();
+  expect((await holiday.boundingBox())!.y).toBeLessThan(a.y);
+
+  // A click among the hours, at 14:10: an event that day, from 14:00.
+  await page.mouse.click(a.x + 4, a.y - 1 + 5 * hour + hour / 6);
+  const dialog = page.getByRole("dialog", { name: "Create a new event" });
+  await expect(whenField(dialog, "Start date")).toHaveValue(typed(today));
+  await expectTime(dialog, "Start time", "14:00");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  // ‹ and › go a week at a time; Today comes back.
+  await page.getByRole("button", { name: "Next week", exact: true }).click();
+  await expect(standup).toHaveCount(0);
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await expect(standup).toBeVisible();
+  // The view picked is kept on this device: a reload opens on the week.
+  await page.reload();
+  await expect(page.getByRole("region", { name: "week calendar", exact: true })).toBeVisible();
+});
+
+test("the calendars: one unchecked hides its events in every view, on this device; the small month goes to a day", async ({
+  page,
+}) => {
+  const { space } = await setup(page);
+  const me = space.members[0];
+  const today = localParts(new Date()).date;
+  const at = (time: string) => localInstants(today, time)[0];
+  for (const data of [
+    { title: "Morning walk", startsAt: at("08:00"), endsAt: at("09:00"), isGroup: false, assigneeIds: [me.id] },
+    { title: "Dinner together", startsAt: at("20:00"), endsAt: at("21:00"), isGroup: true },
+  ])
+    expect((await page.request.post(base, { data })).status()).toBe(201);
+  await page.reload();
+  await showMonth(page);
+  const sidebar = page.getByRole("complementary", { name: "Days and calendars" });
+  const calendars = sidebar.getByRole("group", { name: "Calendars" });
+  const walk = page.getByRole("button", { name: /^Morning walk,/ });
+  const dinner = page.getByRole("button", { name: /^Dinner together,/ });
+  await expect(walk).toBeVisible();
+  await calendars.getByRole("checkbox", { name: me.name!, exact: true }).uncheck();
+  await expect(walk).toHaveCount(0);
+  await expect(dinner).toBeVisible();
+  for (const view of ["Week", "Agenda"]) {
+    await page.getByRole("button", { name: view, exact: true }).click();
+    await expect(dinner).toBeVisible();
+    await expect(walk).toHaveCount(0);
+  }
+  // Kept on this device.
+  await page.reload();
+  await expect(calendars.getByRole("checkbox", { name: me.name!, exact: true })).not.toBeChecked();
+  await expect(dinner).toBeVisible();
+  await expect(walk).toHaveCount(0);
+  await calendars.getByRole("checkbox", { name: "Together", exact: true }).uncheck();
+  await expect(dinner).toHaveCount(0);
+  await calendars.getByRole("checkbox", { name: me.name!, exact: true }).check();
+  await expect(walk).toBeVisible();
+
+  // The small month pages on its own; a day picked moves the calendar there (the agenda starts on it).
+  const mini = sidebar.getByRole("region", { name: "Go to a day" });
+  const next = new Date(`${today.slice(0, 7)}-01T12:00:00Z`);
+  next.setUTCMonth(next.getUTCMonth() + 1);
+  await mini
+    .getByRole("button", {
+      name: `Show ${dateLabel(next.toISOString().slice(0, 10), { month: "long", year: "numeric" })}`,
+    })
+    .click();
+  const tenth = `${next.toISOString().slice(0, 7)}-10`;
+  await mini
+    .getByRole("button", {
+      name: new RegExp(`^${dateLabel(tenth, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}`),
+    })
+    .click();
+  await expect(
+    page.getByText(`Nothing planned from ${dateLabel(tenth, { day: "numeric", month: "long", year: "numeric" })} on.`),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Month", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 2 })).toContainText(
+    dateLabel(tenth, { month: "long", year: "numeric" }),
+  );
+});
+
+test("on a phone, the period's name opens the small month and the calendars in a sheet", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { space } = await setup(page);
+  const me = space.members[0];
+  const today = localParts(new Date()).date;
+  expect(
+    (
+      await page.request.post(base, {
+        data: {
+          title: "Morning walk",
+          startsAt: localInstants(today, "08:00")[0],
+          endsAt: localInstants(today, "09:00")[0],
+          isGroup: false,
+          assigneeIds: [me.id],
+        },
+      })
+    ).status(),
+  ).toBe(201);
+  await page.reload();
+  await showMonth(page);
+  // No week on a phone.
+  const views = page.getByRole("group", { name: "Calendar view" });
+  await expect(views.getByRole("button")).toHaveCount(2);
+  await expect(views.getByRole("button", { name: "Week", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("complementary", { name: "Days and calendars" })).toHaveCount(0);
+  await page.getByRole("heading", { level: 2 }).getByRole("button").click();
+  const sheet = page.getByRole("dialog", { name: "Calendars" });
+  await sheet.getByRole("checkbox", { name: me.name!, exact: true }).uncheck();
+  await page.goBack();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole("region", { name: "Today" })).toContainText("Nothing planned.");
+});
+
+test("on a phone, the agenda has the week's days over it, and quick add writes an event as it would be said", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setup(page);
+  const today = localParts(new Date()).date;
+  const tomorrow = datePlus(today, 1);
+  const long = (day: string) => dateLabel(day, { weekday: "long", day: "numeric", month: "long" });
+  await page.getByRole("button", { name: "Agenda", exact: true }).click();
+  // The week's days, the agenda's first (today) picked; another starts the agenda on it.
+  const strip = page.getByRole("group", { name: "Days of the week" });
+  await expect(strip.getByRole("button")).toHaveCount(7);
+  await expect(strip.getByRole("button", { name: new RegExp(`^${long(today)}`) })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  // Quick add: read as it's typed, into its day, its time and who it's for, and whether they're free.
+  await page.getByRole("button", { name: "Quick add", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "New event" });
+  const words = sheet.getByLabel("The event, in your words");
+  await expect(words).toBeFocused();
+  await words.fill("Dentist tomorrow 9:30-10:15");
+  const read = sheet.getByRole("list", { name: "When and who" });
+  await expect(read).toContainText(dateLabel(tomorrow, { day: "numeric", month: "short" }));
+  await expect(read).toContainText("09:30 – 10:15");
+  await expect(read).toContainText("You");
+  await expect(sheet.getByRole("status")).toHaveText("You're free then");
+  await sheet.getByRole("button", { name: "Add event", exact: true }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole("button", { name: /^Dentist, 09:30/ })).toBeVisible();
+
+  // A word read as a day can be kept in the title instead.
+  await page.getByRole("button", { name: "Quick add", exact: true }).click();
+  await words.fill("Buy the cake tomorrow");
+  await sheet.getByRole("button", { name: "Keep “tomorrow” in the title" }).click();
+  await expect(sheet).toContainText("Title: Buy the cake tomorrow");
+  await expect(read).toContainText("All day");
+  // More options: the whole form, filled in from it. (Emptied first: the words kept go with the last line.)
+  await words.clear();
+  await words.fill("Lunch tomorrow 1pm");
+  await sheet.getByRole("button", { name: "More options", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Create a new event" });
+  await expect(form.getByLabel("Event title", { exact: true })).toHaveValue("Lunch");
+  await expectTime(form, "Start time", "13:00");
+  await expectTime(form, "End time", "14:00");
+  await expect(whenField(form, "Start date")).toHaveValue(typed(tomorrow));
+  // In quick add's place: back goes to the agenda.
+  await page.goBack();
+  await expect(form).toBeHidden();
+  await expect(sheet).toBeHidden();
+  // Another day, from the strip (when tomorrow is in this week).
+  const next = strip.getByRole("button", { name: new RegExp(`^${long(tomorrow)}`) });
+  if (await next.count()) {
+    await next.click();
+    await expect(next).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("heading", { level: 3, name: "Tomorrow" })).toBeVisible();
+  }
+});
+
+test("the agenda: a line at now among today's events, Now on what is on, and how soon the next one is", async ({
+  page,
+}) => {
+  await setup(page);
+  const now = Date.now();
+  const sameDay = (ms: number) => localParts(new Date(ms)).date === localParts(new Date(now)).date;
+  const iso = (ms: number) => new Date(Math.floor(ms / 60_000) * 60_000).toISOString();
+  test.skip(!sameDay(now - 31 * 60_000) || !sameDay(now + 3 * 3_600_000), "too near midnight for a day of events");
+  for (const data of [
+    { title: "On now", startsAt: iso(now - 30 * 60_000), endsAt: iso(now + 30 * 60_000), isGroup: true },
+    { title: "Soon", startsAt: iso(now + 2 * 3_600_000 + 60_000), endsAt: iso(now + 3 * 3_600_000), isGroup: true },
+  ])
+    expect((await page.request.post(base, { data })).status()).toBe(201);
+  await page.reload();
+  await page.getByRole("button", { name: "Agenda", exact: true }).click();
+  const today = page.getByRole("region", { name: "Today" });
+  const rows = today.getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("Now");
+  await expect(rows.nth(1)).toContainText("in 2h");
+  // The line, between what has started and what hasn't.
+  const line = today.locator("li[aria-hidden='true']");
+  await expect(line).toHaveCount(1);
+  const [on, soon, at] = [
+    (await rows.nth(0).boundingBox())!,
+    (await rows.nth(1).boundingBox())!,
+    (await line.boundingBox())!,
+  ];
+  expect(at.y).toBeGreaterThanOrEqual(on.y + on.height - 1);
+  expect(at.y).toBeLessThanOrEqual(soon.y + 1);
 });

@@ -460,3 +460,13 @@ export function ChevronUpIcon() {
     </Icon>
   );
 }
+
+/** A football: a followed team's games (Calendar). */
+export function BallIcon() {
+  return (
+    <Icon>
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="m12 8 3.8 2.8-1.5 4.4H9.7l-1.5-4.4zM12 8V2.5M15.8 10.8l5-1.6M14.3 15.2l3.1 4.3M9.7 15.2l-3.1 4.3M8.2 10.8l-5-1.6" />
+    </Icon>
+  );
+}

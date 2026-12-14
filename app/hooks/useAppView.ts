@@ -41,6 +41,8 @@ export type AppView = AppViewState & {
   openPanel: (panel: string) => void;
   /** Closes the top panel, the same as pressing back. */
   closePanel: () => void;
+  /** Puts another panel in the top one's place (in its history entry): back closes it as it would have the first. */
+  replacePanel: (panel: string) => void;
 };
 
 /** At most this many panels are taken from a URL: more is a broken link. */
@@ -240,9 +242,18 @@ export function useAppViewHistory(basePath: string, views: readonly string[], in
     }
   }, [go]);
 
+  const replacePanel = useCallback(
+    (panel: string) => {
+      const current = latest.current;
+      if (closing.current || current.panels.length === 0) return openPanel(panel);
+      go({ ...current, panels: [...current.panels.slice(0, -1), panel] }, "replace");
+    },
+    [go, openPanel],
+  );
+
   return useMemo(
-    () => ({ view: state.view, panels: state.panels, setView, openPanel, closePanel }),
-    [state, setView, openPanel, closePanel],
+    () => ({ view: state.view, panels: state.panels, setView, openPanel, closePanel, replacePanel }),
+    [state, setView, openPanel, closePanel, replacePanel],
   );
 }
 

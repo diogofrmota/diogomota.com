@@ -5,6 +5,9 @@ import {
   dateTimeLabel,
   eventDates,
   eventFor,
+  followedCalendar,
+  inAllDayRow,
+  layoutDay,
   localInstants,
   type CalendarEvent,
 } from "@/lib/calendar";
@@ -87,5 +90,76 @@ describe("iCalendar", () => {
     expect(eventFor({ isGroup: false, assigneeIds: ["a"] }, names)).toBe("Ana");
     expect(eventFor({ isGroup: false, assigneeIds: ["a", "b"] }, names)).toBe("Ana and Diogo");
     expect(eventFor({ isGroup: false, assigneeIds: ["gone"] }, names)).toBe("Former member");
+  });
+});
+
+describe("a week's hours", () => {
+  // Lisbon is UTC+0 in winter: 2026-12-14T09:00Z is 09:00 there.
+  const at = (id: string, from: string, to: string, fields: Partial<CalendarEvent> = {}) =>
+    event({ id, startsAt: from, endsAt: to, ...fields });
+  const laid = (day: string, events: CalendarEvent[]) =>
+    layoutDay(day, events).map(({ event, start, end, column, columns }) => [event.id, start, end, column, columns]);
+
+  test("events that overlap go side by side, as wide as each other; the next free column is reused", () => {
+    const events = [
+      at("a", "2026-12-14T09:00:00Z", "2026-12-14T10:00:00Z"),
+      at("b", "2026-12-14T09:30:00Z", "2026-12-14T11:00:00Z"),
+      at("c", "2026-12-14T10:00:00Z", "2026-12-14T10:30:00Z"),
+      at("d", "2026-12-14T12:00:00Z", "2026-12-14T13:00:00Z"),
+    ];
+    expect(laid("2026-12-14", events)).toEqual([
+      ["a", 540, 600, 0, 2],
+      ["b", 570, 660, 1, 2],
+      ["c", 600, 630, 0, 2],
+      ["d", 720, 780, 0, 1],
+    ]);
+  });
+
+  test("a short event is laid out long enough for its title", () => {
+    expect(laid("2026-12-14", [at("a", "2026-12-14T09:00:00Z", "2026-12-14T09:05:00Z")])).toEqual([
+      ["a", 540, 560, 0, 1],
+    ]);
+    // So the one 10 minutes after it goes beside it.
+    expect(
+      laid("2026-12-14", [
+        at("a", "2026-12-14T09:00:00Z", "2026-12-14T09:05:00Z"),
+        at("b", "2026-12-14T09:10:00Z", "2026-12-14T09:40:00Z"),
+      ]),
+    ).toEqual([
+      ["a", 540, 560, 0, 2],
+      ["b", 550, 580, 1, 2],
+    ]);
+  });
+
+  test("an event over midnight is on both days, clipped to each", () => {
+    const late = at("a", "2026-12-14T23:00:00Z", "2026-12-15T01:00:00Z");
+    expect(laid("2026-12-14", [late])).toEqual([["a", 1380, 1440, 0, 1]]);
+    expect(laid("2026-12-15", [late])).toEqual([["a", 0, 60, 0, 1]]);
+    expect(laid("2026-12-16", [late])).toEqual([]);
+  });
+
+  test("all-day events and ones a day long or longer go in the all-day row instead", () => {
+    const allDay = at("a", "2026-12-14T00:00:00Z", "2026-12-15T00:00:00Z", { allDay: true });
+    const trip = at("b", "2026-12-14T08:00:00Z", "2026-12-15T09:00:00Z");
+    expect(inAllDayRow(allDay)).toBe(true);
+    expect(inAllDayRow(trip)).toBe(true);
+    expect(laid("2026-12-14", [allDay, trip])).toEqual([]);
+  });
+
+  test("on the days the clocks change, events are where their times are on the clock", () => {
+    // 29 March 2026: 01:00 is 02:00. 00:30 to 02:30 is an hour long, over the hour that isn't there.
+    expect(laid("2026-03-29", [at("a", "2026-03-29T00:30:00Z", "2026-03-29T01:30:00Z")])).toEqual([
+      ["a", 30, 150, 0, 1],
+    ]);
+    // 25 October 2026: 02:00 is 01:00 again. The first 01:30 to the second is an hour, at 01:30.
+    expect(laid("2026-10-25", [at("a", "2026-10-25T00:30:00Z", "2026-10-25T01:30:00Z")])).toEqual([
+      ["a", 90, 110, 0, 1],
+    ]);
+  });
+
+  test("a followed calendar's events are known by their source", () => {
+    expect(followedCalendar({ sourceId: "benfica:123" })?.name).toBe("Benfica games");
+    expect(followedCalendar({ sourceId: null })).toBeNull();
+    expect(followedCalendar({})).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 import "server-only";
 import type { PoolClient } from "pg";
+import { benficaPrefix } from "./calendar";
 import { query, transaction } from "./db";
 import { benficaSchedule } from "./football-data";
 import type { BenficaImport, BenficaMatch, BenficaSchedule, BenficaSync } from "./football-types";
@@ -20,8 +21,6 @@ const matchMinutes = 120;
 export const syncEvery = 24 * 60 * 60_000;
 /** How often the server looks for groups due a check. */
 const lookEvery = 60 * 60_000;
-
-const benficaPrefix = "benfica:";
 
 /**
  * Imports serialize per group, independently of ordinary calendar work. Taken

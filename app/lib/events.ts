@@ -14,7 +14,7 @@ import type { Space } from "./space-types";
 type EventFields = z.output<typeof eventInput>;
 
 const select = `SELECT e.id, e.title, e.starts_at AS "startsAt", e.ends_at AS "endsAt", e.all_day AS "allDay",
-    e.is_group AS "isGroup",
+    e.is_group AS "isGroup", e.source_id AS "sourceId",
     coalesce(array_agg(a.user_id ORDER BY a.user_id) FILTER (WHERE a.user_id IS NOT NULL), '{}') AS "assigneeIds"
   FROM events e LEFT JOIN event_assignees a ON a.event_id = e.id`;
 

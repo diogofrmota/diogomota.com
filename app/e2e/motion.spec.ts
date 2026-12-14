@@ -77,7 +77,8 @@ test.describe("with motion", () => {
     await expect(thumb).toHaveCount(1);
     // Pressed and checked in one go, in the page, so the move is seen while it runs.
     const move = await group.evaluate(async (element) => {
-      element.querySelector<HTMLButtonElement>("button[aria-pressed=false]")!.click();
+      // The last: Agenda, past Week.
+      element.querySelector<HTMLButtonElement>("button[aria-pressed=false]:last-child")!.click();
       await new Promise(requestAnimationFrame);
       const thumbs = element.querySelectorAll("button > span[aria-hidden=true]:empty");
       const animation = [...thumbs].flatMap((span) => span.getAnimations()).find((a) => a.id === "layout");

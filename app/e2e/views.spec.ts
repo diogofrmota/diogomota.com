@@ -183,7 +183,8 @@ test("Shared: Calendar, Tasks and the group's settings, every view and dialog, e
   await checkView(page, "event");
   await page.goBack();
   await expect(event).toBeHidden();
-  for (const view of ["Agenda", "Month"]) {
+  // The week is for wider screens: a phone has no Week.
+  for (const view of ["Agenda", "Week", "Month"]) {
     const toggle = page.getByRole("group", { name: "Calendar view" }).getByRole("button", { name: view, exact: true });
     if (await toggle.isVisible()) await toggle.click();
     await checkView(page, `Calendar, ${view.toLowerCase()}`);

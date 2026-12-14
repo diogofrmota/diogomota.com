@@ -173,7 +173,7 @@ test("a phone opens on the month and can switch to the agenda", async ({ page })
   }
 });
 
-test("the agenda lists every event from today on, 20 at a time with Show more, in a centered column; the month has the whole width", async ({
+test("the agenda lists every event from today on, 20 at a time with Show more, in a centered column; the month has the rest of the width", async ({
   page,
 }) => {
   await setup(page);
@@ -189,14 +189,17 @@ test("the agenda lists every event from today on, 20 at a time with Show more, i
     expect(created.status()).toBe(201);
   }
   await page.reload();
-  // The month, on a wide screen: from the window's one edge to the other (or to the room kept for its scrollbar).
+  // The month, on a wide screen: from the small month and the calendars beside it to the window's other edge
+  // (or to the room kept for its scrollbar).
   const month = page.getByRole("region", { name: "month calendar", exact: true });
   await expect(month).toBeVisible();
   // The page's width less the room its scrollbar keeps in Shared (the root's clientWidth counts that room in).
   const width = await page.evaluate(() => document.body.clientWidth);
+  const side = (await page.getByRole("complementary", { name: "Days and calendars" }).boundingBox())!;
+  const left = side.x + side.width;
   const monthBox = (await month.boundingBox())!;
-  expect(monthBox.x).toBeLessThanOrEqual(1);
-  expect(monthBox.width).toBeGreaterThanOrEqual(width - 2);
+  expect(Math.abs(monthBox.x - left)).toBeLessThanOrEqual(1);
+  expect(monthBox.x + monthBox.width).toBeGreaterThanOrEqual(width - 2);
   const toolbar = () =>
     Promise.all(
       [
@@ -216,10 +219,10 @@ test("the agenda lists every event from today on, 20 at a time with Show more, i
     expect(Math.abs(box.x - inMonth[i].x)).toBeLessThanOrEqual(1);
     expect(Math.abs(box.y - inMonth[i].y)).toBeLessThanOrEqual(1);
   }
-  // Centered, with room on both sides.
+  // Centered beside the sidebar, with room on both sides.
   const agendaBox = (await agenda.boundingBox())!;
-  expect(agendaBox.x).toBeGreaterThan(20);
-  expect(Math.abs(agendaBox.x - (width - agendaBox.x - agendaBox.width))).toBeLessThanOrEqual(2);
+  expect(agendaBox.x - left).toBeGreaterThan(20);
+  expect(Math.abs(agendaBox.x - left - (width - agendaBox.x - agendaBox.width))).toBeLessThanOrEqual(2);
   await expect(agenda.getByRole("button", { name: /^Yesterday's,/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /next 4 weeks/ })).toHaveCount(0);
   for (const [title] of plans.slice(0, 20))

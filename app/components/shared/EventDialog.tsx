@@ -19,6 +19,7 @@ import { memberName } from "@/lib/names";
 import type { Space } from "@/lib/space-types";
 import { MaskedField } from "./MaskedField";
 import { MemberPicker } from "./MemberPicker";
+import type { EventDraft } from "./QuickEvent";
 import { eventRequest } from "./shared-data";
 import styles from "./Calendar.module.css";
 
@@ -52,6 +53,7 @@ export function EventDialog({
   event,
   date,
   time,
+  draft,
   space,
   userId,
   onClose,
@@ -62,6 +64,8 @@ export function EventDialog({
   /** A new event's day, and its start time (09:00 when not given). */
   date: string;
   time?: string;
+  /** A new event as quick add read it (its More options): the form starts from it. */
+  draft?: EventDraft;
   space: Space;
   userId: string;
   onClose: () => void;
@@ -86,13 +90,17 @@ export function EventDialog({
     ? event.allDay
       ? { date: days!.start.date, time: "09:00" }
       : localParts(event.startsAt)
-    : { date, time: newStart };
+    : draft
+      ? { date: draft.date, time: draft.time ?? "09:00" }
+      : { date, time: newStart };
   const end = event
     ? event.allDay
       ? { date: days!.end.date, time: "10:00" }
       : localParts(event.endsAt)
-    : { date, time: clock(Math.min(minutes(newStart) + 60, 23 * 60 + 59)) };
-  const [allDay, setAllDay] = useState(event?.allDay ?? false);
+    : draft
+      ? { date: draft.endDate, time: draft.endTime ?? "10:00" }
+      : { date, time: clock(Math.min(minutes(newStart) + 60, 23 * 60 + 59)) };
+  const [allDay, setAllDay] = useState(event?.allDay ?? draft?.allDay ?? false);
   const [startDate, setStartDate] = useState(start.date);
   const [endDate, setEndDate] = useState(end.date);
   const [startTime, setStartTime] = useState(start.time);
@@ -103,7 +111,7 @@ export function EventDialog({
     ? event.isGroup
       ? space.members.map((member) => member.id)
       : event.assigneeIds.filter((id) => space.members.some((m) => m.id === id))
-    : [userId];
+    : (draft?.who ?? [userId]);
   const [who, setWho] = useState<string[]>(savedWho);
   const startOptions = allDay ? [] : localInstants(startDate, startTime);
   const endOptions = allDay ? [] : localInstants(endDate, endTime);
@@ -216,7 +224,7 @@ export function EventDialog({
                   name="title"
                   required
                   maxLength={200}
-                  defaultValue={event?.title}
+                  defaultValue={event?.title ?? draft?.title}
                   ref={titleField}
                   data-autofocus
                 />

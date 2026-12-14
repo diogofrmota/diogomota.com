@@ -10,7 +10,24 @@ export type CalendarEvent = {
   isGroup: boolean;
   /** Sorted; empty for a group event, or when everyone it was for has left. */
   assigneeIds: string[];
+  /**
+   * A followed calendar's event: its id there ("benfica:123", lib/calendar-imports.ts);
+   * null for the group's own. Missing from copies this browser kept from before it was sent.
+   */
+  sourceId?: string | null;
 };
+
+/** The start of a Benfica game's sourceId: "benfica:" and its id at football-data.org. */
+export const benficaPrefix = "benfica:";
+/** The calendars a group can follow (decision 0026): their events' sourceId prefix, name and color. */
+export const followedCalendars = [
+  { id: "benfica", prefix: benficaPrefix, name: "Benfica games", color: "#CC3311" },
+] as const;
+export type FollowedCalendar = (typeof followedCalendars)[number];
+/** The followed calendar an event came from, or null for the group's own. */
+export function followedCalendar(event: Pick<CalendarEvent, "sourceId">): FollowedCalendar | null {
+  return followedCalendars.find((calendar) => event.sourceId?.startsWith(calendar.prefix)) ?? null;
+}
 
 const formatter = new Intl.DateTimeFormat("en-GB", {
   timeZone: calendarZone,
@@ -220,4 +237,65 @@ export function dayOfEvent(event: Pick<CalendarEvent, "startsAt" | "endsAt" | "a
   if (start.date === end.date) return null;
   const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
   return `day ${days(start.date, day) + 1} of ${days(start.date, end.date) + 1}`;
+}
+
+/** Whether an event goes in a week's all-day row (all-day, or a day long or longer) rather than among its hours. */
+export function inAllDayRow(event: Pick<CalendarEvent, "allDay" | "startsAt" | "endsAt">): boolean {
+  return event.allDay || Date.parse(event.endsAt) - Date.parse(event.startsAt) >= 86_400_000;
+}
+
+/**
+ * A timed event among a day's hours (the week): from and to, in minutes from
+ * the day's midnight on the clock (so 10:00 is 600 on the days the clocks
+ * change too), clipped to the day and at least `shortestMinutes` long; and
+ * its column of `columns`, beside the events it overlaps.
+ */
+export type DayEvent = { event: CalendarEvent; start: number; end: number; column: number; columns: number };
+/** The shortest an event is laid out, in minutes: a shorter one still has room for its title. */
+export const shortestMinutes = 20;
+const clockMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+
+/**
+ * The timed events of a Lisbon day, laid out side by side where they overlap:
+ * by when they start (the longer first), each in the first column free when
+ * it starts; the events that overlap one another, one after the other, share
+ * how many columns they take, so they are all as wide as each other.
+ */
+export function layoutDay(day: string, events: CalendarEvent[]): DayEvent[] {
+  const items = events
+    .filter((event) => !inAllDayRow(event))
+    .flatMap((event) => {
+      const { start, end } = eventDates(event);
+      if (start.date > day || end.date < day) return [];
+      const ends = localParts(event.endsAt);
+      const from = Math.min(
+        start.date === day ? clockMinutes(localParts(event.startsAt).time) : 0,
+        1440 - shortestMinutes,
+      );
+      const to = ends.date === day ? clockMinutes(ends.time) : 1440;
+      return [{ event, start: from, end: Math.min(1440, Math.max(to, from + shortestMinutes)) }];
+    })
+    .sort((a, b) => a.start - b.start || b.end - a.end || a.event.id.localeCompare(b.event.id));
+  const laid: DayEvent[] = [];
+  let group: DayEvent[] = [],
+    columnEnds: number[] = [],
+    groupEnd = -1;
+  const closeGroup = () => {
+    for (const item of group) item.columns = columnEnds.length;
+    group = [];
+    columnEnds = [];
+    groupEnd = -1;
+  };
+  for (const { event, start, end } of items) {
+    if (start >= groupEnd) closeGroup();
+    let column = columnEnds.findIndex((columnEnd) => columnEnd <= start);
+    if (column === -1) column = columnEnds.length;
+    columnEnds[column] = end;
+    groupEnd = Math.max(groupEnd, end);
+    const item = { event, start, end, column, columns: 1 };
+    group.push(item);
+    laid.push(item);
+  }
+  closeGroup();
+  return laid;
 }
