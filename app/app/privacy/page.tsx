@@ -42,7 +42,7 @@ export default async function PrivacyPage() {
           metadata).
         </li>
         <li>
-          <strong>Shared:</strong> your group&rsquo;s two members, its calendar events and task lists, and its recipes
+          <strong>Planner:</strong> your group&rsquo;s two members, its calendar events and task lists, and its recipes
           (their ingredients, steps, notes, tags and links), their photos (made smaller, without their location or other
           metadata), favourites and shopping list. Both of you see and change them, and nobody else.
         </li>

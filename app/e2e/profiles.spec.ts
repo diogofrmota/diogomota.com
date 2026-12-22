@@ -223,7 +223,7 @@ test("Books activity follows shelf changes, stays private, exports, and cascades
     await page.request.post("/api/social/friends", { data: { username: friend.user.username } });
     await friend.page.request.post(`/api/social/friends/${me.id}/accept`, { data: {} });
     expect((await feed()).map((item: { kind: string }) => item.kind)).toEqual(["book-planned"]);
-    // A private Shared-style activity row must never appear in friends' activity.
+    // A private Planner-style activity row must never appear in friends' activity.
     await withDatabase((db) =>
       db.query("INSERT INTO activity (user_id, kind, data) VALUES ($1, 'event-added', $2)", [
         friend.id,

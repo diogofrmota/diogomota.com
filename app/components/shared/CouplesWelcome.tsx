@@ -11,9 +11,9 @@ import styles from "./Spaces.module.css";
 const subscribeNever = () => () => {};
 
 /**
- * Before there is a group: what Shared is (a calendar, task lists and
+ * Before there is a group: what Planner is (a calendar, task lists and
  * recipes for a couple), then the two ways in: create one, and invite your
- * partner from it, or join theirs with the code from their invite. On Shared
+ * partner from it, or join theirs with the code from their invite. On Planner
  * itself, its apps (Calendar, Tasks, Recipes) and the group's settings without
  * a group, with its heading and a picture of Calendar. `busy` is for what
  * comes after (the page loading again with the group).
@@ -56,7 +56,7 @@ export function CouplesWelcome({
   const disabled = working || !hydrated;
   return (
     <section className={ui.view}>
-      <h1 className={ui.heading}>Shared</h1>
+      <h1 className={ui.heading}>Planner</h1>
       <p className={ui.muted}>
         A calendar, task lists and recipes for the two of you, with one shopping list. Create a group and invite your
         partner, or join theirs with the code from their invite.

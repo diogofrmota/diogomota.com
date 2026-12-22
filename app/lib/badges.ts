@@ -14,7 +14,7 @@ export type HomeBadges = {
   social: number;
   /** Fitness: the supplements not ticked off yet today (in Lisbon). */
   fitness: number;
-  /** Whether the user is in a group: without one, Shared opens on creating or joining one. */
+  /** Whether the user is in a group: without one, Planner opens on creating or joining one. */
   inSpace: boolean;
 };
 

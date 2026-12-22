@@ -91,7 +91,7 @@ test("multi-year data measurements and quota failure keep pending operations rec
   const id = await userId(user.username);
   await seedLargeDataset(id);
   // The recipes are a group's (docs/decisions/0023): creating one brings in the ones kept before it.
-  expect((await page.request.post("/api/shared/spaces", { data: {} })).ok()).toBe(true);
+  expect((await page.request.post("/api/planner/spaces", { data: {} })).ok()).toBe(true);
   const metrics: Record<string, unknown> = {};
   for (const app of ["fitness", "recipes"]) {
     const measurements = await page.evaluate(async (app) => {
@@ -242,7 +242,7 @@ test("production nginx and Next accept bounded photos; reject oversized, chunked
 }) => {
   await signUp(page, newUser(), "/signup?next=/recipes");
   await expect(page).toHaveURL("/recipes");
-  expect((await page.request.post("/api/shared/spaces", { data: {} })).ok()).toBe(true);
+  expect((await page.request.post("/api/planner/spaces", { data: {} })).ok()).toBe(true);
   const recipe = (await (await page.request.post("/api/recipes", { data: { title: "Upload boundaries" } })).json())
     .data;
   const cookie = (await context.cookies()).map((cookie) => `${cookie.name}=${cookie.value}`).join("; ");

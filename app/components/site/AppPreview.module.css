@@ -19,7 +19,7 @@
   background: color-mix(in srgb, var(--text) 70%, transparent);
 }
 
-/* Shared: the month, and the task list beside it. Inside the preview, close to
+/* Planner: the month, and the task list beside it. Inside the preview, close to
    its edge: the smallest corners. */
 /* Calendar: the month, filling the picture. */
 .calendar {

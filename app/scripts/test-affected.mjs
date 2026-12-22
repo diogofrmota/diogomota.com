@@ -178,16 +178,16 @@ const parts = [
     views: [],
   },
   {
-    name: "For Couples",
+    name: "Planner",
     files: [
-      /^app\/(calendar|tasks|couples)\//,
-      /^app\/api\/(shared|calendar)\//,
+      /^app\/(calendar|tasks|planner)\//,
+      /^app\/api\/(planner|calendar)\//,
       /^app\/join\//,
       /^components\/shared\//,
       /^lib\/(calendar|calendar-feeds|events|tasks|task-types|spaces|space-types|recipe-groups|football-data|football-types)\./,
     ],
     specs: ["calendar", "tasks", "spaces", "shared-features", "recipes"],
-    views: ["For Couples: Calendar, Tasks and the group's settings"],
+    views: ["Planner: Calendar, Tasks and the group's settings"],
   },
   {
     name: "Recipes",

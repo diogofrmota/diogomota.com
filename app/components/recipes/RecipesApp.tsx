@@ -37,7 +37,7 @@ function Panels() {
   );
 }
 
-// Recipes, one page (one view), under Shared's tabs as Calendar and Tasks are. Its open panels are
+// Recipes, one page (one view), under Planner's tabs as Calendar and Tasks are. Its open panels are
 // in the URL: /recipes?p=recipe:<id>.
 export function RecipesApp({
   user,
@@ -62,7 +62,7 @@ export function RecipesApp({
             username={user.username}
             avatarUrl={user.avatarUrl}
             theme={theme}
-            title="Shared"
+            title="Planner"
             beside={<GroupSettingsLink />}
             siblings={sharedNav("recipes")}
             tabs={tabs}

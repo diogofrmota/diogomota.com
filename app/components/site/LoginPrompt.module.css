@@ -1,4 +1,4 @@
-/* The apps' dialog look (as in Shared and Shows), in the page's theme. */
+/* The apps' dialog look (as in Planner and Shows), in the page's theme. */
 .prompt {
   width: min(100% - 2.5rem, 26rem);
   max-width: none;

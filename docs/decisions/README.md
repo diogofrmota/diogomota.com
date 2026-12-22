@@ -32,3 +32,4 @@ One short record per decision that shapes the site: what was chosen, why, and wh
 | [0026](0026-followed-calendars-checked-daily.md) | Imported calendars are followed, checked daily by the app's own server | unreleased |
 | [0027](0027-shared-apps-are-tabs.md) | Shared's apps are each other's tabs; one profile for all of Trackers | unreleased |
 | [0028](0028-week-view-layers-board-and-quick-add.md) | A week view and calendar layers, a pocket calendar, a task board, and quick add in words | unreleased |
+| [0029](0029-shared-is-planner.md) | Shared is called Planner, its addresses too; the gear on the right | unreleased |

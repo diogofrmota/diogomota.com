@@ -1,4 +1,4 @@
-/* The group’s own parts (Shared). Headings, cards, fields and buttons
+/* The group’s own parts (Planner). Headings, cards, fields and buttons
    are the apps’ common ones (components/common/ui.module.css). */
 /* The welcome's two cards, side by side on wide screens. */
 .options {
@@ -239,7 +239,7 @@
   font-weight: var(--weight-semibold);
 }
 
-/* Under Group settings' heading: a lock, and who sees what is in Shared. */
+/* Under Group settings' heading: a lock, and who sees what is in Planner. */
 .privateNote {
   display: flex;
   align-items: center;

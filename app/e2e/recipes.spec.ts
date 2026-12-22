@@ -5,7 +5,7 @@ import { otherPerson } from "./shows";
 
 // The Recipes app (/recipes): a recipe's form and page, its ingredients scaled
 // to the servings chosen, photos, tags and search, all on one page, and the
-// API's rules: only your group's recipes (Shared, docs/decisions/0023),
+// API's rules: only your group's recipes (Planner, docs/decisions/0023),
 // shared by its two people, and what it refuses.
 
 const cards = (page: Page) => page.getByRole("main").getByRole("list", { name: "Recipes", exact: true });
@@ -15,7 +15,7 @@ const cardTitles = (page: Page) => cards(page).locator("li > button:first-child 
 async function openRecipes(page: Page) {
   await signUp(page, newUser(), "/signup?next=/recipes");
   await expect(page).toHaveURL("/recipes");
-  await expect(page.getByRole("heading", { name: "Shared", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Planner", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Create a group" }).click();
   await expect(page.getByRole("heading", { name: "Your recipes, in one place" })).toBeVisible();
   // One page: no tab bar.
@@ -223,7 +223,7 @@ test("old links to Favourites and the shopping list open the recipes; a recipe h
   await expect(recipe.getByRole("checkbox")).toHaveCount(0);
   // Nothing to buy on home.
   await page.goto("/");
-  await expect(page.getByRole("main").getByRole("link", { name: /^Shared/ })).not.toContainText("to buy");
+  await expect(page.getByRole("main").getByRole("link", { name: /^Planner/ })).not.toContainText("to buy");
 });
 
 test("deleting a recipe closes it with Undo, then deletes it and its photos; photos can be the cover or go", async ({
@@ -306,7 +306,7 @@ test("the API: only your group's recipes and photos, and what it refuses @smoke"
   expect(outside.status()).toBe(403);
   expect((await outside.json()).error).toBe("Join or create a group first.");
   expect((await theirs.get(`/api/recipes/photos/${photoId}`)).status()).toBe(404);
-  expect((await theirs.post("/api/shared/spaces", { data: {} })).ok()).toBe(true);
+  expect((await theirs.post("/api/planner/spaces", { data: {} })).ok()).toBe(true);
   expect((await (await theirs.get("/api/recipes")).json()).data).toEqual([]);
   expect((await theirs.get(`/api/recipes/${mine.id}`)).status()).toBe(404);
   expect((await theirs.patch(`/api/recipes/${mine.id}`, { data: { title: "Mine now" } })).status()).toBe(404);
@@ -362,14 +362,14 @@ test("a group's two people share its recipes and their photos", async ({ page, b
   const soup = await createRecipe(page.request, { title: "Carrot soup", ingredients: ["4 carrots"] });
   expect((await addPhoto(page.request, soup.id)).status()).toBe(201);
   const photoId = ((await (await page.request.get(`/api/recipes/${soup.id}`)).json()).data as Created).photos[0].id;
-  const { data: space } = await (await page.request.get("/api/shared/spaces")).json();
-  const invite = await page.request.post(`/api/shared/spaces/${space.id}/invites`, { data: {} });
+  const { data: space } = await (await page.request.get("/api/planner/spaces")).json();
+  const invite = await page.request.post(`/api/planner/spaces/${space.id}/invites`, { data: {} });
   const { code } = (await invite.json()).data;
 
   const partner = await otherPerson(browser);
   try {
     const theirs = partner.page.request;
-    expect((await theirs.post("/api/shared/spaces/join", { data: { code } })).ok()).toBe(true);
+    expect((await theirs.post("/api/planner/spaces/join", { data: { code } })).ok()).toBe(true);
     // The partner sees the recipe and its photo, and changes it for both.
     await partner.page.goto("/recipes");
     await expect(cardTitles(partner.page)).toHaveText(["Carrot soup"]);

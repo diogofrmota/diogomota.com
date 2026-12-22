@@ -5,11 +5,11 @@ import type { Space } from "../lib/space-types";
 import type { TaskList } from "../lib/task-types";
 import { expect, newUser, openGroupSettings, signUp, test } from "./fixtures";
 
-// Shared's newer features: the agenda, events for more than one person, loading
+// Planner's newer features: the agenda, events for more than one person, loading
 // a period at a time, the time grid (now line, dragging), the calendar
 // subscription, inviting a partner, repeating tasks, live tasks and activity.
 
-const events = "/api/shared/events";
+const events = "/api/planner/events";
 const contextOptions = () => ({ extraHTTPHeaders: { "X-Forwarded-For": `10.${[...randomBytes(3)].join(".")}` } });
 
 async function setup(page: Page) {
@@ -17,12 +17,12 @@ async function setup(page: Page) {
   await signUp(page, user, "/signup?next=/calendar");
   await page.getByRole("button", { name: "Create a group" }).click();
   await expect(page.getByRole("region", { name: /^(agenda|month|week|day) calendar$/ })).toBeVisible();
-  return { user, space: (await (await page.request.get("/api/shared/spaces")).json()).data as Space };
+  return { user, space: (await (await page.request.get("/api/planner/spaces")).json()).data as Space };
 }
 
 /** Puts a second person in the group, in a browser of their own. */
 async function partner(page: Page, space: Space, browser: import("@playwright/test").Browser) {
-  const invite = await page.request.post(`/api/shared/spaces/${space.id}/invites`, { data: {} });
+  const invite = await page.request.post(`/api/planner/spaces/${space.id}/invites`, { data: {} });
   expect(invite.ok(), await invite.text()).toBe(true);
   const { code } = (await invite.json()).data;
   const context = await browser.newContext(contextOptions());
@@ -31,9 +31,9 @@ async function partner(page: Page, space: Space, browser: import("@playwright/te
   await signUp(other, user, "/signup?next=/calendar");
   // Signed up (and logged in) once Calendar shows the welcome.
   await expect(other.getByRole("button", { name: "Create a group" })).toBeVisible();
-  const join = await other.request.post("/api/shared/spaces/join", { data: { code } });
+  const join = await other.request.post("/api/planner/spaces/join", { data: { code } });
   expect(join.ok(), await join.text()).toBe(true);
-  const joined: Space = (await (await page.request.get("/api/shared/spaces")).json()).data;
+  const joined: Space = (await (await page.request.get("/api/planner/spaces")).json()).data;
   return { context, page: other, user, space: joined };
 }
 
@@ -48,10 +48,10 @@ test("task Who? saves multiple people, keeps pictures after reload, and removes 
   const { space, user } = await setup(page);
   const other = await partner(page, space, browser);
   try {
-    const listResponse = await page.request.post("/api/shared/tasks/lists", { data: { name: "Together" } });
+    const listResponse = await page.request.post("/api/planner/tasks/lists", { data: { name: "Together" } });
     expect(listResponse.ok(), await listResponse.text()).toBe(true);
     const list = (await listResponse.json()).data;
-    const taskResponse = await page.request.post(`/api/shared/tasks/lists/${list.id}/tasks`, {
+    const taskResponse = await page.request.post(`/api/planner/tasks/lists/${list.id}/tasks`, {
       data: { title: "Plan a trip" },
     });
     expect(taskResponse.ok(), await taskResponse.text()).toBe(true);
@@ -89,20 +89,20 @@ test("task Who? saves multiple people, keeps pictures after reload, and removes 
     await row.getByRole("button", { name: /^Plan a trip/ }).click();
     await expect(picker.getByRole("checkbox", { checked: true })).toHaveCount(2);
     await page.keyboard.press("Escape");
-    const lists = (await (await page.request.get("/api/shared/tasks")).json()).data as TaskList[];
+    const lists = (await (await page.request.get("/api/planner/tasks")).json()).data as TaskList[];
     expect(lists[0].tasks[0].assigneeIds).toEqual(
       expect.arrayContaining([space.ownerId, other.space.members.find((member) => member.id !== space.ownerId)!.id]),
     );
     // Reject a person outside this space, without losing the existing assignment.
     expect(
       (
-        await page.request.patch(`/api/shared/tasks/${task.id}`, {
+        await page.request.patch(`/api/planner/tasks/${task.id}`, {
           data: { assigneeIds: ["00000000-0000-4000-8000-000000000000"] },
         })
       ).status(),
     ).toBe(400);
-    expect((await other.page.request.post(`/api/shared/spaces/${space.id}/leave`, { data: {} })).ok()).toBe(true);
-    const remaining = (await (await page.request.get("/api/shared/tasks")).json()).data as TaskList[];
+    expect((await other.page.request.post(`/api/planner/spaces/${space.id}/leave`, { data: {} })).ok()).toBe(true);
+    const remaining = (await (await page.request.get("/api/planner/tasks")).json()).data as TaskList[];
     expect(remaining[0].tasks[0].assigneeIds).toEqual([space.ownerId]);
   } finally {
     await other.context.close();
@@ -193,7 +193,7 @@ test("the agenda lists every event from today on, 20 at a time with Show more, i
   // (or to the room kept for its scrollbar).
   const month = page.getByRole("region", { name: "month calendar", exact: true });
   await expect(month).toBeVisible();
-  // The page's width less the room its scrollbar keeps in Shared (the root's clientWidth counts that room in).
+  // The page's width less the room its scrollbar keeps in Planner (the root's clientWidth counts that room in).
   const width = await page.evaluate(() => document.body.clientWidth);
   const side = (await page.getByRole("complementary", { name: "Days and calendars" }).boundingBox())!;
   const left = side.x + side.width;
@@ -317,10 +317,10 @@ test("the group's settings follow Benfica's games: in the calendar once each, ke
     expect(event).toMatchObject({ isGroup: true, allDay: false, assigneeIds: [] });
     expect(Date.parse(event.endsAt) - Date.parse(event.startsAt)).toBe(2 * 60 * 60_000);
   }
-  const followed = (await (await page.request.get("/api/shared/import/benfica")).json()).data;
+  const followed = (await (await page.request.get("/api/planner/import/benfica")).json()).data;
   expect(followed).toEqual({ following: true, syncedAt: expect.any(String) });
   // Following again (another device) adds nothing.
-  const again = await page.request.post("/api/shared/import/benfica", { data: {} });
+  const again = await page.request.post("/api/planner/import/benfica", { data: {} });
   expect((await again.json()).data).toMatchObject({ added: 0, moved: 0, removed: 0, following: true });
   expect((await (await page.request.get(events)).json()).data).toHaveLength(2);
   // And the calendar, which opens on the month, has them.
@@ -347,7 +347,7 @@ test("the group's settings follow Benfica's games: in the calendar once each, ke
   await expect
     .poll(async () => (await (await page.request.get(events)).json()).data.length, { timeout: 15_000 })
     .toBe(0);
-  expect((await (await page.request.get("/api/shared/import/benfica")).json()).data).toEqual({
+  expect((await (await page.request.get("/api/planner/import/benfica")).json()).data).toEqual({
     following: false,
     syncedAt: null,
   });
@@ -457,7 +457,7 @@ test("a repeating task comes back with its next due date when ticked off", async
   await page.getByRole("checkbox", { name: "Bins out" }).check();
   // Back in the list, unticked, due a week later; not in Done.
   await expect
-    .poll(async () => ((await (await page.request.get("/api/shared/tasks")).json()).data as TaskList[])[0]?.tasks[0])
+    .poll(async () => ((await (await page.request.get("/api/planner/tasks")).json()).data as TaskList[])[0]?.tasks[0])
     .toMatchObject({ isComplete: false, dueDate: datePlus(due, 7), repeat: "weekly" });
   await expect(page.getByRole("checkbox", { name: "Bins out" })).not.toBeChecked();
   await expect(page.getByText(/^Done \(/)).toHaveCount(0);
@@ -468,13 +468,13 @@ test("Tasks shows what the other member adds and ticks off while it is open, wit
   browser,
 }) => {
   const { space } = await setup(page);
-  const list = (await (await page.request.post("/api/shared/tasks/lists", { data: { name: "Groceries" } })).json())
+  const list = (await (await page.request.post("/api/planner/tasks/lists", { data: { name: "Groceries" } })).json())
     .data;
   const ana = await partner(page, space, browser);
   try {
     await page.goto("/tasks");
     await expect(page.getByRole("heading", { name: /^Groceries/ })).toBeVisible();
-    await ana.page.request.post(`/api/shared/tasks/lists/${list.id}/tasks`, { data: { title: "Oat milk" } });
+    await ana.page.request.post(`/api/planner/tasks/lists/${list.id}/tasks`, { data: { title: "Oat milk" } });
     // It asks every few seconds while open.
     await expect(page.getByRole("checkbox", { name: "Oat milk" })).toBeVisible({ timeout: 15_000 });
 

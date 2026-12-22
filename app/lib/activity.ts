@@ -73,7 +73,7 @@ export async function spaceActivity(db: PoolClient, spaceId: string, limit = 30)
   return toItems(rows);
 }
 
-/** Accepted friends' Shows and Books activity only, newest first; never Shared activity. */
+/** Accepted friends' Shows and Books activity only, newest first; never Planner activity. */
 export async function socialActivity(userId: string, limit = 30): Promise<ActivityItem[]> {
   const { rows } = await getPool().query<Row>(
     `WITH friends AS (

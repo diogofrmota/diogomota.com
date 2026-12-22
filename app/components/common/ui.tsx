@@ -5,7 +5,7 @@ import { CloseIcon } from "./icons";
 import ui from "./ui.module.css";
 
 // The apps' common parts as components, on ui.module.css: every view of
-// Shared, Shows, home and /account uses these, so a button or a message looks
+// Planner, Shows, home and /account uses these, so a button or a message looks
 // and behaves the same everywhere, and its styles are in one place.
 
 type Variant = "primary" | "danger" | "remove" | "quiet";

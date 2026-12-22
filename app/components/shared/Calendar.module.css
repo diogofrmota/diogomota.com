@@ -1133,7 +1133,7 @@
 .main > .invitePrompt {
   margin-inline: max(var(--space-2), env(safe-area-inset-left)) max(var(--space-2), env(safe-area-inset-right));
 }
-/* The page's scrollbar keeps its room while Shared is open: the agenda
+/* The page's scrollbar keeps its room while Planner is open: the agenda
    scrolls with the page and the month doesn't, and the toolbar would move by
    half the scrollbar's width between them (where scrollbars take room). */
 :global(html):has(.calendar) {

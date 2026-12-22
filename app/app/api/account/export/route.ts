@@ -20,7 +20,7 @@ export async function GET() {
   if (!session) return Response.json({ error: "Please log in again." }, { status: 401 });
   const userId = session.user.id;
 
-  const [account, library, friends, recommendations, activity, [shared, { recipes, shopping }], fitness, books] =
+  const [account, library, friends, recommendations, activity, [planner, { recipes, shopping }], fitness, books] =
     await Promise.all([
       query(
         `SELECT username, name, email, email_verified AS "emailVerified", theme_preference AS theme,
@@ -75,7 +75,7 @@ export async function GET() {
     account: account.rows[0],
     shows: { library: library.rows, friends: friends.rows, recommendations: recommendations.rows },
     social: { friends: friends.rows },
-    shared,
+    planner,
     recipes: {
       recipes: recipes.map(({ photos, ...recipe }) => ({
         ...recipe,

@@ -11,7 +11,7 @@ export async function GET(_request: Request, { params }: RouteContext<"/api/cale
     return new Response(calendar, {
       headers: {
         "Content-Type": "text/calendar; charset=utf-8",
-        "Content-Disposition": 'inline; filename="shared.ics"',
+        "Content-Disposition": 'inline; filename="planner.ics"',
         "Cache-Control": "private, no-store",
         "X-Robots-Tag": "noindex",
       },

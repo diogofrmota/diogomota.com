@@ -11,7 +11,7 @@ import styles from "./FrontPage.module.css";
 
 /** What each home app is for, a line or so each (its name and apps: lib/apps.ts). */
 const points: Record<HomeAppId, string[]> = {
-  shared: [
+  planner: [
     "One calendar and set of task lists for the two of you.",
     "Keep the recipes you cook together in one place.",
   ],
@@ -23,7 +23,7 @@ const points: Record<HomeAppId, string[]> = {
 };
 
 // The apps on the front page (home, logged out), in three groups side by side
-// (one over the other on a phone), the apps of home: Shared, Trackers and
+// (one over the other on a phone), the apps of home: Planner, Trackers and
 // Fitness, each its name, its parts' icons (small, each its name under it)
 // and what they do.
 // An app's icon opens its login prompt (its href is the login page, for

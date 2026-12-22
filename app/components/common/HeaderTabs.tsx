@@ -55,7 +55,7 @@ function Underline({ bar }: { bar: string }) {
  * An app's tabs, each its icon and name: along the bottom of a phone's screen,
  * in the middle of the top bar on a wider one (AppShell.module.css). For an
  * app with views of its own to switch between, or (tabs with an `href`, as
- * Shared's) pages to go to, the icon of the one loading turning into a spinner.
+ * Planner's) pages to go to, the icon of the one loading turning into a spinner.
  */
 function TabBar({ label, tabs, current, onSelect }: TabNavProps) {
   return (
@@ -98,10 +98,10 @@ function TabBar({ label, tabs, current, onSelect }: TabNavProps) {
 
 /**
  * The top bar of the apps and the pages around them (AppFrame): ‹ Home on the
- * left (‹ Back on a friend's profile), with what goes beside it (Shared's
- * group settings), then the app's name in an app; the
- * user's picture on the right, the way to Account (not on /account itself,
- * nor logged out). An app's tabs, when it has more than one, are in it too:
+ * left (‹ Back on a friend's profile), then the app's name in an app; on the
+ * right, the user's picture, the way to Account (not on /account itself, nor
+ * logged out), with what goes beside it before it (Planner's group settings).
+ * An app's tabs, when it has more than one, are in it too:
  * on a phone they are fixed along the bottom of the screen, within reach of a
  * thumb; on a wider screen, in the middle of the bar.
  */
@@ -118,7 +118,7 @@ export function TopBar({
   /** The app's name; none on the pages around the apps, whose heading is just under it. */
   title?: string;
   back?: BackTarget;
-  /** Beside ‹ Home: Shared's group settings. */
+  /** On the right, before Account: Planner's group settings. */
   beside?: React.ReactNode;
   nav?: TabNavProps;
   /** Null when logged out: no Account. */
@@ -131,14 +131,12 @@ export function TopBar({
   return (
     <header className={shell.topBar}>
       <div className={shell.lead}>
-        <div className={shell.start}>
-          <BackLink back={back} />
-          {beside}
-        </div>
+        <BackLink back={back} />
         {title && <span className={shell.title}>{title}</span>}
       </div>
       {nav && nav.tabs.length > 1 && <TabBar {...nav} />}
       <div className={shell.trail}>
+        {beside}
         {username && !onAccount && (
           // Named by hidden text, not aria-label: the initials it shows aren't its name.
           <Link href="/account" className={shell.account}>

@@ -149,7 +149,7 @@ export function calendarIcs(
   return [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//diogomota.com//Shared//EN",
+    "PRODID:-//diogomota.com//Planner//EN",
     "CALSCALE:GREGORIAN",
     ...(feed
       ? [

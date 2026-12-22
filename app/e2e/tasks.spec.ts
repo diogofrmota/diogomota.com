@@ -6,16 +6,16 @@ import { datePlus, localParts } from "../lib/calendar";
 import type { Space } from "../lib/space-types";
 import type { Task, TaskList } from "../lib/task-types";
 
-const base = "/api/shared/tasks";
+const base = "/api/planner/tasks";
 const contextOptions = () => ({ extraHTTPHeaders: { "X-Forwarded-For": `10.${[...randomBytes(3)].join(".")}` } });
 
 async function setup(page: Page) {
   await signUp(page, newUser(), "/signup?next=/calendar");
   await page.getByRole("button", { name: "Create a group" }).click();
   await expect(page.getByRole("heading", { name: "Calendar", exact: true })).toBeVisible();
-  return (await (await page.request.get("/api/shared/spaces")).json()).data as Space;
+  return (await (await page.request.get("/api/planner/spaces")).json()).data as Space;
 }
-/** Tasks (/tasks), its own app in Shared since docs/decisions/0023. */
+/** Tasks (/tasks), its own app in Planner since docs/decisions/0023. */
 async function openTasks(page: Page) {
   await page.goto("/tasks");
   await expect(page.getByRole("heading", { name: "Tasks", exact: true })).toBeVisible();
@@ -177,15 +177,15 @@ test("tasks: add, reorder with mouse and keyboard (persists after reload), compl
   try {
     const other = await context.newPage();
     await signUp(other, friend, "/signup?next=/calendar");
-    await expect(other.getByRole("heading", { name: "Shared", exact: true })).toBeVisible();
-    const code = (await (await page.request.post(`/api/shared/spaces/${space.id}/invites`, { data: {} })).json()).data
+    await expect(other.getByRole("heading", { name: "Planner", exact: true })).toBeVisible();
+    const code = (await (await page.request.post(`/api/planner/spaces/${space.id}/invites`, { data: {} })).json()).data
       .code;
-    expect((await other.request.post("/api/shared/spaces/join", { data: { code } })).ok()).toBe(true);
+    expect((await other.request.post("/api/planner/spaces/join", { data: { code } })).ok()).toBe(true);
   } finally {
     await context.close();
   }
   await page.reload();
-  const members: Space["members"] = (await (await page.request.get("/api/shared/spaces")).json()).data.members;
+  const members: Space["members"] = (await (await page.request.get("/api/planner/spaces")).json()).data.members;
   const member = members.find((m) => m.username === friend.username)!;
   await openTasks(page);
   await createFirstList(page, "House");
@@ -405,8 +405,8 @@ test.describe("on a phone", () => {
     await touchDrag(page, { x: 320, y }, { x: 60, y });
     await expect.poll(() => todoTitles(page)).toEqual(["Coffee", "Apples"]);
     const toast = page.getByRole("status").filter({ hasText: "Deleted “Bread”" });
-    // At the bottom of the screen, just over Shared's tabs, all of it in view.
-    const tabs = (await page.getByRole("navigation", { name: "Shared", exact: true }).boundingBox())!;
+    // At the bottom of the screen, just over Planner's tabs, all of it in view.
+    const tabs = (await page.getByRole("navigation", { name: "Planner", exact: true }).boundingBox())!;
     const box = (await toast.boundingBox())!;
     expect(box.y + box.height).toBeLessThanOrEqual(tabs.y);
     expect(box.y + box.height).toBeGreaterThan(tabs.y - 100);
@@ -464,16 +464,16 @@ test.describe("on a phone", () => {
     expect((await readLists(page))[0].tasks[0].dueDate).toBeNull();
 
     // In a group of two: To the other one, by their first name.
-    const code = (await (await page.request.post(`/api/shared/spaces/${space.id}/invites`, { data: {} })).json()).data
+    const code = (await (await page.request.post(`/api/planner/spaces/${space.id}/invites`, { data: {} })).json()).data
       .code;
     const context = await browser.newContext(contextOptions());
     const other = await context.newPage();
     const partner = newUser();
     await signUp(other, partner, "/signup?next=/calendar");
     await expect(other.getByRole("button", { name: "Create a group" })).toBeVisible();
-    expect((await other.request.post("/api/shared/spaces/join", { data: { code } })).ok()).toBe(true);
+    expect((await other.request.post("/api/planner/spaces/join", { data: { code } })).ok()).toBe(true);
     await context.close();
-    const joined: Space = (await (await page.request.get("/api/shared/spaces")).json()).data;
+    const joined: Space = (await (await page.request.get("/api/planner/spaces")).json()).data;
     const partnerId = joined.members.find((m) => m.id !== space.ownerId)!.id;
     await page.reload();
     await openTasks(page);
@@ -598,19 +598,19 @@ test("the tasks API is scoped to the caller's current group and validates what i
       ).status(),
     ).toBe(400);
     expect((await readLists(page)).find((l) => l.id === list.id)!.tasks).toEqual([task]);
-    await other.request.post(`/api/shared/spaces/${otherSpace.id}/leave`, { data: {} });
+    await other.request.post(`/api/planner/spaces/${otherSpace.id}/leave`, { data: {} });
     expect((await other.request.get(base)).status()).toBe(403);
 
     // A member who joins can work on the tasks; leaving drops their assignments.
-    const code = (await (await page.request.post(`/api/shared/spaces/${space.id}/invites`, { data: {} })).json()).data
+    const code = (await (await page.request.post(`/api/planner/spaces/${space.id}/invites`, { data: {} })).json()).data
       .code;
-    await other.request.post("/api/shared/spaces/join", { data: { code } });
-    const joined: Space = (await (await other.request.get("/api/shared/spaces")).json()).data;
+    await other.request.post("/api/planner/spaces/join", { data: { code } });
+    const joined: Space = (await (await other.request.get("/api/planner/spaces")).json()).data;
     const memberId = joined.members.find((m) => m.id !== space.ownerId)!.id;
     expect(
       (await other.request.patch(`${base}/${task.id}`, { data: { assigneeId: memberId, isComplete: true } })).status(),
     ).toBe(200);
-    await other.request.post(`/api/shared/spaces/${space.id}/leave`, { data: {} });
+    await other.request.post(`/api/planner/spaces/${space.id}/leave`, { data: {} });
     expect((await other.request.get(base)).status()).toBe(403);
     expect((await readLists(page)).find((l) => l.id === list.id)!.tasks[0]).toMatchObject({
       assigneeId: null,
@@ -641,7 +641,7 @@ test("the tasks API is scoped to the caller's current group and validates what i
   expect((await page.request.post(`${base}/lists/${list.id}/move`, { data: { beforeId: task.id } })).status()).toBe(
     409,
   );
-  // A task is read with its list (GET /api/shared/tasks): no GET of its own.
+  // A task is read with its list (GET /api/planner/tasks): no GET of its own.
   expect((await page.request.get(`${base}/${task.id}`)).status()).toBe(405);
   expect((await page.request.patch(`${base}/not-a-uuid`, { data: { title: "x" } })).status()).toBe(404);
   expect(

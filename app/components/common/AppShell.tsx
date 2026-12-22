@@ -19,7 +19,7 @@ export type AppTab = {
 
 /**
  * A tab of the tab bar: one of the app's views, or (with `href`) another page,
- * as Shared's Calendar, Tasks and Recipes are each other's tabs.
+ * as Planner's Calendar, Tasks and Recipes are each other's tabs.
  */
 export type NavTab = Pick<AppTab, "id" | "label" | "icon"> & {
   /** The page it opens: a link, rather than a view of this page. */
@@ -41,10 +41,10 @@ export type TabNavProps = {
  * user's theme, with a top bar (HeaderTabs' TopBar): ‹ Home on the left (to /:
  * logged in, the profile and the apps; logged out, the front page), the
  * app's name in an app, and the user's picture on the right, the way to
- * Account. An app with views of its own has its tabs in it too: along the
- * bottom of a phone's screen, within reach of a thumb, and in the middle of
+ * Account (Planner's group settings before it). An app with views of its own
+ * has its tabs in it too: along the bottom of a phone's screen, within reach of a thumb, and in the middle of
  * the bar on a wider one. In an app (its tabs, or its one view, as Calendar's)
- * the page has the whole width; without (/account and the rest, Shared's
+ * the page has the whole width; without (/account and the rest, Planner's
  * apps before there is a group) it is a centered column. `bare` leaves the bar
  * out: on / logged in, whose profile and apps are the way to everything,
  * and on the error page, which can't tell who is logged in.
@@ -73,14 +73,14 @@ export function AppFrame({
   avatarUrl?: string | null;
   /** On /account, which the top bar doesn't link to. */
   current?: "account";
-  /** An app's page: its name in the top bar, and its tabs (nav) once it has them (Shared's apps before there is a group don't). */
+  /** An app's page: its name in the top bar, and its tabs (nav) once it has them (Planner's apps before there is a group don't). */
   inApp?: boolean;
   /** The app, named in the top bar: its tabs' name (nav's label) without it. */
   appName?: string;
   bare?: boolean;
   /** Where the top bar's link on the left goes: ‹ Home without it. */
   back?: BackTarget;
-  /** Beside that link: Shared's group settings. */
+  /** On the right of the top bar, before Account: Planner's group settings. */
   beside?: React.ReactNode;
   nav?: TabNavProps;
   /** The page, in <main>. */
@@ -159,10 +159,10 @@ export function AppShell({
   title?: string;
   /** Where the top bar's link on the left goes: ‹ Home without it. */
   back?: BackTarget;
-  /** Beside that link: Shared's group settings. */
+  /** On the right of the top bar, before Account: Planner's group settings. */
   beside?: React.ReactNode;
   /**
-   * The tab bar, when its tabs are pages rather than this app's views (Shared:
+   * The tab bar, when its tabs are pages rather than this app's views (Planner:
    * Calendar, Tasks and Recipes, each its one view), this one's current.
    */
   siblings?: Omit<TabNavProps, "onSelect">;

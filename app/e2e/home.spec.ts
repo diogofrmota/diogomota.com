@@ -8,10 +8,10 @@ import { mockBase, otherPerson, userId } from "./shows";
 // page: its header, what the site is, Sign up, the apps in three groups (an
 // app's icon opens its login prompt), How it works, Add to Home Screen,
 // and its footer. Logged in, with no top bar: who is here (the picture, the
-// name, the username and Account settings), then the apps, Shared, Trackers
+// name, the username and Account settings), then the apps, Planner, Trackers
 // and Fitness (docs/decisions/0025), with what is waiting in each.
 
-/** The front page's group of apps with this title: Shared, Trackers, Fitness. */
+/** The front page's group of apps with this title: Planner, Trackers, Fitness. */
 const appGroup = (page: Page, title: string) =>
   page
     .getByRole("main")
@@ -51,7 +51,7 @@ test("logged out, home is the website's front page (/apps redirects to it): what
   // it, and where its link on the site lands), and a line or so about them, each after a tick.
   expect(apps.map((app) => app.name)).toEqual(["Calendar", "Tasks", "Recipes", "Shows", "Books", "Fitness"]);
   const groups = [
-    { title: "Shared", id: "shared", apps: ["Calendar", "Tasks", "Recipes"], points: 2 },
+    { title: "Planner", id: "planner", apps: ["Calendar", "Tasks", "Recipes"], points: 2 },
     { title: "Trackers", id: "trackers", apps: ["Shows", "Books"], points: 2 },
     { title: "Fitness", id: "fitness", apps: ["Fitness"], points: 2 },
   ];
@@ -85,7 +85,7 @@ test("logged out, home is the website's front page (/apps redirects to it): what
   await expect(steps.getByRole("listitem")).toHaveCount(3);
   await expect(steps.getByRole("heading", { level: 3 })).toHaveText(["Sign up", "Pick an app", "Invite your friends"]);
   await expect(steps).toContainText(
-    "Invite your partner to your group in Shared, or add friends in Shows or Books to share what you read and watch.",
+    "Invite your partner to your group in Planner, or add friends in Shows or Books to share what you read and watch.",
   );
   const title = steps.getByRole("heading", { level: 3 }).first();
   await expect(title).toHaveCSS("font-size", "24px");
@@ -231,7 +231,7 @@ test.describe("on a phone", () => {
     );
     // The groups, one over the other, each with its apps' icons.
     const [couples, trackers, health] = await Promise.all(
-      ["Shared", "Trackers", "Fitness"].map(async (title) => (await appGroup(page, title).boundingBox())!),
+      ["Planner", "Trackers", "Fitness"].map(async (title) => (await appGroup(page, title).boundingBox())!),
     );
     expect(trackers.y).toBeGreaterThan(couples.y + couples.height);
     expect(health.y).toBeGreaterThan(trackers.y + trackers.height);
@@ -332,7 +332,7 @@ test("each app's icon on the front page opens its login prompt, which closes wit
   await expect(page).toHaveURL("/login?next=%2Fcalendar");
 });
 
-test("logged in, / is who is here and the apps, Shared, Trackers and Fitness, no tab bar, and the email note sends its link from here", async ({
+test("logged in, / is who is here and the apps, Planner, Trackers and Fitness, no tab bar, and the email note sends its link from here", async ({
   page,
 }) => {
   const user = newUser();
@@ -360,7 +360,7 @@ test("logged in, / is who is here and the apps, Shared, Trackers and Fitness, no
   for (const part of [heading, account])
     expect(Math.abs(centre((await part.boundingBox())!) - width / 2)).toBeLessThanOrEqual(2);
 
-  // Under it, the three apps in a row, in the middle: Shared, Trackers and Fitness, each its icon and name,
+  // Under it, the three apps in a row, in the middle: Planner, Trackers and Fitness, each its icon and name,
   // straight into it, with what it is for.
   const links = homeApps.map((app) => main.getByRole("link", { name: app.name, exact: true }));
   const boxes = await Promise.all(links.map(async (link) => (await link.boundingBox())!));
@@ -373,34 +373,34 @@ test("logged in, / is who is here and the apps, Shared, Trackers and Fitness, no
     await expect(links[i].locator("img")).toHaveAttribute("src", app.logo);
   }
   // No folders any more, and Books is no app of its own on home: it is Trackers' other tab.
-  await expect(main.getByRole("button", { name: /Shared|Trackers|Fitness|For Couples|Health/ })).toHaveCount(0);
+  await expect(main.getByRole("button", { name: /Planner|Trackers|Fitness|For Couples|Health/ })).toHaveCount(0);
   await expect(main.getByRole("link", { name: "Books", exact: true })).toHaveCount(0);
   // Old links to a folder go to its app.
   await page.goto("/?p=folder:health");
   await expect(page).toHaveURL("/fitness");
   await page.goto("/");
 
-  // Shared opens on Calendar (docs/decisions/0027): before there is a group, it offers one; once made, its three
-  // apps are its tabs, and the group's settings are beside ‹ Home.
-  const [shared] = links;
-  await shared.click();
+  // Planner opens on Calendar (docs/decisions/0027): before there is a group, it offers one; once made, its three
+  // apps are its tabs, and the group's settings are before Account.
+  const [planner] = links;
+  await planner.click();
   await expect(page).toHaveURL("/calendar");
-  await expect(page.getByRole("banner")).toContainText("Shared");
-  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Shared");
+  await expect(page.getByRole("banner")).toContainText("Planner");
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Planner");
   await main.getByRole("button", { name: "Create a group" }).click();
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("Calendar");
-  const tabs = page.getByRole("navigation", { name: "Shared", exact: true }).getByRole("link");
+  const tabs = page.getByRole("navigation", { name: "Planner", exact: true }).getByRole("link");
   await expect(tabs).toHaveText(appsOf(homeApps[0]).map((app) => app.name));
   for (const [i, app] of appsOf(homeApps[0]).entries()) await expect(tabs.nth(i)).toHaveAttribute("href", app.href);
   await page.getByRole("banner").getByRole("link", { name: "Group settings", exact: true }).click();
-  await expect(page).toHaveURL("/couples");
+  await expect(page).toHaveURL("/planner/settings");
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("Group settings");
   await expect(main).toContainText("Private group, data stored is encrypted.");
   await expect(
     main.getByRole("region", { name: "Members" }).getByRole("button", { name: "Share invite link" }),
   ).toBeVisible();
-  // ‹ Shared goes back to the app the settings were opened from; ‹ Home from there.
-  await page.getByRole("banner").getByRole("link", { name: "Shared", exact: true }).click();
+  // ‹ Planner goes back to the app the settings were opened from; ‹ Home from there.
+  await page.getByRole("banner").getByRole("link", { name: "Planner", exact: true }).click();
   await expect(page).toHaveURL("/calendar");
   await tabs.filter({ hasText: "Tasks" }).click();
   await expect(page).toHaveURL("/tasks");
@@ -449,20 +449,27 @@ test("logged in, / is who is here and the apps, Shared, Trackers and Fitness, no
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("Account");
 });
 
-test("Shared's apps moved: their old addresses go to the new ones for good, with their open panels", async ({
+test("Planner's apps moved: their old addresses go to the new ones for good, with their open panels", async ({
   page,
 }) => {
-  // /shared itself, Shared's page of its apps' blocks after that (docs/decisions/0025), opens Calendar now
-  // (docs/decisions/0027), for now: a page of its own could come back.
-  const shared = await page.request.get("/shared", { maxRedirects: 0 });
-  expect(shared.status()).toBe(307);
-  expect(shared.headers().location).toBe("/calendar");
+  // /planner, and /shared (what Planner was called, docs/decisions/0029), open Calendar (docs/decisions/0027),
+  // for now: a page of its own could come back.
+  for (const from of ["/planner", "/shared"]) {
+    const response = await page.request.get(from, { maxRedirects: 0 });
+    expect(response.status(), from).toBe(307);
+    expect(response.headers().location, from).toBe("/calendar");
+  }
   for (const [from, to] of [
     ["/shared/tasks", "/tasks"],
     ["/shared/tasks?p=task%3Aabc", "/tasks?p=task%3Aabc"],
-    ["/shared/settings", "/couples"],
+    ["/shared/settings", "/planner/settings"],
     ["/shared/anything", "/calendar"],
-    ["/benfica/games", "/couples"],
+    ["/couples", "/planner/settings"],
+    ["/couples?p=x", "/planner/settings?p=x"],
+    // The API, for pages still open from before the rename.
+    ["/api/shared/spaces", "/api/planner/spaces"],
+    ["/api/shared/events?from=a&to=b", "/api/planner/events?from=a&to=b"],
+    ["/benfica/games", "/planner/settings"],
   ]) {
     const response = await page.request.get(from, { maxRedirects: 0 });
     expect(response.status(), from).toBe(308);
@@ -482,8 +489,8 @@ test("badges: Tasks' due for you, Shows' friend requests and new recommendations
   const icon = (name: string) => page.getByRole("main").getByRole("link", { name: new RegExp(`^${name}\\b`) });
 
   // Tasks: due today or before, for me or for nobody; not later, not done, not someone else's.
-  expect((await page.request.post("/api/shared/spaces", { data: {} })).ok()).toBe(true);
-  const list = (await (await page.request.post("/api/shared/tasks/lists", { data: { name: "Home" } })).json()).data;
+  expect((await page.request.post("/api/planner/spaces", { data: {} })).ok()).toBe(true);
+  const list = (await (await page.request.post("/api/planner/tasks/lists", { data: { name: "Home" } })).json()).data;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon" }).format(new Date());
   const yesterday = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon" }).format(
     new Date(Date.now() - 86_400_000),
@@ -497,16 +504,16 @@ test("badges: Tasks' due for you, Shows' friend requests and new recommendations
     { title: "Later", dueDate: tomorrow },
     { title: "Done", dueDate: today, isComplete: true },
   ]) {
-    const created = await page.request.post(`/api/shared/tasks/lists/${list.id}/tasks`, { data: task });
+    const created = await page.request.post(`/api/planner/tasks/lists/${list.id}/tasks`, { data: task });
     expect(created.ok(), task.title).toBe(true);
   }
   // Recipes has no shopping list any more: a line left on the group's list isn't counted.
   const shopping = await page.request.post("/api/recipes/shopping", { data: { items: [{ text: "Bread" }] } });
   expect(shopping.ok()).toBe(true);
   await page.reload();
-  // On Shared's icon, added up.
-  await expect(icon("Shared")).toHaveAccessibleName("Shared, 2 waiting");
-  await expect(icon("Shared").getByText("2", { exact: true })).toBeVisible();
+  // On Planner's icon, added up.
+  await expect(icon("Planner")).toHaveAccessibleName("Planner, 2 waiting");
+  await expect(icon("Planner").getByText("2", { exact: true })).toBeVisible();
 
   await expect(icon("Trackers")).toHaveAccessibleName("Trackers");
 

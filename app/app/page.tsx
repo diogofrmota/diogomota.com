@@ -35,7 +35,7 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
 // protected page (proxy.ts): Log in and Sign up return there, and for an app
 // its prompt opens. Logged in, in the user's theme, without a top bar: who is
 // here at the top (ProfileHeader: the picture, the name, the username and
-// Account settings), then the apps, Shared, Trackers and Fitness (AppGrid,
+// Account settings), then the apps, Planner, Trackers and Fitness (AppGrid,
 // docs/decisions/0025), each with what is waiting in it (lib/badges.ts). The build's version,
 // Privacy and Report a bug are at the bottom of the page, however little is above them.
 export default async function Home({ searchParams }: PageProps<"/">) {
@@ -59,10 +59,10 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   // The image's Docker Hub version tag (Dockerfile, deploy.yml); unset outside the image.
   const version = process.env.APP_VERSION ?? "dev";
   const badges = await homeBadges(user.id);
-  const shared = badges.tasks;
+  const planner = badges.tasks;
   const trackers = badges.shows + badges.social;
   const counts: Record<HomeAppId, [number, string]> = {
-    shared: [shared, `${shared} waiting`],
+    planner: [planner, `${planner} waiting`],
     trackers: [trackers, `${trackers} new`],
     fitness: [badges.fitness, plural(badges.fitness, "supplement to take", "supplements to take")],
   };

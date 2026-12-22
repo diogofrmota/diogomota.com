@@ -56,7 +56,7 @@ export function UserIcon() {
   );
 }
 
-// Two people: something for a whole group (Shared's Group events).
+// Two people: something for a whole group (Planner's Group events).
 export function UsersIcon() {
   return (
     <Icon>
@@ -251,7 +251,7 @@ export function SettingsIcon() {
   );
 }
 
-/** A padlock: what only the two of a group see (Shared's group settings). */
+/** A padlock: what only the two of a group see (Planner's group settings). */
 export function LockIcon() {
   return (
     <Icon>

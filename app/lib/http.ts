@@ -37,7 +37,7 @@ type RouteContext = { params: Promise<Record<string, string | string[] | undefin
 export type ApiContext<Body> = {
   user: SessionUser;
   body: Body;
-  /** The route's dynamic segments, e.g. { id } for /api/shared/events/[id]. */
+  /** The route's dynamic segments, e.g. { id } for /api/planner/events/[id]. */
   params: Record<string, string>;
   request: Request;
   searchParams: URLSearchParams;

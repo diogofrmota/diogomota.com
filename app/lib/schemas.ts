@@ -56,7 +56,7 @@ export const moveInput = z.object({
   listId: uuidWith("List not found.").optional(),
 });
 
-// --- Shared: spaces ----------------------------------------------------------
+// --- Planner: spaces ----------------------------------------------------------
 
 /**
  * An invite code as it was typed or pasted, read generously (Postel's law):
@@ -76,7 +76,7 @@ export const joinInput = z.object({
     .pipe(z.string().regex(/^[A-HJ-NP-Z2-9]{8}$/, { error: "Invalid invite code. Check the code and try again." })),
 });
 
-// --- Shared: calendar --------------------------------------------------------
+// --- Planner: calendar --------------------------------------------------------
 
 const instant = z.string().refine(isInstant);
 
@@ -122,7 +122,7 @@ export const upcomingEvents = z.object({
     .max(500, { error: "Ask for at most 500 events at a time." }),
 });
 
-// --- Shared: tasks -----------------------------------------------------------
+// --- Planner: tasks -----------------------------------------------------------
 
 export const listInput = z.object({ id: uuid.optional(), name: title(80, "a list name") });
 export const listRename = z.object({ name: title(80, "a list name") });

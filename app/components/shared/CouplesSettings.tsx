@@ -349,7 +349,7 @@ function Settings({ userId, initialSpace }: { userId: string; initialSpace: Spac
   return (
     <div className={ui.view}>
       <h1 className={ui.heading}>Group settings</h1>
-      {/* Who sees Shared: its two people only. */}
+      {/* Who sees Planner: its two people only. */}
       <p className={styles.privateNote}>
         <LockIcon />
         Private group, data stored is encrypted.
@@ -363,12 +363,12 @@ function Settings({ userId, initialSpace }: { userId: string; initialSpace: Spac
 }
 
 /**
- * Shared's settings (/couples, from the gear on Shared): the group's members
+ * Planner's settings (/planner/settings, from the gear on Planner): the group's members
  * (and under them, inviting your partner while you're alone in it), importing
  * calendars, the calendar subscription, recent activity and leaving. The group
  * is checked as the page is shown (useGroup), so members who came or went
  * show; leaving shows creating or joining a group again. Its data is
- * Shared's (QueryProvider app "shared", as Calendar's and Tasks').
+ * Planner's (QueryProvider app "shared", as Calendar's and Tasks').
  */
 export function CouplesSettingsPage({
   userId,

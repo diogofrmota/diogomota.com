@@ -6,12 +6,12 @@ import type { EventInput } from "@/lib/schemas";
 import type { Space } from "@/lib/space-types";
 import { applyTaskFields, moveBefore, type Task, type TaskFields, type TaskList } from "@/lib/task-types";
 
-// Shared's data in the browser, for Calendar, Tasks and the group's
+// Planner's data in the browser, for Calendar, Tasks and the group's
 // settings (components/common/QueryProvider, app "shared" for all three, as
 // when they were one app): the queries of the group, its calendar and its
 // tasks, and the changes made to them.
 
-/** Calls /api/shared{path}. Changes send a JSON body, an empty one when there is nothing to say. */
+/** Calls /api/planner{path}. Changes send a JSON body, an empty one when there is nothing to say. */
 export function sharedRequest<T>(
   path: string,
   {
@@ -21,7 +21,7 @@ export function sharedRequest<T>(
     keepalive,
   }: { method?: string; body?: object; signal?: AbortSignal; keepalive?: boolean } = {},
 ): Promise<T> {
-  return apiRequest<T>(`/api/shared${path}`, {
+  return apiRequest<T>(`/api/planner${path}`, {
     method,
     signal,
     keepalive,
@@ -128,7 +128,7 @@ export function applyTaskChange(lists: TaskList[], change: TaskChange): TaskList
 // keepalive: a change made just before leaving the page still gets there.
 function sendTaskChange(change: TaskChange): Promise<unknown> {
   const send = (path: string, method: string, body?: object) =>
-    apiRequest(`/api/shared/tasks${path}`, {
+    apiRequest(`/api/planner/tasks${path}`, {
       method,
       body,
       keepalive: true,
@@ -201,7 +201,7 @@ export function setupShared(client: QueryClient) {
 // --- Calendar ----------------------------------------------------------------
 
 export function eventRequest<T>(path = "", method = "GET", body?: EventInput, signal?: AbortSignal): Promise<T> {
-  return apiRequest<T>(`/api/shared/events${path}`, {
+  return apiRequest<T>(`/api/planner/events${path}`, {
     method,
     body,
     signal,

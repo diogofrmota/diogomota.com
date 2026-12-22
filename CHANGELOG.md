@@ -4,6 +4,10 @@ Each deploy publishes a GitHub Release (`vX.Y.Z`) listing its commits (`.github/
 
 ## Unreleased
 
+- **Shared is called Planner** ([docs/decisions/0029](docs/decisions/0029-shared-is-planner.md)), with the same logo, on home, the front page, in the top bar and wherever the site names it. Its addresses follow: `/planner` (opens Calendar), the group's settings at `/planner/settings`, the API at `/api/planner`, and `/#planner` on the front page. `/shared`, `/couples` and `/api/shared` redirect there. Calendar, Tasks and Recipes keep their addresses, and calendar subscriptions and invite links don't change. In Download my data, `shared` is `planner`.
+
+- **Planner's gear is on the right of the top bar**, just before your picture, rather than beside ‹ Home.
+
 - **Posters and covers are kept on the device.** The service worker keeps TMDB's posters and Open Library's covers once fetched (the latest 800, deleted on logout), so the library's posters show at once on every visit, and offline, instead of being loaded again; Open Library's covers came through a redirect that was never cached and expired within hours. `/sw.js` has its own Content-Security-Policy, which lets the worker connect to those image hosts (pages still can't).
 
 - **A book's panel works as a title's in Shows.** Remove is under the shelf, as Remove is under a title's status; once removed, Add to your shelves shows at once, saying so with Undo. Edit details is gone, and so is the form behind it. The facts say the year alone: `1965 · 400 pages`, not First published 1965. Books' Library has no search, as Shows' has none. Show all is centered under its grid in all of Trackers' libraries.

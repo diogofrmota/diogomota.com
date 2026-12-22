@@ -29,9 +29,9 @@ test("about is in the website's look and the system font, with nothing from othe
   await expect(site).toContainText("I make them for my friends and family");
   await expect(site).not.toContainText("Diogo makes");
   await expect(site).toContainText(
-    "Shared, a calendar, task lists and recipes for two, Trackers, a watchlist and a bookshelf with your friends, and Fitness, a workout and health tracker.",
+    "Planner, a calendar, task lists and recipes for two, Trackers, a watchlist and a bookshelf with your friends, and Fitness, a workout and health tracker.",
   );
-  await expect(site.getByRole("link", { name: "Shared", exact: true })).toHaveAttribute("href", "/#shared");
+  await expect(site.getByRole("link", { name: "Planner", exact: true })).toHaveAttribute("href", "/#planner");
   await expect(site.getByRole("link", { name: "Trackers", exact: true })).toHaveAttribute("href", "/#trackers");
   await expect(site.getByRole("link", { name: "Fitness", exact: true })).toHaveAttribute("href", "/#fitness");
   await expect(site.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");

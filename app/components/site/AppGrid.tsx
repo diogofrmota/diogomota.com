@@ -28,7 +28,7 @@ function PendingRing() {
 }
 
 /**
- * The apps on /, logged in (Shared, Trackers and Fitness): a grid of their
+ * The apps on /, logged in (Planner, Trackers and Fitness): a grid of their
  * icons, like a phone's home screen, each with its name under it and a count
  * of what is waiting in it on its corner. Each goes straight into its app, on
  * its main page. `className` sizes it for where it is.
@@ -42,7 +42,7 @@ export function AppGrid({ apps, className = "" }: { apps: readonly GridApp[]; cl
           <Link
             href={href}
             className={styles.app}
-            // With a badge, the count is read out with the name: "Shared, 2 waiting".
+            // With a badge, the count is read out with the name: "Planner, 2 waiting".
             aria-label={badge > 0 ? `${app.name}, ${badgeLabel}` : undefined}
             aria-describedby={`${id}-${i}`}
           >

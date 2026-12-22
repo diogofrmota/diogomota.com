@@ -10,7 +10,7 @@ import { findUserById } from "@/lib/users";
 export const metadata: Metadata = { title: "Calendar", robots: { index: false } };
 export const viewport = appViewport;
 
-// /calendar (it was /shared, which redirects here: next.config.ts), with the
+// /calendar (Planner's first tab: /planner redirects here, next.config.ts), with the
 // open panels in ?p= (hooks/useAppView.ts): the server renders the panels of
 // the URL. Without a group, creating or joining one.
 export default async function CalendarPage({ searchParams }: PageProps<"/calendar">) {

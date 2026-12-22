@@ -11,7 +11,7 @@ import { joinInput } from "@/lib/schemas";
 import { joinSpace } from "@/lib/spaces";
 
 /**
- * Joins the group of an invite link's code, then opens Shared, on Calendar
+ * Joins the group of an invite link's code, then opens Planner, on Calendar
  * (/calendar), with its apps as tabs. In place of the invite's page, which works only once:
  * Back doesn't land on it.
  */

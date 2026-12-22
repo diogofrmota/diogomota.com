@@ -5,12 +5,12 @@ import { withDatabase } from "./db";
 import { initials } from "../lib/names";
 import type { Space } from "../lib/space-types";
 
-const base = "/api/shared/spaces";
+const base = "/api/planner/spaces";
 const contextOptions = () => ({ extraHTTPHeaders: { "X-Forwarded-For": `10.${[...randomBytes(3)].join(".")}` } });
 async function register(page: Page) {
   const user = newUser();
   await signUp(page, user, "/signup?next=/calendar");
-  await expect(page.getByRole("heading", { name: "Shared", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Planner", exact: true })).toBeVisible();
   return user;
 }
 /** Creates a group: a button, as a group has no name. */
@@ -20,7 +20,7 @@ async function create(page: Page) {
   await expect(page.getByRole("heading", { name: "Calendar", exact: true })).toBeVisible();
   return (await (await page.request.get(base)).json()).data as Space;
 }
-/** The group's settings (/couples). */
+/** The group's settings (/planner/settings). */
 async function settings(page: Page) {
   await openGroupSettings(page);
   await expect(page.getByRole("region", { name: "Members" })).toBeVisible();
@@ -45,7 +45,7 @@ async function leave(page: Page) {
   const undo = page.getByRole("status").filter({ hasText: "Leaving the group…" });
   await expect(confirm.or(undo)).toBeVisible();
   if (await confirm.isVisible()) await confirm.click();
-  await expect(page.getByRole("heading", { name: "Shared", exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Planner", exact: true })).toBeVisible({ timeout: 15_000 });
 }
 
 test("two users create, copy invite, join, transfer ownership and delete the last group @smoke", async ({
@@ -268,14 +268,14 @@ test("an invite link shows who sent it, and joins once logged in (never by itsel
     // Opening it joined nothing: the button does.
     expect((await (await other.request.get(base)).json()).data).toBeNull();
     await other.getByRole("button", { name: `Join ${owner.name}'s group` }).click();
-    // Shared, on Calendar: its apps as tabs, and the way to the group's settings beside ‹ Home.
+    // Planner, on Calendar: its apps as tabs, and the way to the group's settings before Account.
     await expect(other).toHaveURL("/calendar");
     await expect(
-      other.getByRole("navigation", { name: "Shared", exact: true }).getByRole("link", { name: "Calendar" }),
+      other.getByRole("navigation", { name: "Planner", exact: true }).getByRole("link", { name: "Calendar" }),
     ).toHaveAttribute("aria-current", "page");
     await expect(other.getByRole("banner").getByRole("link", { name: "Group settings" })).toHaveAttribute(
       "href",
-      "/couples",
+      "/planner/settings",
     );
     expect((await (await other.request.get(base)).json()).data.id).toBe(space.id);
     // Used: it says so.

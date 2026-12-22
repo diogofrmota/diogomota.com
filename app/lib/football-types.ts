@@ -23,7 +23,7 @@ export const footballResponse = z.object({
 export type BenficaMatch = { id: number; kickoff: string; homeTeam: string; awayTeam: string };
 export type BenficaSchedule = { matches: BenficaMatch[]; updatedAt: string };
 
-/** Whether a group follows Benfica's games (GET /api/shared/import/benfica), and when they were last checked. */
+/** Whether a group follows Benfica's games (GET /api/planner/import/benfica), and when they were last checked. */
 export type BenficaImport = { following: boolean; syncedAt: string | null };
 /** What bringing the games in step changed: games added, moved (another day, hour or opponent) and gone. */
 export type BenficaSync = { added: number; moved: number; removed: number };

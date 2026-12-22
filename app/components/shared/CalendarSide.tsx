@@ -173,7 +173,7 @@ export function Layers({
           {followed.map((calendar) => box(`feed:${calendar.id}`, calendar.name))}
         </>
       )}
-      <Link href="/couples" className={styles.followLink}>
+      <Link href="/planner/settings" className={styles.followLink}>
         Follow a calendar
       </Link>
     </fieldset>

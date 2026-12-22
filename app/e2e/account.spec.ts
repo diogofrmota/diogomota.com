@@ -558,7 +558,7 @@ test("Download my data has the account, library and group; Delete my account tak
   await signUp(page, user, "/signup?next=%2Fcalendar");
   await page.getByRole("button", { name: "Create a group" }).click();
   await expect(page.getByRole("heading", { name: "Calendar", exact: true })).toBeVisible();
-  const { data: space } = await (await page.request.get("/api/shared/spaces")).json();
+  const { data: space } = await (await page.request.get("/api/planner/spaces")).json();
   await page.goto("/account");
 
   // A file with what the site keeps about them, from Data / Privacy page.
@@ -569,7 +569,7 @@ test("Download my data has the account, library and group; Delete my account tak
   expect(file.suggestedFilename()).toMatch(/^diogomota-data-\d{4}-\d{2}-\d{2}\.json$/);
   const data = JSON.parse(await (await import("node:fs/promises")).readFile((await file.path())!, "utf8"));
   expect(data.account).toMatchObject({ username: user.username, email: user.email, name: user.name });
-  expect(data.shared.members).toEqual([{ username: user.username, name: user.name, role: "owner" }]);
+  expect(data.planner.members).toEqual([{ username: user.username, name: user.name, role: "owner" }]);
   expect(data.shows.library).toEqual([]);
   expect(JSON.stringify(data)).not.toContain("password");
 

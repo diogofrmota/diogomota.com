@@ -7,7 +7,7 @@ import { allDayInstants, datePlus, localParts, localInstants, dateLabel, type Ca
 import { initials } from "../lib/names";
 import type { Space } from "../lib/space-types";
 
-const base = "/api/shared/events";
+const base = "/api/planner/events";
 test.use({ timezoneId: "America/New_York" });
 async function setup(page: Page) {
   const user = newUser();
@@ -16,7 +16,7 @@ async function setup(page: Page) {
   await expect(page.getByRole("region", { name: /^(agenda|month|week|day) calendar$/ })).toBeVisible();
   // A group of one is asked to invite their partner (shared-features.spec.ts): not now, so the grid has the room.
   await page.getByRole("region", { name: "Invite your partner" }).getByRole("button", { name: "Not now" }).click();
-  return { user, space: (await (await page.request.get("/api/shared/spaces")).json()).data as Space };
+  return { user, space: (await (await page.request.get("/api/planner/spaces")).json()).data as Space };
 }
 /** The month (the calendar opens on it). */
 async function showMonth(page: Page) {
@@ -309,12 +309,12 @@ test("events and exports are isolated by current space; same-space members can c
     expect((await other.request.patch(`${base}/${event.id}`, { data: payload })).status()).toBe(404);
     expect((await other.request.delete(`${base}/${event.id}`)).status()).toBe(404);
     expect((await other.request.post(base, { data: payload })).status()).toBe(400);
-    await other.request.post(`/api/shared/spaces/${otherSpace.id}/leave`, { data: {} });
-    const code = (await (await page.request.post(`/api/shared/spaces/${space.id}/invites`, { data: {} })).json()).data
+    await other.request.post(`/api/planner/spaces/${otherSpace.id}/leave`, { data: {} });
+    const code = (await (await page.request.post(`/api/planner/spaces/${space.id}/invites`, { data: {} })).json()).data
       .code;
-    await other.request.post("/api/shared/spaces/join", { data: { code } });
+    await other.request.post("/api/planner/spaces/join", { data: { code } });
     expect((await (await other.request.get(base)).json()).data).toHaveLength(1);
-    const memberSpace: Space = (await (await other.request.get("/api/shared/spaces")).json()).data;
+    const memberSpace: Space = (await (await other.request.get("/api/planner/spaces")).json()).data;
     const member = memberSpace.members.find((m) => m.id !== space.ownerId)!;
     expect(
       (
@@ -325,7 +325,7 @@ test("events and exports are isolated by current space; same-space members can c
     ).toBe(200);
     // For both of them now: the owner and the member who joined.
     expect((await (await page.request.get(`${base}/${event.id}`)).json()).data.assigneeIds).toHaveLength(2);
-    await other.request.post(`/api/shared/spaces/${space.id}/leave`, { data: {} });
+    await other.request.post(`/api/planner/spaces/${space.id}/leave`, { data: {} });
     expect((await other.request.get(`${base}/${event.id}`)).status()).toBe(403);
     // Leaving took the member off it; the owner is still on it.
     expect((await (await page.request.get(`${base}/${event.id}`)).json()).data.assigneeIds).toEqual([space.ownerId]);

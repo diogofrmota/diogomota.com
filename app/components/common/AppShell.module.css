@@ -305,19 +305,10 @@
   display: contents;
 }
 
-/* ‹ Home and what goes beside it (Shared's group settings), on the left: no
-   gap, the icon's round target has room enough around it (and the two fit
-   beside the app's name on a 320px phone). */
-.start {
-  grid-column: 1;
-  justify-self: start;
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
 /* ‹ Home (‹ Back on a friend's profile), in the accent, as a phone's back is. */
 .back {
+  grid-column: 1;
+  justify-self: start;
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
@@ -354,6 +345,8 @@
   text-overflow: ellipsis;
 }
 
+/* On the right: Account, and what goes before it (Planner's group settings).
+   No gap: each round target has room enough around its icon. */
 .trail {
   grid-column: 3;
   justify-self: end;
@@ -361,7 +354,7 @@
   align-items: center;
 }
 
-/* An icon beside ‹ Home (Shared's group settings): a round 44px target. */
+/* An icon before Account (Planner's group settings): a round 44px target. */
 .barIcon {
   display: grid;
   flex: none;
@@ -592,7 +585,7 @@
   }
 }
 
-/* Shared's calendar: the month across the whole width (Calendar.module.css
+/* Planner's calendar: the month across the whole width (Calendar.module.css
    gives the agenda its own margins). */
 .main.calendarMain {
   padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);

@@ -1,6 +1,6 @@
 # 0027 — Shared's apps are each other's tabs; one profile for all of Trackers
 
-**Decided:** 2026-12-14, unreleased. Replaces Shared's page of blocks in [0025](0025-three-apps-on-home.md) (home's three apps stay as they were).
+**Decided:** 2026-12-14, unreleased. Replaces Shared's page of blocks in [0025](0025-three-apps-on-home.md) (home's three apps stay as they were). Shared is called Planner since [0029](0029-shared-is-planner.md), which also moves its gear to the right of the top bar and its settings to `/planner/settings`.
 
 ## What
 

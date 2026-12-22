@@ -2,7 +2,7 @@ import { getSession } from "@/auth";
 import { readAvatar } from "@/lib/avatars";
 
 // A user's profile picture, for anyone logged in (they show in the account
-// menu, Shared's members and Shows' friends). Its URL has ?v=<when it was set>
+// menu, Planner's members and Shows' friends). Its URL has ?v=<when it was set>
 // (lib/users.ts, avatarUrlSql), so a new picture is a new URL and each one can
 // be kept for good. Without a picture (or such a user): 404.
 export async function GET(_request: Request, { params }: RouteContext<"/api/avatars/[id]">) {

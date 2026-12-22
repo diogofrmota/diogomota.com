@@ -110,14 +110,14 @@ test("the site's pages @smoke", async ({ page }) => {
   await signUp(page, user);
   await expect(page).toHaveURL("/");
   await checkView(page, "apps, logged in");
-  // Shared, before there is a group, offers one; once made, it is Calendar, with its apps as tabs.
-  await page.getByRole("main").getByRole("link", { name: "Shared", exact: true }).click();
+  // Planner, before there is a group, offers one; once made, it is Calendar, with its apps as tabs.
+  await page.getByRole("main").getByRole("link", { name: "Planner", exact: true }).click();
   await expect(page).toHaveURL("/calendar");
   await expect(page.getByRole("button", { name: "Create a group" })).toBeVisible();
-  await checkView(page, "Shared without a group");
+  await checkView(page, "Planner without a group");
   await page.getByRole("button", { name: "Create a group" }).click();
-  await expect(page.getByRole("navigation", { name: "Shared", exact: true })).toBeVisible();
-  await checkView(page, "Shared");
+  await expect(page.getByRole("navigation", { name: "Planner", exact: true })).toBeVisible();
+  await checkView(page, "Planner");
   await page.goBack();
   await expect(page).toHaveURL("/");
   await page.getByRole("main").getByRole("link", { name: "Account settings", exact: true }).click();
@@ -150,12 +150,12 @@ test("the site's pages @smoke", async ({ page }) => {
   await expect(crop).toBeHidden();
 });
 
-test("Shared: Calendar, Tasks and the group's settings, every view and dialog, each closed with Back @smoke", async ({
+test("Planner: Calendar, Tasks and the group's settings, every view and dialog, each closed with Back @smoke", async ({
   page,
 }) => {
   await signUp(page, newUser(), "/signup?next=/calendar");
-  await expect(page.getByRole("heading", { name: "Shared", exact: true })).toBeVisible();
-  await checkView(page, "Shared welcome");
+  await expect(page.getByRole("heading", { name: "Planner", exact: true })).toBeVisible();
+  await checkView(page, "Planner welcome");
 
   await page.getByRole("button", { name: "Create a group" }).click();
   await expect(viewHeading(page)).toHaveText("Calendar");
@@ -228,7 +228,7 @@ test("Shared: Calendar, Tasks and the group's settings, every view and dialog, e
     await tasksView.getByRole("button", { name: "List" }).click();
   }
 
-  await page.goto("/couples");
+  await page.goto("/planner/settings");
   await expect(viewHeading(page)).toHaveText("Group settings");
   // Without a share sheet: the link is copied, and shown.
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -379,8 +379,8 @@ test("Shows: every view and dialog, each closed with Back @smoke", async ({ page
 
 test("Recipes: every view and dialog, each closed with Back @smoke", async ({ page }) => {
   await signUp(page, newUser(), "/signup?next=/recipes");
-  // The group's, so a group first (Shared).
-  await expect(page.getByRole("heading", { name: "Shared", exact: true })).toBeVisible();
+  // The group's, so a group first (Planner).
+  await expect(page.getByRole("heading", { name: "Planner", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Create a group" }).click();
   await expect(page.getByRole("heading", { name: "Your recipes, in one place" })).toBeVisible();
   await checkView(page, "Recipes, empty");
@@ -622,7 +622,7 @@ test("a load that fails says so, and Retry loads it again", async ({ page, isMob
   await expect(viewHeading(page)).toHaveText("Calendar");
   // Persisted data from before stays shown under the alert (components/common/QueryProvider).
   await failing(
-    /\/api\/shared\/events(\?|$)/,
+    /\/api\/planner\/events(\?|$)/,
     async () => {
       await page.reload();
     },
@@ -630,7 +630,7 @@ test("a load that fails says so, and Retry loads it again", async ({ page, isMob
   );
   await expect(page.getByRole("region", { name: /^(agenda|month|week|day) calendar$/ })).toBeVisible();
   await failing(
-    "**/api/shared/tasks",
+    "**/api/planner/tasks",
     async () => {
       await page.goto("/tasks");
     },
@@ -638,9 +638,9 @@ test("a load that fails says so, and Retry loads it again", async ({ page, isMob
   );
   await expect(page.getByRole("heading", { name: "Start your first list" })).toBeVisible();
   await failing(
-    "**/api/shared/spaces",
+    "**/api/planner/spaces",
     async () => {
-      await page.goto("/couples");
+      await page.goto("/planner/settings");
     },
     "Group settings",
   );

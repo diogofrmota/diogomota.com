@@ -35,7 +35,7 @@ test("sign up logs the new user in, home, whose icons go straight into the apps;
   await expect(page).toHaveURL("/shows");
   await expect(homeLink(page)).toBeVisible();
   // With a session the spaces endpoint returns the user's current group.
-  expect(await (await page.request.get("/api/shared/spaces")).json()).toEqual({ data: null });
+  expect(await (await page.request.get("/api/planner/spaces")).json()).toEqual({ data: null });
 
   // Logged in, /login and /signup go on home or to next.
   await page.goto("/login");
@@ -116,7 +116,7 @@ test("log out from Account; log in with the username or the email, in any case, 
 test("logged out, the apps and Account send home, with the app's login prompt, and logging in goes back; their APIs answer 401 @smoke", async ({
   page,
 }) => {
-  for (const path of ["/api/shared/spaces", "/api/shows/library", "/api/books", "/api/recipes", "/api/fitness"]) {
+  for (const path of ["/api/planner/spaces", "/api/shows/library", "/api/books", "/api/recipes", "/api/fitness"]) {
     const response = await page.request.get(path);
     expect(response.status(), path).toBe(401);
     expect(await response.json(), path).toEqual({ error: "Unauthorized" });

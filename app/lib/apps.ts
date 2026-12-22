@@ -61,12 +61,12 @@ export const apps: readonly AppInfo[] = [
   },
 ];
 
-export type HomeAppId = "shared" | "trackers" | "fitness";
+export type HomeAppId = "planner" | "trackers" | "fitness";
 
 /**
  * An app on home, logged in (docs/decisions/0025), and a group on the front
  * page (AppSections): its icon opens it, at `href`, and its pages are some of
- * the apps above. Shared opens on Calendar, with Tasks and Recipes its other
+ * the apps above. Planner opens on Calendar, with Tasks and Recipes its other
  * tabs (docs/decisions/0027); Trackers opens on Movies, with TV Shows (both
  * Shows) and Books its other tabs; Fitness is its one app.
  */
@@ -83,12 +83,12 @@ export type HomeApp = Pick<AppInfo, "name" | "href" | "description" | "summary" 
 // Every app is in one home app (test/home-and-ux.test.ts), in the order of apps.
 export const homeApps: readonly HomeApp[] = [
   {
-    id: "shared",
-    name: "Shared",
+    id: "planner",
+    name: "Planner",
     href: "/calendar",
     description: "A calendar, task lists and recipes for the two of you",
     summary: "a calendar, task lists and recipes for two",
-    logo: "/logos/shared.svg",
+    logo: "/logos/planner.svg",
     apps: ["/calendar", "/tasks", "/recipes"],
     private: true,
   },
@@ -120,10 +120,10 @@ export const homeApps: readonly HomeApp[] = [
 ];
 
 /**
- * The top bar's link on the left in Shared's settings (/couples): ‹ Shared,
+ * The top bar's link on the left in Planner's settings (/planner/settings): ‹ Planner,
  * back to the app it was opened from (Calendar when the page was loaded there).
  */
-export const sharedBack = { label: "Shared", href: "/calendar", history: true } as const;
+export const plannerBack = { label: "Planner", href: "/calendar", history: true } as const;
 
 /** A home app's tabs over its views (SectionTabs), in its order. */
 export const sectionsOf = (homeApp: HomeApp): readonly Pick<AppInfo, "name" | "href">[] =>

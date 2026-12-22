@@ -392,7 +392,7 @@ export function EventDialog({
                     </a>
                   </li>
                   <li>
-                    <a href={`/api/shared/events/${event.id}/export`} download>
+                    <a href={`/api/planner/events/${event.id}/export`} download>
                       Apple or Outlook (.ics)
                     </a>
                   </li>

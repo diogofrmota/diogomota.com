@@ -7,8 +7,8 @@ import type { Theme } from "@/lib/themes";
 import { CouplesWelcome } from "./CouplesWelcome";
 
 /**
- * An app of Shared with its own data (Recipes), before there is a group:
- * creating or joining one, in Shared's frame (Shared in the top bar) with no
+ * An app of Planner with its own data (Recipes), before there is a group:
+ * creating or joining one, in Planner's frame (Planner in the top bar) with no
  * tabs yet, as Calendar and Tasks show it. Once in one, the page is loaded again, with
  * the app (its server render reads the group).
  */
@@ -26,7 +26,7 @@ export function GroupWelcomePage({
   return (
     <>
       <OfflineSupport />
-      <AppFrame theme={theme} username={username} avatarUrl={avatarUrl} inApp appName="Shared">
+      <AppFrame theme={theme} username={username} avatarUrl={avatarUrl} inApp appName="Planner">
         <CouplesWelcome onJoined={() => startTransition(() => router.refresh())} busy={pending} />
       </AppFrame>
     </>

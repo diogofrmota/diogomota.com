@@ -5,7 +5,7 @@ import type { TitleSummary } from "./show-types";
 
 /** What happened (019_activity.sql, activity.kind), with what `data` holds for it. */
 export type ActivityData = {
-  // Shared, seen by the space's members.
+  // Planner, seen by the space's members.
   joined: Record<string, never>;
   left: Record<string, never>;
   "event-added": { title: string; startsAt: string; allDay: boolean };

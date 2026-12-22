@@ -33,7 +33,7 @@ function Couples({ user, initialSpace, initial, name, basePath, icon, view }: Om
       username={user.username}
       avatarUrl={user.avatarUrl}
       theme={user.themePreference}
-      title="Shared"
+      title="Planner"
       beside={space && <GroupSettingsLink />}
       siblings={sharedNav(basePath === "/calendar" ? "calendar" : "tasks")}
       hideNavigation={!space}
@@ -46,13 +46,13 @@ function Couples({ user, initialSpace, initial, name, basePath, icon, view }: Om
   );
 }
 
-// An app of Shared (docs/decisions/0023, 0027) with its one view, for the
-// user's group, under Shared's tabs (Calendar, Tasks and Recipes) and with
-// the group's settings beside ‹ Home; or before there is one, creating or
-// joining one (no tabs). Its
-// data is Shared's (QueryProvider app "shared", for Calendar, Tasks and
-// the group's settings alike, as when they were one app: what waits in this
-// browser for the connection is sent from any of them). The open panel is in
+// An app of Planner (docs/decisions/0023, 0027) with its one view, for the
+// user's group, under Planner's tabs (Calendar, Tasks and Recipes) and with
+// the group's settings before Account; or before there is one, creating or
+// joining one (no tabs). Its data is Planner's (QueryProvider app "shared",
+// the name it was kept under in browsers before the app was renamed, for
+// Calendar, Tasks and the group's settings alike, as when they were one app:
+// what waits in this browser for the connection is sent from any of them). The open panel is in
 // the URL (/tasks?p=task:...).
 function CouplesApp({ version, ...props }: CouplesAppProps) {
   return (
