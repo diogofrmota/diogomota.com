@@ -24,6 +24,9 @@ export type AppTab = {
 export type NavTab = Pick<AppTab, "id" | "label" | "icon"> & {
   /** The page it opens: a link, rather than a view of this page. */
   href?: string;
+  /** What is waiting in it, on its icon, and what that is, read out: 2 "due". */
+  count?: number;
+  counts?: string;
 };
 
 /** What the tab bar needs to show the tabs and switch between them. */

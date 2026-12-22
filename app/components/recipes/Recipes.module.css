@@ -760,6 +760,12 @@
 .form textarea:focus-visible {
   border-color: var(--accent);
 }
+/* A form opened with what was typed in it before. */
+.draft {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
 .form [aria-invalid="true"] {
   border-color: var(--danger);
 }

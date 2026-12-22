@@ -374,6 +374,28 @@ test("tasks: add, reorder with mouse and keyboard (persists after reload), compl
   await expect.poll(() => todoTitles(page)).toEqual(["Buy milk"]);
 });
 
+test("a list says how many of its tasks are due, and so does the Tasks tab, in all of Planner's apps", async ({
+  page,
+}) => {
+  await setup(page);
+  await openTasks(page);
+  await createFirstList(page, "Home");
+  await addTasks(page, "Pay the bill today", "Call the plumber", "Wash the car tomorrow");
+  const list = chips(page).getByRole("button", { name: "Home 1 due", exact: true });
+  const tab = page.getByRole("navigation", { name: "Planner", exact: true }).getByRole("link", { name: /^Tasks/ });
+  await expect(list).toBeVisible();
+  await expect(tab).toHaveAccessibleName("Tasks (1 due)");
+  for (const path of ["/recipes", "/calendar"]) {
+    await page.goto(path);
+    await expect(tab).toHaveAccessibleName("Tasks (1 due)");
+  }
+  // Ticked off: gone from both.
+  await openTasks(page);
+  await page.getByRole("checkbox", { name: "Pay the bill" }).click();
+  await expect(chips(page).getByRole("button", { name: "Home", exact: true })).toBeVisible();
+  await expect(tab).toHaveAccessibleName("Tasks");
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
@@ -730,8 +752,8 @@ test("only the lists to pick from, no Today; due dates stand out, and quick date
   await openTasks(page);
 
   // The lists, then New list: no Today chip; the first list opens.
-  await expect(chips(page).getByRole("button")).toHaveText(["Home", "Groceries", "New list"]);
-  await expect(chips(page).getByRole("button", { name: "Home", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(chips(page).getByRole("button")).toHaveText(["Home 2 due or overdue", "Groceries 1 due", "New list"]);
+  await expect(chips(page).getByRole("button", { name: /^Home/ })).toHaveAttribute("aria-pressed", "true");
   // Due today in the accent, Overdue in red.
   const accent = await page
     .locator("[data-theme]")
@@ -743,11 +765,13 @@ test("only the lists to pick from, no Today; due dates stand out, and quick date
   await page.evaluate(() => localStorage.setItem("shared-tasks-list", "today"));
   await page.reload();
   await openTasks(page);
-  await expect(chips(page).getByRole("button", { name: "Home", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(chips(page).getByRole("button", { name: /^Home/ })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByLabel("Write a task")).toBeVisible();
 
   // A task's popup: Today, Tomorrow, Next week set its due date; List moves it to the end of another.
-  await chips(page).getByRole("button", { name: "Groceries", exact: true }).click();
+  await chips(page)
+    .getByRole("button", { name: /^Groceries/ })
+    .click();
   await row(page, "Eggs").getByRole("button", { name: "Eggs", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Edit task" });
   const due = dialog.getByRole("group", { name: "Due" });
@@ -769,7 +793,7 @@ test("only the lists to pick from, no Today; due dates stand out, and quick date
       return eggs && { listId: eggs.listId, dueDate: eggs.dueDate };
     })
     .toEqual({ listId: home.id, dueDate: tomorrow });
-  await chips(page).getByRole("button", { name: "Home", exact: true }).click();
+  await chips(page).getByRole("button", { name: /^Home/ }).click();
   expect((await todoTitles(page)).at(-1)).toBe("Eggs");
 });
 

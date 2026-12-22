@@ -203,7 +203,7 @@ export function EventDialog({
   const forWhom = event ? eventFor(event, names) : "";
   const sameDay = start.date === end.date;
   return (
-    <Dialog className={styles.dialog} aria-labelledby="event-heading" onClose={onClose}>
+    <Dialog className={styles.dialog} aria-labelledby="event-heading" onClose={onClose} keepTyped={editing}>
       <div className={styles.dialogBody}>
         <div className={styles.dialogHeader}>
           <h2 id="event-heading">{editing ? (event ? "Edit event" : "Create a new event") : event?.title}</h2>

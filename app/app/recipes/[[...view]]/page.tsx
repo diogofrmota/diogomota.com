@@ -5,6 +5,7 @@ import { RecipesApp } from "@/components/recipes/RecipesApp";
 import { GroupWelcomePage } from "@/components/shared/GroupWelcomePage";
 import { appViewport } from "@/lib/apps";
 import { recipesViews, viewFromParams } from "@/lib/app-views";
+import { tasksDue } from "@/lib/badges";
 import { readSpace } from "@/lib/spaces";
 import { findUserById } from "@/lib/users";
 
@@ -24,7 +25,7 @@ export default async function RecipesPage({ params, searchParams }: PageProps<"/
   const initial = viewFromParams(recipesViews, view, p);
   if (!initial) notFound();
   const { id } = await requireUser(view ? `/recipes/${view.join("/")}` : "/recipes");
-  const [user, space] = await Promise.all([findUserById(id), readSpace(id)]);
+  const [user, space, due] = await Promise.all([findUserById(id), readSpace(id), tasksDue(id)]);
   if (!user) notFound();
   if (!space)
     return <GroupWelcomePage username={user.username} avatarUrl={user.avatarUrl} theme={user.themePreference} />;
@@ -33,6 +34,7 @@ export default async function RecipesPage({ params, searchParams }: PageProps<"/
       user={{ id, username: user.username, avatarUrl: user.avatarUrl }}
       theme={user.themePreference}
       initial={initial}
+      tasksDue={due}
       version={process.env.APP_VERSION ?? "dev"}
     />
   );

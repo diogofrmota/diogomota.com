@@ -11,6 +11,7 @@ import {
 } from "@/lib/show-types";
 import {
   applyTaskFields,
+  dueTasks,
   moveBefore,
   nextDue,
   noFilters,
@@ -19,6 +20,19 @@ import {
   type TaskFilters,
   type TaskList,
 } from "@/lib/task-types";
+
+test("due tasks: open, today's or before, the user's or nobody's", () => {
+  const task = (dueDate: string | null, assigneeIds: string[] = [], isComplete = false) =>
+    ({ dueDate, assigneeIds, isComplete }) as Task;
+  const today = "2026-12-22";
+  const others = [task(null), task("2026-12-23"), task(today, ["rita"]), task("2026-12-01", [], true)];
+  expect(dueTasks(others, "me", today)).toEqual({ count: 0, overdue: false });
+  expect(dueTasks([...others, task(today), task(today, ["rita", "me"])], "me", today)).toEqual({
+    count: 2,
+    overdue: false,
+  });
+  expect(dueTasks([task(today), task("2026-12-21", ["me"])], "me", today)).toEqual({ count: 2, overdue: true });
+});
 
 test("Undo puts tasks ticked off back in their places, a repeating one with its due date", () => {
   const day = "2026-12-22";

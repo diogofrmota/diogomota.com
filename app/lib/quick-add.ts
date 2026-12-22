@@ -28,6 +28,8 @@ export type QuickAdd = {
   people: { everyone: true } | { everyone: false; ids: string[] } | null;
   listId: string | null;
   tokens: QuickAddToken[];
+  /** It says it repeats, where nothing can (repeats: false): those words are still in the title. */
+  repeatIgnored: boolean;
 };
 export type QuickAddContext = {
   today: string;
@@ -39,11 +41,14 @@ export type QuickAddContext = {
   keep?: string[];
   /** False for a task, which has a day but no time: "8pm" stays in its title. */
   times?: boolean;
+  /** False for an event, which can't repeat: "every tuesday" stays in its title, and only says the day. */
+  repeats?: boolean;
 };
 
 const weekdays = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const weekday = String.raw`(mon|monday|tue|tues|tuesday|wed|weds|wednesday|thu|thur|thurs|thursday|fri|friday|sat|saturday|sun|sunday)`;
-// Alone, "sat" and "sun" are words more often than days ("sun cream"): they need on, next or every.
+// Alone, "sat" and "sun" are words as often as days ("sun cream"): they need on, next or every, or to
+// be where a day would be said (see "sat" below).
 const weekdayAlone = String.raw`(mon|monday|tue|tues|tuesday|wed|weds|wednesday|thu|thur|thurs|thursday|fri|friday|saturday|sunday)`;
 const months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const month = String.raw`(jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december)`;
@@ -127,6 +132,7 @@ export function parseQuickAdd(text: string, context: QuickAddContext): QuickAdd 
     people: null,
     listId: null,
     tokens: [],
+    repeatIgnored: false,
   };
   let minutes: number | null = null;
   const ids = new Set<string>();
@@ -192,6 +198,14 @@ export function parseQuickAdd(text: string, context: QuickAddContext): QuickAdd 
       result.date = date;
       return true;
     });
+  }
+
+  // Where nothing repeats, those words stay in the title (and taken, so "every tuesday" isn't cut to
+  // "every"): only the day they start on counts.
+  if (context.repeats === false && result.repeat) {
+    result.repeat = null;
+    result.repeatIgnored = true;
+    result.tokens = [];
   }
 
   // Days.
@@ -311,6 +325,23 @@ export function parseQuickAdd(text: string, context: QuickAddContext): QuickAdd 
     });
   }
 
+  // "sat" and "sun" alone, last, when the rest is read: a day at the end of the line, before other
+  // words that were read ("sat with Rita") or beside a time ("sat 11am"); not in "sun cream" or "in the sun".
+  find("date", /(?<![\p{L}\p{N}#])(?<!(?<![\p{L}\p{N}])the )(?:sat|sun)(?![\p{L}\p{N}])/gu, (m) => {
+    const start = m.index,
+      end = start + m[0].length;
+    const rest = folded.slice(end);
+    const said =
+      /^[\s.,;!?]*$/.test(rest) ||
+      /^,? (?:(?:at|from) \d|\d{1,2}(?:[:h]\d{2}|\s?(?:am|pm|h)(?![\p{L}\p{N}])))/u.test(rest) ||
+      result.tokens.some(
+        (token) =>
+          (token.start >= end && /^[\s,]*$/.test(folded.slice(end, token.start))) ||
+          (token.kind === "time" && token.end <= start && /^[\s,]*$/.test(folded.slice(token.end, start))),
+      );
+    return said && setDate(nextWeekday(today, m[0]));
+  });
+
   if (everyone) result.people = { everyone: true };
   else if (ids.size) result.people = { everyone: false, ids: [...ids].sort() };
   if (result.time && minutes !== null) result.endTime = timeOf(minutesOf(result.time) + minutes);
@@ -329,6 +360,7 @@ export function parseQuickAdd(text: string, context: QuickAddContext): QuickAdd 
       people: null,
       listId: null,
       tokens: [],
+      repeatIgnored: false,
     };
   result.title = title;
   return result;

@@ -38,3 +38,9 @@ Patterns and not a model: what is read is shown before it's added, the same word
 - The board shows every task of every list at once. With hundreds, it is a long page to scroll sideways and down.
 - On a touch screen, a card is dragged by its handle, as a list's row is: the rest of the card scrolls.
 - Undo for a swipe sends a second change; if the other person changed the task in between, Undo puts back yours, not theirs.
+
+**Update, 2026-12-22:**
+
+- **On a phone, the round + is the only way to add an event**, in the month as in the agenda. There were three buttons, two of them opening the form and one quick add. The form is a tap further, in More options.
+- **"sat" and "sun" alone are days** at the end of the line, before other words that were read, or beside a time. Until now they needed on, next or every, though quick add's own hint said to write "sat". "See where the cat sat" is read as Saturday: its × puts the word back.
+- **Events don't repeat**, so in Calendar "every tuesday" gives the day, stays in the title, and a note says one event is added.

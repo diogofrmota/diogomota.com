@@ -248,7 +248,7 @@ test("on a phone, a day of the month shows its first two events' titles, then +2
   // where it doesn't fit), then +2; not buttons of their own: a tap on the day lists them.
   const day = page.getByRole("button", { name: `${label}, 4 events` });
   const cell = day.locator("..");
-  const chips = cell.locator("[class*='chip']:not([class*='chips']):not([class*='chipTitle'])");
+  const chips = cell.locator("[class*='bar']:not([class*='bars']):not([class*='barTitle'])");
   await expect(chips).toHaveText(["Breakfast", "Gym"]);
   await expect(cell).toContainText("+2");
   await expect(cell).not.toContainText(/Lunch|Walk/);
@@ -258,9 +258,11 @@ test("on a phone, a day of the month shows its first two events' titles, then +2
   for (const chip of await chips.all()) {
     const each = (await chip.boundingBox())!;
     expect(each.width).toBeLessThanOrEqual(box.width);
+    // As wide as the day, however short its title.
+    expect(each.width).toBeGreaterThan(box.width - 8);
     expect(each.y + each.height).toBeLessThanOrEqual(box.y + box.height);
   }
-  // Today is picked to start with: all four under the month, with their times, and Add event on it.
+  // Today is picked to start with: all four under the month, with their times.
   await expect(day).toHaveAttribute("aria-pressed", "true");
   const list = page.getByRole("region", { name: "Today" });
   for (const title of ["Breakfast", "Gym", "Lunch", "Walk"])
@@ -273,8 +275,13 @@ test("on a phone, a day of the month shows its first two events' titles, then +2
     await expect(other).toHaveAttribute("aria-pressed", "true");
     await expect(day).toHaveAttribute("aria-pressed", "false");
     await expect(page.getByRole("region", { name: "Tomorrow" })).toContainText("Nothing planned.");
-    await page.getByRole("button", { name: `Add event on ${tomorrow}` }).click();
-    await expect(page.getByRole("dialog", { name: "Create a new event" })).toBeVisible();
+    // One button adds an event, on the day picked unless the words say another.
+    await page.getByRole("button", { name: /^Add event/ }).click();
+    const sheet = page.getByRole("dialog", { name: "New event" });
+    await sheet.getByLabel("The event, in your words").fill("Picnic");
+    await expect(sheet.getByRole("list", { name: "When and who" })).toContainText(
+      dateLabel(localParts(new Date(Date.now() + 86_400_000)).date, { day: "numeric", month: "short" }),
+    );
   }
 });
 
@@ -707,7 +714,7 @@ test("on a phone, the agenda has the week's days over it, and quick add writes a
   );
 
   // Quick add: read as it's typed, into its day, its time and who it's for, and whether they're free.
-  await page.getByRole("button", { name: "Quick add", exact: true }).click();
+  await page.getByRole("button", { name: "Add event", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "New event" });
   const words = sheet.getByLabel("The event, in your words");
   await expect(words).toBeFocused();
@@ -721,8 +728,26 @@ test("on a phone, the agenda has the week's days over it, and quick add writes a
   await expect(sheet).toBeHidden();
   await expect(page.getByRole("button", { name: /^Dentist, 09:30/ })).toBeVisible();
 
+  // An event of the whole day isn't "free"; events don't repeat, and it says so, with the words still in the title.
+  const whole = await page.request.post(base, {
+    data: { title: "Day off", ...allDayInstants(tomorrow, tomorrow), allDay: true, isGroup: true, assigneeIds: [] },
+  });
+  expect(whole.status()).toBe(201);
+  await page.reload();
+  await page.getByRole("button", { name: "Add event", exact: true }).click();
+  await words.fill("Call tomorrow 8pm");
+  await expect(sheet.getByRole("status")).toHaveText("“Day off” is on all that day");
+  await words.fill("Yoga every tuesday 6pm");
+  await expect(sheet).toContainText("Title: Yoga every tuesday");
+  await expect(sheet).toContainText("Events don’t repeat: this adds one, on ");
+  // A tap outside doesn't lose what was typed; the × still closes it.
+  await page.mouse.click(195, 5);
+  await expect(words).toHaveValue("Yoga every tuesday 6pm");
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(sheet).toBeHidden();
+
   // A word read as a day can be kept in the title instead.
-  await page.getByRole("button", { name: "Quick add", exact: true }).click();
+  await page.getByRole("button", { name: "Add event", exact: true }).click();
   await words.fill("Buy the cake tomorrow");
   await sheet.getByRole("button", { name: "Keep “tomorrow” in the title" }).click();
   await expect(sheet).toContainText("Title: Buy the cake tomorrow");

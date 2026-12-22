@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useUndo } from "@/components/common/Undo";
 import { localParts } from "@/lib/calendar";
 import { exitMs, motion } from "@/lib/motion";
-import { nextDue, type Task, type TaskFields, type TaskList } from "@/lib/task-types";
+import { dueTasks, nextDue, type Task, type TaskFields, type TaskList } from "@/lib/task-types";
 import {
   applyTaskChange,
   sharedKeys,
@@ -44,6 +44,36 @@ function tickedLabel(tasks: readonly Task[], day: string) {
   return `Next ${dueText(nextDue(task.repeat, task.dueDate, day), day, false).replace("Due", "due")}: “${task.title}”`;
 }
 
+/** The task lists, kept in this browser for offline use. */
+const tasksQuery = {
+  queryKey: sharedKeys.tasks,
+  queryFn: ({ signal }: { signal: AbortSignal }) => sharedRequest<TaskList[]>("/tasks", { signal }),
+  meta: { persist: true },
+};
+
+/** The changes to the tasks the server doesn't have yet, in order. */
+const usePendingChanges = () =>
+  useMutationState({
+    filters: { mutationKey: taskMutationKey, status: "pending" },
+    select: (mutation) => mutation.state.variables as TaskChange,
+  });
+
+/**
+ * How many tasks are due (dueTasks), for Planner's Tasks tab in Calendar and
+ * Tasks: what the page was rendered with, until the tasks have loaded here.
+ */
+export function useTasksDue(userId: string, rendered: number, enabled: boolean): number {
+  const { data, isFetchedAfterMount } = useQuery({ ...tasksQuery, enabled });
+  const pending = usePendingChanges();
+  if (!data || !isFetchedAfterMount) return rendered;
+  const lists = pending.reduce(applyTaskChange, data);
+  return dueTasks(
+    lists.flatMap((list) => list.tasks),
+    userId,
+    today(),
+  ).count;
+}
+
 // The space's task lists with optimistic updates (TanStack Query, set up in
 // shared-data.ts). What is shown is the last state the server sent with the
 // changes not yet confirmed applied on top, those waiting for the connection
@@ -57,16 +87,11 @@ export function useTasks() {
   const client = useQueryClient();
   const busy = useIsMutating({ mutationKey: taskMutationKey }) > 0;
   const query = useQuery({
-    queryKey: sharedKeys.tasks,
-    queryFn: ({ signal }) => sharedRequest<TaskList[]>("/tasks", { signal }),
-    meta: { persist: true },
+    ...tasksQuery,
     // Not while changes are going out: an answer from before them would show them undone for a moment.
     refetchInterval: busy ? false : liveMs,
   });
-  const pending = useMutationState({
-    filters: { mutationKey: taskMutationKey, status: "pending" },
-    select: (mutation) => mutation.state.variables as TaskChange,
-  });
+  const pending = usePendingChanges();
   // The newest refused change says why, until the next change or a dismiss.
   const refused = useMutationState({
     filters: { mutationKey: taskMutationKey, status: "error" },

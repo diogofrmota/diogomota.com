@@ -95,6 +95,21 @@ export function moveBefore<T extends { id: string }>(
   return [...rest.slice(0, index), item, ...rest.slice(index)];
 }
 
+/**
+ * Open tasks due today or before that are the user's or nobody's, as home's icon
+ * counts them (lib/badges.ts), and whether any is overdue.
+ */
+export function dueTasks(tasks: readonly Task[], userId: string, today: string) {
+  const due = tasks.filter(
+    (task) =>
+      !task.isComplete &&
+      !!task.dueDate &&
+      task.dueDate <= today &&
+      (!task.assigneeIds.length || task.assigneeIds.includes(userId)),
+  );
+  return { count: due.length, overdue: due.some((task) => task.dueDate! < today) };
+}
+
 // --- The board's filters (components/shared/TaskBoard.tsx) ---------------------
 
 export type TaskFilters = {

@@ -8,6 +8,7 @@ import ui from "@/components/common/ui.module.css";
 import {
   allDayInstants,
   datePlus,
+  eventDates,
   followedCalendar,
   localInstants,
   localParts,
@@ -21,7 +22,7 @@ import { shortDate } from "./EventDialog";
 import { eventRequest } from "./shared-data";
 import styles from "./Calendar.module.css";
 
-// Quick add (a phone's ✎): an event written as it would be said, "Dinner with
+// Quick add (a phone's +): an event written as it would be said, "Dinner with
 // Ana fri 8pm", read as it is typed (lib/quick-add.ts) into its day, its time
 // and who it's for, with whether they're free then. Add event saves it; More
 // options opens the whole form with it filled in.
@@ -80,7 +81,8 @@ export function QuickEvent({
   day: string;
   onClose: () => void;
   onSaved: (event: CalendarEvent) => void;
-  onMore: (draft: EventDraft) => void;
+  /** The whole form, from what was read; from nothing when nothing was written. */
+  onMore: (draft: EventDraft | null) => void;
 }) {
   const [text, setText] = useState("");
   // Words the reading took that are the title's after all (a chip's ×).
@@ -93,28 +95,31 @@ export function QuickEvent({
     [space.members],
   );
   const parsed = useMemo(
-    () => parseQuickAdd(text, { today, userId, members, keep }),
+    () => parseQuickAdd(text, { today, userId, members, keep, repeats: false }),
     [text, today, userId, members, keep],
   );
   const draft = draftOf(parsed, day, space, userId);
   const { startsAt, endsAt } = instantsOf(draft);
   const written = text.trim().length > 0;
 
-  // That day's events: does anyone it's for have something then? (Not a followed calendar's: a game isn't a plan.)
+  // That day's events: does anyone it's for have something then, or all day? (Not a followed calendar's: a
+  // game isn't a plan.)
   const dayFrom = localInstants(draft.date, "00:00")[0];
   const dayTo = localInstants(datePlus(draft.date, 1), "00:00")[0];
   const sameDay = useQuery(rangeQuery(dayFrom, dayTo, written && !draft.allDay));
-  const clash =
+  const theirs =
     startsAt && endsAt && !draft.allDay
-      ? (sameDay.data ?? []).find(
+      ? (sameDay.data ?? []).filter(
           (event) =>
-            !event.allDay &&
-            !followedCalendar(event) &&
-            event.startsAt < endsAt &&
-            event.endsAt > startsAt &&
-            (event.isGroup || event.assigneeIds.some((id) => draft.who.includes(id))),
+            !followedCalendar(event) && (event.isGroup || event.assigneeIds.some((id) => draft.who.includes(id))),
         )
-      : undefined;
+      : [];
+  const clash = theirs.find((event) => !event.allDay && event.startsAt < endsAt! && event.endsAt > startsAt!);
+  const allDay = theirs.find((event) => {
+    if (!event.allDay) return false;
+    const { start, end } = eventDates(event);
+    return start.date <= draft.date && end.date >= draft.date;
+  });
   const names = new Map(members.map((member) => [member.id, member.name]));
   // The examples are the group's own: "with Rita", or none in a group of one.
   const partner = members.find((member) => member.id !== userId)?.name.split(/\s+/)[0];
@@ -138,7 +143,9 @@ export function QuickEvent({
     written && !draft.allDay && sameDay.isSuccess && !sameDay.isPlaceholderData
       ? clash
         ? `Clashes with “${clash.title}”, ${localParts(clash.startsAt).time} – ${localParts(clash.endsAt).time}`
-        : free
+        : allDay
+          ? `“${allDay.title}” is on all that day`
+          : free
       : "";
 
   async function save(e: FormEvent<HTMLFormElement>) {
@@ -169,7 +176,7 @@ export function QuickEvent({
   }
 
   return (
-    <Sheet title="New event" onClose={onClose} styles={styles}>
+    <Sheet title="New event" onClose={onClose} styles={styles} keepTyped>
       <form className={styles.quick} onSubmit={save}>
         <label className={styles.quickField}>
           <span className={ui.srOnly}>The event, in your words</span>
@@ -228,8 +235,16 @@ export function QuickEvent({
                 </ul>
               </div>
             )}
+            {parsed.repeatIgnored && (
+              <p className={styles.quickHint}>Events don&rsquo;t repeat: this adds one, on {shortDate(draft.date)}.</p>
+            )}
             {freeLine && (
-              <p className={styles.quickFree} data-clash={clash ? "" : undefined} role="status">
+              <p
+                className={styles.quickFree}
+                data-clash={clash ? "" : undefined}
+                data-all-day={!clash && allDay ? "" : undefined}
+                role="status"
+              >
                 {freeLine}
               </p>
             )}
@@ -242,7 +257,7 @@ export function QuickEvent({
         )}
         {error && <Alert onDismiss={() => setError("")}>{error}</Alert>}
         <div className={styles.quickActions}>
-          <Button onClick={() => onMore(draft)}>More options</Button>
+          <Button onClick={() => onMore(written ? draft : null)}>More options</Button>
           <Button type="submit" variant="primary" busy={pending} disabled={!written}>
             Add event
           </Button>

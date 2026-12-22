@@ -11,8 +11,16 @@ import { setupShared } from "./shared-data";
 import { GroupSettingsLink, sharedNav } from "./SharedNav";
 import { Tasks } from "./Tasks";
 import { useGroup } from "./useGroup";
+import { useTasksDue } from "./useTasks";
 
-type AppProps = { user: User; initialSpace: Space | null; initial: AppViewState; version: string };
+type AppProps = {
+  user: User;
+  initialSpace: Space | null;
+  initial: AppViewState;
+  /** For the Tasks tab, as the page was rendered (lib/badges.ts). */
+  tasksDue: number;
+  version: string;
+};
 
 type CouplesAppProps = AppProps & {
   name: string;
@@ -22,8 +30,18 @@ type CouplesAppProps = AppProps & {
   view: (space: Space) => React.ReactNode;
 };
 
-function Couples({ user, initialSpace, initial, name, basePath, icon, view }: Omit<CouplesAppProps, "version">) {
+function Couples({
+  user,
+  initialSpace,
+  initial,
+  name,
+  basePath,
+  icon,
+  view,
+  tasksDue,
+}: Omit<CouplesAppProps, "version">) {
   const { space, onJoined } = useGroup(initialSpace);
+  const due = useTasksDue(user.id, tasksDue, !!space);
   return (
     <AppShell
       key={space?.id ?? "welcome"}
@@ -35,7 +53,7 @@ function Couples({ user, initialSpace, initial, name, basePath, icon, view }: Om
       theme={user.themePreference}
       title="Planner"
       beside={space && <GroupSettingsLink />}
-      siblings={sharedNav(basePath === "/calendar" ? "calendar" : "tasks")}
+      siblings={sharedNav(basePath === "/calendar" ? "calendar" : "tasks", due)}
       hideNavigation={!space}
       tabs={
         space

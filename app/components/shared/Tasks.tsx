@@ -11,7 +11,7 @@ import { useMedia } from "@/hooks/useMedia";
 import { datePlus, localParts } from "@/lib/calendar";
 import { memberName } from "@/lib/names";
 import type { Space } from "@/lib/space-types";
-import { noFilters, taskFilter, type Task, type TaskFilters } from "@/lib/task-types";
+import { dueTasks, noFilters, taskFilter, type Task, type TaskFilters } from "@/lib/task-types";
 import { AddTaskForm, type NewTask } from "./AddTaskForm";
 import { SortableList } from "./Sortable";
 import { TaskBoard, TaskFilterBar } from "./TaskBoard";
@@ -259,11 +259,25 @@ export function Tasks({ space, userId }: { space: Space; userId: string }) {
         <div className={styles.layout}>
           <div className={styles.toolbar}>
             <div className={styles.chips} role="group" aria-label="Task lists">
-              {lists.map((l) => (
-                <button key={l.id} type="button" aria-pressed={l.id === list?.id} onClick={() => select(l.id)}>
-                  {l.name}
-                </button>
-              ))}
+              {lists.map((l) => {
+                // How many are due in it, as the Tasks tab and home's icon count them.
+                const due = dueTasks(
+                  l.tasks.filter((t) => !ticking.has(t.id)),
+                  userId,
+                  today,
+                );
+                return (
+                  <button key={l.id} type="button" aria-pressed={l.id === list?.id} onClick={() => select(l.id)}>
+                    {l.name}{" "}
+                    {due.count > 0 && (
+                      <span className={styles.chipDue} data-overdue={due.overdue || undefined}>
+                        {due.count}
+                        <span className={ui.srOnly}> {due.overdue ? "due or overdue" : "due"}</span>
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
               <button type="button" className={styles.newList} onClick={() => openPanel("lists:new")}>
                 <PlusIcon />
                 New list

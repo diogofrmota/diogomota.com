@@ -17,11 +17,12 @@ const sharedTabs: readonly NavTab[] = [
 /**
  * Planner's tab bar, in Calendar, Tasks and Recipes alike (AppShell's
  * `siblings`): along the bottom of a phone, in the top bar on a wider screen,
- * as an app's own views are; `current` is the one open.
+ * as an app's own views are; `current` is the one open. Tasks counts the ones
+ * due (`tasksDue`), as home's icon does.
  */
-export const sharedNav = (current: "calendar" | "tasks" | "recipes"): Omit<TabNavProps, "onSelect"> => ({
+export const sharedNav = (current: "calendar" | "tasks" | "recipes", tasksDue = 0): Omit<TabNavProps, "onSelect"> => ({
   label: "Planner",
-  tabs: sharedTabs,
+  tabs: sharedTabs.map((tab) => (tab.id === "tasks" && tasksDue ? { ...tab, count: tasksDue, counts: "due" } : tab)),
   current,
 });
 

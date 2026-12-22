@@ -14,10 +14,21 @@ import { SortableList, useSortableItem } from "./Sortable";
 import styles from "./Tasks.module.css";
 
 // A modal dialog with a title and a close button, the whole screen on phones.
-function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+function Sheet({
+  title,
+  onClose,
+  keepTyped,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  /** A tap outside doesn't close it once something was typed (Dialog). */
+  keepTyped?: boolean;
+  children: React.ReactNode;
+}) {
   const heading = useId();
   return (
-    <Dialog className={styles.dialog} aria-labelledby={heading} onClose={onClose}>
+    <Dialog className={styles.dialog} aria-labelledby={heading} onClose={onClose} keepTyped={keepTyped}>
       <div className={styles.dialogBody}>
         <div className={styles.dialogHeader}>
           <h2 id={heading}>{title}</h2>
@@ -94,7 +105,7 @@ export function TaskDialog({
     onClose();
   }
   return (
-    <Sheet title="Edit task" onClose={onClose}>
+    <Sheet title="Edit task" onClose={onClose} keepTyped>
       <form className={styles.form} onSubmit={save}>
         {lists.length < 2 && <p className={ui.muted}>In {list.name}</p>}
         {error && <Alert>{error}</Alert>}

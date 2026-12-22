@@ -73,8 +73,15 @@ function TabBar({ label, tabs, current, onSelect }: TabNavProps) {
               >
                 <span aria-hidden="true">
                   <LinkPending icon={tab.icon} />
+                  {!!tab.count && <b className={shell.tabCount}>{tab.count > 9 ? "9+" : tab.count}</b>}
                 </span>
                 {tab.label}
+                {!!tab.count && (
+                  <span className={ui.srOnly}>
+                    {" "}
+                    ({tab.count} {tab.counts})
+                  </span>
+                )}
                 {tab.id === current && <Underline bar={label} />}
               </Link>
             ) : (

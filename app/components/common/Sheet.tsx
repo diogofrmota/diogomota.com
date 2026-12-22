@@ -8,6 +8,8 @@ export type SheetProps = {
   title: React.ReactNode;
   onClose: () => void;
   wide?: boolean;
+  /** A form: a tap outside doesn't close it once something was typed (Dialog). */
+  keepTyped?: boolean;
   children: React.ReactNode;
 };
 
@@ -21,6 +23,7 @@ export function Sheet({
   title,
   onClose,
   wide = false,
+  keepTyped,
   children,
   styles,
 }: SheetProps & { styles: Readonly<Record<string, string | undefined>> }) {
@@ -29,6 +32,7 @@ export function Sheet({
     <Dialog
       className={classes(sheet.dialog, styles.dialog, wide && styles.wide)}
       aria-labelledby={heading}
+      keepTyped={keepTyped}
       onClose={onClose}
     >
       <div className={classes(sheet.body, styles.dialogBody)}>

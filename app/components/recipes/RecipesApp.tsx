@@ -18,7 +18,7 @@ import { RecipesProvider, setupRecipes, useRecipes } from "./recipes-data";
 // (recipe:<id>), its form over it (edit:<id>), and a new recipe's form (new).
 // A new recipe's page opens once its form has closed (useOpenAfterClose).
 
-function Panels() {
+function Panels({ userId }: { userId: string }) {
   const { panels } = useAppView();
   const { undo } = useRecipes();
   useOpenQueuedPanel();
@@ -30,8 +30,8 @@ function Panels() {
   return (
     <>
       {recipe && <RecipeDialog key={`recipe:${recipe}`} id={recipe} />}
-      {top === "new" && <RecipeForm key="new" />}
-      {edit && <RecipeForm key={`edit:${edit}`} id={edit} />}
+      {top === "new" && <RecipeForm key="new" userId={userId} />}
+      {edit && <RecipeForm key={`edit:${edit}`} id={edit} userId={userId} />}
       {!photoUndoInPage && <UndoToast undo={undo} />}
     </>
   );
@@ -43,11 +43,14 @@ export function RecipesApp({
   user,
   theme,
   initial,
+  tasksDue,
   version,
 }: {
   user: { id: string; username: string; avatarUrl: string | null };
   theme: Theme;
   initial: AppViewState;
+  /** For the Tasks tab, as the page was rendered (lib/badges.ts). */
+  tasksDue: number;
   version: string;
 }) {
   const tabs = useMemo(() => [{ id: "recipes", label: "Recipes", icon: <BookIcon />, view: <RecipeList /> }], []);
@@ -64,10 +67,10 @@ export function RecipesApp({
             theme={theme}
             title="Planner"
             beside={<GroupSettingsLink />}
-            siblings={sharedNav("recipes")}
+            siblings={sharedNav("recipes", tasksDue)}
             tabs={tabs}
           >
-            <Panels />
+            <Panels userId={user.id} />
           </AppShell>
         </OpenAfterCloseProvider>
       </RecipesProvider>

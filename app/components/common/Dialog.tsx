@@ -168,7 +168,8 @@ export function leavingCopy(popup: HTMLElement, trigger: Trigger | null): { play
 
 // The apps' modals and panels: a modal <dialog> that is open while it is mounted,
 // shown for a useAppView panel. Escape, a click on the backdrop and Back close it
-// (onClose goes back in history); closing hands focus back to where it was.
+// (onClose goes back in history), but not a click on the backdrop once something
+// was typed in a form (keepTyped); closing hands focus back to where it was.
 // Focus starts on the element marked data-autofocus, if any (a text field only
 // where typesFirst), else on the first focusable one (showModal ignores React's
 // autoFocus). Dialogs can stack, and the page behind doesn't scroll while one is
@@ -185,6 +186,7 @@ export function Dialog({
   onClose,
   origin,
   kind = "dialog",
+  keepTyped = false,
   children,
   ...labelling
 }: {
@@ -194,12 +196,15 @@ export function Dialog({
   /** Where it was opened from, when that isn't the element pressed (a right click's point). */
   origin?: Box;
   kind?: "dialog" | "menu";
+  /** A form: once something in it has been typed or changed, a click on the backdrop (a stray tap) doesn't close it. */
+  keepTyped?: boolean;
   children: React.ReactNode;
 } & ({ "aria-labelledby": string } | { "aria-label": string })) {
   const ref = useRef<HTMLDialogElement>(null);
   // Only a click that also started on the backdrop closes it: lifting the
   // finger of the long press that opened it lands there too.
   const pressedBackdrop = useRef(false);
+  const typed = useRef(false);
   const initialOrigin = useRef(origin);
   // Before the first paint, so it never shows still closed, nor in place before growing in.
   useLayoutEffect(() => {
@@ -233,11 +238,14 @@ export function Dialog({
         e.preventDefault();
         onClose();
       }}
+      onInput={() => {
+        typed.current = true;
+      }}
       onPointerDown={(e) => {
         pressedBackdrop.current = e.target === e.currentTarget;
       }}
       onClick={(e) => {
-        if (e.target === e.currentTarget && pressedBackdrop.current) onClose();
+        if (e.target === e.currentTarget && pressedBackdrop.current && !(keepTyped && typed.current)) onClose();
       }}
     >
       {children}

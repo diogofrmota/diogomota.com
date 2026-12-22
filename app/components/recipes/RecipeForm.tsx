@@ -1,5 +1,5 @@
 "use client";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { CloseIcon, PlusIcon } from "@/components/common/icons";
 import { useOpenAfterClose } from "@/components/common/OpenAfterClose";
 import { Spinner } from "@/components/common/Spinner";
@@ -16,9 +16,11 @@ import {
   normalizeTags,
   recipeLimits,
   stepsOf,
+  type Recipe,
   type RecipeChange,
   type RecipeFields,
 } from "@/lib/recipe-types";
+import { dropDraft, keepDraft, readDraft, type RecipeDraftFields } from "@/lib/recipe-draft";
 import { useRecipes } from "./recipes-data";
 import { Sheet } from "./Sheet";
 import styles from "./Recipes.module.css";
@@ -135,40 +137,130 @@ function useFieldError(errors: Partial<Record<Field, string>>, field: Field) {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+/** The form's fields for a recipe, or a new one's, empty. */
+const fieldsOf = (recipe?: Recipe): RecipeDraftFields => ({
+  title: recipe?.title ?? "",
+  servings: String(recipe?.servings ?? defaultServings),
+  ingredients: recipe?.ingredients.join("\n") ?? "",
+  steps: recipe?.steps.join("\n") ?? "",
+  source: recipe?.sourceUrl ?? "",
+  notes: recipe?.notes ?? "",
+  tags: recipe?.tags ?? [],
+  tagText: "",
+});
+
+const noSubscription = () => () => {};
+
 /**
  * A recipe's form: New recipe (panel "new"), or Edit recipe (edit:<id>) over its
- * page. Title, Ingredients and Method (one a line), Tags, Source link and
+ * page. What is typed is kept in this browser as it's typed (lib/recipe-draft.ts)
+ * until it is saved: closed or loaded again, the form opens with it, and with
+ * Start again to do without.
+ */
+export function RecipeForm({ id, userId }: { id?: string; userId: string }) {
+  const { find, recipes, loadError, hidden } = useRecipes();
+  const { closePanel } = useAppView();
+  const recipe = id && !hidden.has(id) ? find(id) : undefined;
+  // The server renders the form of a page loaded on it, without the draft: it comes in once hydrated.
+  const inBrowser = useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  );
+  const [attempt, setAttempt] = useState(0);
+  const missing = id && !recipe;
+  return (
+    <Sheet
+      title={missing && (recipes || loadError) ? "Recipe not found" : id ? "Edit recipe" : "New recipe"}
+      onClose={closePanel}
+      keepTyped
+    >
+      {!missing ? (
+        <Fields
+          key={`${inBrowser}:${attempt}`}
+          recipe={recipe}
+          userId={userId}
+          inBrowser={inBrowser}
+          restarted={attempt > 0}
+          onRestart={() => setAttempt((n) => n + 1)}
+        />
+      ) : recipes || loadError ? (
+        <p className={ui.muted}>{loadError || "It may have been deleted, on this device or another."}</p>
+      ) : (
+        <Spinner label="Loading the recipe…" />
+      )}
+    </Sheet>
+  );
+}
+
+/**
+ * The form itself. Title, Ingredients and Method (one a line), Tags, Source link and
  * Notes; Edit also has Serves (a new recipe serves the default, its page
  * scales it). Save checks them as the API does, saves (at once on screen, and
  * when there's a connection on the server), and closes: a new recipe's page
  * then opens, where its photos are added.
  */
-export function RecipeForm({ id }: { id?: string }) {
-  const { find, recipes, loadError, create, update, hidden } = useRecipes();
+function Fields({
+  recipe,
+  userId,
+  inBrowser,
+  restarted,
+  onRestart,
+}: {
+  recipe?: Recipe;
+  userId: string;
+  inBrowser: boolean;
+  /** Shown again by Start again, whose button had the focus. */
+  restarted: boolean;
+  onRestart: () => void;
+}) {
+  const { recipes, create, update } = useRecipes();
   const { closePanel } = useAppView();
   const openAfterClose = useOpenAfterClose();
-  const recipe = id && !hidden.has(id) ? find(id) : undefined;
-  const [tags, setTags] = useState<string[]>(() => recipe?.tags ?? []);
-  const [tagText, setTagText] = useState("");
+  // The recipe as it was when the form opened, and the draft over it, if there is one.
+  const [base] = useState(() => fieldsOf(recipe));
+  const [draft] = useState(() => (inBrowser ? readDraft(userId, recipe?.id, base) : null));
+  const start = draft?.fields ?? base;
+  const [tags, setTags] = useState<string[]>(start.tags);
+  const [tagText, setTagText] = useState(start.tagText);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const form = useRef<HTMLFormElement>(null);
   const known = allTags(recipes ?? []);
+
+  const recipeId = recipe?.id;
+  const keep = useCallback(() => {
+    if (!form.current) return;
+    const data = new FormData(form.current);
+    const text = (name: string) => String(data.get(name) ?? "").replace(/\r\n/g, "\n");
+    keepDraft(
+      userId,
+      recipeId,
+      {
+        title: text("title"),
+        servings: data.has("servings") ? text("servings") : base.servings,
+        ingredients: text("ingredients"),
+        steps: text("steps"),
+        source: text("source"),
+        notes: text("notes"),
+        tags,
+        tagText,
+      },
+      base,
+    );
+  }, [userId, recipeId, base, tags, tagText]);
+  // The tags, once they have changed; the other fields as they're typed (onInput).
+  useEffect(() => {
+    if (inBrowser) keep();
+  }, [inBrowser, keep]);
+  useEffect(() => {
+    if (restarted) form.current?.querySelector<HTMLElement>("input")?.focus();
+  }, [restarted]);
+
   const title = useFieldError(errors, "title");
   const servings = useFieldError(errors, "servings");
   const ingredients = useFieldError(errors, "ingredients");
   const steps = useFieldError(errors, "steps");
   const source = useFieldError(errors, "source");
-
-  if (id && !recipe)
-    return (
-      <Sheet title={recipes || loadError ? "Recipe not found" : "Edit recipe"} onClose={closePanel}>
-        {recipes || loadError ? (
-          <p className={ui.muted}>{loadError || "It may have been deleted, on this device or another."}</p>
-        ) : (
-          <Spinner label="Loading the recipe…" />
-        )}
-      </Sheet>
-    );
 
   function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -220,107 +312,116 @@ export function RecipeForm({ id }: { id?: string }) {
       create({ ...fields, id: newId, createdAt: new Date().toISOString() });
       openAfterClose(`recipe:${newId}`);
     }
+    dropDraft(userId, recipe?.id);
     closePanel();
   }
 
   const failed = Object.keys(errors).length > 0;
   return (
-    <Sheet title={recipe ? "Edit recipe" : "New recipe"} onClose={closePanel}>
-      <form ref={form} className={styles.form} onSubmit={save} noValidate>
-        {failed && <Alert>Check the fields marked below.</Alert>}
-        <div className={recipe ? styles.titleRow : undefined}>
-          <label>
-            Title
-            <input
-              name="title"
-              required
-              maxLength={recipeLimits.title}
-              defaultValue={recipe?.title}
-              autoComplete="off"
-              data-autofocus
-              {...title.props}
-            />
-            {title.error}
-          </label>
-          {recipe && (
-            <label className={styles.serves}>
-              Serves
-              <input
-                name="servings"
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={recipeLimits.servings}
-                step={1}
-                required
-                defaultValue={recipe.servings}
-                {...servings.props}
-              />
-              {servings.error}
-            </label>
-          )}
-        </div>
+    <form ref={form} className={styles.form} onSubmit={save} onInput={keep} noValidate>
+      {draft && (
+        <p className={styles.draft} role="status">
+          {draft.changedSince
+            ? "Your draft from before. The recipe has changed since: check it before you save."
+            : "Your draft from before."}{" "}
+          <button
+            type="button"
+            className={styles.inlineLink}
+            onClick={() => {
+              dropDraft(userId, recipe?.id);
+              onRestart();
+            }}
+          >
+            Start again
+          </button>
+        </p>
+      )}
+      {failed && <Alert>Check the fields marked below.</Alert>}
+      <div className={recipe ? styles.titleRow : undefined}>
         <label>
-          Ingredients
-          <span className={styles.hint}>
-            One a line, with its amount first so it scales: 200 g flour. A line ending in a colon is a heading.
-          </span>
-          <textarea
-            name="ingredients"
-            rows={8}
-            defaultValue={recipe?.ingredients.join("\n")}
-            placeholder={"200 g flour\n2 eggs\n300 ml milk"}
-            {...ingredients.props}
-          />
-          {ingredients.error}
-        </label>
-        <label>
-          Method
-          <span className={styles.hint}>One step a line.</span>
-          <textarea
-            name="steps"
-            rows={8}
-            defaultValue={recipe?.steps.join("\n")}
-            placeholder={"Whisk the flour, eggs and milk.\nRest the batter for 30 minutes."}
-            {...steps.props}
-          />
-          {steps.error}
-        </label>
-        <TagPicker
-          tags={tags}
-          known={known}
-          text={tagText}
-          error={errors.tags}
-          onText={setTagText}
-          onChange={setTags}
-        />
-        <label>
-          Source link
-          <span className={styles.hint}>Where it&rsquo;s from, if it&rsquo;s online.</span>
+          Title
           <input
-            name="source"
-            inputMode="url"
+            name="title"
+            required
+            maxLength={recipeLimits.title}
+            defaultValue={start.title}
             autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            maxLength={recipeLimits.sourceUrl}
-            defaultValue={recipe?.sourceUrl ?? ""}
-            placeholder="https://"
-            {...source.props}
+            data-autofocus
+            {...title.props}
           />
-          {source.error}
+          {title.error}
         </label>
-        <label>
-          Notes
-          <textarea name="notes" rows={3} maxLength={recipeLimits.notes} defaultValue={recipe?.notes} />
-        </label>
-        {/* No Cancel: the × at the top closes it without saving. */}
-        <div className={ui.actions}>
-          <Button variant="primary" type="submit">
-            Save
-          </Button>
-        </div>
-      </form>
-    </Sheet>
+        {recipe && (
+          <label className={styles.serves}>
+            Serves
+            <input
+              name="servings"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={recipeLimits.servings}
+              step={1}
+              required
+              defaultValue={start.servings}
+              {...servings.props}
+            />
+            {servings.error}
+          </label>
+        )}
+      </div>
+      <label>
+        Ingredients
+        <span className={styles.hint}>
+          One a line, with its amount first so it scales: 200 g flour. A line ending in a colon is a heading.
+        </span>
+        <textarea
+          name="ingredients"
+          rows={8}
+          defaultValue={start.ingredients}
+          placeholder={"200 g flour\n2 eggs\n300 ml milk"}
+          {...ingredients.props}
+        />
+        {ingredients.error}
+      </label>
+      <label>
+        Method
+        <span className={styles.hint}>One step a line.</span>
+        <textarea
+          name="steps"
+          rows={8}
+          defaultValue={start.steps}
+          placeholder={"Whisk the flour, eggs and milk.\nRest the batter for 30 minutes."}
+          {...steps.props}
+        />
+        {steps.error}
+      </label>
+      <TagPicker tags={tags} known={known} text={tagText} error={errors.tags} onText={setTagText} onChange={setTags} />
+      <label>
+        Source link
+        <span className={styles.hint}>Where it&rsquo;s from, if it&rsquo;s online.</span>
+        <input
+          name="source"
+          inputMode="url"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          maxLength={recipeLimits.sourceUrl}
+          defaultValue={start.source}
+          placeholder="https://"
+          {...source.props}
+        />
+        {source.error}
+      </label>
+      <label>
+        Notes
+        <textarea name="notes" rows={3} maxLength={recipeLimits.notes} defaultValue={start.notes} />
+      </label>
+      {/* No Cancel: the × at the top closes it without saving. */}
+      <div className={ui.actions}>
+        <Button variant="primary" type="submit">
+          Save
+        </Button>
+      </div>
+    </form>
   );
 }

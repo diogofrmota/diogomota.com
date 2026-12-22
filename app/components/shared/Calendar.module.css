@@ -1056,6 +1056,12 @@
   width: 44px;
   padding: 0;
 }
+/* A phone adds with the round + in reach of a thumb (.fab) alone. */
+@media (max-width: 47.99rem) {
+  .calendar .add {
+    display: none;
+  }
+}
 @media (min-width: 48rem) {
   .toolbar {
     padding-inline: var(--space-4);
@@ -1241,7 +1247,7 @@
 
 /* A phone's month: compact weeks, each day its number and its first two
    events, each a short bar of its color with its title (Calendar.tsx,
-   .chips), the picked day ringed in the accent; its events are listed under
+   .bars), the picked day ringed in the accent; its events are listed under
    the month (.dayList), which scrolls with the page. */
 .calendar:has(.phoneMonth) {
   height: auto;
@@ -1273,7 +1279,7 @@
   margin: 0;
   font-size: var(--text-xs);
 }
-.chips {
+.bars {
   display: grid;
   align-content: start;
   gap: 2px;
@@ -1283,7 +1289,7 @@
 }
 /* An event: its member's color down its side and in its fill, as in the agenda;
    its title on one line, fading out at the end where it doesn't fit. */
-.chip {
+.bar {
   display: block;
   min-width: 0;
   height: 0.875rem;
@@ -1293,7 +1299,7 @@
   background: color-mix(in srgb, var(--event-color) 22%, var(--surface));
   color: var(--text);
 }
-.chip[data-split] {
+.bar[data-split] {
   border-image: linear-gradient(var(--event-color) 50%, var(--event-color-2) 50%) 1;
   background: linear-gradient(
     90deg,
@@ -1301,7 +1307,7 @@
     color-mix(in srgb, var(--event-color-2) 22%, var(--surface))
   );
 }
-.chipTitle {
+.barTitle {
   display: block;
   overflow: hidden;
   font-size: 0.625rem;
@@ -1311,7 +1317,7 @@
   white-space: nowrap;
   mask-image: linear-gradient(90deg, #000 calc(100% - 0.625rem), transparent);
 }
-.chipsMore {
+.barsMore {
   color: var(--muted);
   font-size: 0.5625rem;
   font-weight: var(--weight-semibold);
@@ -1324,19 +1330,9 @@
   margin: var(--space-4) max(var(--space-4), env(safe-area-inset-right)) 0
     max(var(--space-4), env(safe-area-inset-left));
 }
-.dayListHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-.dayListHeader h3 {
+.dayList h3 {
   margin: 0;
   font-size: var(--text-md);
-}
-.dayListHeader svg {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
 }
 .dayList ul {
   display: grid;
@@ -2039,6 +2035,9 @@
 }
 .quickFree[data-clash] {
   color: var(--danger);
+}
+.quickFree[data-all-day] {
+  color: var(--text);
 }
 .quickActions {
   display: flex;

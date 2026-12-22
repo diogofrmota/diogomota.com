@@ -27,6 +27,22 @@ describe("quick add: days", () => {
     expect(parse("Market on sat")).toMatchObject({ title: "Market", date: "2026-12-19" });
   });
 
+  test("sat and sun alone, where a day would be said", () => {
+    const sat = "2026-12-19",
+      sun = "2026-12-20";
+    expect(parse("Cinema sat")).toMatchObject({ title: "Cinema", date: sat });
+    expect(parse("Haircut sat 11am")).toMatchObject({ title: "Haircut", date: sat, time: "11:00" });
+    expect(parse("Brunch 11am sun with Rita")).toMatchObject({ title: "Brunch", date: sun, time: "11:00" });
+    expect(parse("Dinner Sat at 8")).toMatchObject({ title: "Dinner", date: sat, time: "08:00" });
+    expect(parse("Clean the oven sat #home", { times: false })).toMatchObject({ title: "Clean the oven", date: sat });
+    expect(parse("Call sat 9:30", { times: false })).toMatchObject({ title: "Call 9:30", date: sat });
+    for (const title of ["Buy sun cream", "Lie in the sun", "See who sat where", "Visit Sunderland"])
+      expect(parse(title)).toMatchObject({ title, date: null });
+    // Another day said: the word stays one.
+    expect(parse("Sun hat fri")).toMatchObject({ title: "Sun hat", date: "2026-12-18" });
+    expect(parse("Cinema sat", { keep: ["sat"] })).toMatchObject({ title: "Cinema sat", date: null });
+  });
+
   test("dates, day first, into next year once they have gone", () => {
     expect(parse("Party 31 dec")).toMatchObject({ title: "Party", date: "2026-12-31" });
     expect(parse("Party dec 31st")).toMatchObject({ title: "Party", date: "2026-12-31" });
@@ -90,6 +106,22 @@ describe("quick add: repeats, people and lists", () => {
     });
     expect(parse("Rent every 1st")).toMatchObject({ title: "Rent", repeat: "monthly", date: "2027-01-01" });
     expect(parse("Taxes yearly")).toMatchObject({ title: "Taxes", repeat: "yearly" });
+  });
+
+  test("where nothing repeats, the words stay in the title and say the day", () => {
+    expect(parse("Yoga every tuesday 6pm", { repeats: false })).toMatchObject({
+      title: "Yoga every tuesday",
+      date: "2026-12-15",
+      time: "18:00",
+      repeat: null,
+      repeatIgnored: true,
+    });
+    expect(parse("Rent every month on the 20th", { repeats: false })).toMatchObject({
+      title: "Rent every month on the 20th",
+      date: "2026-12-20",
+      repeatIgnored: true,
+    });
+    expect(parse("Yoga tuesday 6pm", { repeats: false }).repeatIgnored).toBe(false);
   });
 
   test("for someone, with someone (you too), both", () => {

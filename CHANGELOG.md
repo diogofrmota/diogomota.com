@@ -4,6 +4,14 @@ Each deploy publishes a GitHub Release (`vX.Y.Z`) listing its commits (`.github/
 
 ## Unreleased
 
+- **What is due is shown where it is.** A list in Tasks says on its chip how many of its tasks are due today or before (yours or nobody's, in red once one is overdue), and Planner's Tasks tab says how many in all, in Calendar and Recipes too, as home's icon does.
+
+- **One button adds an event on a phone**, the round +, on the day picked: quick add, with the whole form in More options. The + in the toolbar and Add event beside the day are gone there. The month's bars are all as wide as their day again: those with short titles were half as wide, on its right.
+
+- **Quick add reads "sat" and "sun"** where a day would be said ("Haircut sat 11am", "Cinema sat"), not in "sun cream" or "in the sun". In Calendar, "every tuesday" stays in the title and a note says events don't repeat, rather than being taken out and adding one without a word. An event on all that day is named, instead of "You're free then".
+
+- **A recipe's form keeps what is typed** on the device until it is saved: closed, or loaded again, it opens with "Your draft from before" and Start again. A draft of an edit goes only over what was changed in it, and says if the recipe has changed since. A tap outside a form (a recipe, an event, a task) no longer closes it once something was typed.
+
 - **Ticking off tasks no longer moves the list under your finger, and has Undo.** Ticked tasks stay where they are, crossed out, until 2 seconds after the last tick, then leave together. Before, each left after half a second and the ones under it moved up, so a quick second tap could tick the wrong one. The message then says what was ticked, with Undo, which puts the tasks back in their places; for a repeating task it says when it's due next, and Undo puts its date back.
 
 - **Shared is called Planner** ([docs/decisions/0029](docs/decisions/0029-shared-is-planner.md)), with the same logo, on home, the front page, in the top bar and wherever the site names it. Its addresses follow: `/planner` (opens Calendar), the group's settings at `/planner/settings`, the API at `/api/planner`, and `/#planner` on the front page. `/shared`, `/couples` and `/api/shared` redirect there. Calendar, Tasks and Recipes keep their addresses, and calendar subscriptions and invite links don't change. In Download my data, `shared` is `planner`.

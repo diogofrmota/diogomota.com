@@ -152,6 +152,7 @@ test("the site's pages @smoke", async ({ page }) => {
 
 test("Planner: Calendar, Tasks and the group's settings, every view and dialog, each closed with Back @smoke", async ({
   page,
+  isMobile,
 }) => {
   await signUp(page, newUser(), "/signup?next=/calendar");
   await expect(page.getByRole("heading", { name: "Planner", exact: true })).toBeVisible();
@@ -162,13 +163,21 @@ test("Planner: Calendar, Tasks and the group's settings, every view and dialog, 
   await expect(page.getByRole("region", { name: /^(agenda|month|week|day) calendar$/ })).toBeVisible();
   await checkView(page, "Calendar, empty");
 
-  await page.getByRole("button", { name: "Add event", exact: true }).click();
+  // A phone's opens quick add, whose More options is the form.
+  const addEvent = async () => {
+    await page.getByRole("button", { name: "Add event", exact: true }).click();
+    if (!isMobile) return;
+    const quick = page.getByRole("dialog", { name: "New event" });
+    await checkView(page, "quick add");
+    await quick.getByRole("button", { name: "More options" }).click();
+  };
+  await addEvent();
   const newEvent = page.getByRole("dialog", { name: "Create a new event" });
   await expectFocusedWithMouse(page, newEvent.getByLabel("Event title"));
   await checkView(page, "new event");
   await page.goBack();
   await expect(newEvent).toBeHidden();
-  await page.getByRole("button", { name: "Add event", exact: true }).click();
+  await addEvent();
   await newEvent.getByLabel("Event title").fill("Dinner");
   await newEvent.getByRole("button", { name: "Save", exact: true }).click();
   await expect(newEvent).toBeHidden();

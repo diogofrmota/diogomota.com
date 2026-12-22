@@ -41,6 +41,50 @@ async function addPhoto(request: APIRequestContext, recipeId: string, color = "#
   });
 }
 
+test("a recipe's form keeps what was typed, closed or loaded again, until it's saved or started again", async ({
+  page,
+}) => {
+  await openRecipes(page);
+  await page.getByRole("button", { name: "Add your first recipe" }).click();
+  const form = page.getByRole("dialog", { name: "New recipe" });
+  const title = form.getByLabel("Title", { exact: true });
+  await title.fill("Caldo verde");
+  await form.getByLabel("Ingredients").fill("1 kg potatoes\n300 g kale");
+  await form.getByLabel("New tag").fill("Soup");
+  // A tap outside doesn't close it; Back does, and it opens again as it was.
+  await page.mouse.click(5, 5);
+  await expect(title).toHaveValue("Caldo verde");
+  await page.goBack();
+  await expect(form).toBeHidden();
+  await page.getByRole("button", { name: "Add your first recipe" }).click();
+  await expect(form.getByRole("status")).toContainText("Your draft from before.");
+  await expect(title).toHaveValue("Caldo verde");
+  await expect(form.getByLabel("New tag")).toHaveValue("Soup");
+  await page.reload();
+  await expect(form.getByLabel("Ingredients")).toHaveValue("1 kg potatoes\n300 g kale");
+  await form.getByRole("button", { name: "Save" }).click();
+  const recipe = page.getByRole("dialog", { name: "Caldo verde" });
+  await expect(recipe).toBeVisible();
+
+  // Saved: nothing kept. An edit is, over what the recipe is now: another field changed meanwhile stays changed.
+  await recipe.getByRole("button", { name: "Edit" }).click();
+  const edit = page.getByRole("dialog", { name: "Edit recipe" });
+  await expect(edit.getByRole("status")).toHaveCount(0);
+  await edit.getByLabel("Notes").fill("Better with chouriço");
+  await page.goBack();
+  await expect(edit).toBeHidden();
+  const { id } = (await (await page.request.get("/api/recipes")).json()).data[0];
+  expect((await page.request.patch(`/api/recipes/${id}`, { data: { title: "Green soup" } })).ok()).toBe(true);
+  await page.reload();
+  await page.getByRole("dialog", { name: "Green soup" }).getByRole("button", { name: "Edit" }).click();
+  await expect(edit.getByRole("status")).toContainText("The recipe has changed since");
+  await expect(edit.getByLabel("Title", { exact: true })).toHaveValue("Green soup");
+  await expect(edit.getByLabel("Notes")).toHaveValue("Better with chouriço");
+  await edit.getByRole("button", { name: "Start again" }).click();
+  await expect(edit.getByLabel("Notes")).toHaveValue("");
+  await expect(edit.getByRole("status")).toHaveCount(0);
+});
+
 test("a new recipe: its form, then its page, with the ingredients scaled and a photo added", async ({ page }) => {
   await openRecipes(page);
   await expect(page.getByRole("heading", { name: "Your recipes, in one place" })).toBeVisible();

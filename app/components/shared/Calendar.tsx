@@ -20,7 +20,6 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   CloseIcon,
-  PencilIcon,
   PlusIcon,
   UserIcon,
   UsersIcon,
@@ -588,7 +587,7 @@ export function Calendar({ space, userId }: { space: Space; userId: string }) {
 
   // One toolbar over the grid, so the grid gets the rest of the screen, all of
   // it together in the middle: the month with ‹ and › on either side of it,
-  // then Month | Agenda and Add event.
+  // then Month | Agenda and, but on a phone, Add event.
   // The top bar's Calendar names the view; the h1 is for screen readers.
   return (
     <section
@@ -923,19 +922,19 @@ export function Calendar({ space, userId }: { space: Space; userId: string }) {
                     >
                       {Number(day.slice(-2))}
                     </button>
-                    <span className={styles.chips} aria-hidden="true">
+                    <span className={styles.bars} aria-hidden="true">
                       {onDay.slice(0, phoneEvents).map((event) => (
                         <span
                           key={event.id}
-                          className={styles.chip}
+                          className={styles.bar}
                           data-split={membersOf(event).length > 1 || undefined}
                           style={eventColors(event)}
                         >
-                          <span className={styles.chipTitle}>{event.title}</span>
+                          <span className={styles.barTitle}>{event.title}</span>
                         </span>
                       ))}
                       {onDay.length > phoneEvents && (
-                        <span className={styles.chipsMore}>+{onDay.length - phoneEvents}</span>
+                        <span className={styles.barsMore}>+{onDay.length - phoneEvents}</span>
                       )}
                     </span>
                   </div>
@@ -1003,21 +1002,11 @@ export function Calendar({ space, userId }: { space: Space; userId: string }) {
           )}
         </div>
         {view === "month" && phone && (
-          // The day picked in a phone's month (today, or the month's first): its events, and Add event on it.
+          // The day picked in a phone's month (today, or the month's first): its events.
           <section className={styles.dayList} aria-labelledby="picked-day">
-            <div className={styles.dayListHeader}>
-              <h3 id="picked-day">
-                <time dateTime={pickedDay}>{agendaDay(pickedDay, now)}</time>
-              </h3>
-              <Button onClick={() => addOn(pickedDay)}>
-                <PlusIcon />
-                Add event
-                <span className={ui.srOnly}>
-                  {" "}
-                  on {dateLabel(pickedDay, { weekday: "long", day: "numeric", month: "long" })}
-                </span>
-              </Button>
-            </div>
+            <h3 id="picked-day">
+              <time dateTime={pickedDay}>{agendaDay(pickedDay, now)}</time>
+            </h3>
             {pickedEvents.length ? (
               <ul>
                 {pickedEvents.map((event) => {
@@ -1038,16 +1027,16 @@ export function Calendar({ space, userId }: { space: Space; userId: string }) {
           </section>
         )}
         {phone && (
-          // Quick add, within reach of a thumb: an event written as it would be said. Over the Undo message, it
-          // moves up out of its way.
+          // A phone's one way to add an event, within reach of a thumb, on the day picked: quick add, written as it
+          // would be said, with the whole form in its More options. Over the Undo message, it moves up out of its way.
           <button
             type="button"
             className={styles.fab}
-            aria-label="Quick add"
+            aria-label="Add event"
             data-lifted={undo.pending ? "" : undefined}
             onClick={() => openPanel(`quick-event:${view === "month" ? pickedDay : date}`)}
           >
-            <PencilIcon />
+            <PlusIcon />
           </button>
         )}
       </div>
@@ -1079,8 +1068,8 @@ export function Calendar({ space, userId }: { space: Space; userId: string }) {
           onSaved={saved}
           onMore={(read) => {
             // The form, in quick add's place: back from it goes where quick add's would have.
-            const next = `new-event:${read.date}${read.time ? `T${read.time}` : ""}`;
-            setDraft({ ...read, panel: next });
+            const next = read ? `new-event:${read.date}${read.time ? `T${read.time}` : ""}` : `new-event:${quickDay}`;
+            setDraft(read && { ...read, panel: next });
             replacePanel(next);
           }}
         />
