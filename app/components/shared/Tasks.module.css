@@ -319,23 +319,20 @@
   text-decoration: line-through;
 }
 /* Just ticked off: the tick pops and the title is crossed out (a secondary
-   action), then the row leaves for Done, below: along an arc, across easing in
-   and out while it rises a little and drops (two animations, each its own
-   curve), fading, in an exit's time (--duration less 20%). It then moves to
-   Done (useTasks.ts, tickedMs: 350ms + 176ms, 530ms in all, change both
-   together). Where the browser can animate a height, the row closes up too,
-   so the rows under it slide up rather than jump. */
+   action), and the row stays where it is while others are ticked (useTasks.ts,
+   tickedMs). Then the ticked rows leave together for Done, below (.leaving):
+   along an arc, across easing in and out while it rises a little and drops (two
+   animations, each its own curve), fading, in an exit's time (--duration less
+   20%, as useTasks.ts waits). Where the browser can animate a height, the row
+   closes up too, so the rows under it slide up rather than jump. */
 .ticking .title {
   transition: color var(--duration) ease;
 }
-.ticking {
+.leaving {
   animation:
-    task-out calc(var(--duration) * var(--exit)) 0.35s var(--ease-in-out) forwards,
-    task-drop calc(var(--duration) * var(--exit)) 0.35s cubic-bezier(0.45, -0.6, 0.75, 0.6) forwards;
+    task-out calc(var(--duration) * var(--exit)) var(--ease-in-out) forwards,
+    task-drop calc(var(--duration) * var(--exit)) cubic-bezier(0.45, -0.6, 0.75, 0.6) forwards;
   pointer-events: none;
-}
-.ticking .check {
-  pointer-events: auto;
 }
 @keyframes task-out {
   to {
@@ -349,7 +346,7 @@
   }
 }
 @supports (interpolate-size: allow-keywords) {
-  .ticking {
+  .leaving {
     interpolate-size: allow-keywords;
     animation-name: task-out-closing, task-drop;
   }
@@ -532,7 +529,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .ticking input[type="checkbox"]:checked,
-  .ticking,
+  .leaving,
   .task {
     animation: none;
   }

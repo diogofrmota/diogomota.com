@@ -69,7 +69,8 @@ export function Tasks({ space, userId }: { space: Space; userId: string }) {
   // Loaded when Tasks is shown (Activity runs its effects again), every few
   // seconds while it is (what the others change shows up), and when the browser
   // tab comes back into view: useTasks.
-  const { lists, loadError, error, undo, ticking, saving, offline, reload, actions, dismissError } = useTasks();
+  const { lists, loadError, error, undo, ticking, leaving, saving, offline, reload, actions, dismissError } =
+    useTasks();
   const { panels, openPanel, closePanel } = useAppView();
   const [selectedId, setSelectedId] = useState(storedList);
   const [doneOpen, setDoneOpen] = useState(false);
@@ -156,6 +157,7 @@ export function Tasks({ space, userId }: { space: Space; userId: string }) {
     space,
     today,
     ticking: ticking.has(task.id),
+    leaving: leaving.has(task.id),
     enter: stagger(index, settled),
     onToggle: (isComplete: boolean) =>
       task.isComplete

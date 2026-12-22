@@ -125,6 +125,41 @@ export function applyTaskChange(lists: TaskList[], change: TaskChange): TaskList
   }
 }
 
+/**
+ * What puts tasks just ticked off back as they were in `before` (Undo), given the
+ * lists `now`: each to do again and in its place, a repeating one due when it was.
+ * One that has gone, or was put back already, is left alone.
+ */
+export function untickChanges(
+  before: readonly TaskList[],
+  tasks: readonly Task[],
+  now: readonly TaskList[],
+  today: string,
+): TaskChange[] {
+  const ids = new Set(tasks.map((task) => task.id));
+  return before.flatMap((list) => {
+    const here = new Map(now.find((l) => l.id === list.id)?.tasks.map((task) => [task.id, task]));
+    // From the last up: ticked off again, a task goes to the end, then before the
+    // first task still here of those that came after it, which is in its place by then.
+    return list.tasks.flatMap((_, i, all): TaskChange[] => {
+      const index = all.length - 1 - i;
+      const task = all[index];
+      const current = here.get(task.id);
+      if (!ids.has(task.id) || !current) return [];
+      if (task.repeat)
+        return current.dueDate === task.dueDate
+          ? []
+          : [{ kind: "updateTask", id: task.id, fields: { dueDate: task.dueDate }, today }];
+      if (!current.isComplete) return [];
+      const next = all.slice(index + 1).find((t) => here.has(t.id));
+      return [
+        { kind: "updateTask", id: task.id, fields: { isComplete: false }, today },
+        ...(next ? [{ kind: "moveTask" as const, listId: list.id, id: task.id, beforeId: next.id }] : []),
+      ];
+    });
+  });
+}
+
 // keepalive: a change made just before leaving the page still gets there.
 function sendTaskChange(change: TaskChange): Promise<unknown> {
   const send = (path: string, method: string, body?: object) =>

@@ -3,16 +3,24 @@ import { useIsMutating, useMutation, useMutationState, useQuery, useQueryClient 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useUndo } from "@/components/common/Undo";
 import { localParts } from "@/lib/calendar";
-import type { Task, TaskFields, TaskList } from "@/lib/task-types";
-import { applyTaskChange, sharedKeys, sharedRequest, taskMutationKey, type TaskChange } from "./shared-data";
+import { exitMs, motion } from "@/lib/motion";
+import { nextDue, type Task, type TaskFields, type TaskList } from "@/lib/task-types";
+import {
+  applyTaskChange,
+  sharedKeys,
+  sharedRequest,
+  taskMutationKey,
+  untickChanges,
+  type TaskChange,
+} from "./shared-data";
+import { dueText } from "./TaskItem";
 
 /**
- * How long a task just ticked off stays in its list, ticked and crossed out,
- * before it moves to Done (or, repeating, comes back with its next due date).
- * Its row leaves over the end of it (Tasks.module.css, .ticking: 350ms, then an
- * exit of 176ms, 20% shorter than an entrance): change both together.
+ * How long after the last tick the tasks just ticked off stay in their list,
+ * ticked and crossed out, before they leave together (Tasks.module.css,
+ * .leaving) for Done (or, repeating, come back with their next due date).
  */
-export const tickedMs = 530;
+export const tickedMs = 2000;
 /** While Tasks is open, it asks the server this often for what the others changed. */
 const liveMs = 5000;
 
@@ -27,6 +35,14 @@ function newId() {
 }
 
 const today = () => localParts(new Date()).date;
+
+/** The Undo message for tasks ticked off: a repeating one alone says when it's due next, first (a long title is cut). */
+function tickedLabel(tasks: readonly Task[], day: string) {
+  const [task] = tasks;
+  if (tasks.length > 1) return `Ticked off ${tasks.length} tasks`;
+  if (!task.repeat) return `Ticked off “${task.title}”`;
+  return `Next ${dueText(nextDue(task.repeat, task.dueDate, day), day, false).replace("Due", "due")}: “${task.title}”`;
+}
 
 // The space's task lists with optimistic updates (TanStack Query, set up in
 // shared-data.ts). What is shown is the last state the server sent with the
@@ -87,52 +103,92 @@ export function useTasks() {
   const undo = useUndo();
   const deletingId = undo.pending?.id ?? null;
 
-  // Ticked off, but only moved to Done (and sent) once tickedMs has passed, so
-  // the tick is seen first: unticking one before then only cancels it.
+  // Ticked off, but only moved to Done (and sent) once nothing has been ticked
+  // for tickedMs, all of them together: nothing moves under a finger going down
+  // the list. Unticking one before then only cancels it. Once they have gone, the
+  // Undo message puts them back.
+  const { schedule } = undo;
+  const ticked = useRef(new Set<string>());
   const [ticking, setTicking] = useState<ReadonlySet<string>>(() => new Set());
-  const tickTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
-  const untickTask = useCallback((id: string) => {
-    clearTimeout(tickTimers.current.get(id));
-    if (!tickTimers.current.delete(id)) return;
-    setTicking((current) => {
-      const next = new Set(current);
-      next.delete(id);
-      return next;
-    });
-  }, []);
-  const completeTask = useCallback(
-    (id: string) => change({ kind: "updateTask", id, fields: { isComplete: true }, today: today() }),
-    [change],
+  const [leaving, setLeaving] = useState<ReadonlySet<string>>(() => new Set());
+  const settleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const leaveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  const complete = useCallback(
+    (ids: readonly string[], offerUndo: boolean) => {
+      for (const id of ids) ticked.current.delete(id);
+      setTicking(new Set(ticked.current));
+      setLeaving(new Set());
+      // Not one deleted or ticked off meanwhile, by the other member too.
+      const before = latestTasks.current;
+      const tasks = before.flatMap((list) => list.tasks).filter((task) => ids.includes(task.id) && !task.isComplete);
+      if (!tasks.length) return;
+      const day = today();
+      for (const task of tasks) change({ kind: "updateTask", id: task.id, fields: { isComplete: true }, today: day });
+      if (!offerUndo) return;
+      schedule({
+        label: tickedLabel(tasks, day),
+        commit: () => {},
+        onUndo: () => untickChanges(before, tasks, latestTasks.current, today()).forEach(change),
+      });
+    },
+    [change, schedule],
   );
+  // The wait, from the last tick (or untick): then the rows leave, and are completed once they have.
+  const settle = useCallback(() => {
+    clearTimeout(settleTimer.current);
+    if (!ticked.current.size) return;
+    settleTimer.current = setTimeout(() => {
+      const ids = [...ticked.current];
+      setLeaving(new Set(ids));
+      leaveTimer.current = setTimeout(
+        () =>
+          complete(
+            ids.filter((id) => ticked.current.has(id)),
+            true,
+          ),
+        exitMs(motion.base),
+      );
+    }, tickedMs);
+  }, [complete]);
   const tickTask = useCallback(
     (id: string) => {
-      if (tickTimers.current.has(id)) return;
-      setTicking((current) => new Set(current).add(id));
-      tickTimers.current.set(
-        id,
-        setTimeout(() => {
-          untickTask(id);
-          completeTask(id);
-        }, tickedMs),
-      );
+      if (ticked.current.has(id)) return;
+      ticked.current.add(id);
+      setTicking(new Set(ticked.current));
+      settle();
     },
-    [completeTask, untickTask],
+    [settle],
   );
-  // Leaving the Tasks view (or the page) moves the tasks just ticked off on at once.
+  const untickTask = useCallback(
+    (id: string) => {
+      if (!ticked.current.delete(id)) return;
+      setTicking(new Set(ticked.current));
+      settle();
+    },
+    [settle],
+  );
+  // Leaving the Tasks view (or the page) moves the tasks just ticked off on at
+  // once. So does putting the page away (another app, the screen locked): a
+  // phone may never run it again. Back in it, the Undo is there.
   useEffect(() => {
-    const timers = tickTimers.current;
-    function leave() {
-      for (const id of [...timers.keys()]) {
-        untickTask(id);
-        completeTask(id);
-      }
+    function finish(offerUndo: boolean) {
+      clearTimeout(settleTimer.current);
+      clearTimeout(leaveTimer.current);
+      if (ticked.current.size) complete([...ticked.current], offerUndo);
     }
+    const leave = () => finish(false);
+    const hide = () => {
+      if (document.visibilityState === "hidden") finish(true);
+    };
     window.addEventListener("pagehide", leave);
+    document.addEventListener("visibilitychange", hide);
     return () => {
       window.removeEventListener("pagehide", leave);
+      document.removeEventListener("visibilitychange", hide);
       leave();
     };
-  }, [completeTask, untickTask]);
+  }, [complete]);
 
   const lists = useMemo(() => {
     if (!query.data) return null;
@@ -177,9 +233,9 @@ export function useTasks() {
       /** To another list: before beforeId there, or at its end. */
       moveTaskTo: (id: string, listId: string, beforeId: string | null = null) =>
         change({ kind: "moveTaskTo", id, listId, beforeId }),
-      /** Ticks a task off: it moves to Done (or comes back, repeating) once tickedMs has passed. */
+      /** Ticks a task off: it moves to Done (or comes back, repeating) tickedMs after the last tick, with Undo. */
       tickTask,
-      /** Unticks a task ticked off within tickedMs, which leaves it where it was. */
+      /** Unticks a task that hasn't left yet, which leaves it where it was. */
       untickTask,
       deleteTask(task: Task) {
         // Deleted while ticked off: as it was, if the delete is undone.
@@ -202,8 +258,10 @@ export function useTasks() {
     undo,
     reload: () => void client.invalidateQueries({ queryKey: sharedKeys.tasks }),
     actions,
-    /** The tasks ticked off in the last tickedMs, still in the to-do list until then. */
+    /** The tasks just ticked off, still in the to-do list until tickedMs after the last tick. */
     ticking,
+    /** The ones of them on their way out. */
+    leaving,
     saving: pending.length > 0,
     /** Changes waiting for the connection, which go out once it is back. */
     offline: waiting,

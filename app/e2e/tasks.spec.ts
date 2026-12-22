@@ -231,7 +231,8 @@ test("tasks: add, reorder with mouse and keyboard (persists after reload), compl
   ).toEqual({ checked: true, inToDo: true });
   await expect(tick).not.toBeChecked();
   await expect(page.getByRole("heading", { level: 2, name: "House (3)", exact: true })).toBeVisible();
-  await page.waitForTimeout(1000);
+  // Longer than ticked tasks stay (useTasks.ts, tickedMs).
+  await page.waitForTimeout(2500);
   expect(patches).toEqual([]);
   await expect.poll(() => todoTitles(page)).toEqual(["Buy milk", "Fix the door", "Water plants"]);
 
@@ -426,6 +427,50 @@ test.describe("on a phone", () => {
     const sheet = await page.getByRole("dialog", { name: "Edit task" }).boundingBox();
     expect(sheet!.y).toBeGreaterThan(0);
     expect(sheet!.y + sheet!.height).toBeLessThan(844);
+  });
+
+  test("ticked one after another, tasks stay in place, leave together, and Undo puts them back", async ({ page }) => {
+    await setup(page);
+    await openTasks(page);
+    await createFirstList(page, "Groceries");
+    await addTasks(page, "Olive oil", "Bacalhau", "Potatoes", "Pay rent every month on the 1st");
+    const all = ["Olive oil", "Bacalhau", "Potatoes", "Pay rent"];
+    await expect.poll(async () => (await readLists(page))[0]?.tasks.map((t) => t.title)).toEqual(all);
+    const due = (await readLists(page))[0].tasks[3].dueDate;
+    const box = (title: string) => page.getByRole("checkbox", { name: title, exact: true });
+    const toast = (text: string | RegExp) => page.getByRole("status").filter({ hasText: text });
+
+    // The second tap is where Bacalhau was before the first, over half a second later: it is still there.
+    const oil = await center(box("Olive oil"));
+    const bacalhau = await center(box("Bacalhau"));
+    await page.touchscreen.tap(oil.x, oil.y);
+    await page.waitForTimeout(700);
+    await page.touchscreen.tap(bacalhau.x, bacalhau.y);
+    await expect(box("Bacalhau")).toBeChecked();
+    await expect(box("Potatoes")).not.toBeChecked();
+    await expect.poll(() => todoTitles(page)).toEqual(["Potatoes", "Pay rent"]);
+    await toast("Ticked off 2 tasks").getByRole("button", { name: "Undo" }).tap();
+    await expect.poll(() => todoTitles(page)).toEqual(all);
+    const saved = async () =>
+      (await readLists(page))[0].tasks.map((t) => `${t.title}${t.isComplete ? " (done)" : ""} ${t.dueDate}`);
+    const asBefore = ["Olive oil null", "Bacalhau null", "Potatoes null", `Pay rent ${due}`];
+    await expect.poll(saved).toEqual(asBefore);
+
+    // A repeating one says when it's due next, and Undo puts its date back.
+    await box("Pay rent").tap();
+    const next = toast(/^Next due .*“Pay rent”/);
+    await expect(next).toBeVisible();
+    await expect.poll(async () => (await readLists(page))[0].tasks[3].dueDate).not.toBe(due);
+    await next.getByRole("button", { name: "Undo" }).tap();
+    await expect.poll(saved).toEqual(asBefore);
+
+    // Put away before they leave (another app, the screen locked): sent at once.
+    await box("Potatoes").tap();
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await expect(toast("Ticked off “Potatoes”")).toBeVisible({ timeout: 1000 });
   });
 
   test("swiped right, a task is due tomorrow or goes to the other one, each with undo", async ({ page, browser }) => {

@@ -4,6 +4,8 @@ Each deploy publishes a GitHub Release (`vX.Y.Z`) listing its commits (`.github/
 
 ## Unreleased
 
+- **Ticking off tasks no longer moves the list under your finger, and has Undo.** Ticked tasks stay where they are, crossed out, until 2 seconds after the last tick, then leave together. Before, each left after half a second and the ones under it moved up, so a quick second tap could tick the wrong one. The message then says what was ticked, with Undo, which puts the tasks back in their places; for a repeating task it says when it's due next, and Undo puts its date back.
+
 - **Shared is called Planner** ([docs/decisions/0029](docs/decisions/0029-shared-is-planner.md)), with the same logo, on home, the front page, in the top bar and wherever the site names it. Its addresses follow: `/planner` (opens Calendar), the group's settings at `/planner/settings`, the API at `/api/planner`, and `/#planner` on the front page. `/shared`, `/couples` and `/api/shared` redirect there. Calendar, Tasks and Recipes keep their addresses, and calendar subscriptions and invite links don't change. In Download my data, `shared` is `planner`.
 
 - **Planner's gear is on the right of the top bar**, just before your picture, rather than beside ‹ Home.

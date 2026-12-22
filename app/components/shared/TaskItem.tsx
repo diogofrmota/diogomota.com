@@ -14,7 +14,8 @@ export type RowProps = {
   task: Task;
   space: Space;
   /** YYYY-MM-DD in the calendar's time zone. */ today: string;
-  /** Just ticked off: shown ticked and crossed out, fading out, until it moves to Done. */ ticking?: boolean;
+  /** Just ticked off: shown ticked and crossed out, where it is, until it moves to Done. */ ticking?: boolean;
+  /** On its way there: fading out. */ leaving?: boolean;
   /** When it comes in: its --delay, one row after another the first time the list shows (stagger). */
   enter?: CSSProperties;
   onToggle: (isComplete: boolean) => void;
@@ -127,6 +128,7 @@ export function TaskRow({
   space,
   today,
   ticking = false,
+  leaving = false,
   enter,
   onToggle,
   onOpen,
@@ -141,7 +143,7 @@ export function TaskRow({
     <li
       ref={sortable?.ref}
       style={{ ...enter, ...sortable?.style }}
-      className={`${styles.task} ${sortable?.isDragging ? styles.dragging : ""} ${task.isComplete || ticking ? styles.complete : ""} ${ticking ? styles.ticking : ""}`}
+      className={`${styles.task} ${sortable?.isDragging ? styles.dragging : ""} ${task.isComplete || ticking ? styles.complete : ""} ${ticking ? styles.ticking : ""} ${leaving ? styles.leaving : ""}`}
       data-swipe-open={swipe.open}
     >
       {swipe.offset < 0 && (

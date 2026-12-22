@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { applyTaskChange } from "@/components/shared/shared-data";
+import { applyTaskChange, untickChanges } from "@/components/shared/shared-data";
 import {
   hasEpisode,
   libraryStats,
@@ -19,6 +19,46 @@ import {
   type TaskFilters,
   type TaskList,
 } from "@/lib/task-types";
+
+test("Undo puts tasks ticked off back in their places, a repeating one with its due date", () => {
+  const day = "2026-12-22";
+  const task = (id: string, fields: Partial<Task> = {}): Task => ({
+    id,
+    listId: "shop",
+    title: id,
+    notes: "",
+    dueDate: null,
+    assigneeId: null,
+    assigneeIds: [],
+    isComplete: false,
+    repeat: null,
+    ...fields,
+  });
+  const rent = task("rent", { dueDate: "2027-01-01", repeat: "monthly" });
+  const before: TaskList[] = [
+    { id: "shop", name: "Shop", tasks: [task("a"), task("b"), task("old", { isComplete: true }), task("c"), rent] },
+  ];
+  const ticked = [task("a"), task("b"), rent];
+  const tick = (lists: TaskList[]) =>
+    ticked.reduce(
+      (now, { id }) => applyTaskChange(now, { kind: "updateTask", id, fields: { isComplete: true }, today: day }),
+      lists,
+    );
+  const after = tick(before);
+  expect(after[0].tasks.at(-1)?.dueDate).toBe("2027-02-01");
+  expect(untickChanges(before, ticked, after, day).reduce(applyTaskChange, after)).toEqual(before);
+
+  // The one after them deleted meanwhile, and one added: before the next still here.
+  const changed = applyTaskChange(applyTaskChange(after, { kind: "deleteTask", id: "old" }), {
+    kind: "addTask",
+    task: task("new"),
+  });
+  const undone = untickChanges(before, ticked, changed, day).reduce(applyTaskChange, changed);
+  expect(undone[0].tasks.map((t) => t.id)).toEqual(["a", "b", "c", "rent", "new"]);
+  // Nothing to do for what has gone, or was put back already.
+  expect(untickChanges(before, ticked, before, day)).toEqual([]);
+  expect(untickChanges(before, ticked, [], day)).toEqual([]);
+});
 
 test("task assignment handles several people, clearing everyone, and a queued single assignee", () => {
   const task: Task = {
