@@ -507,9 +507,8 @@ test("For You recommends titles like the ones in the library, leaving out the on
   await page.reload();
   await tab(page, "Discover").click();
   const forYou = section(page, "For You");
-  await expect(forYou).toHaveAccessibleDescription(
-    "Picked from TMDB's recommendations for the titles in your library.",
-  );
+  // Its heading says it: no line under it.
+  await expect(forYou).toHaveAccessibleDescription("");
   const list = grid(forYou, "For You TV shows");
   await expect(list.getByRole("button").first()).toHaveAccessibleName("Lanterns at Dusk, 2019, rated 8.4 out of 10");
   await expect(card(list, "The Quiet Orchard")).toHaveCount(0);

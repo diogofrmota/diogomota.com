@@ -230,7 +230,7 @@ export function Profile({
   if (loading || !profile)
     return (
       <div className={styles.view}>
-        <h1 className={ui.heading}>{own ? "My profile" : "Profile"}</h1>
+        <h1 className={ui.heading}>Profile</h1>
         <p role="status">Loading profile...</p>
       </div>
     );
@@ -261,11 +261,9 @@ export function Profile({
     <div className={styles.view}>
       <header className={styles.profileHeader}>
         <Avatar username={profile.username} name={profile.name} url={profile.avatarUrl} className={styles.avatar} />
-        <h1 className={ui.heading}>{own ? "My profile" : profile.name || `@${profile.username}`}</h1>
-        {own && profile.name && <p className={styles.name}>{profile.name}</p>}
-        <p className={ui.muted}>@{profile.username}</p>
-        <p className={ui.muted}>Visible to accepted friends.</p>
-        {own && <Link href="/account">Edit profile in Account</Link>}
+        {/* Yours as a friend's: the name, then the username (the heading, without a name). */}
+        <h1 className={ui.heading}>{profile.name || `@${profile.username}`}</h1>
+        {profile.name && <p className={ui.muted}>@{profile.username}</p>}
       </header>
       <dl className={styles.stats} aria-label="Statistics">
         {numbers.map(([label, value]) => (

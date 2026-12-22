@@ -11,20 +11,27 @@ const e2eBuild = process.env.E2E_PRODUCTION === "1" && !!process.env.E2E_RUN_ID;
 // Open Library's covers, which redirect to archive.org and its servers. Only in
 // production builds (next dev evaluates code), which the e2e tests run under,
 // failing on any violation (e2e/fixtures.ts).
-const contentSecurityPolicy = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' blob: data: https://image.tmdb.org https://covers.openlibrary.org https://archive.org https://*.archive.org",
-  "font-src 'self'",
-  "connect-src 'self'",
-  "worker-src 'self'",
-  "manifest-src 'self'",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-].join("; ");
+const imageHosts = "https://image.tmdb.org https://covers.openlibrary.org https://archive.org https://*.archive.org";
+const policy = (connect: string) =>
+  [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline'",
+    `img-src 'self' blob: data: ${imageHosts}`,
+    "font-src 'self'",
+    `connect-src ${connect}`,
+    "worker-src 'self'",
+    "manifest-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join("; ");
+const contentSecurityPolicy = policy("'self'");
+// The service worker's policy is the one its script came with, and it fetches
+// the posters and covers it keeps (public/sw.js), so it may connect to their
+// hosts too. Pages still can't.
+const serviceWorkerPolicy = policy(`'self' ${imageHosts}`);
 
 const nextConfig: NextConfig = {
   experimental: {
@@ -42,7 +49,11 @@ const nextConfig: NextConfig = {
   output: "standalone",
   headers() {
     if (process.env.NODE_ENV !== "production") return [];
-    return [{ source: "/:path*", headers: [{ key: "Content-Security-Policy", value: contentSecurityPolicy }] }];
+    // The last that matches a path wins (Next.js's headers()): /sw.js's own.
+    return [
+      { source: "/:path*", headers: [{ key: "Content-Security-Policy", value: contentSecurityPolicy }] },
+      { source: "/sw.js", headers: [{ key: "Content-Security-Policy", value: serviceWorkerPolicy }] },
+    ];
   },
   // The apps were at /apps until home became them (docs/decisions/0014): old
   // links, bookmarks and emails land on home, with their query (?next=,

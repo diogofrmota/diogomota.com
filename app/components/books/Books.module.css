@@ -81,15 +81,11 @@ span.blankCover {
   margin-top: 0.75rem;
 }
 
-/* Edit details and Remove from shelves, apart at the end of the panel. */
-.bookActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-.bookActions svg {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
+/* Remove, under the shelf in a book's panel: the whole row, as Shows has
+   Favourite beside it. (div.: over Shows' .libraryActions, whichever
+   stylesheet comes first.) */
+div.shelfActions {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* Search's way to a book Open Library doesn't have. */

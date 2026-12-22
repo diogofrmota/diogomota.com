@@ -30,10 +30,6 @@
   height: 80px;
   font-size: var(--text-2xl);
 }
-.name {
-  font-size: var(--text-lg);
-  font-weight: var(--weight-semibold);
-}
 .section {
   display: grid;
   gap: var(--space-6);

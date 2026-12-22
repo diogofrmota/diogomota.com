@@ -174,7 +174,7 @@ test("Trackers' profile shares planned shows, shelves, stats and progress only w
     await expect(page).toHaveURL(`/shows/profile/${friend.id}`);
     await appTab(page, "Shows", "Profile").click();
     await expect(page).toHaveURL("/shows/profile");
-    await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: me.name, level: 1 })).toBeVisible();
     await page.goto("/social");
     await expect(page).toHaveURL("/shows/profile");
 
@@ -189,7 +189,7 @@ test("Trackers' profile shares planned shows, shelves, stats and progress only w
     await expect(page.getByRole("region", { name: "Up next", exact: true })).toContainText("The Quiet Orchard");
     await appTab(page, "Books", "Profile").click();
     await expect(page).toHaveURL("/books/profile");
-    await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: me.name, level: 1 })).toBeVisible();
     // Profiles are never kept for offline use.
     expect(await page.evaluate(() => Object.values(localStorage).some((value) => value.includes("Reading now")))).toBe(
       false,

@@ -14,11 +14,13 @@ export { expect };
 
 // No test reaches TMDB. The app's server talks to a fake TMDB (lib/tmdb-mock.ts)
 // when test hooks are on; the posters, which browsers load from TMDB's image
-// server, are drawn here instead. Call this for contexts made with newContext().
+// server, are drawn here instead (with TMDB's CORS header, which the service
+// worker needs to keep them: public/sw.js). Call this for contexts made with newContext().
 export async function fakeTmdbImages(context: BrowserContext) {
   await context.route("https://image.tmdb.org/**", (route) =>
     route.fulfill({
       contentType: "image/svg+xml",
+      headers: { "Access-Control-Allow-Origin": "*" },
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="342" height="513"><rect width="342" height="513" fill="#4b6584"/></svg>',
     }),
   );

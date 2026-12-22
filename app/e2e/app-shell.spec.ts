@@ -9,6 +9,7 @@ import {
   saveTheme,
   signUp,
   test,
+  type TestUser,
 } from "./fixtures";
 
 // The tabs, of the apps with views of their own. Shows (Movies and TV Shows)
@@ -31,8 +32,8 @@ const sharedApps = [
 /** A view's URL: the app's own path for its first view, the view under it for the others. */
 const viewUrl = (app: (typeof appViews)[number], view: string) =>
   view === app.views[0] ? app.path : `${app.path}/${view.toLowerCase()}`;
-/** A view's heading: its tab's name, but your own profile is "My profile". */
-const headingOf = (view: string) => (view === "Profile" ? "My profile" : view);
+/** A view's heading: its tab's name, but your own profile is your name. */
+const headingOf = (view: string, user: TestUser) => (view === "Profile" ? user.name : view);
 
 /** The top bar: ‹ Home, the app's name and Account; the app's tabs are in it too. */
 const topBar = (page: Page) => page.getByRole("banner");
@@ -72,7 +73,7 @@ async function expectNoHorizontalScroll(page: Page) {
 test("each app's tabs switch views, each at its own URL, without loading a page, in a header that stays at the top; ‹ Home goes to / @smoke", async ({
   page,
 }) => {
-  await openApp(page, "/calendar");
+  const user = await openApp(page, "/calendar");
   // Shared's apps, one view each: Shared in the top bar, the group's settings beside ‹ Home, and its apps as
   // tabs, links to their pages.
   for (const app of sharedApps) {
@@ -131,7 +132,7 @@ test("each app's tabs switch views, each at its own URL, without loading a page,
 
     for (const view of [...app.views.slice(1), app.views[0]]) {
       await tab(page, app.name, view).click();
-      await expect(viewHeading(page)).toHaveText(headingOf(view));
+      await expect(viewHeading(page)).toHaveText(headingOf(view, user));
       await expect(tab(page, app.name, view)).toHaveAttribute("aria-current", "page");
       await expect(nav.locator("[aria-current]")).toHaveCount(1);
       await expect(page).toHaveURL(viewUrl(app, view));
@@ -200,20 +201,20 @@ test("back and forward move between views, and out of the app to home", async ({
 });
 
 test("a reload keeps the view (it's in the URL), and back still works after it", async ({ page }) => {
-  await openApp(page, "/books");
+  const user = await openApp(page, "/books");
   await tab(page, "Books", "Discover").click();
   await tab(page, "Books", "Profile").click();
-  await expect(viewHeading(page)).toHaveText("My profile");
+  await expect(viewHeading(page)).toHaveText(user.name);
 
   await page.reload();
-  await expect(viewHeading(page)).toHaveText("My profile");
+  await expect(viewHeading(page)).toHaveText(user.name);
   await expect(tab(page, "Books", "Profile")).toHaveAttribute("aria-current", "page");
   await page.goBack();
   await expect(viewHeading(page)).toHaveText("Discover");
   await expect(page).toHaveURL("/books/discover");
   // A view's URL opens it, and one that isn't a view is a 404.
   await page.goto("/books/profile");
-  await expect(viewHeading(page)).toHaveText("My profile");
+  await expect(viewHeading(page)).toHaveText(user.name);
   expect((await page.goto("/books/watchlist"))!.status()).toBe(404);
 });
 

@@ -21,7 +21,7 @@ import { Library } from "./Library";
 const catalogIdPattern = /^OL\d+W$/;
 
 // The panels, as Shows': the top one shows. Their ids:
-// "book:<id>", "work:OL…W", "actions:<id>", "new" and "edit:<id>".
+// "book:<id>", "work:OL…W", "actions:<id>" and "new".
 function Panels() {
   const { panels, closePanel } = useAppView();
   const { undo } = useShelves();
@@ -34,7 +34,6 @@ function Panels() {
       {kind === "work" && catalogIdPattern.test(id) && <BookDialog key={top} catalogId={id} onClose={closePanel} />}
       {kind === "actions" && <BookActions key={top} id={id} />}
       {kind === "new" && <BookForm key={top} />}
-      {kind === "edit" && <BookForm key={top} id={id} />}
       <UndoToast undo={undo} />
     </>
   );

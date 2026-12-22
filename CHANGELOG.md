@@ -4,6 +4,12 @@ Each deploy publishes a GitHub Release (`vX.Y.Z`) listing its commits (`.github/
 
 ## Unreleased
 
+- **Posters and covers are kept on the device.** The service worker keeps TMDB's posters and Open Library's covers once fetched (the latest 800, deleted on logout), so the library's posters show at once on every visit, and offline, instead of being loaded again; Open Library's covers came through a redirect that was never cached and expired within hours. `/sw.js` has its own Content-Security-Policy, which lets the worker connect to those image hosts (pages still can't).
+
+- **A book's panel works as a title's in Shows.** Remove is under the shelf, as Remove is under a title's status; once removed, Add to your shelves shows at once, saying so with Undo. Edit details is gone, and so is the form behind it. The facts say the year alone: `1965 · 400 pages`, not First published 1965. Books' Library has no search, as Shows' has none. Show all is centered under its grid in all of Trackers' libraries.
+
+- **Trackers' profile and Discover say less.** Your profile's heading is your name (a friend's already was), without My profile, Visible to accepted friends or Edit profile in Account. For You in Discover has no line under its heading.
+
 - **A week in the calendar, and calendars to show or hide** ([docs/decisions/0028](docs/decisions/0028-week-view-layers-board-and-quick-add.md)). Calendar has **Week** again, beside Month and Agenda, on screens wider than a phone: the hours of seven days, events side by side where they overlap, all-day ones in a row on top, a line at the time now, and a click on an empty half hour starts an event there. The view picked last opens next time. On a computer a sidebar has a small month (dots on busy days; a click goes to the day) and the group's calendars, one per person, Together and Benfica's games (dashed, with a ball), each with a tick to hide it in every view; smaller screens open them from the month's or week's name.
 
 - **A pocket calendar on a phone.** The agenda has the week's days in a strip over it, a line at the time now, and "Now" or "in 2h" on the next event. A + writes an event in words: "Dinner with Rita fri 8pm" shows Friday, 20:00 – 21:00 and who, says whether you're free then, and adds it; **More options** opens the full form, filled in.

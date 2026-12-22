@@ -13,8 +13,13 @@
 // - The icons and the logos, whose names stay the same when they change: from
 //   this cache at once, and fetched again behind it each time, so a new one
 //   shows from the next time the page is opened (stale-while-revalidate).
+// - Posters and covers (TMDB's, and Open Library's, which redirect to
+//   archive.org and expire within hours there): from a cache of their own once
+//   fetched, as an image's address there never shows another image. So the
+//   libraries' posters show at once each time, offline too, instead of being
+//   fetched again. The latest maxPosters are kept.
 // - Everything else, the APIs too, goes to the network as usual.
-// Logging out deletes the cache (clearOfflineData). v3: For Couples' apps
+// Logging out deletes the caches (clearOfflineData). v3: For Couples' apps
 // moved (/shared to /calendar, /tasks and /couples), so the pages kept at
 // their old addresses go with the old cache. v4: the site's new icon, so phones
 // that kept the old one (the icons are kept once fetched) fetch it again. v5:
@@ -26,7 +31,12 @@ const cacheName = "diogomota-offline-v5";
 const appPages = /^\/((calendar|tasks|couples|movies|shows|recipes|fitness)(\/|$)|books(?:\/(?:library|discover|profile))?\/?$|$)/;
 const builtFiles = /^\/_next\/static\//;
 const images = /^\/(icons|logos)\//;
+const postersCacheName = "diogomota-posters-v1";
+const posterHosts = new Set(["image.tmdb.org", "covers.openlibrary.org"]);
+const maxPosters = 800;
 let generation = 0;
+let postersKept = 0;
+let trimming = false;
 const writes = new Set();
 const unavailable = () => new Response(
   '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>View unavailable offline</title><main><h1>This view is not available offline.</h1><p>Reconnect to open it, then it can be kept on this device.</p></main></html>',
@@ -43,14 +53,49 @@ self.addEventListener("message", (event) => {
   })());
 });
 
-function keep(event, key, response, started) {
+function keep(event, key, response, started, name = cacheName) {
   const write = (async () => {
     if (started !== generation) return;
-    const cache = await caches.open(cacheName);
+    const cache = await caches.open(name);
     if (started === generation) await cache.put(key, response);
   })();
   writes.add(write);
   event.waitUntil(write.finally(() => writes.delete(write)));
+  return write;
+}
+
+// Past maxPosters, the ones kept longest go (a cache lists its entries in the
+// order they were put). Checked every 50 posters kept, not on each one.
+async function trimPosters() {
+  if (trimming) return;
+  trimming = true;
+  try {
+    const cache = await caches.open(postersCacheName);
+    const keys = await cache.keys();
+    await Promise.all(keys.slice(0, Math.max(0, keys.length - maxPosters)).map((key) => cache.delete(key)));
+  } finally {
+    trimming = false;
+  }
+}
+
+async function poster(event, request, started) {
+  const cache = await caches.open(postersCacheName);
+  const cached = await cache.match(request.url);
+  if (cached) return cached;
+  // With CORS (both send Access-Control-Allow-Origin: *), the copy kept is the
+  // image itself rather than an opaque response, which browsers count as
+  // megabytes against the site's storage. If CORS fails, as the page asked.
+  let response;
+  try {
+    response = await fetch(request.url, { mode: "cors", credentials: "omit" });
+  } catch {
+    return fetch(request);
+  }
+  if (response.ok && response.type === "cors") {
+    const write = keep(event, request.url, response.clone(), started, postersCacheName);
+    if (++postersKept % 50 === 0) event.waitUntil(write.then(trimPosters).catch(() => {}));
+  }
+  return response;
 }
 
 self.addEventListener("install", () => self.skipWaiting());
@@ -59,7 +104,13 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((key) => key.startsWith("diogomota-") && key !== cacheName).map((key) => caches.delete(key))))
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key.startsWith("diogomota-") && key !== cacheName && key !== postersCacheName)
+            .map((key) => caches.delete(key)),
+        ),
+      )
       .then(() => self.clients.claim()),
   );
 });
@@ -69,6 +120,10 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   const started = generation;
+  if (posterHosts.has(url.hostname) && request.destination === "image") {
+    event.respondWith(poster(event, request, started));
+    return;
+  }
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === "navigate" && appPages.test(url.pathname)) {

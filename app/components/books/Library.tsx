@@ -1,6 +1,5 @@
 "use client";
 import { useId, useState } from "react";
-import { SearchIcon } from "@/components/common/icons";
 import { Alert, Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { collapsedCount } from "@/components/shows/LibraryGrid";
@@ -14,9 +13,6 @@ import styles from "./Books.module.css";
 
 // The shelves, in this order: what is being read first.
 const shelfOrder: readonly Shelf[] = ["currently-reading", "want-to-read", "finished"];
-
-/** Past this many books, the Library has a search. */
-const manyBooks = 6;
 
 function DiscoverLink({ children }: { children: React.ReactNode }) {
   const { setView } = useAppView();
@@ -42,7 +38,7 @@ function Empty({ shelf }: { shelf: Shelf }) {
 }
 
 /** A shelf: its heading and count, then whole rows of covers until Show all (as Shows' LibrarySection). */
-function ShelfSection({ shelf, books, search }: { shelf: Shelf; books: readonly Book[] | null; search: string }) {
+function ShelfSection({ shelf, books }: { shelf: Shelf; books: readonly Book[] | null }) {
   const id = useId();
   const heading = shelfLabels[shelf];
   const [expanded, setExpanded] = useState(false);
@@ -61,7 +57,9 @@ function ShelfSection({ shelf, books, search }: { shelf: Shelf; books: readonly 
       {!books ? (
         <SkeletonGrid count={6} label={`Loading your ${heading} books…`} />
       ) : !books.length ? (
-        <p className={shows.empty}>{search ? `No books in ${heading} match “${search}”.` : <Empty shelf={shelf} />}</p>
+        <p className={shows.empty}>
+          <Empty shelf={shelf} />
+        </p>
       ) : (
         <>
           <ul ref={gridRef} className={shows.grid} aria-label={heading}>
@@ -107,14 +105,9 @@ function Welcome() {
   );
 }
 
-/** Library: Currently Reading, Want to Read and Finished, with a search once there are many books. */
+/** Library: Currently Reading, Want to Read and Finished (as Shows' Library, without a search). */
 export function Library() {
   const { books, loadError, reload } = useShelves();
-  const [search, setSearch] = useState("");
-  const controls = (books?.length ?? 0) > manyBooks;
-  const query = controls ? search.trim().toLocaleLowerCase() : "";
-  const matching =
-    books?.filter((book) => !query || `${book.title} ${book.author}`.toLocaleLowerCase().includes(query)) ?? null;
   return (
     <div className={`${shows.view} ${styles.library}`}>
       {/* The Library tab shows which view this is. */}
@@ -128,34 +121,10 @@ export function Library() {
       {books?.length === 0 ? (
         <Welcome />
       ) : (
-        <>
-          {controls && (
-            <div className={shows.libraryTop}>
-              <div className={shows.libraryControls}>
-                <label className={shows.librarySearch}>
-                  <span className={ui.srOnly}>Search your books</span>
-                  <SearchIcon />
-                  <input
-                    type="search"
-                    value={search}
-                    placeholder="Search your books"
-                    autoComplete="off"
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                </label>
-              </div>
-            </div>
-          )}
-          {(!loadError || books) &&
-            shelfOrder.map((shelf) => (
-              <ShelfSection
-                key={shelf}
-                shelf={shelf}
-                books={matching && matching.filter((book) => book.shelf === shelf)}
-                search={query ? search.trim() : ""}
-              />
-            ))}
-        </>
+        (!loadError || books) &&
+        shelfOrder.map((shelf) => (
+          <ShelfSection key={shelf} shelf={shelf} books={books && books.filter((book) => book.shelf === shelf)} />
+        ))
       )}
     </div>
   );

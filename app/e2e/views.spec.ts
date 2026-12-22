@@ -51,10 +51,6 @@ test("Books shelves and panels @smoke", async ({ page }) => {
   const panel = page.getByRole("dialog", { name: "A book with a long title for a narrow shelf" });
   await expect(panel.getByRole("group", { name: "Shelf" })).toBeVisible();
   await checkView(page, "Books book panel");
-  await panel.getByRole("button", { name: "Edit details" }).click();
-  await checkView(page, "Books edit details");
-  await page.goBack();
-  await expect(panel).toBeVisible();
   await page.goBack();
   await expect(panel).toBeHidden();
 
@@ -375,7 +371,7 @@ test("Shows: every view and dialog, each closed with Back @smoke", async ({ page
   await expect(page.getByRole("main")).toContainText("A friend's current book");
   await checkView(page, "Books friend's profile");
   await page.getByRole("navigation", { name: "Books", exact: true }).getByRole("button", { name: "Profile" }).click();
-  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: me.name, level: 1 })).toBeVisible();
   await checkView(page, "Books Profile");
   await friend.context.close();
   await asker.context.close();

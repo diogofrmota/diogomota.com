@@ -1,13 +1,12 @@
 "use client";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Dialog } from "@/components/common/Dialog";
-import { CloseIcon, PencilIcon } from "@/components/common/icons";
+import { CloseIcon, TrashIcon } from "@/components/common/icons";
 import { Spinner } from "@/components/common/Spinner";
 import { Alert, Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import shows from "@/components/shows/Shows.module.css";
 import { Overview } from "@/components/shows/TitleDialog";
-import { useAppView } from "@/hooks/useAppView";
 import {
   progressPercent,
   shareRead,
@@ -99,7 +98,7 @@ function ReadingProgress({ book }: { book: Book }) {
         <p className={shows.progressNote}>
           {book.totalPages !== null
             ? `${book.pagesRead} of ${book.totalPages} pages read. The last page moves it to Finished.`
-            : "Add its number of pages (Edit details) to see how far you are."}
+            : "Its number of pages isn’t known, so only the pages read show."}
         </p>
         <PagesForm key={book.pagesRead} book={book} />
       </div>
@@ -107,8 +106,20 @@ function ReadingProgress({ book }: { book: Book }) {
   );
 }
 
-/** Want to Read, Reading and Finished as three tiles, for a catalogue book not on a shelf (as Add to Library in Shows). */
-function AddToShelves({ book, firstRef }: { book: CatalogBook | undefined; firstRef: React.Ref<HTMLButtonElement> }) {
+/**
+ * Want to Read, Reading and Finished as three tiles, for a catalogue book not on
+ * a shelf (as Add to Library in Shows). Just removed, it says so first, with
+ * the Undo (`removed`).
+ */
+function AddToShelves({
+  book,
+  firstRef,
+  removed,
+}: {
+  book: CatalogBook | undefined;
+  firstRef: React.Ref<HTMLButtonElement>;
+  removed?: React.ReactNode;
+}) {
   const id = useId();
   const { add } = useShelves();
   const [adding, setAdding] = useState<Shelf | null>(null);
@@ -126,6 +137,7 @@ function AddToShelves({ book, firstRef }: { book: CatalogBook | undefined; first
   }
   return (
     <div className={shows.addGroup} role="group" aria-labelledby={id}>
+      {removed}
       <h3 id={id}>Add to your shelves</h3>
       <div className={shows.addButtons}>
         {shelves.map((shelf, i) => {
@@ -179,11 +191,12 @@ function NotFound({ onClose }: { onClose: () => void }) {
 /**
  * A book's panel ("book:<id>" for one on the shelves, "work:OL…W" for one from
  * the catalogue), laid out as Shows' title panel over a blurred copy of its
- * cover. On one side the cover, the title, the author and its facts, then its
- * shelf (Want to Read | Reading | Finished); on the other, a book being read's
- * progress first, the description from Open Library, Add to your shelves (not
- * on one yet), then Edit details and Remove from shelves. Removed, the panel
- * stays, saying so with Undo (as the app's Undo message does once it's closed).
+ * cover, and working as it does. On one side the cover, the title, the author
+ * and its facts, then, for a book on the shelves, its shelf (Want to Read |
+ * Reading | Finished) and Remove under it; on the other, a book being read's
+ * progress first, the description from Open Library, then Add to your shelves
+ * (not on one yet). Removed, the panel stays, saying so with Undo (as the
+ * app's Undo message does once it's closed) over Add to your shelves.
  */
 export function BookDialog({
   bookId,
@@ -196,7 +209,6 @@ export function BookDialog({
 }) {
   const headingId = useId();
   const descriptionId = useId();
-  const { openPanel } = useAppView();
   const { byId, byCatalogId, change, remove, undo } = useShelves();
   const [removed, setRemoved] = useState<Book | null>(null);
   const undoButton = useRef<HTMLButtonElement>(null);
@@ -206,20 +218,29 @@ export function BookDialog({
   // Removed here, and not back: still shown, with Undo until its Undo has gone.
   const gone = removed && !book ? removed : null;
   const canUndo = !!gone && undo.pending?.id === gone.id;
-  // The focused Remove button is gone: on to Undo.
+  // The focused Remove button is gone: on to adding it again (as in Shows), or to Undo.
   useEffect(() => {
-    if (removed) (undoButton.current ?? firstAdd.current)?.focus();
+    if (removed) (firstAdd.current ?? undoButton.current)?.focus();
   }, [removed]);
   const workId = (book ?? gone)?.catalogId ?? catalogId ?? null;
   const work = useCatalogBook(workId);
-  const catalog = work.data ?? (workId ? seenCatalogBook(workId) : undefined);
+  // Not loaded (offline), the book just removed stands for the catalogue's, to be added back.
+  const catalog = work.data ?? (workId ? seenCatalogBook(workId) : undefined) ?? gone ?? undefined;
   const shown = book ?? gone ?? catalog;
   if (bookId && !book && !gone) return <NotFound onClose={onClose} />;
 
   const totalPages = shown?.totalPages ?? null;
-  const facts = [work.data?.year && `First published ${work.data.year}`, totalPages && `${totalPages} pages`]
-    .filter(Boolean)
-    .join(" · ");
+  const facts = [work.data?.year, totalPages && `${totalPages} pages`].filter(Boolean).join(" · ");
+  const removedNotice = gone && (
+    <p role="status" className={shows.removedNotice}>
+      Removed from your shelves.
+      {canUndo && (
+        <Button ref={undoButton} variant="quiet" onClick={undo.undo}>
+          Undo
+        </Button>
+      )}
+    </p>
+  );
   return (
     <Dialog className={`${shows.dialog} ${shows.titleDialog}`} aria-labelledby={headingId} onClose={onClose}>
       <div className={shows.dialogBody}>
@@ -256,20 +277,26 @@ export function BookDialog({
                 </p>
                 <ChangeError className={shows.changeError} />
                 <ShelfPicker icons shelf={book.shelf} onChange={(shelf) => change(book, { shelf })} />
+                <div className={`${shows.libraryActions} ${styles.shelfActions}`}>
+                  <button
+                    type="button"
+                    className={shows.removeButton}
+                    onClick={() => {
+                      remove(book);
+                      setRemoved(book);
+                    }}
+                  >
+                    <TrashIcon />
+                    Remove
+                    <span className={ui.srOnly}> from shelves</span>
+                  </button>
+                </div>
               </section>
             )}
           </div>
           <div className={shows.titleMain}>
-            {gone && (
-              <p role="status" className={shows.removedNotice}>
-                Removed from your shelves.
-                {canUndo && (
-                  <Button ref={undoButton} variant="quiet" onClick={undo.undo}>
-                    Undo
-                  </Button>
-                )}
-              </p>
-            )}
+            {/* A book of one's own (not Open Library's) has no Add to your shelves to say it in. */}
+            {!workId && removedNotice}
             {book?.shelf === "currently-reading" && <ReadingProgress book={book} />}
             {workId && (
               <section className={shows.synopsis} aria-labelledby={descriptionId}>
@@ -293,24 +320,7 @@ export function BookDialog({
                 )}
               </section>
             )}
-            {!book && !canUndo && workId && <AddToShelves book={catalog} firstRef={firstAdd} />}
-            {book && (
-              <div className={`${shows.removeArea} ${styles.bookActions}`}>
-                <Button onClick={() => openPanel(`edit:${book.id}`)}>
-                  <PencilIcon />
-                  Edit details
-                </Button>
-                <Button
-                  variant="remove"
-                  onClick={() => {
-                    remove(book);
-                    setRemoved(book);
-                  }}
-                >
-                  Remove from shelves
-                </Button>
-              </div>
-            )}
+            {!book && workId && <AddToShelves book={catalog} firstRef={firstAdd} removed={removedNotice} />}
             {workId && <OpenLibraryAttribution catalogId={workId} />}
           </div>
         </div>

@@ -62,7 +62,9 @@ test("Discover: lists, retry, a book put on a shelf from its cover, and its pane
   await expect(page).toHaveURL("/books/discover?p=work%3AOL893415W");
   const panel = page.getByRole("dialog", { name: "Dune" });
   await expect(panel).toContainText("Frank Herbert");
-  await expect(panel).toContainText("First published 1965 · 400 pages");
+  // The year it was first published, alone (as a title's in Shows).
+  await expect(panel).toContainText("1965 · 400 pages");
+  await expect(panel).not.toContainText("First published");
   await expect(panel).toContainText("Fiction · Science fiction");
   await expect(panel.getByRole("region", { name: "Description" })).toContainText("Set on the desert planet Arrakis.");
   const shelf = panel.getByRole("group", { name: "Shelf" });
@@ -78,7 +80,22 @@ test("Discover: lists, retry, a book put on a shelf from its cover, and its pane
   expect((await saved).ok()).toBe(true);
   await page.reload();
   await expect(page.getByRole("dialog", { name: "Dune" })).toContainText("50 of 400 pages read");
-  await page.getByRole("dialog", { name: "Dune" }).getByRole("button", { name: "Close", exact: true }).click();
+  // Removed, as a title in Shows: Add to your shelves at once, focused, saying so with Undo, which puts it back as it was.
+  const again = page.getByRole("dialog", { name: "Dune" });
+  await again
+    .getByRole("region", { name: "Your shelves" })
+    .getByRole("button", { name: "Remove from shelves" })
+    .click();
+  const addAgain = again.getByRole("group", { name: "Add to your shelves" });
+  await expect(addAgain.getByRole("status")).toContainText("Removed from your shelves.");
+  await expect(addAgain.getByRole("button", { name: "Want to Read" })).toBeFocused();
+  await addAgain.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(again.getByRole("group", { name: "Shelf" }).getByRole("button", { name: "Reading" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(again).toContainText("50 of 400 pages read");
+  await again.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page).toHaveURL("/books/discover");
 
   await page.setViewportSize({ width: 375, height: 812 });
@@ -90,9 +107,7 @@ test("Discover: lists, retry, a book put on a shelf from its cover, and its pane
   expect((await page.request.get("/api/books/discover?list=invalid")).status()).toBe(400);
 });
 
-test("a book added yourself: its pages from quick actions, finished, edited, removed and back with Undo", async ({
-  page,
-}) => {
+test("a book added yourself: its pages from quick actions, finished, removed and back with Undo", async ({ page }) => {
   await openBooks(page);
   // Nothing yet: where to find books.
   await expect(page.getByRole("heading", { name: "Start by discovering books!" })).toBeVisible();
@@ -141,15 +156,14 @@ test("a book added yourself: its pages from quick actions, finished, edited, rem
   await expect(card(finished, "A reading journey")).toBeVisible();
   await expect(reading).toContainText("You’re not reading anything yet");
 
-  // Its panel: Edit details, over it.
+  // Its panel, as a title's in Shows: its shelf with Remove under it, and nothing to edit.
   await card(finished, "A reading journey").click();
-  await page.getByRole("dialog", { name: "A reading journey" }).getByRole("button", { name: "Edit details" }).click();
-  const edit = page.getByRole("dialog", { name: "Edit details" });
-  await edit.getByLabel("Title").fill("A longer reading journey");
-  await edit.getByLabel(/^Number of pages/).fill("250");
-  await edit.getByRole("button", { name: "Save", exact: true }).click();
-  const panel = page.getByRole("dialog", { name: "A longer reading journey" });
-  await expect(panel).toContainText("250 pages");
+  const panel = page.getByRole("dialog", { name: "A reading journey" });
+  await expect(panel).toContainText("200 pages");
+  await expect(panel.getByRole("button", { name: "Edit details" })).toHaveCount(0);
+  await expect(
+    panel.getByRole("region", { name: "Your shelves" }).getByRole("button", { name: "Remove from shelves" }),
+  ).toBeVisible();
 
   // Remove from shelves: the panel says so, with Undo.
   await panel.getByRole("button", { name: "Remove from shelves" }).click();
@@ -157,26 +171,26 @@ test("a book added yourself: its pages from quick actions, finished, edited, rem
   await panel.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(panel.getByRole("group", { name: "Shelf" })).toBeVisible();
   await panel.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(card(finished, "A longer reading journey")).toBeVisible();
+  await expect(card(finished, "A reading journey")).toBeVisible();
   // Each change was shown at once, and the server has them all, in order.
   const exported = async () => (await page.request.get("/api/account/export")).json();
   await expect
     .poll(async () => (await exported()).books)
     .toEqual([
       expect.objectContaining({
-        title: "A longer reading journey",
-        totalPages: 250,
-        pagesRead: 250,
+        title: "A reading journey",
+        totalPages: 200,
+        pagesRead: 200,
         shelf: "finished",
       }),
     ]);
   expect(await exported()).not.toHaveProperty("benfica");
 
   // Removed again and the panel closed: the app's message has the Undo, then it's gone for good.
-  await card(finished, "A longer reading journey").click();
+  await card(finished, "A reading journey").click();
   await panel.getByRole("button", { name: "Remove from shelves" }).click();
   await panel.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Removed “A longer reading journey”" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Removed “A reading journey”" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Start by discovering books!" })).toBeVisible();
   await expect.poll(async () => (await (await page.request.get("/api/books")).json()).data).toEqual([]);
 });

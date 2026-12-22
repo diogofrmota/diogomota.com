@@ -14,7 +14,6 @@ import styles from "./Shows.module.css";
 // A line under the heading, for the sections whose heading doesn't say it all.
 const notes: Partial<Record<DiscoverSection, string>> = {
   recommended: "What your friends sent you. Add one, and it moves to your library.",
-  "for-you": "Picked from TMDB's recommendations for the titles in your library.",
   upcoming: "In cinemas soon.",
 };
 
