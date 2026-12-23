@@ -1,6 +1,6 @@
 # 0027 — Shared's apps are each other's tabs; one profile for all of Trackers
 
-**Decided:** 2026-12-14, unreleased. Replaces Shared's page of blocks in [0025](0025-three-apps-on-home.md) (home's three apps stay as they were). Shared is called Planner since [0029](0029-shared-is-planner.md), which also moves its gear to the right of the top bar and its settings to `/planner/settings`.
+**Decided:** 2026-12-14, v2.0.20. Replaces Shared's page of blocks in [0025](0025-three-apps-on-home.md) (home's three apps stay as they were). Shared is called Planner since [0029](0029-shared-is-planner.md), which also moves its gear to the right of the top bar and its settings to `/planner/settings`.
 
 ## What
 
@@ -24,3 +24,5 @@ A profile split by type showed half of a person in each tab, and grids of every 
 - The profile no longer has a Show all grid: a long row is scrolled sideways.
 
 **Update, 2026-12-22:** what is waiting isn't only on home's icon any more. A count that opened Calendar and wasn't said anywhere in Planner sent people through their lists to find it. The Tasks tab has it too, and each list's chip how many of its own are due (`dueTasks`, `lib/task-types.ts`, the rule home's SQL has). Calendar loads the tasks for it, one more request. Recipes, whose data is apart, shows the number its page was rendered with, so a task ticked off a moment before may still be counted there until the next page.
+
+**Revised, 2026-12-23:** the settings of the group are joined by a bell ([0030](0030-groups-and-notifications.md)), `SharedNav` is `PlannerNav`, and what the tabs at the bottom mean is settled in [0033](0033-names-and-places-are-frozen.md).

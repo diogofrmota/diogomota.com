@@ -1,6 +1,6 @@
 # 0014 — Home is the apps
 
-**Decided:** unreleased (after v1.2.0), 2026-11-14, from a UX review. Logged out, changed by [0016](0016-the-front-page-is-a-website.md): the front page is a website, and `/about` is in its look.
+**Decided:** v1.2.4, 2026-11-14, from a UX review. Logged out, changed by [0016](0016-the-front-page-is-a-website.md): the front page is a website, and `/about` is in its look.
 
 **Why:** `diogomota.com/` was a personal intro with one button, Check Apps, and everyone who came for the apps had to pass through it: friends opening a link, the installed app (which started on `/apps`), anyone sent to log in. The apps are what the site is for, so they are the front door, and the intro is one page further.
 
@@ -17,3 +17,5 @@
 **Update, 2026-11-21:** logged in, home is the user's profile (picture, name, "(@username)", Account settings) over the apps in three folders, For Couples, Trackers and Health, each opening in a popup ([0023](0023-folders-and-a-group-for-couples.md)). The Account icon is gone; the badges are on the folders, added up, and on the apps in them.
 
 **Update, 2026-11-22:** Home (later Apps) is no longer a tab: ‹ Home is on the left of a top bar in the apps and the pages around them ([0024](0024-a-top-bar-with-home.md)).
+
+**Revised, 2026-12-23:** home also has Today, under the apps: the events still to come, the tasks due and the next episodes, from all of the user's groups, as the counts on the icons are. Only what is for them, and a few of each.

@@ -1,6 +1,6 @@
 # 0017 — Recipes, the third app: each user's own
 
-**Decided:** unreleased (after v1.2.0), 2026-11-16, from `new_apps.md`.
+**Decided:** v1.2.8, 2026-11-16, from `new_apps.md`.
 
 **Why:** A place to keep the recipes worth cooking again, with what makes one useful in the kitchen and the shop: its ingredients and steps, photos, where it came from, tags and a search, servings scaled, a shopping list made from it, and favourites. The other apps are about sharing; recipes are mostly one person's, so this one is private, and simple because of it.
 
@@ -17,3 +17,10 @@
 **Costs:** amounts are only as good as what can be read from the text: no unit conversion (3 tsp don't become 1 tbsp), and an amount in words ("two eggs") isn't scaled. Photos add disk on the VPS (a few hundred KB each) and to the backups, and the offsite backup has only the dumps, so lost photos would have to be added again. Nothing is shared: a couple who cook together each keep their own recipes (sharing a recipe, or the shopping list with a Shared space, would be a later decision).
 
 **Update, 2026-11-21:** Recipes is no longer each user's own: it is the group's, in For Couples, and both of its people see and change its recipes, photos and one shopping list ([0023](0023-folders-and-a-group-for-couples.md), migration 029). Without a group, Recipes offers one; recipes kept before come into the group on creating or joining it.
+
+**Revised, 2026-12-23:** the shopping list and favourites are gone, code included. Ingredients go to an ordinary task list instead, so there is one place for things to buy. Also:
+
+- **Two people editing one recipe** both keep their changes: an edit says what its fields were, and the lines are merged. A clash changes nothing, and shows the other version beside what was typed. Amounts and servings are never mixed from two people.
+- **Import from a link** reads only the recipe data sites publish for search engines, not the page's text or its photo. Addresses people type are only ever fetched through `lib/safe-fetch.ts`, which refuses private networks.
+- **Deleted recipes** stay in a bin for 30 days. The previous release would show them as not deleted.
+- **A limit** of 2,000 recipes and 1,000 photos in a group, so one can't fill the disk.

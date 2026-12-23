@@ -1,6 +1,6 @@
 # 0023 — Home is folders; For Couples is a group of two
 
-**Decided:** 2026-11-21, unreleased. Its folders are replaced by [0025](0025-three-apps-on-home.md): Shared, Trackers and Fitness are apps. Updates [0006](0006-shared-for-couples.md) (the space), [0014](0014-home-is-the-apps.md) (home, logged in) and [0017](0017-recipes.md) (Recipes was each user's own).
+**Decided:** 2026-11-21, v2.0.2. Its folders are replaced by [0025](0025-three-apps-on-home.md): Shared, Trackers and Fitness are apps. Updates [0006](0006-shared-for-couples.md) (the space), [0014](0014-home-is-the-apps.md) (home, logged in) and [0017](0017-recipes.md) (Recipes was each user's own).
 
 ## What
 
@@ -42,3 +42,5 @@ A group is two people because For Couples is for a couple; up to ten was never u
 - **Later, a contract migration:** recipes and lines left with neither a group nor a user (an account deleted by a release before this one) can be deleted, and `user_id` or `space_id` made required.
 
 **Update, 2026-12-23:** someone alone in a group can join their partner's, and what is in theirs moves with them. Two people who each pressed Create a group had no way together except deleting one, with everything in it. A group of two still has to be left first.
+
+**Revised, 2026-12-23:** groups are no longer of two ([0030](0030-groups-and-notifications.md)).

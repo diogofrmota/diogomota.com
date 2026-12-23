@@ -1,6 +1,6 @@
 # 0024 — A top bar with ‹ Home; tabs only for an app's own views
 
-**Decided:** 2026-11-22, unreleased, from a review of how you move around the site as a web app on an iPhone. Updates [0008](0008-tabs-at-the-bottom-on-phones.md) (the tab bar) and [0014](0014-home-is-the-apps.md) (Home, then Apps, as the last tab).
+**Decided:** 2026-11-22, v2.0.3, from a review of how you move around the site as a web app on an iPhone. Updates [0008](0008-tabs-at-the-bottom-on-phones.md) (the tab bar) and [0014](0014-home-is-the-apps.md) (Home, then Apps, as the last tab).
 
 ## What
 

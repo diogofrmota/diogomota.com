@@ -7,3 +7,5 @@
 **What it is:** one secret link per user (`calendar_feeds`, `/api/calendar/<token>`), the space's events from 3 months ago on, checked by calendar apps every few hours; Make a new link stops the old one. nginx limits it to 30 requests a minute per address.
 
 **Costs:** whoever has the link reads the calendar; a change shows there within hours, not at once.
+
+**Revised, 2026-12-23:** the site has notifications of its own ([0030](0030-groups-and-notifications.md)), and the link has the events of all your groups, each with an alarm. Other people's events start with their name and don't make you busy: Google and Apple show a subscription in one color, so the title is the only place to say whose they are. Holidays are left out, as calendar apps have their own.

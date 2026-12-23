@@ -1,6 +1,6 @@
 # 0013 — One motion system, with rules
 
-**Decided:** unreleased (after v1.2.0), 2026-11-14.
+**Decided:** v1.2.3, 2026-11-14.
 
 **Why:** motion had grown one curve and one duration at a time: three overshooting "spring" curves on everyday parts, keyframes per module (each app had its own dead `dialog-in` and `sheet-in`, overridden by `Dialog.module.css`), staggers of 25, 45 and 70 ms, a press of 0.92 in one place and 0.97 in another. Popups had just lost their animation entirely, because sliding up on a phone moved them out from under the finger. Motion that follows rules reads as one app, and tells the user where things come from and go.
 

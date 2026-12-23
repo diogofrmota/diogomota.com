@@ -1,6 +1,6 @@
 # 0025 — Home is three apps: Shared, Trackers and Fitness
 
-**Decided:** 2026-11-30, unreleased. Replaces the folders of [0023](0023-folders-and-a-group-for-couples.md) (the group of two stays as it was). Shared's page of blocks is replaced by [0027](0027-shared-apps-are-tabs.md): Shared opens on Calendar, its apps each other's tabs.
+**Decided:** 2026-11-30, v2.0.16. Replaces the folders of [0023](0023-folders-and-a-group-for-couples.md) (the group of two stays as it was). Shared's page of blocks is replaced by [0027](0027-shared-apps-are-tabs.md): Shared opens on Calendar, its apps each other's tabs.
 
 ## What
 
@@ -24,3 +24,5 @@ A folder of one app (Health) was a tap for nothing, and Shows and Books are one 
 - Shows and Books are still two pages: switching between them loads the other.
 - A browser that followed the old permanent redirect from `/shared` to `/calendar` may have kept it, and goes to Calendar from Shared's icon until its cache is cleared.
 - The folders' popups, and the popup that grew out of a tile, are gone.
+
+**Revised, 2026-12-23:** Trackers opens on the part last open on the device, Movies the first time. One search covers movies, TV shows and books, with the other kind's results in a row under the tab's own. Home also has Today ([0014](0014-home-is-the-apps.md)).

@@ -1,6 +1,6 @@
 # 0015 — Only main, no Dependabot
 
-**Decided:** unreleased (after v1.2.0), 2026-11-14.
+**Decided:** v1.2.5, 2026-11-14.
 
 **Why:** Every change goes straight to `main`, and a push there deploys. Dependabot's updates came as pull requests on branches of their own, seven at once on 2026-11-13, most of them failing CI on a `main` that had moved on since. The repository is meant to have one branch.
 
@@ -12,3 +12,5 @@
 - `ci.yml` still runs on pull requests, should one ever be opened.
 
 **Costs:** nothing reminds anyone that an update is out. The deploy's image scan still stops a known critical vulnerability with a fix, and `npm audit --omit=dev` shows what the app ships with. Dependabot alerts (Settings → Code security) would say when a dependency has a known vulnerability without opening branches; they are off.
+
+**Revised, 2026-12-23:** Postgres is no longer moved by a deploy, and all three images are pinned to a build too ([0032](0032-exact-versions-and-judged-rollbacks.md)). Still no Dependabot pull requests, so nothing says when an image is out of date.

@@ -1,6 +1,6 @@
 # 0016 — The front page is a website; /about joins it
 
-**Decided:** unreleased (after v1.2.0), 2026-11-16. Changes [0014](0014-home-is-the-apps.md) for logged-out visitors only: logged in, home is still the apps.
+**Decided:** v1.2.7, 2026-11-16. Changes [0014](0014-home-is-the-apps.md) for logged-out visitors only: logged in, home is still the apps.
 
 **Why:** People reach `diogomota.com` from a link on LinkedIn, logged out, and didn't know what they were looking at: a headline, Log in and Sign up, two cards and the apps' tab bar, which is an app's way of moving around, not a website's. `/about` was a black page in a monospace font with one button, in a look of its own. A visitor needs a page that says what the site is, shows the apps, and answers the obvious questions, with the header and footer every website has.
 
@@ -18,3 +18,5 @@
 **Update, 2026-11-21:** the apps' sections (each in a browser window, with its `tagline` and `features`) became three groups of small icons, For Couples (Calendar, Recipes), Trackers (Shows, Books) and Health (Fitness), each with two or three lines, so the page shows every app at a glance instead of five long sections; `AppWindow`, `tagline` and `features` are gone, and a new app needs its place in a group (`components/site/AppSections.tsx`). Questions became How to add to Home Screen, a slide a step in Safari on an iPhone, since adding the site to the Home Screen is what makes it feel like an app and isn't obvious on iOS. The phone's menu lists the site's links before the apps.
 
 **Update, 2026-12-23:** the groups' small icons and ticked lines became screenshots of the apps, taken by a script (`npm run screenshots`, `e2e/screenshots.ts`) from the real apps with made-up things in them, so they can be taken again whenever the look changes. Their posters, covers and photos are drawn by the script: nobody else's artwork is on the site. The words say what the apps are (a planner for couples, trackers, a private fitness log) instead of a community or sharing with friends. The footer has Privacy and Report a bug, and the guide to add the site to the Home Screen, which has Android's steps now, is also at `/home-screen`, because its first step is to log in, and the front page is gone by then.
+
+**Revised, 2026-12-23:** logged out, the site is light or dark as the device is ([0035](0035-the-theme-follows-the-device.md)).

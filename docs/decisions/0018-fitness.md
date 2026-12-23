@@ -1,6 +1,6 @@
 # 0018 — Fitness, the fourth app: each user's own
 
-**Decided:** unreleased (after v1.2.0), 2026-11-17.
+**Decided:** v1.2.10, 2026-11-17.
 
 **Why:** One place for training and the daily habits around it: gym routines and the sets lifted, runs, steps, water, body weight and supplements, and the history, progress and personal records they add up to. It takes in the Workouts idea that was in `new_apps.md` (routines; exercises, sets, reps and weights; history and records) and widens it to the rest of the day. Like Recipes, it is one person's, so it is private and simple because of it.
 
@@ -18,3 +18,12 @@
 **Costs:** kilograms and kilometres only (no pounds or miles). Steps are typed in, not read from the phone's health data (a web app can't). Two devices changing the same workout at once: the last change wins, whole. Loading everything at once grows with the years; if it ever gets heavy, the history can be paged like the calendar's agenda, with the records kept on the server. No rest timer (that Workouts idea had one); it would be the next addition to a workout.
 
 **Update, 2026-12-23:** body weight and supplements are asked about before they are kept (`users.health_consent_at`): they can be health data, which the GDPR (article 9) allows only with explicit consent. Asked in Today, where they are, and not at sign-up, which most people do for the other apps. Taking it back deletes them, rather than hiding them: with the consent gone there is no reason to keep them. Those logged before it was asked are hidden, not deleted, until their user chooses. Workouts, runs, steps and water are kept as the rest of the apps' data is; if one of them is ever judged health data, it goes under the same consent.
+
+**Revised, 2026-12-23:** some of this changed:
+
+- **Steps are gone** from the pages. Typing them every day didn't last, and a website can't read a phone's count. What was logged is kept, in Download my data.
+- **There is a rest timer**, on the device only.
+- **Exercises are still matched by name**, with no catalogue. Renaming one rewrites it in every workout and routine, so its history follows. One can also be counted in body weight and reps, or in seconds.
+- **A record** is a heavier weight than ever, or more reps than ever at a weight lifted before.
+- **A workout is unfinished** when it is today's and has a set not ticked. That is worked out, not stored, so it can't be continued after midnight.
+- **Which cards Today shows** is saved with the account.

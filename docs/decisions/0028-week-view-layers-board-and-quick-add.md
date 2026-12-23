@@ -1,6 +1,6 @@
 # 0028 — A week view and calendar layers, a pocket calendar, a task board, and quick add in words
 
-**Decided:** 2026-12-14, unreleased. Brings back a week view, removed as unused in v2.0 ("Lighter pages"); the rest of Shared stays as in [0027](0027-shared-apps-are-tabs.md).
+**Decided:** 2026-12-14, v2.0.22. Brings back a week view, removed as unused in v2.0 ("Lighter pages"); the rest of Shared stays as in [0027](0027-shared-apps-are-tabs.md).
 
 ## What
 
@@ -46,3 +46,20 @@ Patterns and not a model: what is read is shown before it's added, the same word
 - **Events don't repeat**, so in Calendar "every tuesday" gives the day, stays in the title, and a note says one event is added.
 - **Together is every event for the whole group**, however it was saved: new events have a chip per member, so one for both was under both their names and Together hid nothing. Together hides it now, and hiding both people leaves it.
 - **Quick add leaves alone what it can't keep whole**: several days ("Trip 27-30 dec", with a hint to set the dates in More options), a repeat other than every day, week, month or year ("every 2 weeks", "every other tuesday"), a fraction ("1/2 kg") and a possessive ("Sunday's roast"). A part of the day after a day goes with it ("fri night"), without becoming a time.
+
+**Revised, 2026-12-23:** quick add changed the most:
+
+- **It reads Portuguese too**, with no setting. A word that is both ("sex", "ter", "set") is a day or a month only beside a time or other Portuguese words.
+- **People are read only from an @**, not after "for" or "with".
+- **It opens first on computers too**, for every way of adding an event, with the whole form in More options.
+- **Several days in a row are read**, as one all-day event. A date beats the weekday beside it, and each end of a time says which half of the day the other is in. "at 8" alone is still 08:00.
+- **A day the title needs** ("Sunday roast") is read and stays in the title.
+
+The month is one Tab stop, with the arrow keys inside it, and N adds an event. Reminders and other calendars, left out then, are here now ([0030](0030-groups-and-notifications.md), [0026](0026-followed-calendars-checked-daily.md)). A swipe to Tomorrow moves only that one of a repeating task; a date changed in its form moves them all. Tasks has All lists, with what is due in every list: a Today view had been taken away, and nothing else on a phone showed it.
+
+**Revised, 2026-12-23, events:**
+
+- **Events repeat**, which the update of 2026-12-22 says they don't. One is stored once with its rule, and its dates are worked out as they are read (`lib/event-repeats.ts`). A date changed alone is an event of its own. Moving all of them, or the later ones, to other days makes the dates changed alone start over, and the form says so. The previous release shows a repeating event once, on its first date.
+- **They have a place, a link and notes.** Notes had been taken away once.
+- **Tasks due are drawn on the calendar**, as a layer to hide like the others. They are never in the calendar link or a file, and a repeating task shows only on its next date.
+- **An open page asks whether something changed**, rather than loading everything again (`lib/planner-version.ts`).

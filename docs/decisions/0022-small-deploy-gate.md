@@ -21,3 +21,5 @@ What made each test slow is cheaper too. With test hooks on, passwords are hashe
 ## What it costs
 
 A regression in a part of the site that no `@smoke` test touches reaches production unless `npm run test:affected` caught it where it was made. The map from files to specs is kept by hand: a new app or folder needs its line in it (an unclaimed file runs the `@smoke` tests). The production build that CI tests is the e2e one (its own `distDir`, no typecheck: the check job has it), not the image itself, which is built separately.
+
+**Revised, 2026-12-23:** the image itself is tried now, the `@smoke` tests also run on a phone's screen, and every test runs on Sundays ([0032](0032-exact-versions-and-judged-rollbacks.md)).

@@ -7,3 +7,5 @@
 **What it is:** `lib/themes.ts` and `themes.module.css`; the database takes any id and the app shows Light for one it doesn't know, so themes come and go without a migration.
 
 **Costs:** accounts on a removed theme moved to the closest (`015`). There is no "match the device" choice yet.
+
+**Revised, 2026-12-23:** Automatic is a third choice: Light or Dark, as the device is set ([0035](0035-the-theme-follows-the-device.md)).
