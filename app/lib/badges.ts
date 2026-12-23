@@ -8,7 +8,7 @@ import { calendarZone } from "./calendar";
 export type HomeBadges = {
   /** Tasks: open tasks due today or before (in Lisbon), assigned to the user or to nobody. */
   tasks: number;
-  /** Shows: recommendations not seen yet in Discover. */
+  /** Shows: recommendations of friends not seen yet in Discover. */
   shows: number;
   /** Social: incoming friend requests. */
   social: number;
@@ -34,14 +34,28 @@ export async function tasksDue(userId: string): Promise<number> {
   return rows[0]?.tasks ?? 0;
 }
 
+// The friend requests waiting for the user `me`.
+const friendRequestsSql = `(SELECT count(*) FROM friendships f WHERE f.friend_id = me.id AND f.status = 'pending')::int`;
+
+/** What Trackers' Profile tab counts, as a page of Trackers renders. */
+export async function friendRequests(userId: string): Promise<number> {
+  const { rows } = await query<{ requests: number }>(
+    `SELECT ${friendRequestsSql} AS requests FROM users me WHERE me.id = $1`,
+    [userId],
+  );
+  return rows[0]?.requests ?? 0;
+}
+
 export async function homeBadges(userId: string): Promise<HomeBadges> {
   const { rows } = await query<HomeBadges>(
     `SELECT
        me.space_id IS NOT NULL AS "inSpace",
        ${tasksDueSql} AS tasks,
-       (SELECT count(*) FROM friendships f WHERE f.friend_id = me.id AND f.status = 'pending')::int AS social,
+       ${friendRequestsSql} AS social,
        (SELECT count(*) FROM recommendations r
            WHERE r.to_user = me.id AND r.seen_at IS NULL
+             AND EXISTS (SELECT 1 FROM friendships f WHERE f.status = 'accepted'
+               AND ((f.user_id = me.id AND f.friend_id = r.from_user) OR (f.user_id = r.from_user AND f.friend_id = me.id)))
              AND NOT EXISTS (SELECT 1 FROM user_shows us WHERE us.user_id = me.id AND us.show_id = r.show_id))::int AS shows,
        (SELECT count(*) FROM fitness_supplements s WHERE s.user_id = me.id
           AND NOT EXISTS (SELECT 1 FROM fitness_days d WHERE d.user_id = me.id

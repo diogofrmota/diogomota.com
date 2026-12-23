@@ -113,14 +113,21 @@ exec </dev/null   # nothing below reads the terminal
 
 if $live_exists; then
     log "Dumping the current database first"
-    bash "$ROOT/infra/backup.sh"
+    status=0
+    bash "$ROOT/infra/backup.sh" || status=$?
+    case $status in
+        0) ;;
+        # Only the database is replaced: files that couldn't be archived don't matter here.
+        2) echo "The database is dumped; the pictures or photos were not archived, and a restore doesn't touch them." ;;
+        *) die "the current database could not be dumped; nothing changed" ;;
+    esac
 fi
 
 log "Loading the dump into scratch database $scratch"
 load_into "$scratch" || die "the dump did not load; $db was not touched"
 
 app_running=false
-if docker compose ps --status running --services | grep -qx app; then
+if docker compose ps --status running --services | grep -x app >/dev/null; then
     app_running=true
     log "Stopping the app"
     docker compose stop app

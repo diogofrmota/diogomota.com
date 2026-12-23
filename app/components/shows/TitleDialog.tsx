@@ -17,6 +17,7 @@ import {
   type LibraryItem,
   type LibraryStatus,
   type TitleDetail,
+  type TitleLengths,
   type TitleSummary,
 } from "@/lib/show-types";
 import { statusIcons } from "./AddToLibrary";
@@ -32,7 +33,7 @@ function plural(count: number, word: string) {
 }
 
 // "2 seasons · 18 episodes", or a movie's runtime.
-function lengthFacts(detail: TitleDetail): string {
+function lengthFacts(detail: Pick<TitleSummary, "type"> & TitleLengths): string {
   if (detail.type === "movie") return detail.runtime ? formatRuntime(detail.runtime) : "";
   const seasons = detail.episodesPerSeason ?? [];
   const episodes = seasons.reduce((sum, count) => sum + count, 0);
@@ -155,13 +156,13 @@ function MoreLikeThis({ title }: { title: Pick<TitleSummary, "type" | "tmdbId"> 
   const id = useId();
   const openTitle = useOpenTitle();
   // TMDB's recommendations change slowly (the server keeps them for a day too).
-  const { data, error, loading, retry } = useShowsData<TitleSummary[]>(
+  const { data, error, loading, offline, retry } = useShowsData<TitleSummary[]>(
     `/titles/${title.type}/${title.tmdbId}/similar`,
     {
       staleMs: 24 * 60 * 60 * 1000,
     },
   );
-  if (!loading && !error && !data?.length) return null;
+  if (offline || (!loading && !error && !data?.length)) return null;
   return (
     <section className={styles.moreLikeThis} aria-labelledby={id}>
       <h3 id={id}>More like this</h3>
@@ -183,7 +184,9 @@ function MoreLikeThis({ title }: { title: Pick<TitleSummary, "type" | "tmdbId"> 
  * the library, its status, then Favourite and Remove side by side; on the
  * other, the synopsis first, then Add to Library (a title being watched: its
  * progress, before the synopsis) and the seasons. It fills the screen, as a
- * page of its own. On a wide screen the poster's side stays in view.
+ * page of its own. On a wide screen the poster's side stays in view. What the
+ * library knows of the title (its status, progress and seasons) shows at once,
+ * offline too; the rest once it has loaded.
  */
 export function TitleDialog({ title, onClose }: { title: Pick<TitleSummary, "type" | "tmdbId">; onClose: () => void }) {
   const headingId = useId();
@@ -197,6 +200,7 @@ export function TitleDialog({ title, onClose }: { title: Pick<TitleSummary, "typ
   const {
     data: detail,
     error,
+    offline,
     retry,
   } = useShowsData<TitleDetail>(`/titles/${title.type}/${title.tmdbId}`, {
     staleMs: 0,
@@ -216,17 +220,24 @@ export function TitleDialog({ title, onClose }: { title: Pick<TitleSummary, "typ
   async function undoRemove(entry: LibraryEntry) {
     setRemoved(null);
     setAddError("");
+    // Said on its button until it's back, which offline is once connected again.
+    setAdding(entry.status);
     try {
       await library.add(title, entry.status);
       const { currentSeason, currentEpisode, isFavourite } = entry;
       if (currentSeason !== null || isFavourite) library.change(title, { currentSeason, currentEpisode, isFavourite });
     } catch (err) {
       setAddError((err as Error).message);
+    } finally {
+      setAdding(null);
     }
   }
-  const shown: TitleSummary | undefined = detail ?? seenTitle(key);
   const item = library.find(title);
-  const length = detail && lengthFacts(detail);
+  const shown: TitleSummary | undefined = detail ?? item ?? seenTitle(key);
+  // Its length and seasons are in the library too.
+  const known = detail ?? item;
+  const length = known && lengthFacts(known);
+  const seasons = known?.episodesPerSeason ?? [];
 
   async function add(status: (typeof addStatuses)[number]) {
     setAdding(status);
@@ -246,7 +257,7 @@ export function TitleDialog({ title, onClose }: { title: Pick<TitleSummary, "typ
   // The library's part: its progress (a TV show being watched: first, as it's what the panel is opened
   // for), or Add to Library.
   const progressFirst = item?.library.status === "watching";
-  const progress = detail && (
+  const progress = (known || removed || adding || addError) && (
     <>
       {!library.items ? (
         library.loadError ? (
@@ -255,7 +266,7 @@ export function TitleDialog({ title, onClose }: { title: Pick<TitleSummary, "typ
           <span className={`${styles.skeletonLine} ${styles.skeleton}`} />
         )
       ) : item ? (
-        <LibraryProgress item={item} detail={detail} />
+        <LibraryProgress item={item} seasons={seasons} />
       ) : (
         <div className={styles.addGroup} role="group" aria-labelledby={addId}>
           {removed && (
@@ -318,15 +329,19 @@ export function TitleDialog({ title, onClose }: { title: Pick<TitleSummary, "typ
               <h2 id={headingId}>{shown?.title ?? "Loading…"}</h2>
               {shown && <p className={styles.titleFacts}>{titleFacts(shown, true).text}</p>}
               {!!detail?.genres.length && <p className={styles.genres}>{detail.genres.join(" · ")}</p>}
-              {detail
+              {known
                 ? length && <p className={styles.titleFacts}>{length}</p>
-                : !error && <span className={`${styles.skeletonLine} ${styles.skeleton} ${styles.skeletonShort}`} />}
+                : !error &&
+                  !offline && <span className={`${styles.skeletonLine} ${styles.skeleton} ${styles.skeletonShort}`} />}
             </div>
-            {detail && item && <StatusControls item={item} onRemoved={setRemoved} celebrate={justAdded} />}
+            {item && <StatusControls item={item} onRemoved={setRemoved} celebrate={justAdded} />}
           </div>
           <div className={styles.titleMain}>
+            {progressFirst && progress}
             {error ? (
               <LoadError message={error} onRetry={retry} />
+            ) : offline ? (
+              <p className={ui.muted}>You&rsquo;re offline. The rest of this page loads once you&rsquo;re connected.</p>
             ) : !detail ? (
               <div className={styles.overviewSkeleton} aria-busy="true">
                 <p role="status" className={ui.srOnly}>
@@ -338,17 +353,18 @@ export function TitleDialog({ title, onClose }: { title: Pick<TitleSummary, "typ
               </div>
             ) : (
               <>
-                {progressFirst && progress}
                 <section className={styles.synopsis} aria-labelledby={synopsisId}>
                   <h3 id={synopsisId}>Synopsis</h3>
                   <Overview key={detail.overview} text={detail.overview || "No overview on TMDB yet."} />
                 </section>
                 <FriendsWithIt friends={detail.friends} />
-                {!progressFirst && progress}
-                {addError && <Alert>{addError}</Alert>}
-                {detail.type === "tv" && !!detail.episodesPerSeason?.length && (
-                  <Seasons seasons={detail.episodesPerSeason} item={item} />
-                )}
+              </>
+            )}
+            {!progressFirst && progress}
+            {addError && <Alert>{addError}</Alert>}
+            {known?.type === "tv" && !!seasons.length && <Seasons seasons={seasons} item={item} />}
+            {detail && (
+              <>
                 <MoreLikeThis title={title} />
                 <TmdbAttribution />
               </>

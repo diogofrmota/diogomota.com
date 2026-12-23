@@ -79,7 +79,7 @@ export function FitnessApp({
   initial,
   version,
 }: {
-  user: { id: string; username: string; avatarUrl: string | null };
+  user: { id: string; username: string; name: string | null; avatarUrl: string | null };
   theme: Theme;
   initial: AppViewState;
   version: string;
@@ -93,7 +93,7 @@ export function FitnessApp({
     [],
   );
   return (
-    <QueryProvider app="fitness" userId={user.id} version={version} setup={setupFitness}>
+    <QueryProvider app="fitness" userId={user.id} version={version} setup={setupFitness} theme={theme}>
       <FitnessProvider>
         <OpenAfterCloseProvider>
           <AppShell
@@ -101,6 +101,7 @@ export function FitnessApp({
             basePath="/fitness"
             initial={initial}
             username={user.username}
+            userName={user.name}
             avatarUrl={user.avatarUrl}
             theme={theme}
             tabs={tabs}

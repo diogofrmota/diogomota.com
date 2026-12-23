@@ -80,6 +80,16 @@ test("Discover: lists, retry, a book put on a shelf from its cover, and its pane
   expect((await saved).ok()).toBe(true);
   await page.reload();
   await expect(page.getByRole("dialog", { name: "Dune" })).toContainText("50 of 400 pages read");
+  // One that can't be saved is undone on screen, with why.
+  await page.route("**/api/books/*", (route) =>
+    route.request().method() === "PATCH" ? route.abort() : route.fallback(),
+  );
+  await panel.getByLabel("Pages read").fill("90");
+  await panel.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(panel.getByRole("alert")).toContainText("Could not reach the server.");
+  await expect(panel.getByRole("alert")).toContainText("Your change was undone.");
+  await expect(panel).toContainText("50 of 400 pages read");
+  await page.unroute("**/api/books/*");
   // Removed, as a title in Shows: Add to your shelves at once, focused, saying so with Undo, which puts it back as it was.
   const again = page.getByRole("dialog", { name: "Dune" });
   await again
@@ -145,12 +155,16 @@ test("a book added yourself: its pages from quick actions, finished, removed and
   // Quick actions (⋯): the last page finishes it.
   await reading.getByRole("button", { name: "Quick actions for A reading journey" }).click();
   const actions = page.getByRole("dialog", { name: "A reading journey" });
+  const shelf = actions.getByRole("group", { name: "Shelf" });
+  // Finished by a stray tap, and back to Reading: at the page it was on.
+  await shelf.getByRole("button", { name: "Finished" }).click();
+  await expect(shelf.getByRole("button", { name: "Finished" })).toHaveAttribute("aria-pressed", "true");
+  await shelf.getByRole("button", { name: "Reading" }).click();
+  await expect(shelf.getByRole("button", { name: "Reading" })).toHaveAttribute("aria-pressed", "true");
+  await expect(actions.getByLabel("Pages read")).toHaveValue("75");
   await actions.getByLabel("Pages read").fill("200");
   await actions.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(actions.getByRole("group", { name: "Shelf" }).getByRole("button", { name: "Finished" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(shelf.getByRole("button", { name: "Finished" })).toHaveAttribute("aria-pressed", "true");
   await actions.getByRole("button", { name: "Close", exact: true }).click();
   const finished = section(page, "Finished");
   await expect(card(finished, "A reading journey")).toBeVisible();
@@ -252,7 +266,12 @@ test("search: typed into Discover's own field, results as typing pauses, a resul
   await input.fill("another book");
   await expect(search.getByRole("alert")).toContainText("Book search is unavailable");
   await search.getByRole("button", { name: "Add a book yourself" }).click();
-  await expect(page.getByRole("dialog", { name: "Add a book" })).toBeVisible();
+  // With the title searched for in it, and what is typed kept from a stray tap outside.
+  const form = page.getByRole("dialog", { name: "Add a book" });
+  await expect(form.getByLabel("Title")).toHaveValue("another book");
+  await form.getByLabel("Author").fill("A. Writer");
+  await page.mouse.click(5, 5);
+  await expect(form.getByLabel("Author")).toHaveValue("A. Writer");
   await expect(page).toHaveURL("/books/discover?p=new");
 
   // Cleared, Discover's lists are back.

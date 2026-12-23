@@ -1,18 +1,22 @@
 "use client";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Dialog, typesFirst } from "@/components/common/Dialog";
 import { CalendarIcon, ChevronDownIcon, ClockIcon, CloseIcon, ExternalIcon } from "@/components/common/icons";
 import { Alert, Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
+import { ApiError } from "@/lib/api-request";
 import {
   allDayInstants,
   dateLabel,
   datePlus,
   eventDates,
   eventFor,
+  eventParts,
   googleCalendarLink,
   localInstants,
   localParts,
+  withParts,
   type CalendarEvent,
 } from "@/lib/calendar";
 import { memberName } from "@/lib/names";
@@ -20,7 +24,7 @@ import type { Space } from "@/lib/space-types";
 import { MaskedField } from "./MaskedField";
 import { MemberPicker } from "./MemberPicker";
 import type { EventDraft } from "./QuickEvent";
-import { eventRequest } from "./shared-data";
+import { eventRequest, storeEvent } from "./shared-data";
 import styles from "./Calendar.module.css";
 
 /** "12 Nov (Wed)": the date first, its weekday after it; with the year when it isn't this one ("12 Nov 2027 (Fri)"). */
@@ -82,6 +86,10 @@ export function EventDialog({
   useEffect(() => {
     if (editing && switchedToEdit.current && typesFirst()) titleField.current?.focus();
   }, [editing]);
+  const client = useQueryClient();
+  // The event as the form opened with it: saving sends it too, so only what was changed here is changed,
+  // over what the other one may have changed meanwhile (lib/events.ts, updateEvent).
+  const [opened, setOpened] = useState(event);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const newStart = time ?? "09:00";
@@ -163,29 +171,44 @@ export function EventDialog({
       return;
     }
     setPending(true);
+    const typed = {
+      title: String(form.get("title") ?? ""),
+      startsAt,
+      endsAt,
+      allDay,
+      isGroup: false,
+      assigneeIds: who,
+    };
     try {
-      const isGroup = false;
-      const saved = await eventRequest<CalendarEvent>(event ? `/${event.id}` : "", event ? "PATCH" : "POST", {
-        title: String(form.get("title") ?? ""),
-        startsAt,
-        endsAt,
-        allDay,
-        isGroup,
-        assigneeIds: isGroup ? [] : who,
-      });
+      const was = opened && withParts(opened, opened, () => false);
+      const saved = await eventRequest<CalendarEvent>(
+        event ? `/${event.id}` : "",
+        event ? "PATCH" : "POST",
+        was ? { ...typed, was } : typed,
+      );
       onSaved(saved);
       onClose();
     } catch (err) {
       setError((err as Error).message);
+      // The other one changed the same part meanwhile: what the form opened with is, for the parts changed
+      // here, the event as it is now. Saved again, they are put over it, knowingly.
+      if (opened && err instanceof ApiError && err.status === 409) {
+        const now = await eventRequest<CalendarEvent>(`/${opened.id}`).catch(() => null);
+        if (now) {
+          const members = space.members.map((member) => member.id);
+          const [mine, before] = [typed, opened].map((each) => eventParts(each, members));
+          setOpened({ ...now, ...withParts(opened, now, (part) => mine[part] !== before[part]) });
+          storeEvent(client, now);
+        }
+      }
     } finally {
       setPending(false);
     }
   }
-  function cancelEdit() {
-    if (!event) {
-      onClose();
-      return;
-    }
+  /** The form's fields, from the event as it is now. */
+  function fill() {
+    if (!event) return;
+    setOpened(event);
     setAllDay(event.allDay);
     setStartDate(start.date);
     setEndDate(end.date);
@@ -193,6 +216,13 @@ export function EventDialog({
     setEndTime(end.time);
     setWho(savedWho);
     setError("");
+  }
+  function cancelEdit() {
+    if (!event) {
+      onClose();
+      return;
+    }
+    fill();
     setEditing(false);
   }
   // Who it's for, as the calendar shows it: their color, half and half for two people or more.
@@ -224,7 +254,7 @@ export function EventDialog({
                   name="title"
                   required
                   maxLength={200}
-                  defaultValue={event?.title ?? draft?.title}
+                  defaultValue={opened?.title ?? draft?.title}
                   ref={titleField}
                   data-autofocus
                 />
@@ -402,7 +432,7 @@ export function EventDialog({
                 <Button
                   variant="primary"
                   onClick={() => {
-                    setError("");
+                    fill();
                     switchedToEdit.current = true;
                     setEditing(true);
                   }}

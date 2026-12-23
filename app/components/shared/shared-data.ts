@@ -2,9 +2,10 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { ApiError, apiRequest } from "@/lib/api-request";
 import type { CalendarEvent } from "@/lib/calendar";
+import { pauseLoading } from "@/lib/refetch-after-changes";
 import type { EventInput } from "@/lib/schemas";
 import type { Space } from "@/lib/space-types";
-import { applyTaskFields, moveBefore, type Task, type TaskFields, type TaskList } from "@/lib/task-types";
+import { applyTaskFields, moveBefore, repeatDayOf, type Task, type TaskFields, type TaskList } from "@/lib/task-types";
 
 // Planner's data in the browser, for Calendar, Tasks and the group's
 // settings (components/common/QueryProvider, app "shared" for all three, as
@@ -38,6 +39,8 @@ export const sharedKeys = {
   /** The agenda's: the first `count` events that end after `from`. */
   upcoming: ["shared", "events", "upcoming"] as const,
   upcomingFrom: (from: string, count: number) => ["shared", "events", "upcoming", from, count] as const,
+  /** One event, opened from a link. */
+  event: (id: string | null) => ["shared", "event", id] as const,
   activity: ["shared", "activity"] as const,
   feed: ["shared", "calendar-feed"] as const,
   /** Whether the group follows Benfica's games (Import calendars). */
@@ -65,7 +68,11 @@ export type TaskChange =
   | { kind: "moveTask"; listId: string; id: string; beforeId: string | null }
   // beforeId: where in the list (none from an older release: at its end).
   | { kind: "moveTaskTo"; id: string; listId: string; beforeId?: string | null }
-  | { kind: "deleteTask"; id: string };
+  | { kind: "deleteTask"; id: string }
+  // Clear done: these, as they were shown (at most clearAtOnce).
+  | { kind: "clearTasks"; ids: string[] };
+/** The most tasks a clearTasks takes: the API's limit, and small enough to be sent as the page is left (keepalive). */
+export const clearAtOnce = 500;
 
 const withoutTask = (lists: TaskList[], id: string) =>
   lists.map((list) => ({ ...list, tasks: list.tasks.filter((t) => t.id !== id) }));
@@ -99,7 +106,11 @@ export function applyTaskChange(lists: TaskList[], change: TaskChange): TaskList
       return moveBefore(lists, change.id, change.beforeId) ?? lists;
     case "addTask": {
       // One queued by an older release has no assigneeIds: it was for nobody.
-      const task = { ...change.task, assigneeIds: change.task.assigneeIds ?? [] };
+      const task = {
+        ...change.task,
+        assigneeIds: change.task.assigneeIds ?? [],
+        repeatDay: repeatDayOf(change.task.repeat ?? null, change.task.dueDate),
+      };
       return lists.map((l) =>
         l.id === task.listId && !l.tasks.some((t) => t.id === task.id) ? { ...l, tasks: [...l.tasks, task] } : l,
       );
@@ -122,6 +133,11 @@ export function applyTaskChange(lists: TaskList[], change: TaskChange): TaskList
     }
     case "deleteTask":
       return withoutTask(lists, change.id);
+    case "clearTasks": {
+      const ids = new Set(change.ids);
+      // Not one unticked meanwhile, as the API does.
+      return lists.map((l) => ({ ...l, tasks: l.tasks.filter((t) => !(t.isComplete && ids.has(t.id))) }));
+    }
   }
 }
 
@@ -149,7 +165,14 @@ export function untickChanges(
       if (task.repeat)
         return current.dueDate === task.dueDate
           ? []
-          : [{ kind: "updateTask", id: task.id, fields: { dueDate: task.dueDate }, today }];
+          : [
+              {
+                kind: "updateTask",
+                id: task.id,
+                fields: { dueDate: task.dueDate, repeatDay: task.repeatDay ?? null },
+                today,
+              },
+            ];
       if (!current.isComplete) return [];
       const next = all.slice(index + 1).find((t) => here.has(t.id));
       return [
@@ -159,6 +182,12 @@ export function untickChanges(
     });
   });
 }
+
+/** A delete of what is gone already is done: deleted by the other one, or by this same request, whose answer was lost. */
+const goneIsDone = (error: unknown) => {
+  if (error instanceof ApiError && error.status === 404) return null;
+  throw error;
+};
 
 // keepalive: a change made just before leaving the page still gets there.
 function sendTaskChange(change: TaskChange): Promise<unknown> {
@@ -175,7 +204,7 @@ function sendTaskChange(change: TaskChange): Promise<unknown> {
     case "renameList":
       return send(`/lists/${change.id}`, "PATCH", { name: change.name });
     case "deleteList":
-      return send(`/lists/${change.id}`, "DELETE");
+      return send(`/lists/${change.id}`, "DELETE").catch(goneIsDone);
     case "moveList":
       return send(`/lists/${change.id}/move`, "POST", { beforeId: change.beforeId });
     case "addTask":
@@ -194,7 +223,9 @@ function sendTaskChange(change: TaskChange): Promise<unknown> {
     case "moveTaskTo":
       return send(`/${change.id}/move`, "POST", { beforeId: change.beforeId ?? null, listId: change.listId });
     case "deleteTask":
-      return send(`/${change.id}`, "DELETE");
+      return send(`/${change.id}`, "DELETE").catch(goneIsDone);
+    case "clearTasks":
+      return send("/clear", "POST", { ids: change.ids });
   }
 }
 
@@ -213,7 +244,7 @@ export function setupShared(client: QueryClient) {
     mutationFn: (change: TaskChange) => sendTaskChange(change),
     scope: { id: "shared-tasks" },
     onSuccess: async (data, change) => {
-      await client.cancelQueries({ queryKey: sharedKeys.tasks });
+      await pauseLoading(client, sharedKeys.tasks, taskMutationKey);
       client.setQueryData<TaskList[]>(sharedKeys.tasks, (lists) => {
         if (!lists) return lists;
         if (change.kind === "updateTask") {
@@ -235,11 +266,21 @@ export function setupShared(client: QueryClient) {
 
 // --- Calendar ----------------------------------------------------------------
 
-export function eventRequest<T>(path = "", method = "GET", body?: EventInput, signal?: AbortSignal): Promise<T> {
+/** An event changed in the form, with the fields it opened with (`was`): what changed is only what differs from them. */
+export type EventChange = EventInput & { was: EventInput };
+
+export function eventRequest<T>(
+  path = "",
+  method = "GET",
+  body?: EventInput | EventChange,
+  signal?: AbortSignal,
+): Promise<T> {
   return apiRequest<T>(`/api/planner/events${path}`, {
     method,
     body,
     signal,
+    // A delete goes out as the page is left, its Undo gone with it.
+    keepalive: method !== "GET",
     fallback: "Could not reach your calendar. Try again.",
   });
 }
@@ -260,6 +301,8 @@ function eventsWindow(key: QueryKey): { from: string; to?: string } | null {
  * than they show, so one saved after the last shown goes past the end, out of sight.
  */
 export function storeEvent(client: QueryClient, saved: CalendarEvent) {
+  // The one opened from a link, on its own (Calendar.tsx).
+  client.setQueryData<CalendarEvent>(sharedKeys.event(saved.id), (event) => event && saved);
   for (const [key, events] of client.getQueriesData<CalendarEvent[]>({ queryKey: sharedKeys.events })) {
     const window = eventsWindow(key);
     if (!events || !window) continue;

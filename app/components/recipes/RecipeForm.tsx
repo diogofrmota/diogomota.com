@@ -8,19 +8,22 @@ import ui from "@/components/common/ui.module.css";
 import { useAppView } from "@/hooks/useAppView";
 import {
   allTags,
-  defaultServings,
   fold,
-  ingredientsOf,
   normalizeSourceUrl,
   normalizeTag,
   normalizeTags,
   recipeLimits,
-  stepsOf,
   type Recipe,
-  type RecipeChange,
-  type RecipeFields,
 } from "@/lib/recipe-types";
-import { dropDraft, keepDraft, readDraft, type RecipeDraftFields } from "@/lib/recipe-draft";
+import {
+  changedFields,
+  dropDraft,
+  fieldsOf,
+  keepDraft,
+  readDraft,
+  readFields,
+  type RecipeDraftFields,
+} from "@/lib/recipe-draft";
 import { useRecipes } from "./recipes-data";
 import { Sheet } from "./Sheet";
 import styles from "./Recipes.module.css";
@@ -135,20 +138,6 @@ function useFieldError(errors: Partial<Record<Field, string>>, field: Field) {
   };
 }
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-
-/** The form's fields for a recipe, or a new one's, empty. */
-const fieldsOf = (recipe?: Recipe): RecipeDraftFields => ({
-  title: recipe?.title ?? "",
-  servings: String(recipe?.servings ?? defaultServings),
-  ingredients: recipe?.ingredients.join("\n") ?? "",
-  steps: recipe?.steps.join("\n") ?? "",
-  source: recipe?.sourceUrl ?? "",
-  notes: recipe?.notes ?? "",
-  tags: recipe?.tags ?? [],
-  tagText: "",
-});
-
 const noSubscription = () => () => {};
 
 /**
@@ -224,18 +213,17 @@ function Fields({
   const [tags, setTags] = useState<string[]>(start.tags);
   const [tagText, setTagText] = useState(start.tagText);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
+  const [saved, setSaved] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const known = allTags(recipes ?? []);
 
   const recipeId = recipe?.id;
-  const keep = useCallback(() => {
-    if (!form.current) return;
-    const data = new FormData(form.current);
-    const text = (name: string) => String(data.get(name) ?? "").replace(/\r\n/g, "\n");
-    keepDraft(
-      userId,
-      recipeId,
-      {
+  /** The form as it is typed now. */
+  const typed = useCallback(
+    (element: HTMLFormElement): RecipeDraftFields => {
+      const data = new FormData(element);
+      const text = (name: string) => String(data.get(name) ?? "").replace(/\r\n/g, "\n");
+      return {
         title: text("title"),
         servings: data.has("servings") ? text("servings") : base.servings,
         ingredients: text("ingredients"),
@@ -244,10 +232,13 @@ function Fields({
         notes: text("notes"),
         tags,
         tagText,
-      },
-      base,
-    );
-  }, [userId, recipeId, base, tags, tagText]);
+      };
+    },
+    [base, tags, tagText],
+  );
+  const keep = useCallback(() => {
+    if (form.current) keepDraft(userId, recipeId, typed(form.current), base);
+  }, [userId, recipeId, base, typed]);
   // The tags, once they have changed; the other fields as they're typed (onInput).
   useEffect(() => {
     if (inBrowser) keep();
@@ -264,19 +255,8 @@ function Fields({
 
   function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const data = new FormData(e.currentTarget);
-    const text = (name: string) => String(data.get(name) ?? "");
-    const fields: RecipeFields = {
-      title: text("title").replace(/\s+/g, " ").trim(),
-      servings: recipe ? Number(text("servings")) : defaultServings,
-      ingredients: ingredientsOf(text("ingredients")),
-      steps: stepsOf(text("steps")),
-      notes: text("notes").trim(),
-      sourceUrl: normalizeSourceUrl(text("source")) ?? null,
-      // A tag typed but not added yet counts too.
-      tags: normalizeTags([...tags, tagText]),
-      isFavourite: recipe?.isFavourite ?? false,
-    };
+    const now = typed(e.currentTarget);
+    const fields = readFields(now);
     const found: Partial<Record<Field, string>> = {};
     if (!fields.title) found.title = "Enter a title.";
     else if (fields.title.length > recipeLimits.title)
@@ -290,7 +270,7 @@ function Fields({
     if (fields.steps.length > recipeLimits.steps) found.steps = `A recipe can have up to ${recipeLimits.steps} steps.`;
     else if (fields.steps.some((line) => line.length > recipeLimits.step))
       found.steps = `Keep each step to ${recipeLimits.step.toLocaleString("en")} characters.`;
-    if (normalizeSourceUrl(text("source")) === undefined)
+    if (normalizeSourceUrl(now.source) === undefined)
       found.source = "Enter a web link, like https://example.com/recipe, or leave it empty.";
     if (fields.tags.length > recipeLimits.tags) found.tags = `A recipe can have up to ${recipeLimits.tags} tags.`;
     else if (fields.tags.some((tag) => tag.length > recipeLimits.tag))
@@ -303,20 +283,22 @@ function Fields({
     }
 
     if (recipe) {
-      const changed = Object.fromEntries(
-        Object.entries(fields).filter(([key, value]) => !same(recipe[key as keyof RecipeFields], value)),
-      ) as RecipeChange;
+      const changed = changedFields(now, base);
       if (Object.keys(changed).length) update(recipe.id, changed);
     } else {
       const newId = crypto.randomUUID();
-      create({ ...fields, id: newId, createdAt: new Date().toISOString() });
+      create({ ...fields, isFavourite: false, id: newId, createdAt: new Date().toISOString() });
       openAfterClose(`recipe:${newId}`);
     }
     dropDraft(userId, recipe?.id);
+    setSaved(true);
     closePanel();
   }
 
   const failed = Object.keys(errors).length > 0;
+  // Changed on another device since the form opened (not by this Save).
+  const changedMeanwhile =
+    !!recipe && !saved && JSON.stringify(fieldsOf(recipe)) !== JSON.stringify(base) && !draft?.changedSince;
   return (
     <form ref={form} className={styles.form} onSubmit={save} onInput={keep} noValidate>
       {draft && (
@@ -334,6 +316,11 @@ function Fields({
           >
             Start again
           </button>
+        </p>
+      )}
+      {changedMeanwhile && (
+        <p className={styles.draft} role="status">
+          The recipe has just been changed on another device. Save changes only what you&rsquo;ve changed here.
         </p>
       )}
       {failed && <Alert>Check the fields marked below.</Alert>}

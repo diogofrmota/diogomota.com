@@ -28,10 +28,17 @@ export default async function RecipesPage({ params, searchParams }: PageProps<"/
   const [user, space, due] = await Promise.all([findUserById(id), readSpace(id), tasksDue(id)]);
   if (!user) notFound();
   if (!space)
-    return <GroupWelcomePage username={user.username} avatarUrl={user.avatarUrl} theme={user.themePreference} />;
+    return (
+      <GroupWelcomePage
+        username={user.username}
+        name={user.name}
+        avatarUrl={user.avatarUrl}
+        theme={user.themePreference}
+      />
+    );
   return (
     <RecipesApp
-      user={{ id, username: user.username, avatarUrl: user.avatarUrl }}
+      user={{ id, username: user.username, name: user.name, avatarUrl: user.avatarUrl }}
       theme={user.themePreference}
       initial={initial}
       tasksDue={due}

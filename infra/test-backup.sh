@@ -12,17 +12,25 @@ cat > "$fixture/bin/docker" <<'STUB'
 set -euo pipefail
 case "$*" in
   *printenv*) echo disposable ;;
-  *pg_dump*) echo '-- safe synthetic dump' ;;
-  *'test -d'*) [[ ${BACKUP_MODE} != skip ]] ;;
+  # 2, as backup.sh's own "only the media failed": it must not pass for that.
+  *pg_dump*) [[ ${BACKUP_MODE} != nodump ]] || exit 2; echo '-- safe synthetic dump' ;;
+  *'app true') [[ ${BACKUP_MODE} != down ]] ;;
+  *'test -d'*recipe-photos) [[ ${BACKUP_MODE} != nophotos ]] ;;
+  *'test -d'*) ;;
   *'tar -czf'*)
     [[ ${BACKUP_MODE} != fail ]] || exit 1
     tar -czf - -C "$FIXTURE_MEDIA" "${@: -1}" ;;
-  *) echo "Unexpected Docker call" >&2; exit 1 ;;
+  *) echo "Unexpected Docker call: $*" >&2; exit 1 ;;
 esac
 STUB
 chmod +x "$fixture/bin/docker"
 export PATH="$fixture/bin:$PATH"
-for mode in skip fail success; do
+
+# is <expected> <what>: compares with the third argument.
+is() { [[ $1 == "$3" ]] || { echo "FAIL ($BACKUP_MODE): $2 is $3, expected $1" >&2; exit 1; }; }
+count() { find "$BACKUP_DIR" -name "$1" | wc -l; }
+
+for mode in down fail nodump nophotos success; do
     export BACKUP_MODE="$mode" BACKUP_DIR="$fixture/$mode"
     mkdir -p "$BACKUP_DIR"
     for category in disposable avatars recipe-photos; do
@@ -32,14 +40,19 @@ for mode in skip fail success; do
     done
     status=0
     bash /repo/infra/backup.sh || status=$?
-    [[ ! -e "$BACKUP_DIR/disposable_old.sql.gz" ]]
-    if [[ $mode == success ]]; then
-        [[ $status == 0 ]]
-        [[ ! -e "$BACKUP_DIR/avatars_old.tar.gz" && ! -e "$BACKUP_DIR/recipe-photos_old.tar.gz" ]]
-        for category in avatars recipe-photos; do tar -tzf "$BACKUP_DIR"/"${category}"_*.tar.gz >/dev/null; done
-    else
-        [[ $status != 0 ]]
-        [[ -e "$BACKUP_DIR/avatars_old.tar.gz" && -e "$BACKUP_DIR/recipe-photos_old.tar.gz" ]]
-    fi
+    # exit status; then old and new files of the dump, the pictures, the photos
+    case $mode in
+        down | fail) expected="2 01 10 10" ;;
+        nodump) expected="1 10 10 10" ;;
+        nophotos) expected="0 01 01 10" ;;
+        success) expected="0 01 01 01" ;;
+    esac
+    got=$status
+    for category in disposable avatars recipe-photos; do
+        got+=" $(count "${category}_old.*")$(count "${category}_2*.gz")"
+    done
+    is "$expected" "exit status and files" "$got"
+    is 0 "partial files" "$(count '*.partial')"
+    for archive in "$BACKUP_DIR"/*_2*.tar.gz; do [[ ! -e $archive ]] || tar -tzf "$archive" >/dev/null; done
 done
-echo 'PASS: skipped/failed media preserved; successful categories pruned after replacement.'
+echo 'PASS: the exit status tells a missing dump from missing media; only what was backed up again is pruned.'

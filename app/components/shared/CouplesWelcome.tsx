@@ -58,8 +58,8 @@ export function CouplesWelcome({
     <section className={ui.view}>
       <h1 className={ui.heading}>Planner</h1>
       <p className={ui.muted}>
-        A calendar, task lists and recipes for the two of you, with one shopping list. Create a group and invite your
-        partner, or join theirs with the code from their invite.
+        A calendar, task lists and recipes for the two of you. Create a group and invite your partner, or join theirs
+        with the code from their invite.
       </p>
       <AppPreview href="/calendar" className={styles.preview} />
       <div className={styles.options}>

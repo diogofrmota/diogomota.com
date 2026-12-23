@@ -8,6 +8,7 @@ import { SectionTabs } from "@/components/common/SectionTabs";
 import { UndoToast } from "@/components/common/Undo";
 import { FriendProfile } from "@/components/social/FriendProfile";
 import { Profile } from "@/components/social/Profile";
+import { useRequestCount } from "@/components/social/useFriends";
 import { useAppView } from "@/hooks/useAppView";
 import type { AppViewState } from "@/lib/app-views";
 import type { Theme } from "@/lib/themes";
@@ -47,29 +48,19 @@ export function BooksApp({
   user,
   theme,
   initial,
+  friendRequests = 0,
   version,
   profileId,
 }: {
-  user: { id: string; username: string; avatarUrl: string | null };
+  user: { id: string; username: string; name: string | null; avatarUrl: string | null };
   theme: Theme;
   initial: AppViewState;
+  /** The friend requests waiting as the page rendered, counted on Profile's tab. */
+  friendRequests?: number;
   version: string;
   /** A friend's profile (/books/profile/id), in the app's frame. */
   profileId?: string;
 }) {
-  const tabs = useMemo(
-    () => [
-      { id: "library", label: "Library", icon: <LibraryIcon />, view: <Library /> },
-      { id: "discover", label: "Discover", icon: <CompassIcon />, view: <Discover /> },
-      {
-        id: "profile",
-        label: "Profile",
-        icon: <UserIcon />,
-        view: <Profile app="books" own username={user.username} />,
-      },
-    ],
-    [user.username],
-  );
   if (profileId)
     return (
       <FriendProfile
@@ -87,22 +78,55 @@ export function BooksApp({
       />
     );
   return (
-    <QueryProvider app="books" userId={user.id} version={version}>
+    <QueryProvider app="books" userId={user.id} version={version} theme={theme}>
       <ShelvesProvider>
-        <AppShell
-          name="Books"
-          title="Trackers"
-          sections={<SectionTabs of="trackers" current="/books" hiddenOn={["profile"]} />}
-          basePath="/books"
-          initial={initial}
-          username={user.username}
-          avatarUrl={user.avatarUrl}
-          theme={theme}
-          tabs={tabs}
-        >
-          <Panels />
-        </AppShell>
+        <MyBooks user={user} theme={theme} initial={initial} friendRequests={friendRequests} />
       </ShelvesProvider>
     </QueryProvider>
+  );
+}
+
+// Books itself, with its data around it.
+function MyBooks({
+  user,
+  theme,
+  initial,
+  friendRequests,
+}: {
+  user: { username: string; name: string | null; avatarUrl: string | null };
+  theme: Theme;
+  initial: AppViewState;
+  friendRequests: number;
+}) {
+  const requests = useRequestCount(friendRequests);
+  const tabs = useMemo(
+    () => [
+      { id: "library", label: "Library", icon: <LibraryIcon />, view: <Library /> },
+      { id: "discover", label: "Discover", icon: <CompassIcon />, view: <Discover /> },
+      {
+        id: "profile",
+        label: "Profile",
+        icon: <UserIcon />,
+        view: <Profile app="books" own username={user.username} />,
+        ...requests,
+      },
+    ],
+    [user.username, requests],
+  );
+  return (
+    <AppShell
+      name="Books"
+      title="Trackers"
+      sections={<SectionTabs of="trackers" current="/books" hiddenOn={["profile"]} />}
+      basePath="/books"
+      initial={initial}
+      username={user.username}
+      userName={user.name}
+      avatarUrl={user.avatarUrl}
+      theme={theme}
+      tabs={tabs}
+    >
+      <Panels />
+    </AppShell>
   );
 }

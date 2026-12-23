@@ -111,6 +111,37 @@
 }
 /* Fit all six weeks below the controls; only busy days scroll.
    Keep dates usable on unusually short screens, where page scrolling is needed. */
+/* Another period loading: a note over the grid's top, taking no room, and
+   shown only once it has taken a moment, so a quick one doesn't flash it. */
+.loadingPeriod {
+  position: relative;
+  z-index: 2;
+  height: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  pointer-events: none;
+  animation: loadingPeriod 0s 400ms both;
+}
+.loadingPeriod > p {
+  margin: 2.5rem 0 0;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+@keyframes loadingPeriod {
+  from {
+    visibility: hidden;
+  }
+}
+.missing {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  color: var(--muted);
+  text-align: center;
+}
 .scroller {
   position: relative;
   flex: 1;

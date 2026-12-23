@@ -31,6 +31,7 @@ import ui from "@/components/common/ui.module.css";
 import { UndoToast, useUndo } from "@/components/common/Undo";
 import { useAppView } from "@/hooks/useAppView";
 import { useMedia } from "@/hooks/useMedia";
+import { ApiError } from "@/lib/api-request";
 import {
   dateLabel,
   datePlus,
@@ -64,6 +65,7 @@ import { EventDialog } from "./EventDialog";
 import { InviteLink } from "./InviteLink";
 import { QuickEvent, type EventDraft } from "./QuickEvent";
 import { eventRequest, forgetEvent, sharedKeys, storeEvent } from "./shared-data";
+import { useToday } from "./useToday";
 import styles from "./Calendar.module.css";
 
 type Mode = "agenda" | "week" | "month";
@@ -149,8 +151,6 @@ function leaveGrid(scroller: HTMLElement | null, slide: "forward" | "back" | "fa
   // In case it never ends (hidden meanwhile).
   setTimeout(() => copy.remove(), 1000);
 }
-
-const today = () => localParts(new Date()).date;
 
 // A phone's month is laid out differently from a larger screen's.
 const usePhone = () => useMedia("(max-width: 47.99rem)");
@@ -243,7 +243,7 @@ export function Calendar({ space, userId }: { space: Space; userId: string }) {
   const client = useQueryClient();
   const phone = usePhone();
   const wide = useWide();
-  const now = today();
+  const now = useToday();
   // The month shown, by one of its days; the agenda starts on it (today at first).
   const [date, setDate] = useState(now);
   // Null: the view last picked on this device, or the month. A phone shows the month for the week.
@@ -254,6 +254,13 @@ export function Calendar({ space, userId }: { space: Space; userId: string }) {
   const [agendaCount, setAgendaCount] = useState(agendaPage);
   // The day picked in a phone's month: its events are listed under the month.
   const [picked, setPicked] = useState<string | null>(null);
+  // Left open overnight, a calendar that was on today is on the new one: what is added goes on it.
+  const [lastDay, setLastDay] = useState(now);
+  if (lastDay !== now) {
+    setLastDay(now);
+    if (date === lastDay) setDate(now);
+    if (picked === lastDay) setPicked(null);
+  }
   // Which way the grid last moved: it comes in from that side.
   const [slide, setSlide] = useState<"forward" | "back" | "fade">("fade");
   const [error, setError] = useState("");
@@ -298,10 +305,14 @@ export function Calendar({ space, userId }: { space: Space; userId: string }) {
     meta: { persist: true },
   });
   const query = view === "month" ? monthQuery : view === "week" ? weekQuery : agendaQuery;
+  // The days showing aren't here yet: what is on screen is the period before's (rangeQuery), so an empty day
+  // isn't a free one. Offline, they won't come until the connection is back.
+  const loading = query.isPending || (view !== "agenda" && query.isPlaceholderData);
+  const missing = loading && query.fetchStatus === "paused";
   const deletingId = undo.pending?.id;
   // The calendars hidden on this device (CalendarSide): their events don't show, in any view.
   const [hidden, toggleLayer] = useHiddenLayers(space.id);
-  const shown = useMemo(() => shownIn(hidden), [hidden]);
+  const shown = useMemo(() => shownIn(hidden, space), [hidden, space]);
   const followed = useFollowed(true);
   const loadedEvents = useMemo(
     () => (query.data ?? []).filter((event) => event.id !== deletingId),
@@ -347,8 +358,9 @@ export function Calendar({ space, userId }: { space: Space; userId: string }) {
   const nowMinutes = clockMinutes(nowParts.time);
   const nowInstant = new Date(clockNow).toISOString();
   const stripLayers = useMemo(
-    () => (phone && view === "agenda" ? layersByDay(weekQuery.data ?? [], shown) : new Map<string, Set<string>>()),
-    [phone, view, weekQuery.data, shown],
+    () =>
+      phone && view === "agenda" ? layersByDay(weekQuery.data ?? [], shown, space) : new Map<string, Set<string>>(),
+    [phone, view, weekQuery.data, shown, space],
   );
   const stripSwipe = useRef<{ x: number; y: number } | null>(null);
   // A week opens at 07:00, or with now a third of the way down where that is later in the day: once its
@@ -381,7 +393,7 @@ export function Calendar({ space, userId }: { space: Space; userId: string }) {
   const loaded = selectedId ? loadedEvents.find((e) => e.id === selectedId) : undefined;
   // An event opened from a link may be in another period: it loads on its own.
   const single = useQuery({
-    queryKey: ["shared", "event", selectedId],
+    queryKey: sharedKeys.event(selectedId),
     queryFn: ({ signal }) => eventRequest<CalendarEvent>(`/${selectedId}`, "GET", undefined, signal),
     enabled: !!selectedId && !loaded && !query.isPlaceholderData && query.isSuccess,
   });
@@ -421,7 +433,11 @@ export function Calendar({ space, userId }: { space: Space; userId: string }) {
   function saved(event: CalendarEvent) {
     storeEvent(client, event);
     void client.invalidateQueries({ queryKey: sharedKeys.activity });
-    if (view !== "agenda" || event.endsAt <= agendaFrom) setDate(localParts(event.startsAt).date);
+    if (view !== "agenda" || event.endsAt <= agendaFrom) {
+      setDate(localParts(event.startsAt).date);
+      // On a phone, its events are the ones listed: not those of the day tapped before.
+      setPicked(null);
+    }
   }
   // Quick add's day: the one the agenda starts on, or a phone's day picked in the month.
   const quickPanel = panel?.startsWith("quick-event:") ? panel.slice(12) : null;
@@ -729,10 +745,22 @@ export function Calendar({ space, userId }: { space: Space; userId: string }) {
             })}
           </div>
         )}
-        {query.isPending && <Spinner label="Loading calendar…" />}
+        {query.isPending && !missing && <Spinner label="Loading calendar…" />}
+        {missing && (
+          <p role="status" className={styles.missing}>
+            You&rsquo;re offline, and {view === "agenda" ? "these days aren’t" : `this ${view} isn’t`} on this device
+            yet.
+          </p>
+        )}
         {/* Also over events kept from before: they may be out of date. */}
         {query.isError && <Alert onRetry={() => void query.refetch()}>{query.error.message}</Alert>}
         {error && <Alert onDismiss={() => setError("")}>{error}</Alert>}
+        {loading && !query.isPending && !missing && (
+          // Another period on its way: over the grid, and only once it takes a moment.
+          <div className={styles.loadingPeriod}>
+            <Spinner label={`Loading the ${view}…`} />
+          </div>
+        )}
         <div
           ref={scroller}
           className={`${styles.scroller} ${view === "agenda" ? styles.agendaScroller : ""}`}
@@ -902,8 +930,10 @@ export function Calendar({ space, userId }: { space: Space; userId: string }) {
                 const label = dateLabel(day, { weekday: "long", day: "numeric", month: "long" });
                 const isPicked = day === pickedDay;
                 const count = onDay.length
-                  ? `${onDay.length} event${onDay.length === 1 ? "" : "s"}`
-                  : "nothing planned";
+                  ? `, ${onDay.length} event${onDay.length === 1 ? "" : "s"}`
+                  : loading
+                    ? ""
+                    : ", nothing planned";
                 return (
                   <div
                     key={day}
@@ -913,7 +943,7 @@ export function Calendar({ space, userId }: { space: Space; userId: string }) {
                   >
                     <button
                       className={`${styles.dayNumber} ${day === now ? styles.today : ""}`}
-                      aria-label={`${label}, ${count}`}
+                      aria-label={`${label}${count}`}
                       aria-pressed={isPicked}
                       onClick={(e) => {
                         e.stopPropagation();
@@ -1022,7 +1052,7 @@ export function Calendar({ space, userId }: { space: Space; userId: string }) {
                 })}
               </ul>
             ) : (
-              <p className={ui.muted}>Nothing planned.</p>
+              !loading && <p className={ui.muted}>Nothing planned.</p>
             )}
           </section>
         )}
@@ -1097,6 +1127,8 @@ export function Calendar({ space, userId }: { space: Space; userId: string }) {
                   // The agenda's next event takes its place.
                   .then(() => client.invalidateQueries({ queryKey: sharedKeys.upcoming }))
                   .catch((err: Error) => {
+                    // Gone already: deleted by the other one meanwhile.
+                    if (err instanceof ApiError && err.status === 404) return;
                     setError(err.message);
                     void client.invalidateQueries({ queryKey: sharedKeys.events });
                   });

@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { emailHtml, escapeHtml, type Email } from "./email";
 
 // The account emails (auth.ts): plain on purpose, a short text version plus
@@ -52,4 +53,38 @@ export function emailVerificationEmail(name: string, link: string): Omit<Email, 
     outro:
       "The link works for 24 hours. If you didn't sign up or change your email on diogomota.com, ignore this email.",
   });
+}
+
+/** To the address an account had, once it has a new one. It says what happened, and has no link to follow. */
+export function emailChangedEmail(name: string): Omit<Email, "to"> {
+  const lines = [
+    `Hi ${name},`,
+    "The email of your diogomota.com account was changed. This address no longer logs in, and password resets don't go to it any more.",
+    "If you changed it, there is nothing to do. If you didn't, tell me with Report a bug, at the bottom of diogomota.com.",
+  ];
+  return {
+    subject: "Your diogomota.com email was changed",
+    text: lines.join("\n\n"),
+    html: emailHtml(lines.map((line) => `<p>${escapeHtml(line)}</p>`)),
+  };
+}
+
+const failures = new AsyncLocalStorage<{ failed: boolean }>();
+
+/** Sends an email, and has noticingFailure, around it, know when it couldn't be. */
+export async function reportingFailure(send: () => Promise<void>): Promise<void> {
+  try {
+    await send();
+  } catch (error) {
+    const outcome = failures.getStore();
+    if (outcome) outcome.failed = true;
+    throw error;
+  }
+}
+
+/** Runs `work`, whose emails Better Auth sends, and says whether they went. */
+export async function noticingFailure(work: () => Promise<unknown>): Promise<{ sent: boolean }> {
+  const outcome = { failed: false };
+  await failures.run(outcome, work);
+  return { sent: !outcome.failed };
 }

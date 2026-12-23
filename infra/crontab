@@ -1,10 +1,14 @@
-# Crontab of the deploy user on the VPS. Install (replaces deploy's whole crontab):
+# Crontab of the deploy user on the VPS. Every deploy installs it (infra/deploy.sh),
+# replacing deploy's whole crontab, so change it here. By hand:
 #   crontab /opt/diogomota/infra/crontab
 # Times are the server's time zone (UTC on a fresh OVH image). Output goes to
 # /opt/diogomota/logs/, created by infra/setup-vps.sh.
 
 # Certificate renewal twice daily; certbot only renews within 30 days of expiry.
 17 3,15 * * * bash /opt/diogomota/infra/renew-cert.sh >> /opt/diogomota/logs/renew-cert.log 2>&1
+
+# The app's log lines of the day added to logs/app.log, those older than 14 days dropped.
+50 2 * * * bash /opt/diogomota/infra/save-app-log.sh >> /opt/diogomota/logs/save-app-log.log 2>&1
 
 # Database dump at 03:00 every day; dumps older than 14 days are deleted.
 0 3 * * * bash /opt/diogomota/infra/backup.sh >> /opt/diogomota/logs/backup.log 2>&1

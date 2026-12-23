@@ -36,6 +36,8 @@ function RunFormBody({ run, date }: { run?: Run; date: string }) {
   const { closePanel } = useAppView();
   const id = useId();
   const form = useRef<HTMLFormElement>(null);
+  // As it was when the form opened: only what is changed from it is saved, not what another device changed since.
+  const [base] = useState(run);
   const [day, setDay] = useState(run?.date ?? date);
   const [distance, setDistance] = useState(run ? String(run.distanceM / 1000) : "");
   const [time, setTime] = useState(() =>
@@ -62,9 +64,9 @@ function RunFormBody({ run, date }: { run?: Run; date: string }) {
       return;
     }
     const fields: RunFields = { date: day, distanceM: metres!, durationS: seconds!, notes };
-    if (run) {
+    if (run && base) {
       const changed = Object.fromEntries(
-        Object.entries(fields).filter(([key, value]) => run[key as keyof RunFields] !== value),
+        Object.entries(fields).filter(([key, value]) => base[key as keyof RunFields] !== value),
       ) as Partial<RunFields>;
       if (Object.keys(changed).length) updateRun(run.id, changed);
     } else {
@@ -195,7 +197,7 @@ export function RunForm({ id, date = "" }: { id?: string; date?: string }) {
       </Sheet>
     );
   return (
-    <Sheet title={run ? "Run" : "Log a run"} onClose={closePanel}>
+    <Sheet title={run ? "Run" : "Log a run"} onClose={closePanel} keepTyped>
       <RunFormBody run={run} date={isDay(date) && date <= today ? date : today} />
     </Sheet>
   );

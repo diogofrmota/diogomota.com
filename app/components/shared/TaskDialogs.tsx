@@ -42,6 +42,10 @@ function Sheet({
   );
 }
 
+/** The same people, in any order. */
+const sameIds = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((id) => b.includes(id));
+
 /** The due dates a tap away in a task's popup: today, tomorrow and a week from today. */
 const quickDates = [
   { label: "Today", days: 0 },
@@ -74,6 +78,9 @@ export function TaskDialog({
   onMove: (listId: string) => void;
   onDelete: () => void;
 }) {
+  // The task as the form opened with it. While it's open, `task` follows what the other one changes: only
+  // what differs from this was changed here, and only that is saved.
+  const [opened] = useState({ ...task, listId: list.id });
   const [dueDate, setDueDate] = useState(task.dueDate ?? "");
   const today = localParts(new Date()).date;
   const [assignees, setAssignees] = useState(task.assigneeIds);
@@ -97,11 +104,13 @@ export function TaskDialog({
       repeat,
     };
     const fields: TaskFields = Object.fromEntries(
-      Object.entries(next).filter(([key, value]) => task[key as keyof typeof next] !== value),
+      Object.entries(next).filter(([key, value]) =>
+        key === "assigneeIds" ? !sameIds(opened.assigneeIds, assignees) : opened[key as keyof typeof next] !== value,
+      ),
     );
     if (Object.keys(fields).length) onSave(fields);
-    const listId = String(form.get("list") ?? list.id);
-    if (listId !== list.id && lists.some((l) => l.id === listId)) onMove(listId);
+    const listId = String(form.get("list") ?? opened.listId);
+    if (listId !== opened.listId && lists.some((l) => l.id === listId)) onMove(listId);
     onClose();
   }
   return (
@@ -111,7 +120,7 @@ export function TaskDialog({
         {error && <Alert>{error}</Alert>}
         <label>
           Title
-          <input name="title" required maxLength={200} defaultValue={task.title} autoComplete="off" />
+          <input name="title" required maxLength={200} defaultValue={opened.title} autoComplete="off" />
         </label>
         <div className={styles.fields}>
           <MemberPicker
@@ -156,7 +165,7 @@ export function TaskDialog({
             <label>
               Repeat?
               <span className={styles.select}>
-                <select name="repeat" defaultValue={task.repeat ?? ""}>
+                <select name="repeat" defaultValue={opened.repeat ?? ""}>
                   <option value="">Never</option>
                   {repeats.map((repeat) => (
                     <option key={repeat} value={repeat}>
@@ -171,13 +180,13 @@ export function TaskDialog({
         </div>
         <label>
           Notes
-          <textarea name="notes" rows={4} maxLength={10000} defaultValue={task.notes} />
+          <textarea name="notes" rows={4} maxLength={10000} defaultValue={opened.notes} />
         </label>
         {lists.length > 1 && (
           <label>
             List
             <span className={styles.select}>
-              <select name="list" defaultValue={list.id}>
+              <select name="list" defaultValue={opened.listId}>
                 {lists.map((l) => (
                   <option key={l.id} value={l.id}>
                     {l.name}

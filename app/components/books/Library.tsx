@@ -8,7 +8,7 @@ import { SkeletonGrid, useGridColumns } from "@/components/shows/TitleGrid";
 import { useAppView } from "@/hooks/useAppView";
 import { shelfLabels, type Book, type Shelf } from "@/lib/book-types";
 import { BookCard } from "./BookCards";
-import { ChangeError, useShelves } from "./books-data";
+import { ChangeError, useOpenBookForm, useShelves } from "./books-data";
 import styles from "./Books.module.css";
 
 // The shelves, in this order: what is being read first.
@@ -87,7 +87,8 @@ function ShelfSection({ shelf, books }: { shelf: Shelf; books: readonly Book[] |
 
 /** No books yet: where to find some. */
 function Welcome() {
-  const { setView, openPanel } = useAppView();
+  const { setView } = useAppView();
+  const openForm = useOpenBookForm();
   return (
     <div className={shows.welcome}>
       <h2>Start by discovering books!</h2>
@@ -99,7 +100,7 @@ function Welcome() {
         <Button variant="primary" onClick={() => setView("discover")}>
           Go to Discover
         </Button>
-        <Button onClick={() => openPanel("new")}>Add a book yourself</Button>
+        <Button onClick={() => openForm()}>Add a book yourself</Button>
       </div>
     </div>
   );

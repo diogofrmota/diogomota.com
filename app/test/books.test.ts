@@ -1,5 +1,14 @@
 import { describe, expect, test } from "vitest";
-import { bookInput, normalizeProgress, pagesText, progressPercent, shareRead } from "@/lib/book-types";
+import {
+  moveToShelf,
+  normalizeProgress,
+  pagesText,
+  progressPercent,
+  shareRead,
+  titleFromSearch,
+  type Shelf,
+} from "@/lib/book-types";
+import { bookInput } from "@/lib/schemas";
 
 describe("reading progress", () => {
   const book = bookInput.parse({ title: "Dune", totalPages: 400, pagesRead: 120, shelf: "currently-reading" });
@@ -13,6 +22,23 @@ describe("reading progress", () => {
     expect(normalizeProgress({ ...book, shelf: "finished" }).pagesRead).toBe(400);
     expect(normalizeProgress({ ...book, pagesRead: 400 }).shelf).toBe("finished");
     expect(normalizeProgress({ ...book, totalPages: null, pagesRead: 400 }).shelf).toBe("currently-reading");
+  });
+  test("a finished book goes back to Reading, at the page it was on or the start, on the screen and the server", () => {
+    const finished = normalizeProgress({ ...book, shelf: "finished" });
+    const moved = (shelf: Shelf, pageBefore?: number, from = finished) =>
+      normalizeProgress({ ...from, ...moveToShelf(from, shelf, pageBefore) });
+    expect(moved("currently-reading", 120)).toEqual(book);
+    expect(moved("currently-reading")).toMatchObject({ shelf: "currently-reading", pagesRead: 0 });
+    expect(moved("want-to-read", 120)).toMatchObject({ shelf: "want-to-read", pagesRead: 0 });
+    // The server does it again to what it is sent: the same.
+    expect(normalizeProgress(moved("currently-reading"))).toEqual(moved("currently-reading"));
+    // Without a page count, the pages read stay as they were.
+    expect(moved("currently-reading", 5, { ...finished, totalPages: null, pagesRead: 120 }).pagesRead).toBe(120);
+  });
+  test("Add a book yourself starts with the title searched for, not an ISBN", () => {
+    expect(titleFromSearch("Terra Sonâmbula")).toBe("Terra Sonâmbula");
+    expect(titleFromSearch("1984")).toBe("1984");
+    for (const isbn of ["9780141036144", "978-0-14-103614-4", "0-14-103614-x"]) expect(titleFromSearch(isbn)).toBe("");
   });
   test("how far, for a cover's line and a card's words", () => {
     expect(shareRead(book)).toBe(0.3);

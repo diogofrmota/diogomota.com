@@ -1,5 +1,5 @@
 import { apiRoute, HttpError } from "@/lib/http";
-import { fetchCatalogBooks } from "@/lib/book-catalog";
+import { fetchCatalogBooks, logCatalogFailure } from "@/lib/book-catalog";
 import { bookSearchLimit } from "@/lib/rate-limit";
 
 export const GET = apiRoute({ label: "Searching books", limit: bookSearchLimit }, async ({ searchParams }) => {
@@ -12,7 +12,8 @@ export const GET = apiRoute({ label: "Searching books", limit: bookSearchLimit }
   });
   try {
     return await fetchCatalogBooks(params);
-  } catch {
+  } catch (error) {
+    logCatalogFailure(error);
     throw new HttpError("Book search is unavailable. Try again, or add your book manually.", 502);
   }
 });

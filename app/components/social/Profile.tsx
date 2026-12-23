@@ -18,7 +18,7 @@ import { progressPercent } from "@/lib/book-types";
 import type { SharedBook, SocialProfile } from "@/lib/social-types";
 import { ActivityFeed } from "@/components/common/ActivityFeed";
 import type { ActivityItem } from "@/lib/activity-types";
-import { Friends } from "./Friends";
+import { FriendRequests, Friends } from "./Friends";
 import { useSocialData, type SocialApp } from "./social-data";
 import styles from "./Social.module.css";
 
@@ -193,11 +193,11 @@ function FriendsActivity({
 /**
  * A profile in Trackers (/movies/profile, /shows/profile, /books/profile, the
  * same in each, and a friend's at /shows/profile/:id or /books/profile/:id):
- * who it is, the numbers of all of it (movies, TV shows and books), then (on
- * a friend's) what you both want to watch, what they're on now, their
- * favourites, what's next and what they've finished, movies, TV shows and
- * books together, each a row of covers; for your own, friends' activity and
- * your friends.
+ * who it is, (on your own) the friend requests waiting for you, the numbers of
+ * all of it (movies, TV shows and books), then (on a friend's) what you both
+ * want to watch, what they're on now, their favourites, what's next and what
+ * they've finished, movies, TV shows and books together, each a row of covers;
+ * for your own, friends' activity and your friends.
  */
 export function Profile({
   app,
@@ -265,6 +265,7 @@ export function Profile({
         <h1 className={ui.heading}>{profile.name || `@${profile.username}`}</h1>
         {profile.name && <p className={ui.muted}>@{profile.username}</p>}
       </header>
+      {own && <FriendRequests />}
       <dl className={styles.stats} aria-label="Statistics">
         {numbers.map(([label, value]) => (
           <div key={label}>

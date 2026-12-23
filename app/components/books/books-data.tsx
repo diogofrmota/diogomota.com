@@ -7,6 +7,7 @@ import { useAppView } from "@/hooks/useAppView";
 import { apiRequest, type ApiError } from "@/lib/api-request";
 import type { BookList } from "@/lib/book-discovery";
 import {
+  moveToShelf,
   normalizeProgress,
   type Book,
   type BookInput,
@@ -54,7 +55,7 @@ type Shelves = {
   byCatalogId: (catalogId: string | null | undefined) => Book | undefined;
   /** Adds a book (resolves to it once the server has it), or throws with why it couldn't. */
   add: (input: BookInput) => Promise<Book>;
-  /** Changes a book: at once on screen, then on the server. */
+  /** Changes a book: at once on screen, then on the server. One it refuses (or can't be sent) is undone. */
   change: (book: Book, changes: Partial<BookInput>) => void;
   /** Removes a book, with Undo for a few seconds before it's deleted. */
   remove: (book: Book) => void;
@@ -77,6 +78,10 @@ export function ShelvesProvider({ children }: { children: React.ReactNode }) {
   const [changeError, setChangeError] = useState("");
   // The latest change of each book: an older one's answer is let go.
   const versions = useRef(new Map<string, number>());
+  // Each book with changes on their way, as the server last had it: what it goes back to if they fail.
+  const confirmed = useRef(new Map<string, Book>());
+  // The page each book was on when it was finished here, for one moved back to Reading (a stray tap).
+  const pageBeforeFinished = useRef(new Map<string, number>());
   // Each book's changes go to the server one after another, in the order they
   // were made: each sends the whole book, so the last one made is the one kept.
   const queues = useRef(new Map<string, Promise<unknown>>());
@@ -102,12 +107,15 @@ export function ShelvesProvider({ children }: { children: React.ReactNode }) {
   const setBooks = (update: (books: Book[]) => Book[]) =>
     client.setQueryData<Book[]>(booksKey, (current) => current && update(current));
   const failed = (error: unknown) => {
-    setChangeError((error as ApiError).message);
+    setChangeError(`${(error as ApiError).message} Your change was undone.`);
     void client.invalidateQueries({ queryKey: booksKey });
   };
 
   function change(book: Book, changes: Partial<BookInput>) {
-    const next = normalizeProgress({ ...inputOf(book), ...changes });
+    const moved = changes.shelf ? moveToShelf(book, changes.shelf, pageBeforeFinished.current.get(book.id)) : {};
+    const next = normalizeProgress({ ...inputOf(book), ...moved, ...changes });
+    if (next.shelf === "finished" && book.shelf !== "finished") pageBeforeFinished.current.set(book.id, book.pagesRead);
+    if (!confirmed.current.has(book.id)) confirmed.current.set(book.id, book);
     const version = (versions.current.get(book.id) ?? 0) + 1;
     versions.current.set(book.id, version);
     setChangeError("");
@@ -117,11 +125,18 @@ export function ShelvesProvider({ children }: { children: React.ReactNode }) {
     );
     send<Book>(book.id, "PATCH", next).then(
       (saved) => {
-        if (versions.current.get(book.id) === version)
-          setBooks((list) => list.map((entry) => (entry.id === saved.id ? saved : entry)));
+        confirmed.current.set(book.id, saved);
+        if (versions.current.get(book.id) !== version) return;
+        confirmed.current.delete(book.id);
+        setBooks((list) => list.map((entry) => (entry.id === saved.id ? saved : entry)));
       },
       (error) => {
-        if (versions.current.get(book.id) === version) failed(error);
+        if (versions.current.get(book.id) !== version) return;
+        // Put back here too: loading the books again can't, without a connection.
+        const before = confirmed.current.get(book.id);
+        confirmed.current.delete(book.id);
+        if (before) setBooks((list) => list.map((entry) => (entry.id === before.id ? before : entry)));
+        failed(error);
       },
     );
   }
@@ -258,5 +273,18 @@ export function useOpenBook() {
       seen.set(book.catalogId, book);
       openPanel(`work:${book.catalogId}`);
     }
+  };
+}
+
+// What Add a book yourself starts with: the title searched for, when opened from a search.
+let formTitle = "";
+export const bookFormTitle = () => formTitle;
+
+/** Opens Add a book yourself (panel "new"), with this title in it to start with. */
+export function useOpenBookForm() {
+  const { openPanel } = useAppView();
+  return (title = "") => {
+    formTitle = title;
+    openPanel("new");
   };
 }

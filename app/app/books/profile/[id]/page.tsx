@@ -25,7 +25,7 @@ export default async function FriendProfilePage({ params }: PageProps<"/books/pr
   return (
     <BooksApp
       key={targetId}
-      user={{ id, username: user.username, avatarUrl: user.avatarUrl }}
+      user={{ id, username: user.username, name: user.name, avatarUrl: user.avatarUrl }}
       theme={user.themePreference}
       initial={{ view: "profile", panels: [] }}
       version={process.env.APP_VERSION ?? "dev"}

@@ -14,6 +14,11 @@ export function reducedMotion(): boolean {
   return typeof window === "undefined" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+/** The page back to its top, smoothly (at once with reduced motion): the tab that is open, pressed again. */
+export function scrollToTop() {
+  window.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" });
+}
+
 type Box = Pick<DOMRect, "left" | "top" | "width" | "height">;
 
 // The last box of each layoutId's element, taken as it went: the next one with

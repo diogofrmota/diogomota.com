@@ -7,6 +7,7 @@ import { exitMs, motion } from "@/lib/motion";
 import { dueTasks, nextDue, type Task, type TaskFields, type TaskList } from "@/lib/task-types";
 import {
   applyTaskChange,
+  clearAtOnce,
   sharedKeys,
   sharedRequest,
   taskMutationKey,
@@ -14,6 +15,7 @@ import {
   type TaskChange,
 } from "./shared-data";
 import { dueText } from "./TaskItem";
+import { useToday } from "./useToday";
 
 /**
  * How long after the last tick the tasks just ticked off stay in their list,
@@ -41,7 +43,7 @@ function tickedLabel(tasks: readonly Task[], day: string) {
   const [task] = tasks;
   if (tasks.length > 1) return `Ticked off ${tasks.length} tasks`;
   if (!task.repeat) return `Ticked off “${task.title}”`;
-  return `Next ${dueText(nextDue(task.repeat, task.dueDate, day), day, false).replace("Due", "due")}: “${task.title}”`;
+  return `Next ${dueText(nextDue(task.repeat, task.dueDate, day, task.repeatDay), day, false).replace("Due", "due")}: “${task.title}”`;
 }
 
 /** The task lists, kept in this browser for offline use. */
@@ -65,12 +67,13 @@ const usePendingChanges = () =>
 export function useTasksDue(userId: string, rendered: number, enabled: boolean): number {
   const { data, isFetchedAfterMount } = useQuery({ ...tasksQuery, enabled });
   const pending = usePendingChanges();
+  const now = useToday();
   if (!data || !isFetchedAfterMount) return rendered;
   const lists = pending.reduce(applyTaskChange, data);
   return dueTasks(
     lists.flatMap((list) => list.tasks),
     userId,
-    today(),
+    now,
   ).count;
 }
 
@@ -126,7 +129,8 @@ export function useTasks() {
 
   // Deleted, but only sent once the Undo has gone (components/common/Undo).
   const undo = useUndo();
-  const deletingId = undo.pending?.id ?? null;
+  // The task the Undo is about, or the tasks (Clear done): their ids, a space between them.
+  const deleting = undo.pending?.id;
 
   // Ticked off, but only moved to Done (and sent) once nothing has been ticked
   // for tickedMs, all of them together: nothing moves under a finger going down
@@ -218,8 +222,10 @@ export function useTasks() {
   const lists = useMemo(() => {
     if (!query.data) return null;
     const shown = pending.reduce(applyTaskChange, query.data);
-    return deletingId ? shown.map((l) => ({ ...l, tasks: l.tasks.filter((t) => t.id !== deletingId) })) : shown;
-  }, [query.data, pending, deletingId]);
+    if (!deleting) return shown;
+    const ids = new Set(deleting.split(" "));
+    return shown.map((l) => ({ ...l, tasks: l.tasks.filter((t) => !ids.has(t.id)) }));
+  }, [query.data, pending, deleting]);
 
   const actions = useMemo(
     () => ({
@@ -231,8 +237,9 @@ export function useTasks() {
       },
       renameList: (id: string, name: string) => change({ kind: "renameList", id, name }),
       deleteList(id: string) {
-        // The list takes its tasks with it, the one waiting for Undo too.
-        if (lists?.find((l) => l.id === id)?.tasks.some((t) => t.id === deletingId)) undo.undo();
+        // The list takes its tasks with it, the ones waiting for Undo too.
+        const ids = new Set(deleting?.split(" "));
+        if (latestTasks.current.find((l) => l.id === id)?.tasks.some((t) => ids.has(t.id))) undo.undo();
         change({ kind: "deleteList", id });
       },
       moveList: (id: string, beforeId: string | null) => change({ kind: "moveList", id, beforeId }),
@@ -271,8 +278,20 @@ export function useTasks() {
           commit: () => change({ kind: "deleteTask", id: task.id }),
         });
       },
+      /** Clear done: these done tasks, as they are shown, deleted once the Undo has gone. One ticked off meanwhile stays. */
+      clearTasks(tasks: readonly Task[]) {
+        const ids = tasks.map((task) => task.id);
+        undo.schedule({
+          id: ids.join(" "),
+          label: `Cleared ${ids.length} done ${ids.length === 1 ? "task" : "tasks"}`,
+          commit: () => {
+            for (let i = 0; i < ids.length; i += clearAtOnce)
+              change({ kind: "clearTasks", ids: ids.slice(i, i + clearAtOnce) });
+          },
+        });
+      },
     }),
-    [change, tickTask, untickTask, undo, lists, deletingId],
+    [change, tickTask, untickTask, undo, deleting],
   );
 
   return {

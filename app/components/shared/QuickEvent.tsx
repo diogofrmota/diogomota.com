@@ -105,7 +105,8 @@ export function QuickEvent({
   // That day's events: does anyone it's for have something then, or all day? (Not a followed calendar's: a
   // game isn't a plan.)
   const dayFrom = localInstants(draft.date, "00:00")[0];
-  const dayTo = localInstants(datePlus(draft.date, 1), "00:00")[0];
+  // Past midnight ("11pm-1am"), the next day's too.
+  const dayTo = localInstants(datePlus(draft.endDate, 1), "00:00")[0];
   const sameDay = useQuery(rangeQuery(dayFrom, dayTo, written && !draft.allDay));
   const theirs =
     startsAt && endsAt && !draft.allDay
@@ -237,6 +238,9 @@ export function QuickEvent({
             )}
             {parsed.repeatIgnored && (
               <p className={styles.quickHint}>Events don&rsquo;t repeat: this adds one, on {shortDate(draft.date)}.</p>
+            )}
+            {parsed.severalDays && (
+              <p className={styles.quickHint}>For an event of several days, set its dates in More options.</p>
             )}
             {freeLine && (
               <p

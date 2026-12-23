@@ -13,7 +13,7 @@ export type Undoable = {
   label: string;
   /** Does it for real: when the Undo goes, another takes its place, or the page or view is left. */
   commit: () => void;
-  /** Puts it back on screen, if it isn't simply shown again by dropping it. */
+  /** Puts it back, when it is already done (`commit` has nothing left to do) rather than waiting for the Undo to go. */
   onUndo?: () => void;
   /** Optional: the id of what it is about, e.g. a task's, so the view can hide it meanwhile. */
   id?: string;
@@ -23,7 +23,9 @@ export type Undoable = {
  * Undo instead of "are you sure?": `schedule` shows what was done, with Undo for
  * 5 seconds (paused while the pointer or focus is on the message), and only then
  * commits it. A new one commits the one before; leaving the view (unmounting)
- * or the page commits it at once, so nothing is lost.
+ * or the page commits it at once, so nothing is lost. So does putting the page
+ * away (another app, the screen locked), as a phone may never run it again: back
+ * in it, that Undo is gone. The Undo of something already done stays.
  */
 export function useUndo() {
   const [pending, setPending] = useState<Undoable | null>(null);
@@ -60,9 +62,14 @@ export function useUndo() {
   }, []);
 
   useEffect(() => {
+    const hide = () => {
+      if (document.visibilityState === "hidden" && !current.current?.onUndo) commit();
+    };
     window.addEventListener("pagehide", commit);
+    document.addEventListener("visibilitychange", hide);
     return () => {
       window.removeEventListener("pagehide", commit);
+      document.removeEventListener("visibilitychange", hide);
       commit();
     };
   }, [commit]);

@@ -1,7 +1,7 @@
 import { apiRoute } from "@/lib/http";
-import { bookInput } from "@/lib/book-types";
 import { listBooks, saveBook } from "@/lib/books";
 import { booksRequestLimit } from "@/lib/rate-limit";
+import { bookInput } from "@/lib/schemas";
 
 export const GET = apiRoute({ label: "Loading books", limit: booksRequestLimit }, ({ user }) => listBooks(user.id));
 export const POST = apiRoute(

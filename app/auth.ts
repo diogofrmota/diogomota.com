@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { betterAuth } from "better-auth";
+import { createAuthMiddleware } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { username } from "better-auth/plugins/username";
 import { headers } from "next/headers";
@@ -8,8 +9,9 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { USERNAME_MAX, USERNAME_MIN } from "@/lib/account-rules";
 import { getPool } from "@/lib/db";
-import { emailVerificationEmail, resetPasswordEmail } from "@/lib/auth-emails";
+import { emailVerificationEmail, reportingFailure, resetPasswordEmail } from "@/lib/auth-emails";
 import { sendEmail } from "@/lib/email";
+import { afterEmailChange, emailChangeOf, passwordChangedSince } from "@/lib/email-change";
 import { homeWithNext } from "@/lib/next-path";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { resetEmailLimit } from "@/lib/rate-limit";
@@ -37,9 +39,13 @@ const verifyLinkSeconds = 24 * 60 * 60;
  *   around those checks; what stays open are the links in emails
  *   (/api/auth/verify-email, /api/auth/reset-password/:token) and reading or
  *   ending the session.
+ * - A session is extended once a day, in proxy.ts alone, which can renew the
+ *   browser's cookie with it (getSession, below, only reads).
  * - Passwords stay bcrypt (lib/password.ts), so every existing one still works.
  */
 function createAuth() {
+  // The requests changing an email that was confirmed, whose old address is told.
+  const wasConfirmed = new WeakSet<object>();
   return betterAuth({
     appName: "diogomota.com",
     baseURL: process.env.AUTH_URL,
@@ -119,8 +125,18 @@ function createAuth() {
       autoSignInAfterVerification: true,
       expiresIn: verifyLinkSeconds,
       sendVerificationEmail: async ({ user, url }) => {
-        await sendEmail({ to: user.email, ...emailVerificationEmail(displayName(user), url) });
+        // Better Auth only logs a failure to send, so the forms are told of it (app/account/actions.ts).
+        await reportingFailure(() => sendEmail({ to: user.email, ...emailVerificationEmail(displayName(user), url) }));
       },
+    },
+    hooks: {
+      // A new email asked for before the password was last changed or reset may be
+      // someone else's doing: its link stops working, as their sessions did.
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== "/verify-email") return;
+        const change = emailChangeOf(ctx.query?.token);
+        if (change && (await passwordChangedSince(change))) throw ctx.redirect("/account?error=TOKEN_EXPIRED");
+      }),
     },
     databaseHooks: {
       user: {
@@ -131,7 +147,13 @@ function createAuth() {
           // would stay "not confirmed" with the new one it has just proven.)
           before: async (data, ctx) => {
             if (ctx?.path !== "/verify-email" || typeof data.email !== "string") return;
+            if (data.emailVerified) wasConfirmed.add(ctx);
             return { data: { ...data, emailVerified: true } };
+          },
+          after: async (user, ctx) => {
+            const change = ctx?.path === "/verify-email" && emailChangeOf(ctx.query?.token);
+            if (!ctx || !change || user?.email !== change.to) return;
+            await afterEmailChange(change, displayName(user), wasConfirmed.has(ctx));
           },
         },
       },
@@ -206,11 +228,15 @@ export type SessionUser = { id: string; username: string; emailVerified: boolean
 /**
  * The logged-in user of this request, or null. Read once per request (React's
  * cache): every page, action and API route asks, and so may their parts.
+ *
+ * It never extends the session (disableRefresh): a page can't set cookies as it
+ * renders, so the row would be extended and the browser's cookie not, and not
+ * for another day, as the row then looks fresh. proxy.ts extends both.
  */
 export const getSession = cache(async (): Promise<{ user: SessionUser } | null> => {
   // headers() first: it marks the page dynamic before auth (and the database) is touched.
   const requestHeaders = await headers();
-  const session = await auth.api.getSession({ headers: requestHeaders });
+  const session = await auth.api.getSession({ headers: requestHeaders, query: { disableRefresh: true } });
   if (!session) return null;
   const user = session.user as typeof session.user & { username: string };
   return { user: { id: user.id, username: user.username, emailVerified: user.emailVerified } };

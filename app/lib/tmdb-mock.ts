@@ -47,8 +47,8 @@ function list(
 const harborLights: Named = { id: mockIdBase + 101, title: "Harbor Lights", year: 2021, rating: 7.8, poster: true };
 const glassMeridian: Named = { id: mockIdBase + 401, title: "Glass Meridian", year: 2026, rating: 8.2, poster: true };
 
-// By TMDB path (Discover's genre lists and top rated are TMDB's /discover, with
-// a genre or sorted by rating). Some titles are in two lists, as on TMDB: Glass
+// By TMDB path (Discover's genre lists, top rated, TV's popular and movies'
+// upcoming are TMDB's /discover, with a genre, a sort or dates). Some titles are in two lists, as on TMDB: Glass
 // Meridian is trending and popular, Harbor Lights popular and a comedy. Two have
 // a top rating from a handful of votes, which the app leaves out.
 const lists: Record<string, MockTitle[][]> = {
@@ -184,23 +184,27 @@ function answer(url: URL): [number, object] {
   if (lists[path.slice(1)]) return [200, listPage(lists[path.slice(1)], url)];
   const discover = /^\/discover\/(tv|movie)$/.exec(path);
   if (discover) {
-    // Like TMDB, by genre or by rating; unlike it, vote_count.gte is ignored, so the app's own floor is what counts.
+    // Like TMDB, by genre, by when it comes out, by rating or (TV's Popular) by popularity; unlike it,
+    // vote_count.gte is ignored, so the app's own floor is what counts.
     const genre = url.searchParams.get("with_genres");
     const key = genre
       ? `${discover[1]}/genre/${genre}`
-      : url.searchParams.get("sort_by") === "vote_average.desc"
-        ? `${discover[1]}/top_rated`
-        : "";
+      : url.searchParams.has("primary_release_date.gte")
+        ? `${discover[1]}/upcoming`
+        : `${discover[1]}/${url.searchParams.get("sort_by") === "vote_average.desc" ? "top_rated" : "popular"}`;
     if (lists[key]) return [200, listPage(lists[key], url)];
   }
-  if (path === "/search/multi") {
+  const search = /^\/search\/(tv|movie)$/.exec(path);
+  if (search) {
     const query = url.searchParams.get("query")?.toLowerCase() ?? "";
     // A search for "tmdb-down" fails, for the error message and its Retry button.
     if (query.includes("tmdb-down")) return [503, { status_message: "Service unavailable" }];
-    const titles = searchable.filter((title) => title.title.toLowerCase().includes(query));
-    // A person too: search/multi finds people, which the app leaves out.
-    const people = "harbor master".includes(query) ? [{ media_type: "person", id: 7, name: "Harbor Master" }] : [];
-    return [200, page([...titles.map((title) => ({ ...item(title), media_type: title.type })), ...people])];
+    const year = url.searchParams.get(search[1] === "tv" ? "first_air_date_year" : "primary_release_year");
+    const titles = searchable.filter(
+      (title) =>
+        title.type === search[1] && title.title.toLowerCase().includes(query) && (!year || title.year === Number(year)),
+    );
+    return [200, page(titles.map(item))];
   }
   const recommendations = /^\/(tv|movie)\/(\d+)\/recommendations$/.exec(path);
   if (recommendations && Number(recommendations[2]) > mockIdBase) {

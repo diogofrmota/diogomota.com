@@ -6,6 +6,7 @@ import {
   linkNames,
   newUser,
   openFromHome,
+  putAway,
   saveTheme,
   signUp,
   test,
@@ -322,6 +323,35 @@ test("theme changes show on pages reached with the back button, and keep the vie
   await expect(page).toHaveURL("/shows/discover");
   await expect(viewHeading(page)).toHaveText("Discover");
   await expect(shell).toHaveAttribute("data-theme", "minimal-neutrals");
+});
+
+test("the tab that is open goes to the top of its view; a delete is sent as the page is put away", async ({ page }) => {
+  await openApp(page, "/fitness/workouts");
+  for (let day = 1; day <= 12; day++) {
+    const run = { date: `2026-01-${String(day).padStart(2, "0")}`, distanceM: 5000 + day * 10, durationS: 1500 };
+    expect((await page.request.post("/api/fitness/runs", { data: run })).ok()).toBe(true);
+  }
+  await page.reload();
+  const run = page.getByRole("button", { name: /5\.12 km/ });
+  await expect(run).toBeVisible();
+  const scrolled = () => page.evaluate(() => window.scrollY);
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect.poll(scrolled).toBeGreaterThan(0);
+  await tab(page, "Fitness", "Workouts").click();
+  await expect.poll(scrolled).toBe(0);
+  await expect(page).toHaveURL("/fitness/workouts");
+
+  // Not after the 5 seconds of its Undo, which a phone may never run; back in the app, that Undo is gone.
+  await run.click();
+  await page.getByRole("button", { name: "Delete run" }).click();
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  await expect(undo).toBeVisible();
+  const deleted = page.waitForResponse((response) => response.request().method() === "DELETE", { timeout: 4000 });
+  await putAway(page);
+  expect((await deleted).ok()).toBe(true);
+  await putAway(page, "visible");
+  await expect(undo).toBeHidden();
+  await expect(run).toBeHidden();
 });
 
 test.describe("on a phone", () => {

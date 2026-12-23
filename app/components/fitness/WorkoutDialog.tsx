@@ -1,5 +1,5 @@
 "use client";
-import { useId, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { CheckIcon, MinusIcon, PlusIcon, TrashIcon, TrophyIcon } from "@/components/common/icons";
 import { successPulse } from "@/components/common/motion";
 import { Spinner } from "@/components/common/Spinner";
@@ -7,6 +7,8 @@ import { Button, SrOnly } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { MaskedField } from "@/components/shared/MaskedField";
 import { useAppView } from "@/hooks/useAppView";
+import { useCommitOnLeave } from "@/hooks/useCommitOnLeave";
+import { useWakeLock } from "@/hooks/useWakeLock";
 import {
   fitnessLimits,
   formatNumber,
@@ -44,7 +46,7 @@ function readReps(text: string): number | null {
 }
 
 /**
- * A set: its weight and reps, typed (saved once the field is left, or Enter),
+ * A set: its weight and reps, typed (saved once the field or the workout is left, or Enter),
  * and its tick, which marks it done (and saves what is typed with it). Empty
  * fields show the last time's set, which a tick takes. A personal record has
  * a trophy by its number.
@@ -86,6 +88,7 @@ function SetRow({
     setReps(asText(next.reps));
     if (next.reps !== set.reps || next.weightKg !== set.weightKg || next.done !== set.done) onChange(next);
   }
+  useCommitOnLeave(commit);
 
   const field = (value: string, setValue: (text: string) => void, label: string, hint: number | null) => (
     <input
@@ -240,6 +243,9 @@ function Exercise({
 /** An exercise just removed, in its place, with its Undo (paused while the pointer or focus is on it, as the page's is). */
 function Removed({ name }: { name: string }) {
   const { undo } = useFitness();
+  // Closed with the pointer on it, it never gets its leave: the page's message goes on from there.
+  const { resume } = undo;
+  useEffect(() => resume, [resume]);
   return (
     <div
       role="status"
@@ -313,16 +319,30 @@ function AddExercise({
   );
 }
 
-/** The workout's name and day, changed in place (saved once the name's field is left, or a whole date typed). */
+/** The workout's name and day (up to today), changed in place (saved once the name's field is left, or a whole date typed). */
 function Details({ workout }: { workout: Workout }) {
-  const { updateWorkout } = useFitness();
+  const { updateWorkout, today } = useFitness();
   const [name, setName] = useState(workout.name);
   const [seen, setSeen] = useState(workout.name);
   if (seen !== workout.name) {
     setSeen(workout.name);
     setName(workout.name);
   }
+  const [day, setDay] = useState(workout.date);
+  const [seenDay, setSeenDay] = useState(workout.date);
+  if (seenDay !== workout.date) {
+    setSeenDay(workout.date);
+    setDay(workout.date);
+  }
+  // Typed, and not saved: Today never goes past today, so it would be out of reach there.
+  const future = day !== workout.date && day > today;
   const id = useId();
+  function saveName() {
+    const tidied = tidy(name);
+    if (!tidied) setName(workout.name);
+    else if (tidied !== workout.name) updateWorkout(workout.id, { name: tidied });
+  }
+  useCommitOnLeave(saveName);
   return (
     <div className={styles.details}>
       <label className={styles.field} htmlFor={`${id}-name`}>
@@ -334,11 +354,7 @@ function Details({ workout }: { workout: Workout }) {
           autoComplete="off"
           enterKeyHint="done"
           onChange={(e) => setName(e.target.value)}
-          onBlur={() => {
-            const tidied = tidy(name);
-            if (!tidied) setName(workout.name);
-            else if (tidied !== workout.name) updateWorkout(workout.id, { name: tidied });
-          }}
+          onBlur={saveName}
           onKeyDown={(e) => {
             if (e.key === "Enter") e.currentTarget.blur();
           }}
@@ -349,15 +365,23 @@ function Details({ workout }: { workout: Workout }) {
         <MaskedField
           kind="date"
           label="Day"
-          value={workout.date}
-          onChange={(date) => updateWorkout(workout.id, { date })}
+          value={day}
+          onChange={(date) => {
+            setDay(date);
+            if (date <= today && date !== workout.date) updateWorkout(workout.id, { date });
+          }}
         />
+        {future && (
+          <p role="alert" className={styles.fieldError}>
+            Enter a day up to today.
+          </p>
+        )}
       </label>
     </div>
   );
 }
 
-/** The workout's notes, saved once the field is left. */
+/** The workout's notes, saved once the field, or the workout, is left. */
 function Notes({ workout }: { workout: Workout }) {
   const { updateWorkout } = useFitness();
   const [notes, setNotes] = useState(workout.notes);
@@ -366,6 +390,10 @@ function Notes({ workout }: { workout: Workout }) {
     setSeen(workout.notes);
     setNotes(workout.notes);
   }
+  function save() {
+    if (notes.trim() !== workout.notes) updateWorkout(workout.id, { notes: notes.trim() });
+  }
+  useCommitOnLeave(save);
   return (
     <label className={styles.field}>
       Notes
@@ -375,9 +403,7 @@ function Notes({ workout }: { workout: Workout }) {
         maxLength={fitnessLimits.notes}
         placeholder="How it went, what to change next time"
         onChange={(e) => setNotes(e.target.value)}
-        onBlur={() => {
-          if (notes.trim() !== workout.notes) updateWorkout(workout.id, { notes: notes.trim() });
-        }}
+        onBlur={save}
       />
     </label>
   );
@@ -447,6 +473,8 @@ export function WorkoutDialog({ id }: { id: string }) {
   const { data, loadError, hidden } = useFitness();
   const { closePanel } = useAppView();
   const workout = hidden.has(id) ? undefined : data?.workouts.find((w) => w.id === id);
+  // Looked at between sets, without touching the screen.
+  useWakeLock();
   if (!workout || !data)
     return (
       <Sheet title={data || loadError ? "Workout not found" : "Workout"} onClose={closePanel}>

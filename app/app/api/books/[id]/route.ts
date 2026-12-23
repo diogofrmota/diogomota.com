@@ -1,7 +1,7 @@
 import { apiRoute } from "@/lib/http";
-import { bookInput } from "@/lib/book-types";
 import { deleteBook, saveBook } from "@/lib/books";
 import { booksRequestLimit } from "@/lib/rate-limit";
+import { bookInput } from "@/lib/schemas";
 
 export const PATCH = apiRoute(
   { label: "Saving a book", body: bookInput, limit: booksRequestLimit },

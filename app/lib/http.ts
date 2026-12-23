@@ -24,11 +24,22 @@ export function fromThisSite(request: Request): boolean {
   return !(origin && origin !== siteOrigin) && request.headers.get("sec-fetch-site") !== "cross-site";
 }
 
+/** Refuses text with a NUL character, which PostgreSQL can't keep, wherever in a request it is. */
+function refuseNul(value: unknown) {
+  if (typeof value === "string" && value.includes("\0"))
+    throw new HttpError("The text has a character that can't be saved. Remove it and try again.");
+}
+
 async function jsonBody(request: Request): Promise<unknown> {
   if (!request.headers.get("content-type")?.includes("application/json"))
     throw new HttpError("Send a JSON request.", 415);
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new HttpError("Invalid JSON request.");
+  // Every text in it, however deep (JSON.stringify goes through them all).
+  JSON.stringify(body, (_key, value: unknown) => {
+    refuseNul(value);
+    return value;
+  });
   return body;
 }
 
@@ -82,12 +93,14 @@ export function apiRoute<Schema extends z.ZodType = z.ZodType<Record<string, nev
       const params = Object.fromEntries(
         Object.entries((await context?.params) ?? {}).map(([key, value]) => [key, String(value ?? "")]),
       );
+      const { searchParams } = new URL(request.url);
+      for (const text of [...Object.values(params), ...searchParams.values()]) refuseNul(text);
       const data = await handler({
         user: session.user,
         body: body as z.output<Schema>,
         params,
         request,
-        searchParams: new URL(request.url).searchParams,
+        searchParams,
       });
       if (data instanceof Response) return data;
       return Response.json({ data: data ?? null }, { status: options.status ?? 200, headers });

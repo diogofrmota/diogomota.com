@@ -1,5 +1,6 @@
 "use client";
 import { QueryProvider } from "@/components/common/QueryProvider";
+import type { Theme } from "@/lib/themes";
 import { LibraryProvider, setupShows } from "./library";
 
 /**
@@ -10,14 +11,16 @@ import { LibraryProvider, setupShows } from "./library";
 export function ShowsData({
   userId,
   version,
+  theme,
   children,
 }: {
   userId: string;
   version: string;
+  theme: Theme;
   children: React.ReactNode;
 }) {
   return (
-    <QueryProvider app="shows" userId={userId} version={version} setup={setupShows}>
+    <QueryProvider app="shows" userId={userId} version={version} setup={setupShows} theme={theme}>
       <LibraryProvider>{children}</LibraryProvider>
     </QueryProvider>
   );

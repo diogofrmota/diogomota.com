@@ -165,8 +165,11 @@ export function parseCount(text: string): number | null {
   return null;
 }
 
-/** Rounded to the nearest step: 78.43 to 0.1 is 78.4. */
-export const roundTo = (value: number, step: number) => Math.round(value / step) * step;
+/** Rounded to the nearest step (0.1, 0.01): 78.43 to 0.1 is 78.4. Divided, as 2240 × 0.01 is 22.400000000000002. */
+export const roundTo = (value: number, step: number) => {
+  const steps = Math.round(1 / step);
+  return Math.round(value * steps) / steps;
+};
 
 /** "28:30", "1:05:30": a run's time. */
 export function formatDuration(seconds: number): string {

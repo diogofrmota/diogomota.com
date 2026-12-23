@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { bookStats } from "@/lib/social-types";
-import { bookInput, normalizeProgress } from "@/lib/book-types";
+import { normalizeProgress } from "@/lib/book-types";
+import { bookInput } from "@/lib/schemas";
 import { booksViews, showsViews, viewFromParams } from "@/lib/app-views";
 
 describe("Social", () => {

@@ -171,6 +171,32 @@ test("a routine: made, started at the gym, its sets logged with the last time's 
   expect(data.workouts).toHaveLength(2);
 });
 
+test("a set typed in a workout is saved when it's closed or loaded again with the field still open", async ({
+  page,
+}) => {
+  await openFitness(page, "/fitness/workouts");
+  const { id } = await post(page.request, "/workouts", {
+    date: lisbonToday(),
+    name: "Push day",
+    exercises: [{ id: crypto.randomUUID(), name: "Bench press", sets: [{ reps: 8, weightKg: 60, done: false }] }],
+  });
+  const kg = page.getByRole("dialog", { name: "Push day" }).getByLabel("Set 1 weight in kg");
+  const weight = async () =>
+    (await serverData(page)).workouts.find((w: { id: string }) => w.id === id).exercises[0].sets[0].weightKg;
+  await page.goto(`/fitness/workouts?p=workout:${id}`);
+
+  await kg.fill("62,5");
+  await page.keyboard.press("Escape");
+  await expect(kg).toHaveCount(0);
+  await expect.poll(weight).toBe(62.5);
+
+  await page.goto(`/fitness/workouts?p=workout:${id}`);
+  await kg.fill("65");
+  await page.reload();
+  await expect(kg).toHaveValue("65");
+  await expect.poll(weight).toBe(65);
+});
+
 test("Today: water, steps, body weight and supplements, day by day; home counts what's left to take", async ({
   page,
 }) => {

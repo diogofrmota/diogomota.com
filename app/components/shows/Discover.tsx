@@ -152,13 +152,17 @@ export function SearchField({
 // TMDB's titles matching what is typed, of the tab's type.
 function SearchResults({ type, text, debounced }: { type: MediaType; text: string; debounced: string }) {
   const openTitle = useOpenTitle();
-  const { data, error, loading, retry } = useShowsData<TitleSummary[]>(
-    debounced ? `/discover/search?q=${encodeURIComponent(debounced)}` : null,
+  const {
+    data: found,
+    error,
+    loading,
+    retry,
+  } = useShowsData<TitleSummary[]>(
+    debounced ? `/discover/search?type=${type}&q=${encodeURIComponent(debounced)}` : null,
   );
   const kind = type === "tv" ? "TV shows" : "movies";
-  const found = data?.filter((title) => title.type === type);
   // Typed, but not searched yet: the skeleton meanwhile.
-  const waiting = text !== debounced && !data;
+  const waiting = text !== debounced && !found;
   return (
     <section className={styles.results} aria-label="Search results" aria-busy={loading || waiting}>
       {loading || waiting ? (

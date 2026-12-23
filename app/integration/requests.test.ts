@@ -1,0 +1,92 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, expect, it, vi } from "vitest";
+import { assertTestIsolation } from "../e2e/isolation";
+
+const session = vi.hoisted(() => ({ id: "" }));
+vi.mock("@/auth", () => ({ getSession: async () => ({ user: { id: session.id } }) }));
+import { friendRequests, homeBadges } from "../lib/badges";
+import { getPool } from "../lib/db";
+import { acceptFriendRequest, removeFriend, searchPeople, sendFriendRequest } from "../lib/friends";
+import { apiRoute } from "../lib/http";
+import { discoverSection } from "../lib/shows";
+import { eventInput, taskCreate } from "../lib/schemas";
+
+assertTestIsolation();
+afterAll(() => getPool().end());
+
+async function person() {
+  const id = randomUUID();
+  const username = `test_${id.replaceAll("-", "").slice(0, 12)}`;
+  await getPool().query("INSERT INTO users (id, username, email) VALUES ($1, $2, $3)", [
+    id,
+    username,
+    `${id}@example.test`,
+  ]);
+  return { id, username };
+}
+
+it("friend requests are counted until they are answered, and recommendations only while you are friends", async () => {
+  const me = await person();
+  const friend = await person();
+  await sendFriendRequest(friend.id, { username: me.username });
+  expect(await friendRequests(me.id)).toBe(1);
+  expect(await friendRequests(friend.id)).toBe(0);
+  await acceptFriendRequest(me.id, friend.id);
+  expect(await friendRequests(me.id)).toBe(0);
+
+  const { rows } = await getPool().query(
+    "INSERT INTO shows (type, tmdb_id, title) VALUES ('tv', $1, 'Recommended') RETURNING id",
+    [1_900_000_000 + Math.floor(Math.random() * 1_000_000)],
+  );
+  await getPool().query("INSERT INTO recommendations (from_user, to_user, show_id) VALUES ($1, $2, $3)", [
+    friend.id,
+    me.id,
+    rows[0].id,
+  ]);
+  const seen = async () => ({
+    badge: (await homeBadges(me.id)).shows,
+    discover: (await discoverSection(me.id, "tv", "recommended")).length,
+  });
+  expect(await seen()).toEqual({ badge: 1, discover: 1 });
+  await removeFriend(me.id, friend.id);
+  expect(await seen()).toEqual({ badge: 0, discover: 0 });
+  // Asking again isn't enough; being friends again is, whoever asked.
+  await sendFriendRequest(me.id, { username: friend.username });
+  expect(await seen()).toEqual({ badge: 0, discover: 0 });
+  await acceptFriendRequest(friend.id, me.id);
+  expect(await seen()).toEqual({ badge: 1, discover: 1 });
+});
+
+it("text with a NUL character is refused with a 400, in a body or in the address", async () => {
+  session.id = (await person()).id;
+  const context = { params: Promise.resolve({}) };
+  const url = "http://localhost:3100/api/test";
+  const post = apiRoute({ label: "Test", body: taskCreate }, async ({ body }) => body);
+  const send = (task: object) =>
+    post(
+      new Request(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(task) }),
+      context,
+    );
+  for (const task of [{ title: "a\0b" }, { title: "a", notes: "\0" }]) {
+    const response = await send(task);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: expect.stringContaining("can't be saved") });
+  }
+  // The six characters \u0000, typed, are only text.
+  expect((await send({ title: "a\\u0000b" })).status).toBe(200);
+
+  const search = apiRoute({ label: "Test" }, ({ user, searchParams }) => searchPeople(user.id, searchParams.get("q")));
+  expect((await search(new Request(`${url}?q=an%00a`), context)).status).toBe(400);
+  expect((await search(new Request(`${url}?q=ana`), context)).status).toBe(200);
+});
+
+it("an event in the year 0, which the database doesn't have, is refused", () => {
+  const event = (year: string) => ({
+    title: "Old",
+    startsAt: `${year}-01-01T10:00:00.000Z`,
+    endsAt: `${year}-01-01T11:00:00.000Z`,
+    isGroup: true,
+  });
+  expect(eventInput.safeParse(event("0000")).success).toBe(false);
+  expect(eventInput.safeParse(event("2026")).success).toBe(true);
+});

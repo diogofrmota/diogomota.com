@@ -1,7 +1,7 @@
-import { z } from "./zod";
-
 export const shelves = ["want-to-read", "currently-reading", "finished"] as const;
 export type Shelf = (typeof shelves)[number];
+/** The most pages a book has. */
+export const maxPages = 100_000;
 export const shelfLabels: Record<Shelf, string> = {
   "want-to-read": "Want to Read",
   "currently-reading": "Currently Reading",
@@ -14,26 +14,16 @@ export const shelfShortLabels: Record<Shelf, string> = {
   finished: "Finished",
 };
 
-export const bookInput = z
-  .object({
-    catalogId: z
-      .string()
-      .regex(/^OL\d+W$/)
-      .nullable()
-      .default(null),
-    title: z.string().trim().min(1, "Enter a title.").max(300),
-    author: z.string().trim().max(500).default(""),
-    coverId: z.number().int().positive().max(2147483647).nullable().default(null),
-    totalPages: z.number().int().min(1).max(100000).nullable().default(null),
-    pagesRead: z.number().int().min(0).max(100000).default(0),
-    shelf: z.enum(shelves).default("want-to-read"),
-  })
-  .superRefine((book, ctx) => {
-    if (book.totalPages !== null && book.pagesRead > book.totalPages)
-      ctx.addIssue({ code: "custom", path: ["pagesRead"], message: "Pages read cannot exceed the book's page count." });
-  });
-
-export type BookInput = z.output<typeof bookInput>;
+/** A book as it is added or saved; lib/schemas.ts (bookInput) checks it. Here without zod, which the browser would load for it. */
+export type BookInput = {
+  catalogId: string | null;
+  title: string;
+  author: string;
+  coverId: number | null;
+  totalPages: number | null;
+  pagesRead: number;
+  shelf: Shelf;
+};
 export type Book = BookInput & { id: string; createdAt: string; updatedAt: string };
 export type CatalogBook = Pick<BookInput, "catalogId" | "title" | "author" | "coverId" | "totalPages">;
 /** A catalogue book's page (/api/books/works/:id): its first publication, description and a few subjects. */
@@ -62,6 +52,24 @@ export function normalizeProgress(book: BookInput): BookInput {
   if (book.totalPages !== null && book.pagesRead === book.totalPages) return { ...book, shelf: "finished" };
   return book;
 }
+
+/**
+ * What changes when a book moves to `shelf`. A finished one has all its pages
+ * read, which would finish it again (normalizeProgress): back to Reading, it is
+ * at the page it was on before, or at the start.
+ */
+export function moveToShelf(
+  book: Pick<BookInput, "totalPages" | "shelf">,
+  shelf: Shelf,
+  pageBefore = 0,
+): Partial<BookInput> {
+  if (book.shelf !== "finished" || shelf !== "currently-reading" || book.totalPages === null) return { shelf };
+  return { shelf, pagesRead: pageBefore < book.totalPages ? pageBefore : 0 };
+}
+
+/** The title to start Add a book yourself with, from what was searched: nothing for an ISBN. */
+export const titleFromSearch = (text: string) =>
+  /^(97[89])?\d{9}[\dx]$/i.test(text.replace(/[\s-]/g, "")) ? "" : text.trim();
 
 export function progressPercent(book: Pick<BookInput, "totalPages" | "pagesRead" | "shelf">): number | null {
   if (book.shelf === "finished") return 100;

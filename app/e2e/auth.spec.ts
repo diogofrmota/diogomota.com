@@ -1,4 +1,5 @@
 import { siteTagline } from "../lib/site";
+import { withDatabase } from "./db";
 import {
   accountButton,
   expect,
@@ -198,6 +199,41 @@ test("Remember me, on to start with, keeps the session for 30 days; off, its coo
   await expect(accountButton(page, user.username)).toBeVisible();
   const days = ((await sessionCookie()).expires * 1000 - Date.now()) / 86_400_000;
   expect(days).toBeGreaterThan(29);
+});
+
+test("opening the site on home extends the session, once a day, and its cookie with it", async ({ page }) => {
+  const user = newUser();
+  await signUp(page, user);
+  await expect(page).toHaveURL("/");
+  const cookie = async () =>
+    (await page.context().cookies()).find((candidate) => candidate.name.endsWith("session_token"))!;
+  const daysLeft = async () => ({
+    row: await withDatabase(async (db) => {
+      const { rows } = await db.query(
+        `SELECT extract(epoch FROM expires_at - now()) / 86400 AS days FROM sessions
+         WHERE user_id = (SELECT id FROM users WHERE username = $1)`,
+        [user.username],
+      );
+      return Number(rows[0].days);
+    }),
+    cookie: ((await cookie()).expires * 1000 - Date.now()) / 86_400_000,
+  });
+
+  // As if last opened ten days ago.
+  const aged = await cookie();
+  await page.context().addCookies([{ ...aged, expires: Math.floor(Date.now() / 1000) + 20 * 86_400 }]);
+  await withDatabase((db) =>
+    db.query(
+      `UPDATE sessions SET expires_at = now() + interval '20 days'
+       WHERE user_id = (SELECT id FROM users WHERE username = $1)`,
+      [user.username],
+    ),
+  );
+  await page.goto("/");
+  await expect(accountButton(page, user.username)).toBeVisible();
+  const left = await daysLeft();
+  expect(left.row).toBeGreaterThan(29);
+  expect(left.cookie).toBeGreaterThan(29);
 });
 
 test("sign-up, password reset requests and login are each rate limited per client address", async ({ page }) => {

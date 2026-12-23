@@ -14,7 +14,6 @@ import {
   type Episode,
   type LibraryItem,
   type LibraryStatus,
-  type TitleDetail,
 } from "@/lib/show-types";
 import { statusIcons } from "./AddToLibrary";
 import { EpisodePicker } from "./EpisodePicker";
@@ -241,11 +240,11 @@ export function StatusControls({
 }
 
 /** A TV show being watched: its progress, in a panel of its own beside the status. */
-export function LibraryProgress({ item, detail }: { item: LibraryItem; detail: TitleDetail }) {
-  if (detail.type !== "tv" || item.library.status !== "watching") return null;
+export function LibraryProgress({ item, seasons }: { item: LibraryItem; seasons: readonly number[] }) {
+  if (item.type !== "tv" || item.library.status !== "watching") return null;
   return (
     <div className={styles.library}>
-      <Progress item={item} seasons={detail.episodesPerSeason ?? []} />
+      <Progress item={item} seasons={seasons} />
     </div>
   );
 }

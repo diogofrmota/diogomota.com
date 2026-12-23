@@ -1,12 +1,15 @@
 "use client";
 
 import { QueryClient, QueryClientProvider, IsRestoringProvider, MutationCache, dehydrate } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { OfflineNotice } from "@/lib/offline-notice";
 import { offlinePersister } from "@/lib/offline-storage";
+import { defaultTheme, type Theme } from "@/lib/themes";
 
 import { openOfflineClient } from "@/lib/offline-client";
 import { clearOfflineQueryCache } from "@/lib/offline-query-cache";
+import { AppFrame } from "./AppShell";
+import { InFrame, NoticeContext, OfflineNotice as NoticeMessage } from "./OfflineNotice";
 
 const transitionKey = "diogomota-session-transition";
 const stopWriters = new Set<() => void>();
@@ -76,12 +79,15 @@ export function QueryProvider({
   app,
   version,
   setup,
+  theme,
   children,
 }: {
   userId: string;
   app: string;
   version: string;
   setup?: (client: QueryClient) => void;
+  /** The user's, for the page that takes the app's place when its changes can't be kept (not needed inside AppFrame). */
+  theme?: Theme;
   children: React.ReactNode;
 }) {
   const handoff = useRef<Promise<void>>(Promise.resolve());
@@ -192,24 +198,28 @@ export function QueryProvider({
     };
   }, [userId, app, version, setup, preview, setEditable]);
 
-  if (stopped) return <p role="status">Session ended. Clearing this device&apos;s data…</p>;
-  if (notice?.pauseEditing)
-    return (
-      <main>
-        <p role="alert">{notice.message}</p>
-        <button type="button" onClick={() => recoveryCopy(userId, owner?.client)}>
-          Download pending changes
-        </button>
-      </main>
+  const inFrame = useContext(InFrame);
+  const client = owner?.client;
+  const shown = useMemo(
+    () => notice && { notice, download: () => recoveryCopy(userId, client) },
+    [notice, userId, client],
+  );
+
+  // In the app's place, with ‹ Home to leave it.
+  const alone = (content: React.ReactNode) =>
+    inFrame ? (
+      content
+    ) : (
+      <AppFrame theme={theme ?? defaultTheme} username={null}>
+        {content}
+      </AppFrame>
     );
+  if (stopped) return alone(<p role="status">Session ended. Clearing this device&apos;s data…</p>);
+  if (shown?.notice.pauseEditing)
+    return <NoticeContext value={shown}>{alone(inFrame && <NoticeMessage />)}</NoticeContext>;
   return (
-    <>
-      {notice && <p role="alert">{notice.message}</p>}
-      {notice?.offerRecovery && (
-        <button type="button" onClick={() => recoveryCopy(userId, owner?.client)}>
-          Download pending changes
-        </button>
-      )}
+    <NoticeContext value={shown ?? null}>
+      {inFrame && <NoticeMessage />}
       <QueryClientProvider key={owner?.id ?? 0} client={owner?.client ?? preview}>
         <IsRestoringProvider value={!ready}>
           <fieldset disabled={!ready} style={{ display: "contents" }}>
@@ -217,6 +227,6 @@ export function QueryProvider({
           </fieldset>
         </IsRestoringProvider>
       </QueryClientProvider>
-    </>
+    </NoticeContext>
   );
 }

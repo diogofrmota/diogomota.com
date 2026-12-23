@@ -181,6 +181,64 @@ test("a new recipe: its form, then its page, with the ingredients scaled and a p
   await expect(page.getByText("1 recipe", { exact: true })).toBeVisible();
 });
 
+test("an edit saves only what was changed in it: what the other person changes meanwhile stays", async ({ page }) => {
+  await openRecipes(page);
+  const { id } = await createRecipe(page.request, { title: "Chilli", ingredients: ["500 g beef"], notes: "Hot." });
+  await page.reload();
+  await cards(page)
+    .getByRole("button", { name: /^Chilli/ })
+    .click();
+  await page.getByRole("dialog", { name: "Chilli" }).getByRole("button", { name: "Edit" }).click();
+  const form = page.getByRole("dialog", { name: "Edit recipe" });
+  await form.getByLabel("Notes").fill("Hot. Better the next day.");
+
+  // Meanwhile, on another device; the form's page loads it as it's looked at again.
+  const ingredients = ["500 g beef", "2 tins beans"];
+  expect((await page.request.patch(`/api/recipes/${id}`, { data: { ingredients } })).ok()).toBe(true);
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(form.getByRole("status")).toContainText("changed on another device");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form).toBeHidden();
+  await expect
+    .poll(async () => (await (await page.request.get(`/api/recipes/${id}`)).json()).data)
+    .toMatchObject({ ingredients, notes: "Hot. Better the next day." });
+});
+
+test("a new recipe waits while the server is down, and one it refuses is in the form again", async ({ page }) => {
+  await openRecipes(page);
+  // Down for two tries; then it answers.
+  let answers = [502, 503];
+  let tries = 0;
+  await page.route("**/api/recipes", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    tries += 1;
+    const status = answers.shift();
+    return status ? route.fulfill({ status, json: { error: "Down." } }) : route.continue();
+  });
+  const titles = async () =>
+    (await (await page.request.get("/api/recipes")).json()).data.map((recipe: Created) => recipe.title);
+  await page.getByRole("button", { name: "Add your first recipe" }).click();
+  const form = page.getByRole("dialog", { name: "New recipe" });
+  await form.getByLabel("Title").fill("Caldo verde");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("dialog", { name: "Caldo verde" })).toBeVisible();
+  await expect.poll(titles).toEqual(["Caldo verde"]);
+  expect(tries).toBe(3);
+
+  // An error of its own isn't tried again.
+  answers = [500];
+  await page.goto("/recipes?p=new");
+  await form.getByLabel("Title").fill("Pancakes");
+  await form.getByLabel("Notes").fill("With lemon.");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("New recipe opens with what you typed.").first()).toBeVisible();
+  await page.goto("/recipes?p=new");
+  await expect(form.getByLabel("Title")).toHaveValue("Pancakes");
+  await expect(form.getByLabel("Notes")).toHaveValue("With lemon.");
+  expect(tries).toBe(4);
+  expect(await titles()).toEqual(["Caldo verde"]);
+});
+
 test("tags, search and sort find a recipe; Edit changes it", async ({ page }) => {
   await openRecipes(page);
   for (const recipe of [

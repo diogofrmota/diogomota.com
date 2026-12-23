@@ -2,12 +2,20 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { expect, it } from "vitest";
 
-it("backup retention protects skipped/failed media and prunes successful categories", () => {
+/** A script of infra/, in a container of its own with a stub for docker. */
+function run(script: string) {
   const root = path.resolve("..");
-  const output = execFileSync(
+  return execFileSync(
     "docker",
-    ["run", "--rm", "-v", `${root}:/repo:ro`, "postgres:16", "bash", "/repo/infra/test-backup.sh"],
+    ["run", "--rm", "-v", `${root}:/repo:ro`, "postgres:16", "bash", `/repo/infra/${script}`],
     { encoding: "utf8", timeout: 60000, windowsHide: true },
   );
-  expect(output).toContain("PASS:");
+}
+
+it("a backup says what it couldn't back up, and prunes only what it did", () => {
+  expect(run("test-backup.sh")).toContain("PASS:");
+}, 60000);
+
+it("a deploy that fails leaves or brings back a version that works", () => {
+  expect(run("test-deploy.sh")).toContain("PASS:");
 }, 60000);

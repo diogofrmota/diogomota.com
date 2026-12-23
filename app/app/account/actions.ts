@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { auth, getSession } from "@/auth";
 import { checkPassword } from "@/lib/accounts";
 import { deleteAccountData } from "@/lib/account-deletion";
+import { noticingFailure } from "@/lib/auth-emails";
 import { grantSessionTransition } from "@/lib/session-transition";
 import {
   emailError,
@@ -89,10 +90,14 @@ export async function changeEmail(_previous: FormState, formData: FormData): Pro
   }
 
   try {
-    await auth.api.changeEmail({
-      body: { newEmail: email, callbackURL: "/account?email=changed" },
-      headers: await headers(),
-    });
+    const requestHeaders = await headers();
+    const { sent } = await noticingFailure(() =>
+      auth.api.changeEmail({
+        body: { newEmail: email, callbackURL: "/account?email=changed" },
+        headers: requestHeaders,
+      }),
+    );
+    if (!sent) return { error: `Couldn't send the link to ${email}. Try again in a moment.`, values };
   } catch (error) {
     if (!(error instanceof APIError)) throw error;
     console.error("Changing an email failed", error);
@@ -151,7 +156,12 @@ export async function resendVerification(): Promise<FormState> {
   if (!verifyEmailLimit(user.id)) return { error: "You asked for a few links already. Try again in an hour." };
   const current = await findUserById(user.id);
   if (!current) redirect(homeWithNext("/account"));
-  await auth.api.sendVerificationEmail({ body: { email: current.email, callbackURL: "/account?email=confirmed" } });
+  try {
+    await auth.api.sendVerificationEmail({ body: { email: current.email, callbackURL: "/account?email=confirmed" } });
+  } catch (error) {
+    console.error("Sending the link that confirms an email failed", error);
+    return { error: `Couldn't send the link to ${current.email}. Try again in a moment.` };
+  }
   return { success: `We sent a new link to ${current.email}.` };
 }
 

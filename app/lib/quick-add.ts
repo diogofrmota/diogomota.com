@@ -30,6 +30,8 @@ export type QuickAdd = {
   tokens: QuickAddToken[];
   /** It says it repeats, where nothing can (repeats: false): those words are still in the title. */
   repeatIgnored: boolean;
+  /** It says several days ("27-30 dec", "fri to sun"), which aren't read: those words are still in the title. */
+  severalDays: boolean;
 };
 export type QuickAddContext = {
   today: string;
@@ -53,8 +55,24 @@ const weekdayAlone = String.raw`(mon|monday|tue|tues|tuesday|wed|weds|wednesday|
 const months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const month = String.raw`(jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december)`;
 const ordinal = String.raw`(\d{1,2})(?:st|nd|rd|th)?`;
-// A word of its own: no letter or digit right before or after it.
-const word = (pattern: string) => new RegExp(String.raw`(?<![\p{L}\p{N}#])(?:${pattern})(?![\p{L}\p{N}])`, "gu");
+// A word of its own: no letter or digit right before or after it, and not somebody's or some day's
+// ("Friday's tickets", with the straight apostrophe or a phone's curly one).
+const wordEnd = String.raw`(?![\p{L}\p{N}]|['’]s(?![\p{L}\p{N}]))`;
+const word = (pattern: string) => new RegExp(String.raw`(?<![\p{L}\p{N}#])(?:${pattern})${wordEnd}`, "gu");
+// Where a line's next part, or its end, comes: what is before it isn't about the word after it.
+const partEnds = String.raw`(?=[\s,.;!?]*(?:$|[#@\d]|(?:at|from|for|with|by|every|each|both)(?![\p{L}\p{N}])))`;
+// "friday night", "tomorrow morning": part of the day's words, but not of "saturday morning market".
+const partOfDay = String.raw`(?: (?:morning|afternoon|evening|night)${partEnds})?`;
+// "every 2nd week", "on the 1st floor": a number of something else than a day of the month.
+const counted = String.raw`(?! (?:day|week|weekend|month|year|hour|floor|time|${weekday})s?(?![\p{L}\p{N}]))`;
+// Several days: two days, or a day's number and a day, with a dash or to between them.
+const someDay = String.raw`(?:${month} \d{1,2}(?:st|nd|rd|th)?|\d{1,2}(?:st|nd|rd|th)?(?: of)? ${month}|\d{1,2}/\d{1,2}(?:/\d{2,4})?|${weekday})`;
+const between = String.raw`\s?(?:-|–|to|until|till)\s?`;
+const daySpan = word(
+  String.raw`(?:from )?(?:(?:${someDay}|\d{1,2}(?:st|nd|rd|th)?)${between}${someDay}|(?<!\d(?:st|nd|rd|th)? )${someDay}${between}\d{1,2}(?:st|nd|rd|th)?(?![:/]\d|h|\s?(?:am|pm)))`,
+);
+// Repeats nothing here can do: every 2 weeks, every other week, every weekday.
+const otherRepeat = word(String.raw`(?:every|each) (?:\d{1,3} \p{L}+|weekday|weekend)|every other \p{L}+`);
 
 /** Lowercase without accents, letter for letter (so a match's place is the same in the text). */
 export function foldText(text: string): string {
@@ -133,6 +151,7 @@ export function parseQuickAdd(text: string, context: QuickAddContext): QuickAdd 
     listId: null,
     tokens: [],
     repeatIgnored: false,
+    severalDays: false,
   };
   let minutes: number | null = null;
   const ids = new Set<string>();
@@ -160,6 +179,19 @@ export function parseQuickAdd(text: string, context: QuickAddContext): QuickAdd 
     return true;
   };
 
+  // Several days stay words, whole: read as one of them, the title would keep the rest ("Trip 27").
+  for (const m of folded.matchAll(daySpan)) {
+    if (!/[\p{L}/]/u.test(m[0].replace(/^from /, ""))) continue;
+    taken.push([m.index, m.index + m[0].length]);
+    result.severalDays = true;
+  }
+  // So do the repeats there aren't: "every 2 weeks" isn't every month on the 2nd.
+  let otherRepeats = false;
+  for (const m of folded.matchAll(otherRepeat)) {
+    taken.push([m.index, m.index + m[0].length]);
+    otherRepeats = true;
+  }
+
   // Repeats first: "every monday" is a weekday too.
   find(
     "repeat",
@@ -182,15 +214,17 @@ export function parseQuickAdd(text: string, context: QuickAddContext): QuickAdd 
   );
   if (!result.repeat || result.repeat === "monthly") {
     // "every monday": weekly, from the next one.
-    find("repeat", word(String.raw`(?:every|each) ${weekday}`), (m) => {
+    find("repeat", word(String.raw`(?:every|each) ${weekday}${partOfDay}`), (m) => {
       if (result.repeat || result.date) return false;
       result.repeat = "weekly";
       result.date = nextWeekday(today, m[1]);
       return true;
     });
-    // "every 20th", or "on the 20th" after "every month": monthly, from the next 20th.
-    find("repeat", word(String.raw`(?:every|each|on the) ${ordinal}`), (m) => {
+    // "every 20th", or "on the 20th" after "every month": monthly, from the next 20th. Not a number of
+    // something: "every 2 weeks", "every 8 hours".
+    find("repeat", word(String.raw`(?:every|each|on the) ${ordinal}${counted}`), (m) => {
       if (result.date || (result.repeat && result.repeat !== "monthly")) return false;
+      if (/\d$/.test(m[0]) && /^\s?\p{L}/u.test(folded.slice(m.index + m[0].length))) return false;
       if (!/^(every|each)/.test(m[0]) && result.repeat !== "monthly") return false;
       const date = nextMonthDay(today, Number(m[1]));
       if (!date) return false;
@@ -202,18 +236,20 @@ export function parseQuickAdd(text: string, context: QuickAddContext): QuickAdd 
 
   // Where nothing repeats, those words stay in the title (and taken, so "every tuesday" isn't cut to
   // "every"): only the day they start on counts.
-  if (context.repeats === false && result.repeat) {
+  if (context.repeats === false) {
+    result.repeatIgnored = !!result.repeat || otherRepeats;
     result.repeat = null;
-    result.repeatIgnored = true;
     result.tokens = [];
   }
 
   // Days.
-  find("date", word(String.raw`today|tonight|tomorrow|tmrw|tmr`), (m) =>
-    setDate(m[0] === "today" || m[0] === "tonight" ? today : datePlus(today, 1)),
+  find("date", word(String.raw`(?:today|tonight|tomorrow|tmrw|tmr)${partOfDay}`), (m) =>
+    setDate(/^to(?:day|night)/.test(m[0]) ? today : datePlus(today, 1)),
   );
-  find("date", word(String.raw`(?:on |(next ))${weekday}`), (m) => setDate(nextWeekday(today, m[2], !!m[1])));
-  find("date", word(weekdayAlone), (m) => setDate(nextWeekday(today, m[1])));
+  find("date", word(String.raw`(?:on |this |(next ))${weekday}${partOfDay}`), (m) =>
+    setDate(nextWeekday(today, m[2], !!m[1])),
+  );
+  find("date", word(weekdayAlone + partOfDay), (m) => setDate(nextWeekday(today, m[1])));
   find("date", word(String.raw`(?:on )?(?:the )?${ordinal}(?: of)? ${month}(?: (\d{4}))?`), (m) =>
     setDate(nextDate(today, months.indexOf(m[2].slice(0, 3)), Number(m[1]), m[3] ? Number(m[3]) : undefined)),
   );
@@ -223,13 +259,16 @@ export function parseQuickAdd(text: string, context: QuickAddContext): QuickAdd 
   // Day first, as in Portugal: 16/12, 16/12/2026.
   find("date", word(String.raw`(?:on )?(\d{1,2})/(\d{1,2})(?:/(\d{2}|\d{4}))?`), (m) => {
     const year = m[3] ? Number(m[3].length === 2 ? `20${m[3]}` : m[3]) : undefined;
+    // "1/2 kg", "3/4 cup" are fractions, unless said as a day or with nothing after them.
+    const after = folded.slice(m.index + m[0].length);
+    if (/^(?:1\/[234]|[23]\/[34])$/.test(m[0]) && !new RegExp(partEnds, "uy").test(after)) return false;
     return setDate(nextDate(today, Number(m[2]) - 1, Number(m[1]), year));
   });
   find("date", word(String.raw`in (\d{1,3}|a|one) (day|days|week|weeks)`), (m) => {
     const count = /^\d/.test(m[1]) ? Number(m[1]) : 1;
     return setDate(datePlus(today, m[2].startsWith("week") ? count * 7 : count));
   });
-  find("date", word(String.raw`on the ${ordinal}`), (m) => setDate(nextMonthDay(today, Number(m[1]))));
+  find("date", word(String.raw`on the ${ordinal}${counted}`), (m) => setDate(nextMonthDay(today, Number(m[1]))));
 
   // Times: a range, then one time, then how long.
   const at = String.raw`(\d{1,2})(?:[:h](\d{2}))?\s?(am|pm|h)?`;
@@ -296,8 +335,10 @@ export function parseQuickAdd(text: string, context: QuickAddContext): QuickAdd 
     const alternatives = names.map((member) => member.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
     find(
       "people",
-      word(String.raw`(for|with) (?:${alternatives})(?:(?:,| and| &) (?:${alternatives}))*(?!'s)`),
+      word(String.raw`(for|with) (?:${alternatives})(?:(?:,| and| &) (?:${alternatives}))*(?!['’]s)`),
       (m) => {
+        // And someone else, or something of theirs ("with Rita and João"): it stays whole.
+        if (/^ (?:and|&) /.test(folded.slice(m.index + m[0].length))) return false;
         const said = m[0]
           .replace(/^(for|with) /, "")
           .split(/,| and | & /)
@@ -361,6 +402,7 @@ export function parseQuickAdd(text: string, context: QuickAddContext): QuickAdd 
       listId: null,
       tokens: [],
       repeatIgnored: false,
+      severalDays: false,
     };
   result.title = title;
   return result;

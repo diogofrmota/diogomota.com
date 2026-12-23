@@ -40,12 +40,16 @@ docker compose ps                         # every service Up; app and postgres "
 docker compose logs --since 1h app        # or nginx, postgres; -f follows, --tail 100 for the last lines
 grep IMAGE_TAG .env                       # the deployed image tag (short commit SHA)
 tail -n 20 logs/backup.log logs/renew-cert.log
+tail -n 50 logs/app.log                   # what the app logged before the last deploy too
+bash infra/check.sh                       # all of it at a glance: containers, backups, crontab, certificate, disk
 ls -lt backups | head -n 5                # the newest dumps
 df -h / && docker system df               # disk
 free -h && uptime                         # memory, swap, time since the last reboot
 ```
 
-Docker keeps up to 3 × 10 MB of logs per container, so older lines are gone. nginx's access log is in `docker compose logs nginx`. Unattended upgrades may reboot the VPS at 04:30 when an update needs it; the containers come back on their own.
+Docker keeps up to 3 × 10 MB of logs per container, so older lines are gone, and a deploy replaces the app's container and its log with it. [infra/save-app-log.sh](../infra/save-app-log.sh) adds the app's lines to `logs/app.log` first, and every night: 14 days of them, at most 1 MB. They are errors, which can quote what a request was about (an email address, say), so only `deploy` can read the file, a deploy never prints it (the runs are public), and it keeps nothing longer than the backups do. nginx's access log is in `docker compose logs nginx`.
+
+[The daily check](../.github/workflows/daily-check.yml) runs `infra/check.sh` every morning, and GitHub emails when it fails. Its log says which line `FAILED`. Unattended upgrades may reboot the VPS at 04:30 when an update needs it; the containers come back on their own.
 
 What the symptoms usually mean:
 
@@ -73,6 +77,8 @@ Never run `docker compose down -v`: `-v` deletes the `pgdata` volume, which is t
 
 Every deploy's image stays on Docker Hub as `diogofrmota/diogomota-com:<short SHA>` (and `:vX.Y.Z`). [infra/deploy.sh](../infra/deploy.sh) also keeps the two newest previous images on the VPS, so rolling back to one of those doesn't need a download.
 
+A version that isn't healthy within a minute is rolled back by the deploy itself: the previous one is started again, `IMAGE_TAG` in `.env` still names it, the run fails, and what the failed version logged is at the end of `logs/app.log`. The steps here are for a version that starts and is wrong.
+
 1. Find the tag, on your PC in the repo (Git Bash):
 
    ```sh
@@ -84,13 +90,13 @@ Every deploy's image stays on Docker Hub as `diogofrmota/diogomota-com:<short SH
 2. Deploy it: GitHub → Actions → Deploy → Run workflow, branch `main`, `image_tag` set to that tag. The run skips the build, deploys the image and goes green once `/api/health` answers 200. Without GitHub, on the VPS: `bash infra/deploy.sh <tag>`.
 3. Check: `grep IMAGE_TAG .env` on the VPS shows the tag, and `/apps` shows the older version.
 
-- Migrations only go forward, so the older image runs against the current schema. That works when the newer release only added tables or columns, as every migration so far has. If the older code really needs the old schema, [restore a dump](#restore-a-backup) from before the deploy, losing what was written since.
+- Migrations only go forward, so the older image runs against the current schema. That works when the newer release only added tables or columns, as every migration so far has. If the older code really needs the old schema, [restore a dump](#restore-a-backup) from before the deploy (each deploy makes one just before it migrates), losing what was written since.
 - The rollback holds until the next push to `main`, or a Run workflow with an empty `image_tag`, which builds and deploys `main` again.
 - Only the image goes back: the run uses the compose, nginx and infra files of the current `main`. To undo a bad change to those, revert the commit and push.
 
 ## Backups
 
-[infra/backup.sh](../infra/backup.sh) runs from cron ([infra/crontab](../infra/crontab)) at 03:00 server time (UTC) every day. It writes `backups/diogomota_YYYYMMDD-HHMMSS.sql.gz`: plain SQL without owners or grants, gzipped and tested. Beside it, `backups/avatars_YYYYMMDD-HHMMSS.tar.gz` has the profile pictures and `backups/recipe-photos_YYYYMMDD-HHMMSS.tar.gz` the recipes' photos (the `avatars` and `recipe-photos` folders of the app's `appdata` volume, read from the running app; each skipped, with a line in the log, while the app is down or before anything was written to it). Each category is pruned independently, only after its verified replacement exists, retaining the replacement even if timestamps are unusual. Skipped or failed media backups retain previous archives and produce a DEGRADED/FAILED log entry and nonzero exit status; a successful database category still receives normal 14-day retention. The offsite backup copies only the dumps: the pictures and photos can be added again, the accounts, libraries and recipes can't.
+[infra/backup.sh](../infra/backup.sh) runs from cron ([infra/crontab](../infra/crontab)) at 03:00 server time (UTC) every day. It writes `backups/diogomota_YYYYMMDD-HHMMSS.sql.gz`: plain SQL without owners or grants, gzipped and tested. Beside it, `backups/avatars_YYYYMMDD-HHMMSS.tar.gz` has the profile pictures and `backups/recipe-photos_YYYYMMDD-HHMMSS.tar.gz` the recipes' photos (the `avatars` and `recipe-photos` folders of the app's `appdata` volume, read from the running app). Every deploy makes one too, before it migrates. Each category is pruned independently, only after its verified replacement exists, retaining the replacement even if timestamps are unusual. A folder nobody has put anything in yet is a line in the log, not a failure. When the app is down or an archive fails, the previous archives stay, the log says DEGRADED or FAILED and the exit status is 2; without a database dump it is 1. A deploy and a restore stop at 1 and go on at 2. The [daily check](#health-and-logs) fails at either. The offsite backup copies only the dumps: the pictures and photos can be added again, the accounts, libraries and recipes can't.
 
 The dumps are on the VPS's own disk: if the VPS is lost, so are they. Set up the [offsite backup](#offsite-backup-optional), or copy one to your PC now and then.
 
@@ -154,7 +160,7 @@ bash infra/restore.sh backups/diogomota_20261102-030000.sql.gz
 
 Type `diogomota` when it asks. Then it:
 
-1. dumps the current database with `infra/backup.sh`, so the restore can be undone;
+1. dumps the current database with `infra/backup.sh`, so the restore can be undone (if that fails it stops; pictures or photos it couldn't archive don't stop it, as a restore leaves them alone);
 2. loads the dump into a scratch database, `diogomota_restore`; if that fails it stops, and nothing has changed;
 3. stops the app, swaps the scratch database in (both renames in one transaction) and drops the old one;
 4. applies pending migrations (the dump may be older than the code) and starts the app.
@@ -199,7 +205,7 @@ If the VPS is gone, start from a dump on your PC or [offsite](#offsite-backup-op
 4. On the VPS as `deploy`: `docker login -u diogofrmota` with a read-only Docker Hub token (see [Docker Hub tokens](#docker-hub-tokens)).
 5. `cp .env.production.example .env && chmod 600 .env`, then fill it in with `nano .env`: a new `POSTGRES_PASSWORD` (`openssl rand -hex 32`), a new `AUTH_SECRET` (`openssl rand -base64 32`; everyone logs in again), and `RESEND_API_KEY` and `TMDB_READ_TOKEN` from your local `.env` or their dashboards.
 6. `docker compose up -d --wait postgres`, then `bash infra/restore.sh backups/diogomota_20261102-030000.sql.gz`. The app isn't running yet, so the restore only swaps the databases. With an `avatars_*.tar.gz` or a `recipe-photos_*.tar.gz` too, put them back once the app is running (step 9), as in [Profile pictures](#profile-pictures).
-7. `bash infra/issue-cert.sh you@example.com` (once DNS points here), then `crontab infra/crontab`.
+7. `bash infra/issue-cert.sh you@example.com` (once DNS points here), then `crontab infra/crontab` (the deploy in step 9 does it too).
 8. GitHub → Settings → Secrets and variables → Actions: set `VPS_HOST` to the new IP and `VPS_KNOWN_HOSTS` to the output of `ssh-keyscan NEW_IP`.
 9. GitHub → Actions → Deploy → Run workflow with `image_tag` set to the tag that was live, or empty to build `main`. It applies the migrations the dump lacks and starts the app.
 
@@ -242,7 +248,7 @@ Other providers differ only in step 1 and the storage type picked in `rclone con
    **Save both crypt passwords in your password manager now.** They are what decrypts the copies, and the only other place they exist is `~/.config/rclone/rclone.conf` on the VPS: lose the VPS without them and the offsite copies are unreadable. The dumps hold email addresses and password hashes, which is why they're encrypted before leaving the VPS, private bucket or not.
 
 3. Try it: `OFFSITE_DEST=offsite: bash infra/offsite-backup.sh`, then `rclone lsl offsite:` lists the copy under its real name. In Backblaze's web UI, both the name and the contents are scrambled.
-4. In the repo: set `OFFSITE_DEST="${OFFSITE_DEST:-offsite:}"` at the top of `infra/offsite-backup.sh` and uncomment the `offsite-backup.sh` line in `infra/crontab`. Commit and push, then on the VPS: `crontab infra/crontab` (and `crontab -l` to check).
+4. In the repo: set `OFFSITE_DEST="${OFFSITE_DEST:-offsite:}"` at the top of `infra/offsite-backup.sh` and uncomment the `offsite-backup.sh` line in `infra/crontab`. Commit and push: the deploy installs the crontab (`crontab -l` on the VPS to check).
 5. The next morning: `tail logs/offsite-backup.log`.
 
 Optional hardening: a key that can't delete files (in B2, no `deleteFiles` capability) together with `OFFSITE_RETENTION_DAYS=0` means even someone who takes over the VPS can't delete the offsite copies. A lifecycle rule on the bucket then expires the old ones.
@@ -407,13 +413,13 @@ A week or two later, `p=reject` is the last step. To get the reports of who send
 
 ## Monthly check
 
-Five minutes, once a month:
+The [daily check](#health-and-logs) looks at most of this by itself; see on GitHub → Actions → Daily check that it still runs. Five minutes, once a month:
 
 ```sh
 ssh deploy@162.19.252.190
 cd /opt/diogomota
 docker compose ps                                          # all Up, app and postgres healthy
-docker compose logs --since 720h app | grep -i 'schema'      # nothing: Better Auth checks the schema when it starts
+grep -i 'schema' logs/app.log                              # nothing: Better Auth checks the schema when it starts
 ls -lt backups | head -n 3                                 # the newest is at most a day old
 tail -n 3 logs/backup.log logs/renew-cert.log              # no ERROR (and logs/offsite-backup.log, once set up)
 docker compose run --rm certbot certificates | grep -E 'Domains|Expiry'
@@ -422,7 +428,7 @@ df -h / && docker system df                                # disk use under abou
 
 Every few months, also copy the newest dump to your PC (see [Backups](#backups)) and do a [restore dry run](#2-dry-run) with it, so you know it loads.
 
-What grows on disk: the app images (the deployed one and two older ones), about 14 dumps (and their pictures and photos), container logs (capped at 30 MB each) and the database. `docker image prune` removes dangling images and is always safe. `docker image prune -a` also removes the images kept for a quick rollback, which would then be downloaded again.
+What grows on disk: the app images (the deployed one and two older ones), 14 days of dumps, one a night and one a deploy (and their pictures and photos), container logs (capped at 30 MB each) and the database. `docker image prune` removes dangling images and is always safe. `docker image prune -a` also removes the images kept for a quick rollback, which would then be downloaded again.
 
 ## Remediation rollout and media cleanup
 

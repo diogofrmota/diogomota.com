@@ -1,5 +1,5 @@
 import { apiRoute, HttpError } from "@/lib/http";
-import { fetchCatalogWork } from "@/lib/book-catalog";
+import { fetchCatalogWork, logCatalogFailure } from "@/lib/book-catalog";
 import { bookSearchLimit } from "@/lib/rate-limit";
 
 // GET /api/books/works/OL…W: a catalogue book's page (its description, first
@@ -9,7 +9,8 @@ export const GET = apiRoute({ label: "Loading a book", limit: bookSearchLimit },
   let book;
   try {
     book = await fetchCatalogWork(params.id);
-  } catch {
+  } catch (error) {
+    logCatalogFailure(error);
     throw new HttpError("This book's details are unavailable. Please try again.", 502);
   }
   if (!book) throw new HttpError("Book not found.", 404);

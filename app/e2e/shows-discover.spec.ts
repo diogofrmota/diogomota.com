@@ -219,7 +219,7 @@ test("search is typed into Discover's own field (not the top bar, no popup), wai
   expect(searches).toEqual(["Harbor"]);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("main").getByRole("heading", { name: "Trending This Week" })).toHaveCount(0);
-  // Only TV shows here; the movie TMDB also finds is on Movies, and the person is left out.
+  // Only TV shows are searched here; the movie with that name is on Movies.
   await expect(cardButtons(found).nth(0)).toHaveAccessibleName("Harbor Lights, 2021, rated 7.8 out of 10");
   await expect(results.getByRole("status")).toHaveText("1 result for “Harbor”");
 
@@ -484,10 +484,12 @@ test("details are cached in the shows table and fetched again after 7 days; list
   // The same search twice (in any case) asks TMDB once.
   const query = `Orchard ${randomBytes(4).toString("hex")}`;
   for (const q of [query, query.toUpperCase()]) {
-    expect((await page.request.get(`/api/shows/discover/search?${new URLSearchParams({ q })}`)).ok()).toBe(true);
+    expect((await page.request.get(`/api/shows/discover/search?${new URLSearchParams({ type: "tv", q })}`)).ok()).toBe(
+      true,
+    );
   }
   expect(
-    (await tmdbRequests(page, "/search/multi")).filter((call) => call.query?.toLowerCase() === query.toLowerCase()),
+    (await tmdbRequests(page, "/search/tv")).filter((call) => call.query?.toLowerCase() === query.toLowerCase()),
   ).toHaveLength(1);
   // And a list that was just loaded isn't asked for again.
   expect((await page.request.get("/api/shows/discover/movie/popular")).ok()).toBe(true);

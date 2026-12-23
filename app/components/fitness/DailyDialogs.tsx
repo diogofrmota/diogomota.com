@@ -152,7 +152,7 @@ export function GoalsDialog() {
   }
 
   return (
-    <Sheet title="Daily goals" onClose={closePanel}>
+    <Sheet title="Daily goals" onClose={closePanel} keepTyped>
       {/* Keyed by the goals, so the fields start with them once they have loaded. */}
       <form key={goals ? "loaded" : "loading"} ref={form} className={styles.form} onSubmit={save} noValidate>
         {(errors.water || errors.steps) && <Alert>Check the fields marked below.</Alert>}

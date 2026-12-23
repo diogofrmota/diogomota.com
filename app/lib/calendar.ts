@@ -103,6 +103,35 @@ export function eventFor(event: Pick<CalendarEvent, "isGroup" | "assigneeIds">, 
   return known.length ? new Intl.ListFormat("en-GB", { type: "conjunction" }).format(known) : "Former member";
 }
 
+// --- An event changed by two people -------------------------------------------
+
+/** What of an event is changed as one: its title, when it is, and who it's for. */
+export const eventPartNames = ["title", "time", "people"] as const;
+export type EventPart = (typeof eventPartNames)[number];
+type EventParts = Pick<CalendarEvent, "title" | "startsAt" | "endsAt" | "allDay" | "isGroup" | "assigneeIds">;
+
+/** An event's parts, each to compare with another's; the whole group is every one of its `members`. */
+export function eventParts(event: EventParts, members: readonly string[]): Record<EventPart, string> {
+  return {
+    title: event.title.trim(),
+    time: [Date.parse(event.startsAt), Date.parse(event.endsAt), event.allDay].join(),
+    people: [...new Set(event.isGroup ? members : event.assigneeIds)].sort().join(),
+  };
+}
+
+/** `event` with the parts of `other` that `take` says. */
+export function withParts(event: EventParts, other: EventParts, take: (part: EventPart) => boolean): EventParts {
+  const [title, time, people] = eventPartNames.map((part) => (take(part) ? other : event));
+  return {
+    title: title.title,
+    startsAt: time.startsAt,
+    endsAt: time.endsAt,
+    allDay: time.allDay,
+    isGroup: people.isGroup,
+    assigneeIds: people.assigneeIds,
+  };
+}
+
 export function googleCalendarLink(event: CalendarEvent, forWhom: string) {
   const dates = event.allDay ? dateStamps(event).join("/") : `${utcStamp(event.startsAt)}/${utcStamp(event.endsAt)}`;
   return `https://calendar.google.com/calendar/render?${new URLSearchParams({

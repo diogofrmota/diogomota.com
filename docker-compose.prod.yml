@@ -12,7 +12,9 @@ x-logging: &logging
 
 services:
   postgres:
-    image: postgres:16
+    # An exact version, moved by hand here (docs/decisions/0015); a deploy pulls it.
+    # A new major needs a dump and restore.
+    image: postgres:16.16
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
@@ -51,14 +53,17 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+      # While it starts, every 2 s: a deploy waits for the first success (infra/deploy.sh).
       start_period: 30s
+      start_interval: 2s
     logging: *logging
 
   # Does not depend on app: nginx resolves app per request (see nginx/nginx.conf),
   # so it starts and serves certificates before the app exists, and returns 502
   # while the app is down.
   nginx:
-    image: nginx:1.30-alpine
+    # An exact version, moved by hand here (docs/decisions/0015); a deploy pulls it.
+    image: nginx:1.30.9-alpine
     restart: unless-stopped
     # Picks nginx/nginx.conf once the certificate exists, nginx/bootstrap.conf before.
     command: ["/bin/sh", "/etc/nginx/site/start.sh"]

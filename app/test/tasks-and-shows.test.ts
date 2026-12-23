@@ -15,6 +15,7 @@ import {
   moveBefore,
   nextDue,
   noFilters,
+  repeatDayOf,
   taskFilter,
   type Task,
   type TaskFilters,
@@ -34,6 +35,13 @@ test("due tasks: open, today's or before, the user's or nobody's", () => {
   expect(dueTasks([task(today), task("2026-12-21", ["me"])], "me", today)).toEqual({ count: 2, overdue: true });
 });
 
+test("Clear done takes the done tasks it was given, not one unticked or ticked meanwhile", () => {
+  const task = (id: string, isComplete: boolean) => ({ id, isComplete }) as Task;
+  const lists = [{ id: "shop", name: "Shop", tasks: [task("a", true), task("b", false), task("c", true)] }];
+  const [cleared] = applyTaskChange(lists, { kind: "clearTasks", ids: ["a", "b"] });
+  expect(cleared.tasks.map((each) => each.id)).toEqual(["b", "c"]);
+});
+
 test("Undo puts tasks ticked off back in their places, a repeating one with its due date", () => {
   const day = "2026-12-22";
   const task = (id: string, fields: Partial<Task> = {}): Task => ({
@@ -48,7 +56,7 @@ test("Undo puts tasks ticked off back in their places, a repeating one with its 
     repeat: null,
     ...fields,
   });
-  const rent = task("rent", { dueDate: "2027-01-01", repeat: "monthly" });
+  const rent = task("rent", { dueDate: "2027-01-01", repeat: "monthly", repeatDay: 1 });
   const before: TaskList[] = [
     { id: "shop", name: "Shop", tasks: [task("a"), task("b"), task("old", { isComplete: true }), task("c"), rent] },
   ];
@@ -174,6 +182,48 @@ describe("repeating tasks", () => {
     expect(nextDue("monthly", "2026-01-31", "2026-01-31")).toBe("2026-02-28");
     expect(nextDue("monthly", "2028-01-31", "2028-01-31")).toBe("2028-02-29");
     expect(nextDue("yearly", "2028-02-29", "2028-02-29")).toBe("2029-02-28");
+  });
+
+  test("every month on the 31st comes back to the 31st after a shorter month, and Undo keeps it", () => {
+    const rent = (fields: Partial<Task>): Task => ({
+      id: "rent",
+      listId: "home",
+      title: "Rent",
+      notes: "",
+      dueDate: "2027-01-31",
+      assigneeId: null,
+      assigneeIds: [],
+      isComplete: false,
+      repeat: "monthly",
+      repeatDay: 31,
+      ...fields,
+    });
+    const tick = (task: Task) => applyTaskFields(task, { isComplete: true }, task.dueDate!);
+    const february = tick(rent({}));
+    expect(february).toMatchObject({ dueDate: "2027-02-28", repeatDay: 31 });
+    const march = tick(february);
+    expect(march).toMatchObject({ dueDate: "2027-03-31", repeatDay: 31 });
+    expect(tick(march).dueDate).toBe("2027-04-30");
+    expect(nextDue("yearly", "2029-02-28", "2029-02-28", 29)).toBe("2030-02-28");
+    expect(nextDue("yearly", "2031-02-28", "2031-02-28", 29)).toBe("2032-02-29");
+    // From before it was kept, or left behind by a date changed since (an older release's): the due date's day.
+    expect(tick(rent({ dueDate: "2027-02-28", repeatDay: null })).dueDate).toBe("2027-03-28");
+    // One from before the day was kept has it from its next tick on.
+    expect(tick(rent({ dueDate: "2027-01-31", repeatDay: null }))).toMatchObject({
+      dueDate: "2027-02-28",
+      repeatDay: 31,
+    });
+    expect(tick(rent({ dueDate: "2027-02-10", repeatDay: 31 })).dueDate).toBe("2027-03-10");
+    // Undo of the tick in February.
+    const lists = (task: Task): TaskList[] => [{ id: "home", name: "Home", tasks: [task] }];
+    const undone = untickChanges(lists(february), [february], lists(march), "2027-02-28");
+    expect(undone.reduce(applyTaskChange, lists(march))).toEqual(lists(february));
+    // Chosen: the new date's day, unless the one it had is that one in this month; none for a weekly task.
+    expect(applyTaskFields(rent({}), { dueDate: "2027-02-15" }, "2027-01-01").repeatDay).toBe(15);
+    expect(applyTaskFields(rent({}), { dueDate: "2027-02-28" }, "2027-01-01").repeatDay).toBe(31);
+    expect(applyTaskFields(rent({}), { repeat: "weekly" }, "2027-01-01").repeatDay).toBeNull();
+    expect(applyTaskFields(rent({ repeatDay: null }), { title: "The rent" }, "2027-01-01").repeatDay).toBeNull();
+    expect(repeatDayOf("monthly", null)).toBeNull();
   });
 
   test("ticking off a repeating task brings it back, due again; other tasks just tick", () => {

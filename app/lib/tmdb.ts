@@ -1,4 +1,5 @@
 import "server-only";
+import { datePlus, localParts } from "./calendar";
 import { remember } from "./server-cache";
 import { tmdbImageUrl, type MediaType, type TitleSummary } from "./show-types";
 import { testHooksEnabled } from "./test-hooks";
@@ -52,10 +53,6 @@ type TmdbTvItem = {
   vote_count?: number;
 };
 type TmdbMovieItem = Omit<TmdbTvItem, "name" | "first_air_date"> & { title?: string; release_date?: string };
-type TmdbMultiItem =
-  | (TmdbTvItem & { media_type: "tv" })
-  | (TmdbMovieItem & { media_type: "movie" })
-  | { media_type: "person" | "collection"; id: number };
 type TmdbEpisode = { runtime?: number | null };
 type TmdbGenres = { genres?: { name?: unknown }[] };
 type TmdbTvDetails = TmdbTvItem &
@@ -167,9 +164,19 @@ function listed(type: MediaType, page: TmdbPage<TmdbTvItem | TmdbMovieItem>): Li
 export const minVotes: Record<MediaType, number> = { tv: 50, movie: 100 };
 export const topRatedVotes: Record<MediaType, number> = { tv: 500, movie: 2000 };
 
+// Popular and the genres have no talk shows, news, reality or soaps (TMDB's
+// genre ids): with an episode every day they are always TMDB's most popular TV
+// shows, and few people keep track of one. Popular asks for more votes too.
+const dailyTvGenres = "10767,10763,10764,10766";
+const popularTvVotes = 200;
+
+// Coming Soon goes this many days ahead.
+const upcomingDays = 180;
+
 /**
  * Where a Discover list comes from on TMDB: this week's trending, popular,
- * upcoming (movies in cinemas soon), the best rated with at least
+ * upcoming (movies first in cinemas from tomorrow on, Lisbon time, for half a
+ * year), the best rated with at least
  * topRatedVotes votes, or the most popular of a genre (TMDB's genre ids differ
  * between TV and movies).
  */
@@ -180,9 +187,31 @@ function sourceRequest(type: MediaType, source: TmdbSource): [string, Record<str
     case "trending":
       return [`/trending/${type}/week`, {}];
     case "popular":
-      return [`/${type}/popular`, {}];
-    case "upcoming":
-      return ["/movie/upcoming", {}];
+      if (type === "movie") return ["/movie/popular", {}];
+      return [
+        "/discover/tv",
+        {
+          without_genres: dailyTvGenres,
+          sort_by: "popularity.desc",
+          "vote_count.gte": String(popularTvVotes),
+          include_adult: "false",
+        },
+      ];
+    case "upcoming": {
+      // Not TMDB's own /movie/upcoming, which has old movies back in cinemas and ones already out.
+      const today = localParts(new Date()).date;
+      return [
+        "/discover/movie",
+        {
+          "primary_release_date.gte": datePlus(today, 1),
+          "primary_release_date.lte": datePlus(today, upcomingDays),
+          // In cinemas: a limited release or a full one.
+          with_release_type: "2|3",
+          sort_by: "popularity.desc",
+          include_adult: "false",
+        },
+      ];
+    }
     case "top-rated":
       return [
         `/discover/${type}`,
@@ -197,6 +226,7 @@ function sourceRequest(type: MediaType, source: TmdbSource): [string, Record<str
         `/discover/${type}`,
         {
           with_genres: String(source.genre),
+          ...(type === "tv" && { without_genres: dailyTvGenres }),
           sort_by: "popularity.desc",
           "vote_count.gte": String(minVotes[type]),
           include_adult: "false",
@@ -275,26 +305,39 @@ function searchRank(query: string, { title, votes }: Listed): number {
   return match * 2 + (title.posterPath && votes >= minVotes[title.type] ? 0 : 1);
 }
 
+// "dune 2021" or "Dune (2021)": the title and the year. TMDB finds nothing for the two together.
+const titleAndYear = /^(.+?)\s+\(?((?:18|19|20)\d{2})\)?$/;
+
+// The first page (20) of what TMDB finds of a type, first out in `year` if given.
+async function searchPage(type: MediaType, query: string, year?: string): Promise<Listed[]> {
+  const yearParam = type === "tv" ? "first_air_date_year" : "primary_release_year";
+  const found = listed(
+    type,
+    await get<TmdbPage<TmdbTvItem | TmdbMovieItem>>(`/search/${type}`, {
+      query,
+      include_adult: "false",
+      page: "1",
+      ...(year && { [yearParam]: year }),
+    }),
+  );
+  // Stable, so TMDB's order stays within each rank.
+  return found
+    .map((title, index) => ({ title, index, rank: searchRank(query, title) }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map(({ title }) => title);
+}
+
 /**
- * TV shows and movies matching `query` (people and collections are left out),
- * the closest matches first.
+ * TV shows or movies matching `query`, the closest matches first. When there
+ * are none and it ends in a year ("dune 2021"), the ones of that year matching the rest.
  */
-export function searchTitles(query: string): Promise<TitleSummary[]> {
-  return remember(`search/${query.toLowerCase()}`, searchTtlMs, async () => {
-    const page = await get<TmdbPage<TmdbMultiItem>>("/search/multi", { query, include_adult: "false", page: "1" });
-    const results = Array.isArray(page?.results) ? page.results : [];
-    const titles = results.flatMap((item): Listed[] =>
-      (item?.media_type === "tv" || item?.media_type === "movie") && validId(item.id)
-        ? [{ title: summary(item.media_type, item), votes: votesOf(item) }]
-        : [],
-    );
-    // TMDB lists a title once per type, but a page can repeat one across pages' edges.
-    const unique = [...new Map(titles.map((found) => [`${found.title.type}:${found.title.tmdbId}`, found])).values()];
-    // Stable, so TMDB's order stays within each rank.
-    return unique
-      .map((found, index) => ({ found, index, rank: searchRank(query, found) }))
-      .sort((a, b) => a.rank - b.rank || a.index - b.index)
-      .map(({ found }) => found.title);
+export function searchTitles(type: MediaType, query: string): Promise<TitleSummary[]> {
+  return remember(`search/${type}/${query.toLowerCase()}`, searchTtlMs, async () => {
+    let found = await searchPage(type, query);
+    const [, title, year] = titleAndYear.exec(query) ?? [];
+    if (!found.length && title) found = await searchPage(type, title, year);
+    // A page can repeat a title across pages' edges.
+    return [...new Map(found.map((entry) => [entry.title.tmdbId, entry.title])).values()];
   });
 }
 

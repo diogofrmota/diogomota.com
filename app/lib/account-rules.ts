@@ -17,9 +17,12 @@ export const NAME_MAX = 50;
 export const usernameHint = `${USERNAME_MIN}-${USERNAME_MAX} characters: a-z, 0-9 and _.`;
 export const passwordHint = `At least ${PASSWORD_MIN} characters.`;
 
+// Text without NUL characters, which PostgreSQL can't keep: a keyboard doesn't type them.
+const withoutNul = (value: string) => value.replaceAll("\0", "");
+
 // Names are kept as typed, trimmed and with one space between words.
 export function normalizeName(value: FormDataEntryValue | null): string {
-  return typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
+  return typeof value === "string" ? withoutNul(value).trim().replace(/\s+/g, " ") : "";
 }
 
 export function nameError(name: string): string | null {
@@ -34,7 +37,7 @@ export function normalizeUsername(value: FormDataEntryValue | null): string {
 }
 
 export function normalizeEmail(value: FormDataEntryValue | null): string {
-  return typeof value === "string" ? value.trim() : "";
+  return typeof value === "string" ? withoutNul(value).trim() : "";
 }
 
 // Passwords are taken as typed: spaces count.

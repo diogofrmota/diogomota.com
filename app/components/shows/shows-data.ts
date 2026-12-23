@@ -61,6 +61,8 @@ export function useShowsData<T>(
     /** The HTTP status of the error (0: the server couldn't be reached). */
     errorStatus: error === undefined ? undefined : (query.error as ApiError | null)?.status,
     loading: path !== null && query.data === undefined && !error,
+    /** Nothing to show, and it waits for the connection to load. */
+    offline: path !== null && query.data === undefined && query.fetchStatus === "paused",
     retry: () => void query.refetch(),
   };
 }

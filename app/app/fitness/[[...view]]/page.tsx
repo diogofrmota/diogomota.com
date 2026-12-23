@@ -22,7 +22,7 @@ export default async function FitnessPage({ params, searchParams }: PageProps<"/
   if (!user) notFound();
   return (
     <FitnessApp
-      user={{ id, username: user.username, avatarUrl: user.avatarUrl }}
+      user={{ id, username: user.username, name: user.name, avatarUrl: user.avatarUrl }}
       theme={user.themePreference}
       initial={initial}
       version={process.env.APP_VERSION ?? "dev"}

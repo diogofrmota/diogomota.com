@@ -427,3 +427,128 @@ test("an acknowledged write leaving its view is drained before another journal o
   await expect(page.locator('data[value="250"]')).toBeVisible();
   expect(calls).toBe(1);
 });
+
+type Network = "up" | "slow" | "hangs" | "proxy only";
+
+/**
+ * What the network does with Fitness' page and home's (their data for links
+ * too): as usual, slowly, never answering (until `release`), or only nginx
+ * answering, as while a deploy restarts the app. The service worker's requests
+ * pass here. Each slow answer has its number (x-answer), kept with a page's copy.
+ */
+async function badNetwork(context: import("@playwright/test").BrowserContext) {
+  let network: Network = "up";
+  let answers = 0;
+  let waiting: (() => void)[] = [];
+  await context.route(
+    (url) => url.hostname === "localhost" && ["/", "/fitness"].includes(url.pathname),
+    async (route) => {
+      if (network === "up") return route.continue();
+      if (network === "proxy only")
+        return route.fulfill({ status: 502, contentType: "text/html", body: "<h1>502 Bad Gateway</h1>" });
+      if (network === "hangs") {
+        await new Promise<void>((resolve) => waiting.push(resolve));
+        return route.continue().catch(() => {});
+      }
+      const response = await route.fetch();
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.fulfill({ response, headers: { ...response.headers(), "x-answer": String(++answers) } });
+    },
+  );
+  return {
+    set: (next: Network) => {
+      network = next;
+    },
+    release: () => {
+      for (const resolve of waiting) resolve();
+      waiting = [];
+    },
+  };
+}
+
+test("a kept page shows when the network hangs or only the proxy answers, and never instead of an answer @smoke", async ({
+  page,
+  context,
+}) => {
+  const user = newUser();
+  await signUp(page, user, "/signup?next=/fitness");
+  await expect(page).toHaveURL("/fitness");
+  await controlled(page, "/fitness");
+  await controlled(page, "/");
+  const network = await badNetwork(context);
+  const answer = async (path: string) => Number((await page.goto(path))!.headers()["x-answer"]);
+  const water = page.getByRole("button", { name: "250 ml", exact: true });
+  const fitness = page.getByRole("main").getByRole("link", { name: /^Fitness(,|$)/ });
+
+  // Slow is still an answer: the page is the server's each time, and the last one is kept.
+  network.set("slow");
+  const before = await answer("/fitness");
+  const kept = await answer("/fitness");
+  expect(kept).toBeGreaterThan(before);
+  const keptHome = await answer("/");
+  expect(keptHome).toBeGreaterThan(kept);
+
+  network.set("hangs");
+  expect(await answer("/fitness")).toBe(kept);
+  await expect(water).toBeVisible();
+  // The server's answer to that, too late to show, isn't kept.
+  network.release();
+  expect(await answer("/")).toBe(keptHome);
+  await fitness.click();
+  await expect(page).toHaveURL("/fitness");
+  await expect(water).toBeVisible();
+
+  network.set("proxy only");
+  expect(await answer("/")).toBe(keptHome);
+  await fitness.click();
+  await expect(page).toHaveURL("/fitness");
+  await expect(water).toBeVisible();
+  expect(await answer("/fitness")).toBe(kept);
+  // Nothing kept: what there is.
+  expect((await page.goto("/fitness/progress"))!.status()).toBe(200);
+  await page.evaluate(async () => {
+    for (const name of await caches.keys()) await (await caches.open(name)).delete(`${location.origin}/fitness`);
+  });
+  expect((await page.goto("/fitness"))!.status()).toBe(502);
+
+  // The network is back: at once, and a session that ended goes to log in, whatever is kept.
+  network.set("slow");
+  expect(await answer("/fitness")).toBeGreaterThan(keptHome);
+  network.set("up");
+  await context.clearCookies();
+  await page.goto("/fitness");
+  await expect(page).toHaveURL("/?next=%2Ffitness");
+});
+
+test("a page kept for an account isn't shown once the account is cleared while the network hangs @smoke", async ({
+  page,
+  context,
+}) => {
+  await signUp(page, newUser(), "/signup?next=/fitness");
+  await expect(page).toHaveURL("/fitness");
+  await controlled(page, "/fitness");
+  const network = await badNetwork(context);
+  const other = await context.newPage();
+  await other.goto("/about");
+  network.set("hangs");
+  const asked = context.waitForEvent("request", (request) => new URL(request.url()).pathname === "/fitness");
+  const opening = page.goto("/fitness");
+  await asked;
+  // As logging out does (QueryProvider, clearOfflineData).
+  await other.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => resolve();
+        navigator.serviceWorker.controller!.postMessage({ type: "CLEAR_ACCOUNT" }, [channel.port2]);
+      }),
+  );
+  await context.clearCookies();
+  // Past the worker's patience: still waiting, with nothing of that account's on screen.
+  await other.waitForTimeout(6000);
+  expect(await other.evaluate(async () => !!(await caches.match(`${location.origin}/fitness`)))).toBe(false);
+  network.set("up");
+  network.release();
+  await opening;
+  await expect(page).toHaveURL("/?next=%2Ffitness");
+});

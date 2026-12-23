@@ -49,6 +49,7 @@ function Couples({
       basePath={basePath}
       initial={space ? initial : { view: "welcome", panels: [] }}
       username={user.username}
+      userName={user.name}
       avatarUrl={user.avatarUrl}
       theme={user.themePreference}
       title="Planner"
@@ -74,7 +75,13 @@ function Couples({
 // the URL (/tasks?p=task:...).
 function CouplesApp({ version, ...props }: CouplesAppProps) {
   return (
-    <QueryProvider app="shared" userId={props.user.id} version={version} setup={setupShared}>
+    <QueryProvider
+      app="shared"
+      userId={props.user.id}
+      version={version}
+      setup={setupShared}
+      theme={props.user.themePreference}
+    >
       <Couples {...props} />
     </QueryProvider>
   );

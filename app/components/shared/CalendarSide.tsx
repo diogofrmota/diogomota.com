@@ -52,16 +52,20 @@ export function rangeQuery(from: string, to: string, enabled: boolean) {
 
 // --- Layers --------------------------------------------------------------------
 
-/** The calendars an event is in: its followed calendar's, the group's, or each of its members'. */
-export function layersOf(event: CalendarEvent): string[] {
+/**
+ * The calendars an event is in: its followed calendar's, the group's (Together) when it is for all of a
+ * group of two or more, or each of its members'.
+ */
+export function layersOf(event: CalendarEvent, { members }: Pick<Space, "members">): string[] {
   const followed = followedCalendar(event);
   if (followed) return [`feed:${followed.id}`];
   if (event.isGroup || !event.assigneeIds.length) return ["together"];
+  if (members.length > 1 && members.every((member) => event.assigneeIds.includes(member.id))) return ["together"];
   return event.assigneeIds.map((id) => `member:${id}`);
 }
 /** Whether an event shows: one of its calendars isn't hidden. */
-export const shownIn = (hidden: ReadonlySet<string>) => (event: CalendarEvent) =>
-  !hidden.size || layersOf(event).some((layer) => !hidden.has(layer));
+export const shownIn = (hidden: ReadonlySet<string>, space: Space) => (event: CalendarEvent) =>
+  !hidden.size || layersOf(event, space).some((layer) => !hidden.has(layer));
 
 // The calendars hidden, on this device, for this group: localStorage (in memory
 // where that can't be written). The server can't know, so the page comes with
@@ -123,12 +127,12 @@ export function useFollowed(enabled: boolean): FollowedCalendar[] {
 }
 
 /** Each day's calendars with events that day, shown ones only: a day's dots. */
-export function layersByDay(events: CalendarEvent[], shown: (event: CalendarEvent) => boolean) {
+export function layersByDay(events: CalendarEvent[], shown: (event: CalendarEvent) => boolean, space: Space) {
   const byDay = new Map<string, Set<string>>();
   for (const event of events.filter(shown)) {
     const { start, end } = eventDates(event);
     for (let day = start.date, i = 0; day <= end.date && i < 42; day = datePlus(day, 1), i++)
-      for (const layer of layersOf(event)) {
+      for (const layer of layersOf(event, space)) {
         const set = byDay.get(day) ?? new Set<string>();
         set.add(layer);
         byDay.set(day, set);
@@ -213,7 +217,7 @@ export function MiniMonth({
   const month = paged && paged.from === date ? paged.month : date.slice(0, 7);
   const range = useMemo(() => monthRange(month), [month]);
   const query = useQuery(rangeQuery(range.from, range.to, true));
-  const dots = useMemo(() => layersByDay(query.data ?? [], shown), [query.data, shown]);
+  const dots = useMemo(() => layersByDay(query.data ?? [], shown, space), [query.data, shown, space]);
   const monthOn = (direction: number) => {
     const next = new Date(`${month}-01T12:00:00Z`);
     next.setUTCMonth(next.getUTCMonth() + direction);

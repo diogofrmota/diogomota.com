@@ -3,6 +3,7 @@ import { useMutation, useMutationState, useQuery, useQueryClient, type QueryClie
 import { createContext, useContext, useMemo, useState } from "react";
 import { Alert } from "@/components/common/ui";
 import { ApiError } from "@/lib/api-request";
+import { pauseLoading } from "@/lib/refetch-after-changes";
 import {
   type LibraryChange,
   type LibraryItem,
@@ -55,7 +56,7 @@ export function setupShows(client: QueryClient) {
         body: { type: title.type, tmdbId: title.tmdbId, status },
       }),
     onSuccess: async (detail: TitleDetail) => {
-      await client.cancelQueries({ queryKey: libraryKey });
+      await pauseLoading(client, libraryKey, ["shows"]);
       const item: LibraryItem = {
         type: detail.type,
         tmdbId: detail.tmdbId,
@@ -89,7 +90,7 @@ export function setupShows(client: QueryClient) {
       }),
     scope,
     onSuccess: async (_data, change) => {
-      await client.cancelQueries({ queryKey: libraryKey });
+      await pauseLoading(client, libraryKey, ["shows"]);
       client.setQueryData<LibraryItem[]>(libraryKey, (items) => items && applyChange(items, change));
       forgetForYou(client);
     },

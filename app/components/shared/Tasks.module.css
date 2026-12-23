@@ -167,6 +167,8 @@
 }
 /* How many tasks in the list are due today, in red once one is overdue. */
 .chipDue {
+  /* Holds the count's text for screen readers, which would otherwise widen the page from a chip past the edge. */
+  position: relative;
   margin-left: 0.375rem;
   color: var(--accent);
   font-size: var(--text-sm);
@@ -460,6 +462,13 @@
 .done[open]::details-content {
   block-size: auto;
   transition-duration: var(--duration-move);
+}
+
+/* Clear done, over its tasks, at the end of their row. */
+.clearDone {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 0.5rem 0.25rem;
 }
 
 /* The content fills the dialog, so a click on the dialog itself is on the backdrop (components/common/Dialog). */

@@ -7,7 +7,12 @@
 // - Home and the apps' pages (/, /calendar, /tasks, /planner/settings, /recipes, /movies, /shows, /books, /fitness
 //   and their views): from the network, and the copy from the last time they
 //   loaded when it can't be reached, so the installed app (which starts on
-//   home) opens offline.
+//   home) opens offline. The copy shows too when the network takes longer than
+//   patience (a connection that hangs, neither up nor down), and when only the
+//   proxy answers (502 to 504: the app is restarting, in a deploy). Tapping a
+//   link to an app loads its data rather than its page (Next.js's RSC requests):
+//   one that hangs is given up on, so Next.js loads the page itself, from here.
+//   Anything the server does answer, a redirect to log in too, is what shows.
 // - Next.js's built files (/_next/static, whose names change with their
 //   content): from this cache once fetched.
 // - The icons and the logos, whose names stay the same when they change: from
@@ -36,6 +41,12 @@ const images = /^\/(icons|logos)\//;
 const postersCacheName = "diogomota-posters-v1";
 const posterHosts = new Set(["image.tmdb.org", "covers.openlibrary.org"]);
 const maxPosters = 800;
+// How long a page may take before its kept copy shows, and, for impatientFor
+// after one took longer, the next ones: Next.js gives up on the data, then on the page.
+const patience = 4000;
+const impatience = 500;
+const impatientFor = 30_000;
+let hungAt = -Infinity;
 let generation = 0;
 let postersKept = 0;
 let trimming = false;
@@ -100,6 +111,66 @@ async function poster(event, request, started) {
   return response;
 }
 
+// Whether to stop waiting for `network`: it can't be reached, only the proxy
+// answers, or it has taken too long. False once the server has answered.
+function unreachable(network) {
+  const waited = performance.now() - hungAt < impatientFor ? impatience : patience;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      hungAt = performance.now();
+      resolve(true);
+    }, waited);
+    const settle = (value) => {
+      clearTimeout(timer);
+      if (!value) hungAt = -Infinity;
+      resolve(value);
+    };
+    network.then(
+      (response) => settle([502, 503, 504].includes(response.status)),
+      () => settle(true),
+    );
+  });
+}
+
+const keptPage = async (key) => (await caches.open(cacheName)).match(key);
+
+// A page of the apps: the network's, else its kept copy. Without one there is
+// nothing better than waiting. The copy is dropped if the account was cleared
+// meanwhile (generation), and an answer that comes after the copy is showing
+// isn't kept: the files it asks for were never fetched.
+async function page(event, request, key, started) {
+  const network = fetch(request);
+  network.catch(() => {});
+  const copy = await keptPage(key).catch(() => undefined);
+  if (copy && (await unreachable(network)) && started === generation) return copy;
+  let response;
+  try {
+    response = await network;
+  } catch {
+    return unavailable();
+  }
+  if (response.ok && !response.redirected) keep(event, key, response.clone(), started);
+  return response;
+}
+
+// An app's data for a link to it, given up on when it hangs and the page is
+// kept: Next.js then loads the page (as it does offline), which shows the copy.
+async function pageData(request, key) {
+  const network = fetch(request);
+  network.catch(() => {});
+  if ((await keptPage(key).catch(() => undefined)) && (await unreachable(network))) return Response.error();
+  return network;
+}
+
+// A link's data, not fetched ahead (a prefetch), nor the page's own again (a
+// refresh: giving up on that would load the page again under what is open in it).
+function isLinkData(request, url) {
+  const { headers } = request;
+  if (headers.get("rsc") !== "1" || headers.has("next-router-prefetch") || headers.has("next-router-segment-prefetch"))
+    return false;
+  return !request.referrer || new URL(request.referrer).pathname !== url.pathname;
+}
+
 self.addEventListener("install", () => self.skipWaiting());
 
 self.addEventListener("activate", (event) => {
@@ -131,17 +202,12 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate" && appPages.test(url.pathname)) {
     // One copy per view, whatever panels its URL had open.
     const key = new Request(url.origin + url.pathname);
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response.ok && !response.redirected) {
-            const copy = response.clone();
-            keep(event, key, copy, started);
-          }
-          return response;
-        })
-        .catch(async () => started === generation ? (await (await caches.open(cacheName)).match(key)) ?? unavailable() : unavailable()),
-    );
+    event.respondWith(page(event, request, key, started));
+    return;
+  }
+
+  if (appPages.test(url.pathname) && isLinkData(request, url)) {
+    event.respondWith(pageData(request, new Request(url.origin + url.pathname)));
     return;
   }
 

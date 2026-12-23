@@ -1,5 +1,11 @@
-import { describe, expect, test } from "vitest";
-import { cleanDescription, parseCatalogBooks, pickSubjects } from "@/lib/book-catalog";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  cleanDescription,
+  fetchCatalogBooks,
+  logCatalogFailure,
+  parseCatalogBooks,
+  pickSubjects,
+} from "@/lib/book-catalog";
 
 describe("Open Library catalogue", () => {
   test("accepts both work ID formats and tolerates missing or invalid optional metadata", () => {
@@ -55,5 +61,44 @@ describe("Open Library catalogue", () => {
       ]),
     ).toEqual(["Fiction", "Science fiction", "American literature"]);
     expect(pickSubjects([])).toEqual([]);
+  });
+});
+
+describe("Open Library failing", () => {
+  const books = { docs: [{ key: "/works/OL893415W", title: "Dune" }] };
+  const fetched = vi.fn<typeof fetch>();
+  let n = 0;
+  // Each search a new one: answers are kept.
+  const search = () => fetchCatalogBooks(new URLSearchParams({ q: `secret search ${++n}` }));
+  const unreachable = () => Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNRESET" } });
+  beforeEach(() => vi.stubGlobal("fetch", fetched.mockReset()));
+  afterEach(() => vi.unstubAllGlobals());
+
+  test("a 5xx or a failed connection is tried once more", async () => {
+    fetched.mockResolvedValueOnce(new Response("", { status: 503 })).mockResolvedValueOnce(Response.json(books));
+    expect(await search()).toHaveLength(1);
+    fetched.mockRejectedValueOnce(unreachable()).mockResolvedValueOnce(Response.json(books));
+    expect(await search()).toHaveLength(1);
+    expect(fetched).toHaveBeenCalledTimes(4);
+  });
+
+  test("not a 429; and what failed is logged in a line, without the search", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    fetched.mockImplementation(async () => new Response("", { status: 429 }));
+    await search().catch(logCatalogFailure);
+    expect(fetched).toHaveBeenCalledTimes(1);
+    fetched.mockRejectedValue(unreachable());
+    await search().catch(logCatalogFailure);
+    expect(fetched).toHaveBeenCalledTimes(3);
+    fetched.mockResolvedValue(Response.json({ error: "secret search" }));
+    await search().catch(logCatalogFailure);
+    const lines = log.mock.calls.map((call) => String(call));
+    expect(lines).toEqual([
+      expect.stringMatching(/^Open Library, a search: answered 429 after [\d.]+ s$/),
+      expect.stringMatching(/^Open Library, a search: couldn't be reached \(ECONNRESET\), twice, after [\d.]+ s$/),
+      expect.stringMatching(/^Open Library: an answer of another shape/),
+    ]);
+    expect(lines.join()).not.toContain("secret");
+    log.mockRestore();
   });
 });

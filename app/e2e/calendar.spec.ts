@@ -805,3 +805,61 @@ test("the agenda: a line at now among today's events, Now on what is on, and how
   expect(at.y).toBeGreaterThanOrEqual(on.y + on.height - 1);
   expect(at.y).toBeLessThanOrEqual(soon.y + 1);
 });
+
+test("a deleted event stays deleted when the page is left; what someone else changed meanwhile isn't undone by Save", async ({
+  page,
+}) => {
+  const { space } = await setup(page);
+  const today = localParts(new Date()).date;
+  const at = (time: string) => localInstants(today, time)[0];
+  const event = { title: "Cinma", startsAt: at("20:00"), endsAt: at("21:00"), allDay: false, isGroup: false };
+  const body = { ...event, assigneeIds: [space.members[0].id] };
+  const { id } = (await (await page.request.post(base, { data: body })).json()).data as CalendarEvent;
+  const now = async () => (await (await page.request.get(`${base}/${id}`)).json()).data as CalendarEvent;
+  const dialog = page.getByRole("dialog");
+  const edit = async () => {
+    await page.goto(`/calendar?p=event:${id}`);
+    await dialog.getByRole("button", { name: "Edit event" }).click();
+  };
+
+  // The title here and the time there: both stay.
+  await edit();
+  await dialog.getByLabel("Event title", { exact: true }).fill("Cinema");
+  const later = { ...body, startsAt: at("21:30"), endsAt: at("22:30") };
+  expect((await page.request.patch(`${base}/${id}`, { data: later })).ok()).toBe(true);
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect.poll(now).toMatchObject({ title: "Cinema", startsAt: later.startsAt, endsAt: later.endsAt });
+
+  // The time in both: Save says so, and saving again puts this one.
+  await edit();
+  await setTime(dialog, "Start time", "18:00");
+  const earlier = { ...body, title: "Cinema", startsAt: at("19:00"), endsAt: at("20:00") };
+  expect((await page.request.patch(`${base}/${id}`, { data: earlier })).ok()).toBe(true);
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText("The time of this event changed while you were editing it.");
+  expect((await now()).startsAt).toBe(earlier.startsAt);
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect.poll(async () => (await now()).startsAt).toBe(at("18:00"));
+
+  // Deleted, and the page left before its Undo has gone.
+  await page.goto(`/calendar?p=event:${id}`);
+  await dialog.getByRole("button", { name: "Delete event" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Deleted “Cinema”" })).toBeVisible();
+  await page.reload();
+  await expect.poll(async () => (await page.request.get(`${base}/${id}`)).status()).toBe(404);
+});
+
+test("a calendar left open overnight is on the new day: a new event is for today, not yesterday", async ({ page }) => {
+  await setup(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.install({ time: new Date(localInstants("2027-01-12", "21:00")[0]) });
+  await page.reload();
+  await showMonth(page);
+  const day = (label: string) => page.getByRole("button", { name: new RegExp(`^${label}`) });
+  await expect(day("Tuesday 12 January")).toHaveAttribute("aria-pressed", "true");
+  await page.clock.fastForward("11:00:00");
+  await expect(day("Wednesday 13 January")).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Add event", exact: true }).click();
+  await page.getByLabel("The event, in your words").fill("Dentist 10am");
+  await expect(page.getByRole("list", { name: "When and who" })).toContainText("13 Jan");
+});

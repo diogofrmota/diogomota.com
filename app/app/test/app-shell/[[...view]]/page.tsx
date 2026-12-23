@@ -32,6 +32,7 @@ export default async function AppShellTestPage({ params, searchParams }: PagePro
       basePath="/test/app-shell"
       initial={initial}
       username="tester"
+      userName={null}
       theme={defaultTheme}
       tabs={[
         { id: "one", label: "One", icon: <CalendarIcon />, view: <PanelsView title="One" /> },

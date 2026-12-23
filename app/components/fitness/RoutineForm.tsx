@@ -160,6 +160,8 @@ function ExerciseRow({
 function RoutineFormBody({ routine }: { routine?: Routine }) {
   const { data, createRoutine, updateRoutine, removeRoutine, undo } = useFitness();
   const { closePanel } = useAppView();
+  // As it was when the form opened: only what is changed from it is saved, not what another device changed since.
+  const [base] = useState(routine);
   const [rows, setRows] = useState<Row[]>(() =>
     routine
       ? routine.exercises.map((exercise) => ({
@@ -192,10 +194,10 @@ function RoutineFormBody({ routine }: { routine?: Routine }) {
       return;
     }
     const fields: RoutineFields = { name, exercises: read.exercises, notes };
-    if (routine) {
+    if (routine && base) {
       const changed = Object.fromEntries(
         Object.entries(fields).filter(
-          ([key, value]) => JSON.stringify(routine[key as keyof RoutineFields]) !== JSON.stringify(value),
+          ([key, value]) => JSON.stringify(base[key as keyof RoutineFields]) !== JSON.stringify(value),
         ),
       ) as Partial<RoutineFields>;
       if (Object.keys(changed).length) updateRoutine(routine.id, changed);
@@ -331,7 +333,7 @@ export function RoutineForm({ id }: { id?: string }) {
       </Sheet>
     );
   return (
-    <Sheet title={routine ? "Edit routine" : "New routine"} onClose={closePanel}>
+    <Sheet title={routine ? "Edit routine" : "New routine"} onClose={closePanel} keepTyped>
       <RoutineFormBody routine={routine} />
     </Sheet>
   );

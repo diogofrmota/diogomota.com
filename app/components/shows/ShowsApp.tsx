@@ -9,6 +9,7 @@ import { parseTitleKey, titleKey, type MediaType } from "@/lib/show-types";
 import type { Theme } from "@/lib/themes";
 import { FriendProfile } from "@/components/social/FriendProfile";
 import { Profile } from "@/components/social/Profile";
+import { useRequestCount } from "@/components/social/useFriends";
 import { Discover } from "./Discover";
 import { QuickActions } from "./QuickActions";
 import { showsPath, ShowsTypeContext } from "./shows-data";
@@ -44,6 +45,7 @@ export function ShowsApp({
   user,
   theme,
   initial,
+  friendRequests = 0,
   profileId,
 }: {
   /** Movies (/movies) or TV shows (/shows). */
@@ -51,6 +53,8 @@ export function ShowsApp({
   user: Named & { id: string; avatarUrl: string | null };
   theme: Theme;
   initial: AppViewState;
+  /** The friend requests waiting as the page rendered, counted on Profile's tab. */
+  friendRequests?: number;
   /** A friend's profile (/shows/profile/id), in the app's frame. */
   profileId?: string;
 }) {
@@ -70,6 +74,24 @@ export function ShowsApp({
         profileId={profileId}
       />
     );
+  return <MyShows type={type} user={user} theme={theme} initial={initial} friendRequests={friendRequests} />;
+}
+
+// Shows itself, with its data around it (ShowsData), which a friend's profile doesn't have.
+function MyShows({
+  type,
+  user,
+  theme,
+  initial,
+  friendRequests,
+}: {
+  type: MediaType;
+  user: Named & { avatarUrl: string | null };
+  theme: Theme;
+  initial: AppViewState;
+  friendRequests: number;
+}) {
+  const requests = useRequestCount(friendRequests);
   const basePath = showsPath(type);
   return (
     <ShowsTypeContext value={type}>
@@ -87,6 +109,7 @@ export function ShowsApp({
         basePath={basePath}
         initial={initial}
         username={user.username}
+        userName={user.name}
         avatarUrl={user.avatarUrl}
         theme={theme}
         tabs={[
@@ -97,6 +120,7 @@ export function ShowsApp({
             label: "Profile",
             icon: <UserIcon />,
             view: <MyProfile username={user.username} />,
+            ...requests,
           },
         ]}
       >

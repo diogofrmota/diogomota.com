@@ -179,8 +179,9 @@ export function createInvite(userId: string, spaceId: string): Promise<Invite> {
 // Leaves the space, with the user's and the space's rows locked: their
 // assignments there go, the space goes with its last member (its recipes and
 // shopping list too, their photos' files queued for removal: true when there
-// are some), and otherwise an owner hands it on to the member who joined first
-// (their outstanding invites stop working). What they added stays the group's.
+// are some), and otherwise an owner hands it on to the member who joined first,
+// and the group's outstanding invites stop working, whoever made them. What
+// they added stays the group's.
 async function leave(db: PoolClient, userId: string, space: Space): Promise<boolean> {
   await db.query(
     "DELETE FROM task_assignees WHERE user_id = $1 AND task_id IN (SELECT t.id FROM tasks t JOIN task_lists l ON l.id = t.list_id WHERE l.space_id = $2)",
@@ -203,6 +204,8 @@ async function leave(db: PoolClient, userId: string, space: Space): Promise<bool
   if (space.ownerId === userId) {
     await db.query("UPDATE spaces SET created_by = $2 WHERE id = $1", [space.id, next.id]);
   }
+  // Whoever has a code from before (the one leaving, say) can't come in with it: the one who stays invites anew.
+  await db.query("DELETE FROM invites WHERE space_id = $1 AND NOT used", [space.id]);
   await recordActivity(db, { userId, spaceId: space.id, kind: "left" });
   return false;
 }

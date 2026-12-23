@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { afterAll, expect, it } from "vitest";
 import { getPool } from "../lib/db";
 import { createSpace, inSpace } from "../lib/spaces";
-import { createList, addTask, updateTask, readLists, moveTask } from "../lib/tasks";
-import { createEvent } from "../lib/events";
+import { addTask, clearTasks, createList, deleteTask, moveList, moveTask, readLists, updateTask } from "../lib/tasks";
+import { createEvent, getEvent, updateEvent } from "../lib/events";
 import { followBenfica, readBenficaImport, syncDueImports, unfollowBenfica } from "../lib/calendar-imports";
 import type { BenficaMatch } from "../lib/football-types";
 import { assertTestIsolation } from "../e2e/isolation";
@@ -59,6 +59,116 @@ it("moves a task to another list before a given task there, or to its end when t
   const titles = (listId: string) => lists.find((list) => list.id === listId)!.tasks.map((task) => task.title);
   expect(titles(home.id)).toEqual([]);
   expect(titles(shop.id)).toEqual(["C", "A", "D", "B"]);
+});
+
+it("a change sent twice, its first answer lost, is made once and answered as the first time", async () => {
+  const { id, task } = await fixture();
+  const other = await fixture();
+  const twice = async <T>(change: () => Promise<T>) => {
+    const first = await change();
+    expect(await change()).toEqual(first);
+    return first;
+  };
+  const listId = randomUUID();
+  const list = await twice(() => inSpace(id, (db, s) => createList(db, s, id, { id: listId, name: "Shop" })));
+  await twice(() => inSpace(id, (db, s) => moveList(db, s, listId, null)));
+  const taskId = randomUUID();
+  const eggs = {
+    id: taskId,
+    title: "Eggs",
+    notes: "",
+    dueDate: null,
+    assigneeId: null,
+    assigneeIds: [id],
+    isComplete: false,
+    repeat: null,
+  };
+  await twice(() => inSpace(id, (db, s) => addTask(db, s, id, list.id, eggs)));
+  await Promise.all([1, 2].map(() => inSpace(id, (db, s) => addTask(db, s, id, list.id, eggs))));
+  await twice(() => inSpace(id, (db, s) => updateTask(db, s, id, taskId, { isComplete: true })));
+  await twice(() => inSpace(id, (db, s) => updateTask(db, s, id, taskId, { isComplete: false })));
+  await twice(() => inSpace(id, (db, s) => moveTask(db, s, taskId, task.id, task.listId)));
+  let lists = await inSpace(id, readLists);
+  expect(lists.map((l) => [l.name, l.tasks.map((t) => t.title)])).toEqual([
+    ["Concurrency", ["Eggs", "Original"]],
+    ["Shop", []],
+  ]);
+  // Its place gone by the second time: it stays in the list.
+  await inSpace(id, (db, s) => deleteTask(db, s, id, task.id));
+  await inSpace(id, (db, s) => moveTask(db, s, taskId, task.id, task.listId));
+  lists = await inSpace(id, readLists);
+  expect(lists[0].tasks.map((t) => t.title)).toEqual(["Eggs"]);
+  // Another group's ids are still refused.
+  await expect(
+    inSpace(other.id, (db, s) => addTask(db, s, other.id, other.task.listId, { ...eggs, assigneeIds: [] })),
+  ).rejects.toMatchObject({ status: 409 });
+  await expect(
+    inSpace(other.id, (db, s) => createList(db, s, other.id, { id: listId, name: "Mine" })),
+  ).rejects.toMatchObject({ status: 409 });
+});
+
+it("Clear done deletes the group's done tasks it names, and nothing else", async () => {
+  const { id, task } = await fixture();
+  const other = await fixture();
+  const add = (user: string, listId: string, title: string, isComplete: boolean) =>
+    inSpace(user, (db, s) =>
+      addTask(db, s, user, listId, { title, notes: "", dueDate: null, assigneeId: null, isComplete, repeat: null }),
+    );
+  const shown = await add(id, task.listId, "Shown", true);
+  const unticked = await add(id, task.listId, "Unticked since", false);
+  await add(id, task.listId, "Ticked since", true);
+  const theirs = await add(other.id, other.task.listId, "Theirs", true);
+  const clear = () => inSpace(id, (db, s) => clearTasks(db, s, [shown.id, unticked.id, theirs.id]));
+  expect(await clear()).toEqual({ cleared: 1 });
+  expect(await clear()).toEqual({ cleared: 0 });
+  const titles = async (user: string) => (await inSpace(user, readLists))[0].tasks.map((t) => t.title);
+  expect(await titles(id)).toEqual(["Original", "Unticked since", "Ticked since"]);
+  expect(await titles(other.id)).toEqual(["Original", "Theirs"]);
+});
+
+it("a monthly task on the 31st is kept on it through a shorter month", async () => {
+  const { id, task } = await fixture();
+  const change = (fields: Parameters<typeof updateTask>[4]) =>
+    inSpace(id, (db, s) => updateTask(db, s, id, task.id, fields));
+  expect(await change({ dueDate: "2099-01-31", repeat: "monthly" })).toMatchObject({ repeatDay: 31 });
+  const february = await change({ isComplete: true, expectedDueDate: "2099-01-31" });
+  expect(february).toMatchObject({ dueDate: "2099-02-28", repeatDay: 31 });
+  expect(await change({ isComplete: true, expectedDueDate: "2099-02-28" })).toMatchObject({ dueDate: "2099-03-31" });
+  // Undo.
+  expect(await change({ dueDate: "2099-02-28", repeatDay: 31 })).toMatchObject({ repeatDay: 31 });
+});
+
+it("an event changed by two people keeps both changes, and says when they changed the same part", async () => {
+  const { id } = await fixture();
+  const at = (time: string) => `2026-12-23T${time}:00.000Z`;
+  const opened = {
+    title: "Cinma",
+    startsAt: at("20:00"),
+    endsAt: at("22:00"),
+    allDay: false,
+    isGroup: false,
+    assigneeIds: [id],
+  };
+  const event = await inSpace(id, (db, s) => createEvent(db, s, id, opened));
+  const change = (fields: Partial<typeof opened>, was: typeof opened | null = opened) =>
+    inSpace(id, (db, s) => updateEvent(db, s, id, event.id, { ...opened, ...fields, ...(was && { was }) }));
+  const later = { startsAt: at("21:30"), endsAt: at("23:30") };
+  await change(later);
+  expect(await change({ title: "Cinema" })).toMatchObject({ title: "Cinema", ...later });
+  await expect(change({ title: "Movies" })).rejects.toMatchObject({ status: 409 });
+  await expect(change({ startsAt: at("19:00") })).rejects.toMatchObject({
+    status: 409,
+    message: expect.stringMatching(/^The time of this event changed/),
+  });
+  expect(await inSpace(id, (db, s) => getEvent(db, s, event.id))).toMatchObject({ title: "Cinema", ...later });
+  // The same change by both is no clash; saved again over what is there now, it is put.
+  await change({ title: "Cinema" });
+  expect(await change({ title: "Movies" }, { ...opened, title: "Cinema" })).toMatchObject({
+    title: "Movies",
+    ...later,
+  });
+  // A page from an older release sends every field, and replaces them all.
+  expect(await change({}, null)).toMatchObject(opened);
 });
 
 it("retains independent task patches when the first transaction holds its result uncommitted", async () => {

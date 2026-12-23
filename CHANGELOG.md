@@ -4,6 +4,92 @@ Each deploy publishes a GitHub Release (`vX.Y.Z`) listing its commits (`.github/
 
 ## Unreleased
 
+- **The apps open on a bad connection, and during a deploy.** A page kept on the device shows when the server hasn't answered after 4 seconds, or when only the proxy answers (502, 503 or 504); before, only with no connection at all. One that isn't kept waits, as before.
+
+- **Trackers loads about a quarter less code**: 236 KB instead of 336 for Movies, 240 instead of 330 for Books.
+
+- **Home's counts are up to date when you come back to it**, rather than as they were when it was opened, which in the installed app could be days before.
+
+- **A delete is sent when you leave the app.** One waiting for its Undo is sent as the app is put away or the screen locks; before, closing the app within those 5 seconds could lose it. Back in the app, that Undo is gone; a ticked task's stays.
+
+- **A tap on the tab that is open goes to the top** of its view.
+
+- **Smaller things.** What stops offline changes is said inside the app, in its look, with ‹ Home still there. The initials in the top bar come from your name in every app, as on home. Home's Privacy and Report a bug are easier to tap. Planner's welcome no longer promises a shopping list. A phone's tab bar in Tasks no longer slides off the screen when a list past the edge has tasks due.
+
+- **You stay logged in as long as you use the site.** Opening it on home, as the installed app does, didn't always renew the login on the device, so it could end 30 days after logging in, however often you came. It now lasts 30 days from the last day you used it.
+
+- **Friend requests are easy to find.** They are at the top of your profile, under your name, and the Profile tab counts them in Movies, TV Shows and Books, until you answer.
+
+- **Changing your email is safer.** The old address, if it was confirmed, is told once the email has changed, and password reset links sent to it stop working. Changing or resetting your password cancels a new email that was asked for before it.
+
+- **Leaving a group ends its open invites.** When someone leaves, or deletes their account, invites that weren't used stop working; whoever stays can send a new one.
+
+- **When an email can't be sent, Account says so.** Changing the email said the link was on its way even when it wasn't, and Send it again showed an error page.
+
+- **Recommendations go with the friendship.** Those of someone who is no longer your friend aren't in Discover or counted on home, unless you become friends again.
+
+- **Smaller fixes.** Your profile loads once when opened, not twice. Text with a character that can't be saved, and an event in the year 0, are refused with a message instead of "Something went wrong".
+
+- **Saving no longer undoes what the other one changed.** With a task or an event open in both phones, Save sends only what you changed: a new title keeps the time they moved it to. If you both changed the same part of an event, it says so, and saving again puts yours.
+
+- **A deleted event stays deleted.** Leaving or reloading the page before its Undo had gone brought it back.
+
+- **A calendar left open overnight is on the new day**, and so is Tasks: an event added in the morning went on yesterday. After quick add on a phone, the list under the month shows the day of the new event.
+
+- **A month not loaded yet says so**, instead of "Nothing planned.": Loading the month…, or, offline, that it isn't on this device yet.
+
+- **Together hides and shows what is for both of you**, also when it was added by choosing each person, as every new event is.
+
+- **Clear done** deletes the tasks shown in Done, with Undo. One the other ticks off meanwhile stays.
+
+- **A monthly task on the 31st stays on the 31st**: after 28 February it is due on 31 March, not on the 28th for good. One that had moved to the 28th already needs its date chosen again.
+
+- **Quick add keeps what it can't read whole in the title**: "Trip 27-30 dec" (with a hint to set the dates in More options), "Water plants every 2 weeks", "Buy 1/2 kg butter", "Print Friday's tickets". "Drinks friday night 9pm" is Drinks, on Friday at 21:00.
+
+- **A task's change whose answer is lost on the way is sent again**, once and for all, instead of being said to be undone when it had been made.
+
+- **Two people can edit the same recipe.** Saving an edit changes only what you changed in it; before, it put everything else back as it was when you opened it. The form says when the recipe has just been changed on another device. Routines and runs save the same way.
+
+- **What you type in a workout is saved however you leave it**: Back, Escape, another app, or loading the page again. Before, a weight still being typed was lost. An exercise removed just before closing the workout is always removed.
+
+- **Changes wait while the server is down or you've been logged out.** They were undone; now they're tried again until the server answers, or kept on the device until you log in again. A recipe the server refuses is back in its form with what you typed.
+
+- **What the other one changed shows after a quick change of yours.** Changing something while the app was still loading stopped the loading for good, so theirs stayed out of sight until the next time you came back.
+
+- **The screen stays on** while a recipe or a workout is open, where the browser can.
+
+- **Recipes scale both amounts** in `450g/16oz flour` and `2 cups (480 ml) milk`, and read `1-1/2 cups` as one and a half.
+
+- **Recipe photos**: removing one is kept offline and no longer flashes back, and choosing more than fit says how many are added.
+
+- **Fitness on a phone**: the Reps field of a routine is no longer under the arrows, and a tap outside a form no longer closes it once something is typed. A workout's day can't be in the future, and 22.4 kg again is no longer a record over 22.4 kg.
+
+- **A finished book can go back to Reading**, at the page it was on if it was finished by a stray tap, or at the start. Before, Reading did nothing on it, and the way round through Want to Read lost the page.
+
+- **Search in Movies and TV Shows finds what is there.** It asks TMDB for the tab's kind alone, rather than for both and leaving out half: "friends" in Movies said No movies found. A year at the end works too: "dune 2021".
+
+- **Discover's lists are what they say.** Coming Soon has only movies first in cinemas from tomorrow on, for the next half a year (it had Spirited Away and It's a Wonderful Life). TV's Popular and genres have no talk shows, news, reality or soaps, which have an episode every day and so filled them, and the guide a new account gets.
+
+- **A title in your library opens offline** with its status, progress and seasons, so the next episode can be ticked off without a connection; the rest of its page loads once connected. Before, it stayed on grey lines.
+
+- **A change to a book that can't be saved is undone on screen**, and says so. Before, the new page stayed there with the error over it, and went back later without a word.
+
+- **Add a book yourself starts with the title you searched for**, and a tap outside it no longer closes it once something was typed.
+
+- **Discover is ready after a deploy.** The server loads its lists soon after it starts, one at a time, so the first person to open it doesn't wait for TMDB or Open Library. A request to Open Library that fails in passing is tried once more, and one that fails is logged with why, never with what was searched.
+
+- **One title gone from TMDB no longer keeps the rest of a library from being refreshed** (new seasons, posters, lengths).
+
+- **Restoring a backup works again.** `infra/restore.sh` stopped right after its own safety dump whenever the pictures or photos couldn't be archived, which was every time: nobody has added a recipe photo yet, and that counted as a failure. It is a note now, and `infra/backup.sh`'s exit status tells a missing database dump (1) from missing pictures or photos (2), which a restore doesn't touch.
+
+- **A deploy that goes wrong puts the site back.** `infra/deploy.sh` waits until the new version is healthy, and otherwise starts the previous one again and fails; `.env` only ever names a version that worked. It dumps the database before migrating, tests the nginx config before touching anything, and installs `infra/crontab`: the daily backups decided in November had never been switched on, and ran every 3 days. A rollback to an image still on the server works without Docker Hub.
+
+- **nginx 1.30.9 and Postgres 16.16**, with their security fixes. `docker-compose.prod.yml` names their exact versions now, and a deploy moves the server to them; before, it stayed on October's builds. One that doesn't start is swapped back for the old one.
+
+- **A check every morning** (`.github/workflows/daily-check.yml`, `infra/check.sh`): the containers, the newest backup, the crontab, the certificate, the disk, and the site from outside. GitHub emails when it fails; until now nothing said when a backup did.
+
+- **The app's errors outlive a deploy.** `logs/app.log` on the VPS keeps the last 14 days, readable only by `deploy`; before, each deploy deleted them. A failed deploy no longer prints the app's log in its public run.
+
 - **What is due is shown where it is.** A list in Tasks says on its chip how many of its tasks are due today or before (yours or nobody's, in red once one is overdue), and Planner's Tasks tab says how many in all, in Calendar and Recipes too, as home's icon does.
 
 - **One button adds an event on a phone**, the round +, on the day picked: quick add, with the whole form in More options. The + in the toolbar and Add event beside the day are gone there. The month's bars are all as wide as their day again: those with short titles were half as wide, on its right.

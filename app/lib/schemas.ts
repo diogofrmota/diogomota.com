@@ -4,6 +4,7 @@
 // message is what the API answers when a field is wrong.
 
 import { z } from "./zod";
+import { maxPages, shelves, type BookInput } from "./book-types";
 import { fitnessLimits } from "./fitness-types";
 import { defaultServings, normalizeSourceUrl, normalizeTags, recipeLimits } from "./recipe-types";
 import { repeats } from "./task-types";
@@ -29,10 +30,10 @@ export const isDate = (value: unknown): value is string =>
   Number.isFinite(Date.parse(`${value}T00:00:00Z`)) &&
   new Date(`${value}T00:00:00Z`).toISOString().startsWith(value);
 
-/** A UTC instant as the API writes them: 2026-11-12T18:30:00.000Z. */
+/** A UTC instant as the API writes them: 2026-11-12T18:30:00.000Z. Not in the year 0, which PostgreSQL doesn't have. */
 const isInstant = (value: unknown): value is string =>
   typeof value === "string" &&
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/.test(value) &&
+  /^(?!0000)\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/.test(value) &&
   Number.isFinite(Date.parse(value)) &&
   new Date(value).toISOString().slice(0, 19) === value.slice(0, 19);
 
@@ -197,6 +198,28 @@ export const recommendInput = z.object({
 
 /** Discover showed the recommendations of TV shows or movies the user was sent. */
 export const recommendationsSeenInput = z.object({ type: mediaTypeSchema });
+
+// --- Books ------------------------------------------------------------------
+
+/** A book, added or saved. */
+export const bookInput = z
+  .object({
+    catalogId: z
+      .string()
+      .regex(/^OL\d+W$/)
+      .nullable()
+      .default(null),
+    title: z.string().trim().min(1, "Enter a title.").max(300),
+    author: z.string().trim().max(500).default(""),
+    coverId: z.number().int().positive().max(2147483647).nullable().default(null),
+    totalPages: z.number().int().min(1).max(maxPages).nullable().default(null),
+    pagesRead: z.number().int().min(0).max(maxPages).default(0),
+    shelf: z.enum(shelves).default("want-to-read"),
+  })
+  .superRefine((book, ctx) => {
+    if (book.totalPages !== null && book.pagesRead > book.totalPages)
+      ctx.addIssue({ code: "custom", path: ["pagesRead"], message: "Pages read cannot exceed the book's page count." });
+  }) satisfies z.ZodType<BookInput>;
 
 // --- Recipes -----------------------------------------------------------------
 

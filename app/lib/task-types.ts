@@ -25,20 +25,41 @@ export type Task = {
   isComplete: boolean;
   /** Ticked off, a repeating task comes back with its next due date (nextDue) instead of moving to Done. */
   repeat: Repeat | null;
+  /**
+   * The day of the month it is due on, repeating monthly or yearly: 31, though it's due on 28 February
+   * (035_task_repeat_day.sql). Null, or not sent, from before it was kept.
+   */
+  repeatDay?: number | null;
 };
 /** Tasks in position order, done ones included (the view splits them off). */
 export type TaskList = { id: string; name: string; tasks: Task[] };
 export type TaskFields = Partial<
   Pick<Task, "title" | "notes" | "dueDate" | "assigneeId" | "assigneeIds" | "isComplete" | "repeat">
-> & { expectedDueDate?: string | null };
+> & {
+  expectedDueDate?: string | null;
+  /** Only Undo says it, putting back a task's due date: otherwise it follows from the date. */
+  repeatDay?: number | null;
+};
 
-function addPeriod(date: string, repeat: Repeat): string {
+const dayOf = (date: string) => Number(date.slice(8));
+const lastDayOf = (date: string) =>
+  new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)), 0)).getUTCDate();
+/** The day of the month to go by, when it is one that can be due on `date`: the 31st on 28 February, not on the 10th. */
+const keptDay = (day: number | null | undefined, date: string | null) =>
+  day && date && Math.min(day, lastDayOf(date)) === dayOf(date) ? day : null;
+
+/** The day of the month a task due on `dueDate` repeats on (Task.repeatDay): the one it had, if it can be due then. */
+export function repeatDayOf(repeat: Repeat | null, dueDate: string | null, had?: number | null): number | null {
+  if (!dueDate || (repeat !== "monthly" && repeat !== "yearly")) return null;
+  return keptDay(had, dueDate) ?? dayOf(dueDate);
+}
+
+function addPeriod(date: string, repeat: Repeat, day: number): string {
   const value = new Date(`${date}T12:00:00Z`);
   if (repeat === "daily") value.setUTCDate(value.getUTCDate() + 1);
   else if (repeat === "weekly") value.setUTCDate(value.getUTCDate() + 7);
   else {
-    // The same day of the next month or year, or its last day when that one is shorter (31 Jan, 28 Feb).
-    const day = value.getUTCDate();
+    // That day of the next month or year, or its last day when that one is shorter (31 Jan, 28 Feb, 31 Mar).
     value.setUTCDate(1);
     if (repeat === "monthly") value.setUTCMonth(value.getUTCMonth() + 1);
     else value.setUTCFullYear(value.getUTCFullYear() + 1);
@@ -52,10 +73,12 @@ function addPeriod(date: string, repeat: Repeat): string {
  * When a repeating task is due next, once it is ticked off on `today`: a period
  * after its due date (after today, without one), skipping the periods already
  * past, so bins due on Monday and done late on Tuesday are due next Monday.
+ * `repeatDay` is the task's: rent on the 31st, due on 28 February, is next due on 31 March.
  */
-export function nextDue(repeat: Repeat, dueDate: string | null, today: string): string {
-  let next = addPeriod(dueDate ?? today, repeat);
-  while (next <= today) next = addPeriod(next, repeat);
+export function nextDue(repeat: Repeat, dueDate: string | null, today: string, repeatDay?: number | null): string {
+  const day = keptDay(repeatDay, dueDate) ?? dayOf(dueDate ?? today);
+  let next = addPeriod(dueDate ?? today, repeat, day);
+  while (next <= today) next = addPeriod(next, repeat, day);
   return next;
 }
 
@@ -74,8 +97,16 @@ export function applyTaskFields(task: Task, fields: TaskFields, today: string): 
   } else if (fields.assigneeId !== undefined) {
     next.assigneeIds = fields.assigneeId ? [fields.assigneeId] : [];
   }
+  if (fields.repeatDay === undefined && (fields.dueDate !== undefined || fields.repeat !== undefined))
+    next.repeatDay = repeatDayOf(next.repeat, next.dueDate, task.repeatDay);
   if (next.repeat && next.isComplete && !task.isComplete) {
-    return { ...next, isComplete: false, dueDate: nextDue(next.repeat, next.dueDate, today) };
+    return {
+      ...next,
+      isComplete: false,
+      dueDate: nextDue(next.repeat, next.dueDate, today, next.repeatDay),
+      // The day it was due on (today's, without a due date), for a task from before it was kept too.
+      repeatDay: repeatDayOf(next.repeat, next.dueDate ?? today, next.repeatDay),
+    };
   }
   return next;
 }

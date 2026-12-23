@@ -343,6 +343,8 @@ test("Email changes with the current password, once the link sent to the new one
   // Not until the link is opened.
   await expect(emailRow).toContainText(user.email);
   await confirmEmail(page, email, "Your email is changed.");
+  // The old address, never confirmed here, isn't told (integration/email-change.test.ts has one that was).
+  expect(await emailsTo(page.request, user.email, "Your diogomota.com email was changed")).toEqual([]);
   await expect(emailRow).toContainText(email);
   await expect(emailRow).not.toContainText("not confirmed");
 

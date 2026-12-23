@@ -224,11 +224,14 @@ jobs:
         # Overwrites these paths in $APP_DIR; .env, backups/ and logs/ there are untouched.
         run: tar -czf - docker-compose.prod.yml nginx infra db/migrations | ssh vps tar -xzf - -C "$APP_DIR"
 
+      # Waits until the app is healthy; if it isn't, starts the previous version
+      # again and fails. GITHUB_ACTIONS shows its warnings on the run's page.
       - name: Deploy ${{ env.TAG }}
         run: |
           # shellcheck disable=SC2029 # expands on the runner on purpose; TAG was checked in the first step
-          ssh vps "bash $APP_DIR/infra/deploy.sh $TAG"
+          ssh vps "GITHUB_ACTIONS=true bash $APP_DIR/infra/deploy.sh $TAG"
 
+      # From outside: the domain, the certificate and nginx too.
       - name: Wait for the health check
         run: |
           deadline=$((SECONDS + 60))
@@ -242,8 +245,10 @@ jobs:
           echo "$HEALTH_URL returned 200"
           echo "Image tag \`$TAG\` is live, $HEALTH_URL returns 200." >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Show containers and app logs
+      # Not the app's log: this one is public, and an error can quote a request.
+      # It is in logs/app.log on the VPS (infra/save-app-log.sh).
+      - name: Show the containers
         if: failure() && steps.ssh.outcome == 'success'
         run: |
           # shellcheck disable=SC2029 # expands on the runner on purpose
-          ssh vps "cd $APP_DIR && docker compose ps && docker compose logs --tail 100 app"
+          ssh vps "cd $APP_DIR && docker compose ps"

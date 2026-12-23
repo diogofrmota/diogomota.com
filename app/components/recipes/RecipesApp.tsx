@@ -1,5 +1,6 @@
 "use client";
-import { useMemo } from "react";
+import type { QueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo } from "react";
 import { AppShell } from "@/components/common/AppShell";
 import { BookIcon } from "@/components/common/icons";
 import { OpenAfterCloseProvider, useOpenQueuedPanel } from "@/components/common/OpenAfterClose";
@@ -46,7 +47,7 @@ export function RecipesApp({
   tasksDue,
   version,
 }: {
-  user: { id: string; username: string; avatarUrl: string | null };
+  user: { id: string; username: string; name: string | null; avatarUrl: string | null };
   theme: Theme;
   initial: AppViewState;
   /** For the Tasks tab, as the page was rendered (lib/badges.ts). */
@@ -54,8 +55,9 @@ export function RecipesApp({
   version: string;
 }) {
   const tabs = useMemo(() => [{ id: "recipes", label: "Recipes", icon: <BookIcon />, view: <RecipeList /> }], []);
+  const setup = useCallback((client: QueryClient) => setupRecipes(client, user.id), [user.id]);
   return (
-    <QueryProvider app="recipes" userId={user.id} version={version} setup={setupRecipes}>
+    <QueryProvider app="recipes" userId={user.id} version={version} setup={setup} theme={theme}>
       <RecipesProvider>
         <OpenAfterCloseProvider>
           <AppShell
@@ -63,6 +65,7 @@ export function RecipesApp({
             basePath="/recipes"
             initial={initial}
             username={user.username}
+            userName={user.name}
             avatarUrl={user.avatarUrl}
             theme={theme}
             title="Planner"

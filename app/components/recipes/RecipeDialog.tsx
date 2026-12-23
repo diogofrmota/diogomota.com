@@ -6,6 +6,7 @@ import { InlineSpinner, Spinner } from "@/components/common/Spinner";
 import { Alert, Button, SrOnly } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { useAppView } from "@/hooks/useAppView";
+import { useWakeLock } from "@/hooks/useWakeLock";
 import {
   isHeading,
   photoSrc,
@@ -31,7 +32,7 @@ export const photoUndoId = (photoId: string) => `photo:${photoId}`;
  * message behind it can't be reached until it closes).
  */
 function Photos({ recipe }: { recipe: Recipe }) {
-  const { addPhoto, removePhoto, makeCover, isSaved, undo, hidden, showError } = useRecipes();
+  const { addPhoto, removePhoto, makeCover, isSaved, undo, hidden } = useRecipes();
   const photos = recipe.photos.filter((photo) => !hidden.has(photoUndoId(photo.id)));
   const removing = recipe.photos.some((photo) => undo.pending?.id === photoUndoId(photo.id));
   const [pickedId, setPickedId] = useState<string | null>(null);
@@ -46,7 +47,8 @@ function Photos({ recipe }: { recipe: Recipe }) {
   async function upload(files: File[]) {
     setError("");
     if (!saved) return;
-    const images = files.filter((file) => !file.type || file.type.startsWith("image/")).slice(0, Math.max(0, room));
+    const chosen = files.filter((file) => !file.type || file.type.startsWith("image/"));
+    const images = chosen.slice(0, Math.max(0, room));
     if (!images.length) {
       setError(
         files.length && room > 0
@@ -55,6 +57,11 @@ function Photos({ recipe }: { recipe: Recipe }) {
       );
       return;
     }
+    // Said at once, and kept unless one of them fails (which matters more).
+    if (images.length < chosen.length)
+      setError(
+        `Only ${images.length} of the ${chosen.length} photos ${images.length === 1 ? "is" : "are"} added: a recipe can have up to ${recipeLimits.photos}.`,
+      );
     for (const file of images) {
       setUploading((n) => n + 1);
       try {
@@ -159,7 +166,7 @@ function Photos({ recipe }: { recipe: Recipe }) {
                 undo.schedule({
                   label: "Removed a photo",
                   id: photoUndoId(picked.id),
-                  commit: () => void removePhoto(picked.id).catch((err: Error) => showError(err.message)),
+                  commit: () => removePhoto(picked.id),
                 });
               }}
             >
@@ -282,15 +289,18 @@ function Ingredients({ recipe }: { recipe: Recipe }) {
  * method; notes; and Delete recipe, which closes it with Undo.
  */
 export function RecipeDialog({ id }: { id: string }) {
-  const { find, recipes, loadError, remove, undo, hidden } = useRecipes();
+  const { find, recipes, loadError, error, remove, undo, hidden } = useRecipes();
   const { closePanel, openPanel } = useAppView();
+  // Read while cooking, with nobody touching the screen.
+  useWakeLock();
   const recipe = hidden.has(id) ? undefined : find(id);
 
   if (!recipe)
     return (
       <Sheet title={recipes || loadError ? "Recipe not found" : "Recipe"} onClose={closePanel}>
         {recipes || loadError ? (
-          <p className={ui.muted}>{loadError || "It may have been deleted, on this device or another."}</p>
+          // A new one the server refused: why, here too (the page's message is behind this).
+          <p className={ui.muted}>{loadError || error || "It may have been deleted, on this device or another."}</p>
         ) : (
           <Spinner label="Loading the recipe…" />
         )}

@@ -1,8 +1,9 @@
+import "./before-leaving";
 import type { OfflineNotice } from "./offline-notice";
 import { QueryClient, onlineManager, type Query, type Mutation } from "@tanstack/react-query";
 import { persistQueryClient, persistQueryClientSave, type Persister } from "@tanstack/react-query-persist-client";
 import { offlineFormat, offlineKey, offlinePersister } from "./offline-storage";
-import { ApiError } from "./api-request";
+import { keepTrying, neverSent } from "./offline-retry";
 
 export const offlineDehydrateOptions = {
   shouldDehydrateQuery: (query: Query) => query.meta?.persist === true && query.state.status === "success",
@@ -74,9 +75,16 @@ export function openOfflineClient(
           const client = (main ? takeInitialClient?.() : undefined) ?? new QueryClient();
           client.setDefaultOptions({
             queries: { retry: 1, refetchOnWindowFocus: true, gcTime: 7 * 86400_000 },
-            mutations: { retry: (_count, error) => error instanceof ApiError && error.status === 0 },
+            mutations: { retry: (_count, error) => neverSent(error) },
           });
           setup?.(client);
+          const sending = keepTrying(client, {
+            active: validSession,
+            onLoggedOut: () =>
+              warn({
+                message: "You've been logged out. Your changes are kept on this device: log in again to save them.",
+              }),
+          });
           // Keep reconnect handling while an unmounted view drains a request
           // already in flight. The React provider may have unsubscribed.
           client.mount();
@@ -144,17 +152,18 @@ export function openOfflineClient(
           else await client.cancelQueries();
           // Already-sent requests may still succeed after a view unmounts. Keep
           // the lease and persist their answers before allowing a replacement.
+          // One only waiting for its next try (the server is down, or the login
+          // has expired) isn't waited for: the next owner sends it.
+          const unsettled = (mutation: Mutation) =>
+            mutation.state.status === "pending" && !mutation.state.isPaused && !sending.waiting();
           while (!abandoned) {
-            const inFlight = client
-              .getMutationCache()
-              .getAll()
-              .filter((mutation) => mutation.state.status === "pending" && !mutation.state.isPaused);
+            const inFlight = client.getMutationCache().getAll().filter(unsettled);
             if (!inFlight.length) break;
             // Mutation.continue() resolves at the retryer/network boundary,
             // before async success callbacks and the final status dispatch.
             await new Promise<void>((resolve) => {
               const check = () => {
-                if (inFlight.every((mutation) => mutation.state.status !== "pending" || mutation.state.isPaused)) {
+                if (!inFlight.some(unsettled)) {
                   unsubscribeSettled();
                   resolve();
                 }
@@ -163,6 +172,7 @@ export function openOfflineClient(
               check();
             });
           }
+          sending.release();
           if (!abandoned && validSession())
             await persistQueryClientSave({
               queryClient: client,

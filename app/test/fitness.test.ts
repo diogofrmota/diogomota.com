@@ -23,6 +23,7 @@ import {
   parseDecimal,
   previousWeight,
   recordSets,
+  roundTo,
   runRecords,
   setsLine,
   tickLabels,
@@ -76,6 +77,11 @@ const day = (date: string, fields: Partial<Day>): Day => ({
 });
 
 describe("numbers as typed and written", () => {
+  test("rounded to a step, without a long decimal (which was heavier than the same weight)", () => {
+    expect(roundTo(78.43, 0.1)).toBe(78.4);
+    for (let i = 0; i <= 100_000; i++) if (roundTo(i / 100, 0.01) !== i / 100) throw new Error(`${i / 100} kg`);
+  });
+
   test("decimals with a point or a comma; whole numbers with their thousands apart or not", () => {
     expect(parseDecimal("78.4")).toBe(78.4);
     expect(parseDecimal("78,4")).toBe(78.4);

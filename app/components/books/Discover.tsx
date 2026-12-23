@@ -5,11 +5,11 @@ import ui from "@/components/common/ui.module.css";
 import { SearchField, useNearScreen } from "@/components/shows/Discover";
 import shows from "@/components/shows/Shows.module.css";
 import { SkeletonGrid } from "@/components/shows/TitleGrid";
+import { titleFromSearch } from "@/lib/book-types";
 import { bookListDetails, bookLists, type BookList } from "@/lib/book-discovery";
-import { useAppView } from "@/hooks/useAppView";
 import { useDebounced } from "@/hooks/useDebounced";
 import { CatalogGrid, CatalogRow } from "./BookCards";
-import { useBookList, useBookSearch } from "./books-data";
+import { useBookList, useBookSearch, useOpenBookForm } from "./books-data";
 import { OpenLibraryAttribution } from "./BookParts";
 import styles from "./Books.module.css";
 
@@ -19,7 +19,7 @@ const debounceMs = 400;
 // Books on Open Library by title, author or ISBN, as cards with + to put one
 // on a shelf; and, for one it doesn't have, Add a book yourself.
 function SearchResults({ text, debounced }: { text: string; debounced: string }) {
-  const { openPanel } = useAppView();
+  const openForm = useOpenBookForm();
   const search = useBookSearch(debounced);
   const searched = debounced.length >= 2;
   // Typed, but not searched yet: the skeleton meanwhile.
@@ -46,7 +46,7 @@ function SearchResults({ text, debounced }: { text: string; debounced: string })
       )}
       <p className={styles.addYourself}>
         Can&rsquo;t find it?{" "}
-        <button type="button" className={shows.inlineLink} onClick={() => openPanel("new")}>
+        <button type="button" className={shows.inlineLink} onClick={() => openForm(titleFromSearch(text))}>
           Add a book yourself
         </button>
       </p>

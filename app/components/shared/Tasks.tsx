@@ -1,6 +1,6 @@
 "use client";
 import { useState, useSyncExternalStore, type FormEvent } from "react";
-import { ChevronDownIcon, PlusIcon } from "@/components/common/icons";
+import { PlusIcon } from "@/components/common/icons";
 import { SegmentThumb, stagger, useSettled } from "@/components/common/motion";
 import { Spinner } from "@/components/common/Spinner";
 import { Alert, Button } from "@/components/common/ui";
@@ -8,16 +8,18 @@ import ui from "@/components/common/ui.module.css";
 import { UndoToast } from "@/components/common/Undo";
 import { useAppView } from "@/hooks/useAppView";
 import { useMedia } from "@/hooks/useMedia";
-import { datePlus, localParts } from "@/lib/calendar";
+import { datePlus } from "@/lib/calendar";
 import { memberName } from "@/lib/names";
 import type { Space } from "@/lib/space-types";
-import { dueTasks, noFilters, taskFilter, type Task, type TaskFilters } from "@/lib/task-types";
+import { dueTasks, noFilters, taskFilter, type Task, type TaskFields, type TaskFilters } from "@/lib/task-types";
 import { AddTaskForm, type NewTask } from "./AddTaskForm";
 import { SortableList } from "./Sortable";
 import { TaskBoard, TaskFilterBar } from "./TaskBoard";
+import { DoneTasks } from "./DoneTasks";
 import { ListsDialog, TaskDialog } from "./TaskDialogs";
 import { SortableTask, TaskRow } from "./TaskItem";
 import { useTasks } from "./useTasks";
+import { useToday } from "./useToday";
 import styles from "./Tasks.module.css";
 
 // The list that was open last, on this device.
@@ -81,7 +83,7 @@ export function Tasks({ space, userId }: { space: Space; userId: string }) {
   // The rows come in one after another the first time the tasks show; later ones at once.
   const settled = useSettled(!!lists);
 
-  const today = localParts(new Date()).date;
+  const today = useToday();
   // The list picked, or the first (also when the one stored is gone).
   const list = lists?.find((l) => l.id === selectedId) ?? lists?.[0];
   // A task just ticked off stays here, ticked, until it moves to Done; it no
@@ -118,7 +120,7 @@ export function Tasks({ space, userId }: { space: Space; userId: string }) {
     actions.addTask(task.listId, task.title, task);
   }
   // A change from a swipe, at once, with Undo putting back what it was.
-  function swipeChange(task: Task, label: string, fields: Partial<Task>, before: Partial<Task>) {
+  function swipeChange(task: Task, label: string, fields: TaskFields, before: TaskFields) {
     actions.updateTask(task.id, fields);
     undo.schedule({ label, commit: () => {}, onUndo: () => actions.updateTask(task.id, before) });
   }
@@ -133,7 +135,7 @@ export function Tasks({ space, userId }: { space: Space; userId: string }) {
                 task,
                 `Moved “${task.title}” to tomorrow`,
                 { dueDate: datePlus(today, 1) },
-                { dueDate: task.dueDate },
+                { dueDate: task.dueDate, ...(task.repeat && { repeatDay: task.repeatDay ?? null }) },
               ),
           },
           ...(other && !(task.assigneeIds.length === 1 && task.assigneeIds[0] === other.id)
@@ -250,6 +252,7 @@ export function Tasks({ space, userId }: { space: Space; userId: string }) {
           onAdd={add}
           onMove={actions.moveTask}
           onMoveTo={actions.moveTaskTo}
+          onClear={actions.clearTasks}
           onNewList={() => openPanel("lists:new")}
         />
       )}
@@ -327,17 +330,18 @@ export function Tasks({ space, userId }: { space: Space; userId: string }) {
               )}
 
               {done.length > 0 && (
-                <details className={styles.done} open={doneOpen} onToggle={(e) => setDoneOpen(e.currentTarget.open)}>
-                  <summary>
-                    <ChevronDownIcon />
-                    Done ({done.length})
-                  </summary>
+                <DoneTasks
+                  open={doneOpen}
+                  onOpen={setDoneOpen}
+                  count={done.length}
+                  onClear={() => actions.clearTasks(done)}
+                >
                   <ul className={styles.items} aria-label="Done">
                     {done.map((task, index) => (
                       <TaskRow key={task.id} {...rowProps(task, index)} />
                     ))}
                   </ul>
-                </details>
+                </DoneTasks>
               )}
             </section>
           )}

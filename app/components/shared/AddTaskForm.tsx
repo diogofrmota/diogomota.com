@@ -1,12 +1,12 @@
 "use client";
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import { CloseIcon } from "@/components/common/icons";
-import { localParts } from "@/lib/calendar";
 import { memberName } from "@/lib/names";
 import { foldText, parseQuickAdd, type QuickAddKind } from "@/lib/quick-add";
 import type { Space } from "@/lib/space-types";
 import { repeatNames, type Repeat, type TaskList } from "@/lib/task-types";
 import { dueText } from "./TaskItem";
+import { useToday } from "./useToday";
 import styles from "./Tasks.module.css";
 
 /** A task as quick add read it: "Pay rent every month on the 1st #home". */
@@ -54,7 +54,7 @@ export function AddTaskForm({
   // Words the reading took that are the title's after all (a chip's ×).
   const [keep, setKeep] = useState<string[]>([]);
   const input = useRef<HTMLInputElement>(null);
-  const today = localParts(new Date()).date;
+  const today = useToday();
   const members = useMemo(
     () => space.members.map((member) => ({ id: member.id, name: memberName(member) })),
     [space.members],

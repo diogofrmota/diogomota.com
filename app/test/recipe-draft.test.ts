@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { restoreDraft, type RecipeDraftFields } from "@/lib/recipe-draft";
+import { changedFields, readFields, restoreDraft, type RecipeDraftFields } from "@/lib/recipe-draft";
 
 const base: RecipeDraftFields = {
   title: "Soup",
@@ -29,4 +29,14 @@ test("nothing to bring back when the recipe has it already, or nothing was chang
   const fields = { ...base, notes: "Add lemon" };
   expect(restoreDraft({ fields, base }, fields)).toBeNull();
   expect(restoreDraft({ fields: base, base }, { ...base, title: "Onion soup" })).toBeNull();
+});
+
+test("Save changes only the fields that were changed since the form opened", () => {
+  expect(changedFields({ ...base, notes: "Add lemon ", tagText: "dinner" }, base)).toEqual({
+    notes: "Add lemon",
+    tags: ["quick", "dinner"],
+  });
+  // Nothing to save in what reads the same.
+  expect(changedFields({ ...base, ingredients: "- 1 onion\n\n" }, base)).toEqual({});
+  expect(readFields({ ...base, source: "example.com/soup" }).sourceUrl).toBe("https://example.com/soup");
 });

@@ -43,20 +43,61 @@ export function parseCatalogBooks(value: unknown): CatalogBook[] {
 }
 
 const headers = { "User-Agent": "diogomota.com Books (https://diogomota.com)" };
+const timeoutMs = 10_000;
+const retryAfterMs = 500;
+
+/** Why Open Library couldn't be used, for the log: never what was searched. */
+class CatalogError extends Error {}
+
+/**
+ * Asks Open Library for JSON (null for a 404), `what` for in the log. A
+ * connection that fails or a 5xx is tried once more, half a second later: they
+ * are mostly over by then. Not a 429 (it asks for fewer requests) nor no answer
+ * within the timeout, which both tries share.
+ */
+async function askCatalog(what: string, url: string): Promise<unknown> {
+  const signal = AbortSignal.timeout(timeoutMs);
+  const started = Date.now();
+  const failed = (why: string) =>
+    new CatalogError(`Open Library, ${what}: ${why} after ${((Date.now() - started) / 1000).toFixed(1)} s`);
+  for (let last = false; ; last = true) {
+    let why: string;
+    try {
+      const response = await fetch(url, { headers, signal });
+      if (response.status === 404) return null;
+      if (response.ok) return await response.json();
+      why = `answered ${response.status}`;
+      if (response.status < 500) throw failed(why);
+    } catch (error) {
+      if (error instanceof CatalogError) throw error;
+      if (signal.aborted) throw failed("no answer");
+      if (error instanceof SyntaxError) throw failed("an answer that isn't JSON");
+      const { code } = ((error as Error).cause ?? {}) as { code?: string };
+      why = `couldn't be reached (${code ?? (error as Error).name})`;
+    }
+    if (last) throw failed(`${why}, twice,`);
+    await new Promise((resolve) => setTimeout(resolve, retryAfterMs));
+  }
+}
+
+/** Logs why the catalogue failed, in a line. */
+export function logCatalogFailure(error: unknown) {
+  console.error(
+    error instanceof CatalogError
+      ? error.message
+      : `Open Library: an answer of another shape (${(error as Error).name})`,
+  );
+}
 
 /** Open Library's books for a search; Discover's lists (`list`) are kept longer, and shown while they load again. */
 export function fetchCatalogBooks(params: URLSearchParams, { list = false } = {}): Promise<CatalogBook[]> {
   return remember(
     `openlibrary/search?${params}`,
     list ? bookListTtlMs : searchTtlMs,
-    async () => {
-      const response = await fetch(`https://openlibrary.org/search.json?${params}`, {
-        headers,
-        signal: AbortSignal.timeout(10000),
-      });
-      if (!response.ok) throw new Error("Catalogue unavailable");
-      return parseCatalogBooks(await response.json());
-    },
+    async () =>
+      parseCatalogBooks(
+        await askCatalog(list ? "a Discover list" : "a search", `https://openlibrary.org/search.json?${params}`),
+      ),
     list ? keepMs : searchTtlMs,
   );
 }
@@ -112,13 +153,6 @@ export function pickSubjects(subjects: readonly string[]): string[] {
   return picked;
 }
 
-async function getJson(url: string): Promise<unknown> {
-  const response = await fetch(url, { headers, signal: AbortSignal.timeout(10000) });
-  if (response.status === 404) return null;
-  if (!response.ok) throw new Error("Catalogue unavailable");
-  return response.json();
-}
-
 /**
  * A catalogue book's page: its work's record (followed once if it was merged
  * into another) for the description and subjects, and its search entry for
@@ -132,6 +166,7 @@ export function fetchCatalogWork(catalogId: string): Promise<CatalogBookDetail |
 
 async function loadCatalogWork(catalogId: string): Promise<CatalogBookDetail | null> {
   let id = catalogId;
+  const getJson = (url: string) => askCatalog("a book's page", url);
   let work = workResponse.safeParse(await getJson(`https://openlibrary.org/works/${id}.json`));
   const moved = work.success && work.data.type?.key === "/type/redirect" ? work.data.location : undefined;
   if (moved && /^\/works\/OL\d+W$/.test(moved)) {

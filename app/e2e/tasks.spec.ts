@@ -951,3 +951,70 @@ function hexToRgb(hex: string) {
   const value = parseInt(hex.replace("#", ""), 16);
   return `rgb(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255})`;
 }
+
+test("a lost answer is asked for again and nothing is made twice; Clear done takes the tasks it showed, with Undo", async ({
+  page,
+}) => {
+  await setup(page);
+  await openTasks(page);
+  await createFirstList(page, "House");
+  await addTasks(page, "By milk", "Eggs", "Bread");
+  const alert = page.getByRole("main").getByRole("alert");
+  const list = (await readLists(page))[0];
+  const id = (title: string) => list.tasks.find((task) => task.title === title)!.id;
+
+  // The server makes the change, but its first answer never arrives.
+  const losing = async (change: () => Promise<void>) => {
+    let sent = 0;
+    await page.route(`**${base}/**`, async (route) => {
+      if (route.request().method() === "GET" || sent++) return route.continue();
+      await route.fetch();
+      await route.abort();
+    });
+    await change();
+    await expect.poll(() => sent).toBe(2);
+    await expect(alert).toHaveCount(0);
+    await page.unrouteAll({ behavior: "wait" });
+  };
+  await losing(async () => {
+    await page.getByLabel("Write a task").fill("Coffee");
+    await page.getByLabel("Write a task").press("Enter");
+  });
+  await losing(() => page.getByRole("checkbox", { name: "Eggs" }).click());
+  await expect
+    .poll(async () => (await readLists(page))[0].tasks.map((task) => [task.title, task.isComplete]))
+    .toEqual([
+      ["By milk", false],
+      ["Eggs", true],
+      ["Bread", false],
+      ["Coffee", false],
+    ]);
+
+  // The other one changes the notes while the dialog is open: a new title leaves them.
+  await row(page, "By milk")
+    .getByRole("button", { name: /^By milk/ })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Edit task" });
+  await dialog.getByLabel("Title", { exact: true }).fill("Buy milk");
+  await page.request.patch(`${base}/${id("By milk")}`, { data: { notes: "Two litres" } });
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect
+    .poll(async () => (await readLists(page))[0].tasks[0])
+    .toMatchObject({ title: "Buy milk", notes: "Two litres" });
+
+  // Done is only made once open. A task ticked off after Clear done was pressed stays.
+  await expect(page.getByRole("checkbox", { name: "Eggs" })).toHaveCount(0);
+  await page.getByText("Done (1)").click();
+  await expect(page.getByRole("checkbox", { name: "Eggs" })).toBeChecked();
+  const cleared = page.getByRole("status").filter({ hasText: "Cleared 1 done task" });
+  await page.getByRole("button", { name: "Clear done" }).click();
+  await cleared.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("Done (1)")).toBeVisible();
+  // Cleared again, and seen through: the pointer is off the message.
+  if (!(await page.getByRole("button", { name: "Clear done" }).isVisible())) await page.getByText("Done (1)").click();
+  await page.getByRole("button", { name: "Clear done" }).click();
+  await page.request.patch(`${base}/${id("Bread")}`, { data: { isComplete: true } });
+  await page.mouse.move(0, 0);
+  await saved(page, /\/tasks\/clear$/);
+  expect((await readLists(page))[0].tasks.map((task) => task.title)).toEqual(["Buy milk", "Bread", "Coffee"]);
+});

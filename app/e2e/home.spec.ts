@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { apps, appsOf, homeApps } from "../lib/apps";
 import { siteTagline } from "../lib/site";
-import { expect, homeLink, linkNames, newUser, signUp, test } from "./fixtures";
+import { comeBack, expect, homeLink, linkNames, newUser, signUp, test } from "./fixtures";
 import { mockBase, otherPerson, userId } from "./shows";
 
 // Home (docs/decisions/0014, 0016, 0023). Logged out, the website's front
@@ -432,7 +432,8 @@ test("logged in, / is who is here and the apps, Planner, Trackers and Fitness, n
   await expect(main.getByRole("link", { name: "Report a bug" })).toHaveAttribute("href", "/report-bug");
   await expect(main.getByRole("link", { name: "About" })).toHaveCount(0);
   const height = await page.evaluate(() => innerHeight);
-  expect(footer.y).toBeGreaterThan(height - 100);
+  // Its links are 44px high to tap, so the line around them is taller than its text.
+  expect(footer.y).toBeGreaterThan(height - 120);
   expect(footer.y + footer.height).toBeLessThanOrEqual(height);
   // Nothing waiting yet: no badges.
   await expect(page.getByRole("main").locator("[class*='badge']")).toHaveCount(0);
@@ -540,4 +541,29 @@ test("badges: Tasks' due for you, Shows' friend requests and new recommendations
   await page.goto("/");
   await expect(icon("Trackers")).toHaveAccessibleName("Trackers");
   await friend.context.close();
+});
+
+test("home left open counts again when it is come back to, but not at once", async ({ page }) => {
+  await page.clock.install();
+  await signUp(page, newUser());
+  await expect(page).toHaveURL("/");
+  const planner = page.getByRole("main").getByRole("link", { name: /^Planner\b/ });
+  await expect(planner).toHaveAccessibleName("Planner");
+  expect((await page.request.post("/api/planner/spaces", { data: {} })).ok()).toBe(true);
+  const list = (await (await page.request.post("/api/planner/tasks/lists", { data: { name: "Home" } })).json()).data;
+  const task = { title: "Rent", dueDate: "2026-01-01" };
+  expect((await page.request.post(`/api/planner/tasks/lists/${list.id}/tasks`, { data: task })).ok()).toBe(true);
+
+  const loads: string[] = [];
+  page.on("request", (request) => {
+    const headers = request.headers();
+    if (headers.rsc && !headers["next-router-prefetch"] && !headers["next-router-segment-prefetch"])
+      loads.push(new URL(request.url()).pathname);
+  });
+  await comeBack(page);
+  expect(loads).toEqual([]);
+  await page.clock.fastForward(31_000);
+  await comeBack(page);
+  await expect(planner).toHaveAccessibleName("Planner, 1 waiting");
+  expect(loads).toEqual(["/"]);
 });

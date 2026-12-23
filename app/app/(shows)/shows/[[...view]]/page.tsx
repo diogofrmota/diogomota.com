@@ -4,6 +4,7 @@ import { requireUser } from "@/auth";
 import { ShowsApp } from "@/components/shows/ShowsApp";
 import { appViewport } from "@/lib/apps";
 import { showsViews, viewFromParams } from "@/lib/app-views";
+import { friendRequests } from "@/lib/badges";
 import { findUserById } from "@/lib/users";
 
 // The Shows app. proxy.ts keeps logged-out users out.
@@ -24,9 +25,17 @@ export default async function ShowsPage({ params, searchParams }: PageProps<"/sh
   const initial = viewFromParams(showsViews, view, p);
   if (!initial) notFound();
   const { id } = await requireUser(view ? `/shows/${view.join("/")}` : "/shows");
-  const user = await findUserById(id);
+  const [user, requests] = await Promise.all([findUserById(id), friendRequests(id)]);
   if (!user) notFound();
 
   const { username, name, avatarUrl } = user;
-  return <ShowsApp type="tv" user={{ id, username, name, avatarUrl }} theme={user.themePreference} initial={initial} />;
+  return (
+    <ShowsApp
+      type="tv"
+      user={{ id, username, name, avatarUrl }}
+      theme={user.themePreference}
+      initial={initial}
+      friendRequests={requests}
+    />
+  );
 }

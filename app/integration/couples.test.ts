@@ -109,6 +109,27 @@ it("a group is two people: a third is refused, and so is a new invite; an open o
   expect((await getPool().query("SELECT used FROM invites WHERE code = $1", [second.code])).rows[0].used).toBe(false);
 });
 
+for (const how of ["leaving", "deleting their account"] as const)
+  it(`${how} takes the group's spare invites with it: only a new one lets someone in`, async () => {
+    const owner = await person();
+    const partner = await person();
+    const space = await createSpace(owner);
+    const used = await createInvite(owner, space.id);
+    const spare = await createInvite(owner, space.id);
+    await joinSpace(partner, used.code);
+
+    if (how === "leaving") await leaveSpace(partner, space.id);
+    else await deleteAccountData(partner);
+
+    const someone = how === "leaving" ? partner : await person();
+    for (const { code } of [used, spare])
+      expect(await refusal(joinSpace(someone, code))).toMatchObject({ status: 400 });
+    expect(await previewInvite(spare.code)).toBeNull();
+    expect((await getPool().query("SELECT space_id FROM users WHERE id = $1", [someone])).rows[0].space_id).toBeNull();
+    // The one who stayed can invite again, the same person too.
+    expect((await joinSpace(someone, (await createInvite(owner, space.id)).code)).id).toBe(space.id);
+  });
+
 it("recipes kept outside a group come into it on creating and on joining; the list keeps each one's order", async () => {
   const owner = await person();
   const partner = await person();

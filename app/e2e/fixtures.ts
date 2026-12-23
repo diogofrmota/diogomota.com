@@ -250,3 +250,17 @@ export async function linkNames(nav: Locator): Promise<string[]> {
       }),
   );
 }
+
+/** The page put away (another app, the screen locked), as far as it can tell. */
+export async function putAway(page: Page, visibility: "hidden" | "visible" = "hidden") {
+  await page.evaluate((visibility) => {
+    Object.defineProperty(document, "visibilityState", { value: visibility, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+  }, visibility);
+}
+
+/** The page put away, then come back to. */
+export async function comeBack(page: Page) {
+  await putAway(page);
+  await putAway(page, "visible");
+}

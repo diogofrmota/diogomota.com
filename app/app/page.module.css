@@ -39,6 +39,11 @@
   text-align: center;
 }
 
+/* 44px tall, the smallest tap target, for all their small text. */
 .footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  padding-inline: var(--space-1);
   color: inherit;
 }

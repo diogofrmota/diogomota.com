@@ -14,10 +14,12 @@ import { CouplesWelcome } from "./CouplesWelcome";
  */
 export function GroupWelcomePage({
   username,
+  name,
   avatarUrl,
   theme,
 }: {
   username: string;
+  name: string | null;
   avatarUrl: string | null;
   theme: Theme;
 }) {
@@ -26,7 +28,7 @@ export function GroupWelcomePage({
   return (
     <>
       <OfflineSupport />
-      <AppFrame theme={theme} username={username} avatarUrl={avatarUrl} inApp appName="Planner">
+      <AppFrame theme={theme} username={username} name={name} avatarUrl={avatarUrl} inApp appName="Planner">
         <CouplesWelcome onJoined={() => startTransition(() => router.refresh())} busy={pending} />
       </AppFrame>
     </>

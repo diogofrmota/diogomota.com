@@ -141,11 +141,13 @@ function Titles({ step }: { step: TitlesStep }) {
   // As Discover keeps them (components/shows/Discover.tsx).
   const trending = useShowsData<TitleSummary[]>(searched ? null : `/discover/${step.type}/trending`, discoverList);
   const popular = useShowsData<TitleSummary[]>(searched ? null : `/discover/${step.type}/popular`, discoverList);
-  const search = useShowsData<TitleSummary[]>(searched ? `/discover/search?q=${encodeURIComponent(searched)}` : null);
+  const search = useShowsData<TitleSummary[]>(
+    searched ? `/discover/search?type=${step.type}&q=${encodeURIComponent(searched)}` : null,
+  );
   const kind = kindOf(step.type);
   const label = searched ? `Results for “${searched}”` : `${step.label} to choose from`;
   const titles = searched
-    ? search.data?.filter((title) => title.type === step.type)
+    ? search.data
     : trending.data && [
         ...new Map([...trending.data, ...(popular.data ?? [])].map((title) => [titleKey(title), title])).values(),
       ];

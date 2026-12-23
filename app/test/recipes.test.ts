@@ -59,6 +59,22 @@ describe("scaling an ingredient", () => {
     expect(scaleIngredient("Juice of 2 lemons", 1.5)).toBe("Juice of 3 lemons");
   });
 
+  test("the same amount in other units is scaled with it; a tin's size, a piece's and one in two parts aren't", () => {
+    expect(scaleIngredient("1 cup (240 ml) milk", 2)).toBe("2 cup (480 ml) milk");
+    expect(scaleIngredient("225g/8oz plain flour", 2)).toBe("450g/16oz plain flour");
+    expect(scaleIngredient("2 tbsp / 30 ml oil", 0.5)).toBe("1 tbsp / 15 ml oil");
+    expect(scaleIngredient("2 colheres de chá (10 ml) de sal", 1.5)).toBe("3 colheres de chá (15 ml) de sal");
+    expect(scaleIngredient("1 tin (400 g) tomatoes", 2)).toBe("2 tin (400 g) tomatoes");
+    expect(scaleIngredient("100 g (50 g each) chocolate", 2)).toBe("200 g (50 g each) chocolate");
+    expect(scaleIngredient("500g/1lb 2oz beef", 2)).toBe("1000g/1lb 2oz beef");
+    expect(scaleIngredient("200 g (1 packet) biscuits", 2)).toBe("400 g (1 packet) biscuits");
+  });
+
+  test("a whole number and a fraction with a hyphen is one amount, not a range", () => {
+    expect(scaleIngredient("1-1/2 cups sugar", 2)).toBe("3 cups sugar");
+    expect(scaleIngredient("1-2 cups sugar", 2)).toBe("2-4 cups sugar");
+  });
+
   test("from 10 up, whole numbers; small odd ones, a short decimal", () => {
     expect(scaleIngredient("150 g butter", 1 / 3)).toBe("50 g butter");
     expect(scaleIngredient("100 g sugar", 2 / 3)).toBe("67 g sugar");

@@ -1,87 +1,56 @@
 "use client";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { Avatar } from "@/components/common/Avatar";
-import { useQueryClient } from "@tanstack/react-query";
 import { TrashIcon } from "@/components/common/icons";
 import { PersonName } from "@/components/common/PersonName";
 import { Button, Notice as NoticeText } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { UndoToast, useUndo } from "@/components/common/Undo";
-import { ApiError } from "@/lib/api-request";
-import type { FriendsState, Person } from "@/lib/social-types";
+import type { Person } from "@/lib/social-types";
 import Link from "next/link";
 import { AddFriend, requestSentText } from "./AddFriend";
-import { socialRequest, type SocialApp } from "./social-data";
+import type { SocialApp } from "./social-data";
+import { useFriends, useSendFriends } from "./useFriends";
 import { LoadError } from "../shows/TitleGrid";
 import styles from "../shows/Shows.module.css";
-
-// The user's friends and friend requests: loaded whenever Friends is shown
-// (effects stop while a view is hidden) or the page becomes visible again, and
-// replaced by the answer to every change. Requests go one at a time, in order.
-function useFriends() {
-  const [state, setState] = useState<FriendsState | null>(null);
-  const [loadError, setLoadError] = useState("");
-  const queue = useRef<Promise<unknown>>(null);
-  const client = useQueryClient();
-
-  const enqueue = useCallback(<T,>(job: () => Promise<T>): Promise<T> => {
-    const run = (queue.current ?? Promise.resolve()).then(job);
-    queue.current = run.catch(() => {});
-    return run;
-  }, []);
-  const show = useCallback(
-    (next: FriendsState) => {
-      setState(next);
-      setLoadError("");
-      void client.invalidateQueries({ queryKey: ["social"] });
-    },
-    [client],
-  );
-  const load = useCallback(
-    () =>
-      void enqueue(async () => {
-        try {
-          show(await socialRequest<FriendsState>("/friends"));
-        } catch (err) {
-          setLoadError((err as Error).message);
-        }
-      }),
-    [enqueue, show],
-  );
-  /** Sends a change and returns the new state, or rejects with the server's error. */
-  const send = useCallback(
-    (path: string, method: string, body?: object) =>
-      enqueue(async () => {
-        try {
-          const next = await socialRequest<FriendsState>(path, { method, body });
-          show(next);
-          return next;
-        } catch (err) {
-          // Changed meanwhile (by them, or in another tab): show what is there now.
-          if (err instanceof ApiError && [404, 409].includes(err.status)) load();
-          throw err;
-        }
-      }),
-    [enqueue, show, load],
-  );
-
-  useEffect(() => {
-    load();
-    const onShow = () => {
-      if (document.visibilityState === "visible") load();
-    };
-    document.addEventListener("visibilitychange", onShow);
-    return () => document.removeEventListener("visibilitychange", onShow);
-  }, [load]);
-
-  return { state, loadError, load, send };
-}
+import social from "./Social.module.css";
 
 // What the last friend action did, or why it was refused, shown in the section
 // it was made in. Focus moves to it when the button pressed went away with its row.
-type Notice = { where: "requests" | "friends"; text: string; error?: boolean; focus?: boolean };
+type Notice = { text: string; error?: boolean; focus?: boolean };
 
-function NoticeLine({ notice }: { notice: Notice }) {
+/** One section's friend actions: whether one is being sent, and the last one's notice. */
+function useFriendActions() {
+  const send = useSendFriends();
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  // Runs a friend action; `job` returns what to say once it's done.
+  async function run(focus: boolean, job: () => Promise<string>): Promise<boolean> {
+    setBusy(true);
+    setNotice(null);
+    try {
+      setNotice({ text: await job(), focus });
+      return true;
+    } catch (err) {
+      setNotice({ text: (err as Error).message, error: true });
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+  const act = (path: string, method: "POST" | "DELETE", done: string) =>
+    run(true, async () => {
+      await send(path, method, method === "POST" ? {} : undefined);
+      return done;
+    });
+  const add = (username: string) =>
+    run(false, async () => requestSentText(await send("/friends", "POST", { username }), username));
+  return { notice, busy, act, add };
+}
+
+function NoticeLine({ notice }: { notice: Notice | null }) {
+  if (!notice) return null;
   return (
     <NoticeText error={notice.error} focus={notice.focus} className={styles.notice}>
       {notice.text}
@@ -107,99 +76,74 @@ function FriendRow({ person, app, onRemove }: { person: Person; app: SocialApp; 
   );
 }
 
-/** Friends, incoming requests, and search, now shared across apps. */
-export function Friends({ app }: { app: SocialApp }) {
-  const { state, loadError, load, send } = useFriends();
+/**
+ * The friend requests waiting for an answer, at the top of your profile (its
+ * tab counts them): nothing when there are none, but for what the last answer did.
+ */
+export function FriendRequests() {
+  const { state } = useFriends();
+  const { notice, busy, act } = useFriendActions();
   const requestsId = useId();
+  const incoming = state?.incoming ?? [];
+  if (!incoming.length && !notice) return null;
+  return (
+    <div className={`${styles.view} ${social.requests}`}>
+      <section className={styles.section} aria-labelledby={requestsId}>
+        <h2 id={requestsId}>Friend requests</h2>
+        <NoticeLine notice={notice} />
+        {incoming.length > 0 && (
+          <ul className={styles.people} aria-labelledby={requestsId}>
+            {incoming.map((person) => (
+              <li key={person.id} className={styles.personRow}>
+                <Avatar
+                  username={person.username}
+                  name={person.name}
+                  url={person.avatarUrl}
+                  className={styles.avatar}
+                />
+                <PersonName person={person} className={styles.personName} />
+                <span className={styles.personActions}>
+                  <Button
+                    variant="primary"
+                    disabled={busy}
+                    aria-label={`Accept ${person.username}`}
+                    onClick={() =>
+                      act(`/friends/${person.id}/accept`, "POST", `You and ${person.username} are now friends.`)
+                    }
+                  >
+                    Accept
+                  </Button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    aria-label={`Decline ${person.username}`}
+                    onClick={() =>
+                      act(`/friends/${person.id}/decline`, "POST", `Declined ${person.username}'s friend request.`)
+                    }
+                  >
+                    Decline
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
+/** Your friends, a search to add one, and the requests you sent: the same in every part of Trackers. */
+export function Friends({ app }: { app: SocialApp }) {
+  const { state, loadError, load } = useFriends();
+  const { notice, busy, act, add } = useFriendActions();
   const sentId = useId();
   const friendsId = useId();
-  const [notice, setNotice] = useState<Notice | null>(null);
-  const [busy, setBusy] = useState(false);
   // A friend removed, until their Undo goes (only then is it sent).
   const undo = useUndo();
   const removing = undo.pending?.id;
-
-  // Runs a friend action; `job` returns what to say once it's done.
-  async function run(where: Notice["where"], focus: boolean, job: () => Promise<string>): Promise<boolean> {
-    setBusy(true);
-    setNotice(null);
-    try {
-      setNotice({ where, text: await job(), focus });
-      return true;
-    } catch (err) {
-      setNotice({ where, text: (err as Error).message, error: true });
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  }
-  const act = (where: Notice["where"], path: string, method: "POST" | "DELETE", done: string) =>
-    run(where, true, async () => {
-      await send(path, method, method === "POST" ? {} : undefined);
-      return done;
-    });
-  const addFriend = (value: string) =>
-    run("friends", false, async () => {
-      return requestSentText(await send("/friends", "POST", { username: value }), value);
-    });
-
-  const incoming = state?.incoming ?? [];
   return (
     <div className={`${styles.view} ${styles.profile}`}>
-      {(incoming.length > 0 || notice?.where === "requests") && (
-        <section className={styles.section} aria-labelledby={requestsId}>
-          <h2 id={requestsId}>Friend requests</h2>
-          {notice?.where === "requests" && <NoticeLine notice={notice} />}
-          {incoming.length > 0 && (
-            <ul className={styles.people} aria-labelledby={requestsId}>
-              {incoming.map((person) => (
-                <li key={person.id} className={styles.personRow}>
-                  <Avatar
-                    username={person.username}
-                    name={person.name}
-                    url={person.avatarUrl}
-                    className={styles.avatar}
-                  />
-                  <PersonName person={person} className={styles.personName} />
-                  <span className={styles.personActions}>
-                    <Button
-                      variant="primary"
-                      disabled={busy}
-                      aria-label={`Accept ${person.username}`}
-                      onClick={() =>
-                        act(
-                          "requests",
-                          `/friends/${person.id}/accept`,
-                          "POST",
-                          `You and ${person.username} are now friends.`,
-                        )
-                      }
-                    >
-                      Accept
-                    </Button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      aria-label={`Decline ${person.username}`}
-                      onClick={() =>
-                        act(
-                          "requests",
-                          `/friends/${person.id}/decline`,
-                          "POST",
-                          `Declined ${person.username}'s friend request.`,
-                        )
-                      }
-                    >
-                      Decline
-                    </button>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
-
       <section className={styles.section} aria-labelledby={friendsId} aria-busy={!state && !loadError}>
         <div className={styles.sectionHeader}>
           <h2 id={friendsId}>Friends</h2>
@@ -209,8 +153,8 @@ export function Friends({ app }: { app: SocialApp }) {
             </span>
           )}
         </div>
-        <AddFriend busy={busy} onAdd={addFriend} />
-        {notice?.where === "friends" && <NoticeLine notice={notice} />}
+        <AddFriend busy={busy} onAdd={add} />
+        <NoticeLine notice={notice} />
         {!state ? (
           loadError ? (
             <LoadError message={loadError} onRetry={load} />
@@ -241,7 +185,6 @@ export function Friends({ app }: { app: SocialApp }) {
                           label: `Removed ${person.name ?? person.username} from your friends`,
                           commit: () =>
                             void act(
-                              "friends",
                               `/friends/${person.id}`,
                               "DELETE",
                               `Removed ${person.username} from your friends.`,
@@ -277,7 +220,6 @@ export function Friends({ app }: { app: SocialApp }) {
                         aria-label={`Cancel request to ${person.username}`}
                         onClick={() =>
                           act(
-                            "friends",
                             `/friends/${person.id}/cancel`,
                             "POST",
                             `Cancelled your friend request to ${person.username}.`,

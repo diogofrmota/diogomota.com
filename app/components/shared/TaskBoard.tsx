@@ -16,6 +16,7 @@ import { memberName } from "@/lib/names";
 import type { Space } from "@/lib/space-types";
 import type { Task, TaskFilters, TaskList } from "@/lib/task-types";
 import { AddTaskForm, type NewTask } from "./AddTaskForm";
+import { DoneTasks } from "./DoneTasks";
 import { useDragSensors } from "./Sortable";
 import { SortableTask, TaskRow, type RowProps } from "./TaskItem";
 import styles from "./Tasks.module.css";
@@ -115,6 +116,7 @@ export function TaskBoard({
   onAdd,
   onMove,
   onMoveTo,
+  onClear,
   onNewList,
 }: {
   lists: TaskList[];
@@ -126,6 +128,8 @@ export function TaskBoard({
   onAdd: (task: NewTask) => void;
   onMove: (listId: string, id: string, beforeId: string | null) => void;
   onMoveTo: (id: string, listId: string, beforeId: string | null) => void;
+  /** Clear done: these tasks, the ones a column shows under Done. */
+  onClear: (tasks: Task[]) => void;
   onNewList: () => void;
 }) {
   const sensors = useDragSensors();
@@ -241,6 +245,7 @@ export function TaskBoard({
             filtering={!!filter}
             ticking={ticking}
             row={row}
+            onClear={onClear}
             add={{ lists, space, userId, onAdd }}
           />
         ))}
@@ -260,6 +265,7 @@ function Column({
   filtering,
   ticking,
   row,
+  onClear,
   add,
 }: {
   list: TaskList;
@@ -268,10 +274,12 @@ function Column({
   filtering: boolean;
   ticking: ReadonlySet<string>;
   row: (task: Task, index: number) => RowProps;
+  onClear: (tasks: Task[]) => void;
   add: { lists: TaskList[]; space: Space; userId: string; onAdd: (task: NewTask) => void };
 }) {
   // The whole column's tasks take a card dropped on them, an empty one's too.
   const { setNodeRef } = useDroppable({ id: columnPrefix + list.id, disabled: filtering });
+  const [doneOpen, setDoneOpen] = useState(false);
   const heading = `column-${list.id}`;
   const input = `add-task-${list.id}`;
   const toDo = open.filter((t) => !ticking.has(t.id)).length;
@@ -317,17 +325,13 @@ function Column({
         {...add}
       />
       {done.length > 0 && (
-        <details className={styles.done}>
-          <summary>
-            <ChevronDownIcon />
-            Done ({done.length})
-          </summary>
+        <DoneTasks open={doneOpen} onOpen={setDoneOpen} count={done.length} onClear={() => onClear(done)}>
           <ul className={`${styles.items} ${styles.cards}`} aria-label={`Done in ${list.name}`}>
             {done.map((task, index) => (
               <TaskRow key={task.id} {...row(task, index)} />
             ))}
           </ul>
-        </details>
+        </DoneTasks>
       )}
     </section>
   );

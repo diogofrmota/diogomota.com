@@ -221,7 +221,8 @@ const refreshing = new Set<string>();
 // Fetches stale library titles from TMDB again, one at a time, after the
 // library was answered with the old copies. TMDB allows keeping its data for
 // at most 6 months, and titles in a library may never be opened again. Stops at
-// the first failure: the next load tries again.
+// the first failure (the next load tries again), but not at a title TMDB no
+// longer has: that one keeps its copy, and is asked for again in a week.
 async function refreshTitles(titles: Pick<TitleSummary, "type" | "tmdbId">[]) {
   for (const title of titles) {
     const key = titleKey(title);
@@ -230,6 +231,14 @@ async function refreshTitles(titles: Pick<TitleSummary, "type" | "tmdbId">[]) {
     try {
       await saveTitle(await fetchTitle(title.type, title.tmdbId));
     } catch (error) {
+      if (error instanceof TmdbError && error.status === 404) {
+        console.warn(`Kept the old copy of ${key}: TMDB no longer has it`);
+        await query("UPDATE shows SET last_updated = now() WHERE type = $1 AND tmdb_id = $2", [
+          title.type,
+          title.tmdbId,
+        ]);
+        continue;
+      }
       console.warn(`Kept the old copy of ${key}: refreshing it from TMDB failed`, error);
       return;
     } finally {
@@ -450,6 +459,16 @@ function tmdbSection(type: MediaType, section: DiscoverSection): Promise<TitleSu
   );
 }
 
+/**
+ * Loads the Discover sections that are the same for everyone, one after
+ * another, so the server has them before anyone asks (lib/warm-up.ts). In the
+ * order they leave each other's titles out, so each finds the ones before it kept.
+ */
+export async function warmDiscover() {
+  for (const type of mediaTypes)
+    for (const section of [...distinctSections[type], "top-rated"] as const) await tmdbSection(type, section);
+}
+
 // For You is made from at most this many of the user's titles.
 const forYouSeeds = 5;
 
@@ -489,14 +508,16 @@ async function forYou(userId: string, type: MediaType): Promise<TitleSummary[]> 
 /**
  * Recommended by Friends: what the user's friends recommended to them, the
  * latest first, each saying who it is from. Titles already in their library
- * are left out: they have seen the recommendation.
+ * are left out: they have seen the recommendation. So are those of someone
+ * who is no longer a friend.
  */
 async function recommendedToUser(userId: string, type: MediaType): Promise<TitleSummary[]> {
   const { rows } = await query<TitleSummary & { from: string[] }>(
-    `SELECT s.type, s.tmdb_id AS "tmdbId", s.title, s.year, s.poster_url AS "posterPath",
+    `WITH ${friendsCte}
+     SELECT s.type, s.tmdb_id AS "tmdbId", s.title, s.year, s.poster_url AS "posterPath",
        s.vote_average::float8 AS rating, array_agg(coalesce(u.name, u.username) ORDER BY r.created_at DESC) AS "from"
      FROM recommendations r JOIN shows s ON s.id = r.show_id JOIN users u ON u.id = r.from_user
-     WHERE r.to_user = $1 AND s.type = $2
+     WHERE r.to_user = $1 AND r.from_user IN (SELECT id FROM friends) AND s.type = $2
        AND NOT EXISTS (SELECT 1 FROM user_shows us WHERE us.user_id = $1 AND us.show_id = s.id)
      GROUP BY s.id ORDER BY max(r.created_at) DESC LIMIT 20`,
     [userId, type],
@@ -528,11 +549,16 @@ export function discoverSection(userId: string, type: MediaType, section: string
   return tmdbSection(type, section as DiscoverSection);
 }
 
-export async function search(value: unknown): Promise<TitleSummary[]> {
+/**
+ * TV shows or movies matching the text. Without a type, both: a page open
+ * since before the search was of one type asks for no type, and picks its own.
+ */
+export async function search(type: string | null, value: unknown): Promise<TitleSummary[]> {
+  const types = type === null ? mediaTypes : [mediaType(type)];
   const text = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
   if (!text) return [];
   if (text.length > 100) throw new HttpError("Search for at most 100 characters.");
-  return searchTitles(text);
+  return (await Promise.all(types.map((each) => searchTitles(each, text)))).flat();
 }
 
 /**

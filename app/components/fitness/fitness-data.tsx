@@ -23,6 +23,7 @@ import {
   type WorkoutChange,
   type WorkoutExercise,
 } from "@/lib/fitness-types";
+import { pauseLoading } from "@/lib/refetch-after-changes";
 
 // The Fitness app's data for the whole app (FitnessApp): the user's routines,
 // workouts, runs, supplements, daily log and goals, in one answer, loaded with
@@ -196,7 +197,7 @@ export function setupFitness(client: QueryClient) {
     mutationFn: (change: Change) => send(change),
     scope,
     onSuccess: async (answer, change) => {
-      await client.cancelQueries({ queryKey: ["fitness"] });
+      await pauseLoading(client, fitnessKey, changeKey);
       client.setQueryData<FitnessData>(fitnessKey, (data) => data && sortFitness(keepAnswer(data, change, answer)));
     },
     onError: (error) => {

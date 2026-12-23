@@ -232,11 +232,19 @@ test("a group is two people: one of two competing users gets in, then it's full 
     await expect(loser.getByRole("heading", { level: 1 })).toHaveText("This invite doesn't work");
     await expect(loser.getByRole("main")).toContainText("This group already has two people.");
 
-    // The owner leaves: their partner owns it, and the code made before works again, for the one who left.
+    // The owner leaves: their partner owns it. The code made before no longer works, for the one who
+    // left or anyone: only a new one lets them back in.
     expect((await page.request.post(`${base}/${space.id}/leave`, { data: {} })).ok()).toBe(true);
     const transferred: Space = (await (await pages[winner].request.get(base)).json()).data;
     expect(transferred.ownerId).toBe(partner.id);
-    const rejoin = await page.request.post(`${base}/join`, { data: { code: outstandingCode } });
+    const old = await page.request.post(`${base}/join`, { data: { code: outstandingCode } });
+    expect({ status: old.status(), error: (await old.json()).error }).toEqual({
+      status: 400,
+      error: expect.stringContaining("Invalid invite code"),
+    });
+    const rejoin = await page.request.post(`${base}/join`, {
+      data: { code: await generate(pages[winner], space.id) },
+    });
     expect(rejoin.status()).toBe(200);
     const back: Space = (await rejoin.json()).data;
     expect(back.members.map((m) => m.role)).toEqual(["owner", "member"]);

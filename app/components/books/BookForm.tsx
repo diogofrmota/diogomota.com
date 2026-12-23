@@ -6,15 +6,16 @@ import { Alert, Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import shows from "@/components/shows/Shows.module.css";
 import { useAppView } from "@/hooks/useAppView";
-import { bookInput, normalizeProgress, type Shelf } from "@/lib/book-types";
-import { useShelves } from "./books-data";
+import { maxPages, normalizeProgress, type Shelf } from "@/lib/book-types";
+import { bookFormTitle, useShelves } from "./books-data";
 import { ShelfPicker } from "./BookParts";
 import styles from "./Books.module.css";
 
 /**
  * Add a book yourself (panel "new"), for one Open Library doesn't have: its
- * title, author, number of pages and shelf (and the pages read, on Reading).
- * Save checks them as the API does.
+ * title (the one searched for, opened from a search), author, number of pages and
+ * shelf (and the pages read, on Reading).
+ * Save checks them as the API does (lib/schemas.ts, bookInput).
  */
 type Field = "title" | "totalPages" | "pagesRead";
 
@@ -25,6 +26,7 @@ export function BookForm() {
   const [shelf, setShelf] = useState<Shelf>("want-to-read");
   const [error, setError] = useState<{ field?: Field; message: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [title] = useState(bookFormTitle);
   const form = useRef<HTMLFormElement>(null);
 
   function fail(message: string, field?: Field) {
@@ -40,31 +42,26 @@ export function BookForm() {
     const totalPages = number("totalPages");
     const reading = shelf === "currently-reading";
     const pagesRead = reading ? (number("pagesRead") ?? 0) : 0;
-    if (totalPages !== null && (!Number.isInteger(totalPages) || totalPages < 1 || totalPages > 100000))
+    if (totalPages !== null && (!Number.isInteger(totalPages) || totalPages < 1 || totalPages > maxPages))
       return fail("Enter the number of pages, from 1 to 100,000, or leave it empty.", "totalPages");
     if (reading && totalPages !== null && pagesRead > totalPages)
       return fail("Pages read can’t be more than its number of pages.", "pagesRead");
-    const parsed = bookInput.safeParse(
-      normalizeProgress({
-        title: text("title"),
-        author: text("author"),
-        totalPages,
-        pagesRead,
-        shelf,
-        catalogId: null,
-        coverId: null,
-      }),
-    );
-    if (!parsed.success) {
-      const field = parsed.error.issues[0].path[0];
-      return field === "title"
-        ? fail(parsed.error.issues[0].message, "title")
-        : fail("Enter how many pages you’ve read.", "pagesRead");
-    }
+    if (!text("title")) return fail("Enter a title.", "title");
+    if (!Number.isInteger(pagesRead) || pagesRead < 0 || pagesRead > maxPages)
+      return fail("Enter how many pages you’ve read.", "pagesRead");
+    const book = normalizeProgress({
+      title: text("title"),
+      author: text("author"),
+      totalPages,
+      pagesRead,
+      shelf,
+      catalogId: null,
+      coverId: null,
+    });
     setError(null);
     setSaving(true);
     try {
-      await add(parsed.data);
+      await add(book);
       closePanel();
     } catch (err) {
       setError({ message: (err as Error).message });
@@ -75,7 +72,12 @@ export function BookForm() {
   const invalid = (field: Field) => (error?.field === field ? true : undefined);
 
   return (
-    <Dialog className={`${shows.dialog} ${styles.formDialog}`} aria-labelledby={headingId} onClose={closePanel}>
+    <Dialog
+      className={`${shows.dialog} ${styles.formDialog}`}
+      aria-labelledby={headingId}
+      onClose={closePanel}
+      keepTyped
+    >
       <div className={shows.dialogBody}>
         <div className={shows.dialogHeader}>
           <h2 id={headingId}>Add a book</h2>
@@ -91,6 +93,7 @@ export function BookForm() {
               name="title"
               required
               maxLength={300}
+              defaultValue={title}
               autoComplete="off"
               data-autofocus
               aria-invalid={invalid("title")}

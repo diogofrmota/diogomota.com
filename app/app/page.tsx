@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/auth";
 import { AppFrame } from "@/components/common/AppShell";
 import { AppGrid, type GridApp } from "@/components/site/AppGrid";
+import { FreshCounts } from "@/components/site/FreshCounts";
 import { FrontPage } from "@/components/site/FrontPage";
 import { ProfileHeader } from "@/components/site/ProfileHeader";
 import { SiteFrame } from "@/components/site/SiteFrame";
@@ -73,6 +74,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
   return (
     <AppFrame theme={user.themePreference} username={user.username} name={user.name} avatarUrl={user.avatarUrl} bare>
+      <FreshCounts />
       <div className={styles.view}>
         {!user.emailVerified && <VerifyNote email={user.email} />}
         <div className={styles.launcher}>

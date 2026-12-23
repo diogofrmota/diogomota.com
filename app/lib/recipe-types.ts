@@ -176,8 +176,8 @@ const vulgarFractions: Record<string, number> = {
 };
 const vulgar = Object.keys(vulgarFractions).join("");
 
-// An amount: "1 1/2", "1½", "1/2", "½", "1,000", "1.5" or "1,5" (a decimal comma).
-const amount = String.raw`(?:\d+\s+\d+\/\d+|\d+\s*[${vulgar}]|\d+\/\d+|[${vulgar}]|\d{1,3}(?:,\d{3})+(?!\d)|\d+(?:[.,]\d+)?)`;
+// An amount: "1 1/2", "1-1/2" (as Americans write it), "1½", "1/2", "½", "1,000", "1.5" or "1,5" (a decimal comma).
+const amount = String.raw`(?:\d+(?:\s+|-)[1-9]\/\d+|\d+\s*[${vulgar}]|\d+\/\d+|[${vulgar}]|\d{1,3}(?:,\d{3})+(?!\d)|\d+(?:[.,]\d+)?)`;
 // The first amount in a line, or a range of two ("2-3", "2 to 3"): not inside a
 // word or another number ("E330", "1.5" is one), nor a percentage or a temperature.
 const amountsInLine = new RegExp(
@@ -185,11 +185,20 @@ const amountsInLine = new RegExp(
   "gu",
 );
 
+// The same amount in other units, right after a measured one: "225g/8oz", "1 cup
+// (240 ml)". Not a tin's size ("1 tin (400 g)": a tin isn't a measure), nor one
+// in two parts ("1lb 2oz") or of each piece ("100 g (50 g each)"): left as written.
+const unit = String.raw`(?:kg|g|grams?|mg|ml|cl|dl|l|lit(?:re|er)s?|oz|ounces?|fl\.?\s?oz|lbs?|pounds?|cups?|tbsps?|tablespoons?|tsps?|teaspoons?|pints?|quarts?|chávenas?|copos?|colher(?:es)?(?: de (?:sopa|chá|sobremesa))?)(?!\p{L})\.?`;
+const inOtherUnits = new RegExp(
+  String.raw`^(\s*${unit}\s*)(?:(\/\s*)(${amount})(?=\s*${unit}(?!\s*\d))|(\(\s*)(${amount})(?=\s*${unit}\s*\)))`,
+  "iu",
+);
+
 /** The value of an amount as written, and whether it was written as a fraction or a decimal. */
 function readAmount(text: string): { value: number; style: "fraction" | "decimal" | "whole"; comma: boolean } {
   const t = text.trim();
   let m: RegExpExecArray | null;
-  if ((m = /^(\d+)\s+(\d+)\/(\d+)$/.exec(t)))
+  if ((m = /^(\d+)(?:\s+|-)(\d+)\/(\d+)$/.exec(t)))
     return { value: +m[1] + +m[2] / +m[3] || 0, style: "fraction", comma: false };
   if ((m = new RegExp(`^(\\d+)\\s*([${vulgar}])$`).exec(t)))
     return { value: +m[1] + vulgarFractions[m[2]], style: "fraction", comma: false };
@@ -237,7 +246,8 @@ export function formatAmount(value: number, style: "fraction" | "decimal" | "who
 
 /**
  * An ingredient line for `factor` times as many servings: its first amount (or
- * range) multiplied, written as it was ("1½ cups", "2-3 cloves", "0,75 l").
+ * range) multiplied, written as it was ("1½ cups", "2-3 cloves", "0,75 l"), and
+ * the same amount in other units after it ("1 cup (240 ml)", "225g/8oz").
  * The first amount that isn't 0 ("Type 00 flour, 500 g" is 500 g). A heading,
  * a line without an amount ("Salt, to taste") or a factor of 1 stays as it is.
  */
@@ -252,7 +262,14 @@ export function scaleIngredient(line: string, factor: number): string {
       const to = readAmount(second);
       scaled += `${separator}${formatAmount(to.value * factor, to.style, to.comma)}`;
     }
-    return line.slice(0, match.index) + scaled + line.slice(match.index! + whole.length);
+    let rest = line.slice(match.index! + whole.length);
+    const other = inOtherUnits.exec(rest);
+    if (other) {
+      const [all, measure, slash, afterSlash, bracket, inBrackets] = other;
+      const same = readAmount(afterSlash ?? inBrackets);
+      rest = `${measure}${slash ?? bracket}${formatAmount(same.value * factor, same.style, same.comma)}${rest.slice(all.length)}`;
+    }
+    return line.slice(0, match.index) + scaled + rest;
   }
   return line;
 }

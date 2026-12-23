@@ -1,0 +1,8 @@
+/* At the top of the page (OfflineNotice), in a column as wide as text reads
+   well, with the page's margins: the calendar's page has none of its own. */
+.notice {
+  display: grid;
+  gap: var(--space-3);
+  width: min(44rem, 100vw - 2.5rem);
+  margin: 0 auto var(--space-5);
+}

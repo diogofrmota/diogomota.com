@@ -52,6 +52,25 @@ describe("quick add: days", () => {
     expect(parse("Visa in 2 weeks")).toMatchObject({ title: "Visa", date: "2026-12-28" });
   });
 
+  test("this friday, and the part of the day said with a day", () => {
+    const fri = "2026-12-18";
+    expect(parse("Pay rent this friday")).toMatchObject({ title: "Pay rent", date: fri });
+    expect(parse("Drinks friday night 9pm")).toMatchObject({ title: "Drinks", date: fri, time: "21:00" });
+    expect(parse("Dinner tomorrow night at 8pm")).toMatchObject({ title: "Dinner", date: "2026-12-15", time: "20:00" });
+    expect(parse("Vacuum every saturday morning")).toMatchObject({ title: "Vacuum", repeat: "weekly" });
+    // Not the title's: "morning market".
+    expect(parse("Saturday morning market")).toMatchObject({ title: "morning market", date: "2026-12-19" });
+  });
+
+  test("days and times as written in Portugal", () => {
+    expect(parse("Jantar 24/12 20h30")).toMatchObject({ title: "Jantar", date: "2026-12-24", time: "20:30" });
+    expect(parse("Jantar com a Rita 16/12 20h")).toMatchObject({
+      title: "Jantar com a Rita",
+      date: "2026-12-16",
+      time: "20:00",
+    });
+  });
+
   test("dates that don't exist aren't dates", () => {
     expect(parse("Thing 31/2")).toMatchObject({ title: "Thing 31/2", date: null });
   });
@@ -168,6 +187,72 @@ describe("quick add: repeats, people and lists", () => {
 });
 
 describe("quick add: what stays words", () => {
+  const words = (title: string, extra: Partial<QuickAddContext> = {}) =>
+    expect(parse(title, extra)).toMatchObject({
+      title,
+      date: null,
+      time: null,
+      repeat: null,
+      people: null,
+      tokens: [],
+    });
+
+  test("a number of weeks, days or hours isn't a day of the month", () => {
+    for (const title of [
+      "Water plants every 2 weeks",
+      "Antibiotic every 8 hours",
+      "Vet every 2 weeks",
+      "Bins every 2nd week",
+      "Yoga every other tuesday",
+      "Clean every weekday",
+      "Room on the 1st floor",
+    ])
+      words(title);
+    // In Calendar, where nothing repeats, it says so.
+    expect(parse("Vet every 2 weeks", { repeats: false })).toMatchObject({ date: null, repeatIgnored: true });
+    expect(parse("Help each other move", { repeats: false }).repeatIgnored).toBe(false);
+    expect(parse("Water plants every 2 weeks on friday")).toMatchObject({
+      title: "Water plants every 2 weeks",
+      date: "2026-12-18",
+      repeat: null,
+    });
+    expect(parse("Rent every 20 #home")).toMatchObject({ title: "Rent", repeat: "monthly", listId: "home" });
+  });
+
+  test("a day's or somebody's something, with either apostrophe", () => {
+    for (const title of ["Print Friday's tickets", "Print Friday’s tickets", "Buy tomorrow’s lunch"]) words(title);
+    for (const title of ["Dinner with Rita’s parents", "Dinner with Rita's parents"])
+      expect(parse(`${title} sat 8pm`)).toMatchObject({ title, date: "2026-12-19", time: "20:00", people: null });
+    words("Dinner with Rita and João");
+  });
+
+  test("fractions, but not a day with nothing, or another part, after it", () => {
+    words("Buy 1/2 kg butter");
+    words("Buy 3/4 cup of sugar");
+    expect(parse("Dentist 1/2")).toMatchObject({ title: "Dentist", date: "2027-02-01" });
+    expect(parse("Dentist 1/2 with Rita 9am")).toMatchObject({ title: "Dentist", date: "2027-02-01", time: "09:00" });
+  });
+
+  test("several days, whole, and it says so", () => {
+    for (const title of [
+      "Trip 27-30 dec",
+      "Trip 27 dec to 30 dec",
+      "Trip dec 27-30",
+      "Trip from 27 to 30 dec",
+      "Trip 27/12-30/12",
+      "Trip fri to sun",
+      "Lunch mon–fri",
+    ]) {
+      words(title);
+      expect(parse(title).severalDays).toBe(true);
+    }
+    // A day and hours, a range of pages, a dash before a day: not several days.
+    expect(parse("Gym 16 dec 9-11am")).toMatchObject({ title: "Gym", date: "2026-12-16", severalDays: false });
+    expect(parse("Gym dec 16 9-11am")).toMatchObject({ title: "Gym", time: "09:00", severalDays: false });
+    expect(parse("Read pages 8-10 fri")).toMatchObject({ title: "Read pages 8-10", severalDays: false });
+    expect(parse("Dentist - 30 dec")).toMatchObject({ title: "Dentist", date: "2026-12-30" });
+  });
+
   test("a line that would be all parts is all title", () => {
     expect(parse("Tomorrow")).toMatchObject({ title: "Tomorrow", date: null, tokens: [] });
   });

@@ -4,6 +4,8 @@ import { Activity, useCallback, useMemo, useState } from "react";
 import { AppViewContext, useAppViewHistory, type AppViewState } from "@/hooks/useAppView";
 import { themeBackground, type Theme } from "@/lib/themes";
 import { TopBar, type BackTarget } from "./HeaderTabs";
+import { scrollToTop } from "./motion";
+import { InFrame, OfflineNotice } from "./OfflineNotice";
 import { OfflineSupport } from "./OfflineSupport";
 import styles from "./AppShell.module.css";
 import themeStyles from "./themes.module.css";
@@ -15,18 +17,18 @@ export type AppTab = {
   /** With its label in the tab bar: over it on a phone, beside it on a wider screen (an app with one view has no tabs). */
   icon: React.ReactNode;
   view: React.ReactNode;
+  /** What is waiting in it, on its icon, and what that is, read out: 2 "due". */
+  count?: number;
+  counts?: string;
 };
 
 /**
  * A tab of the tab bar: one of the app's views, or (with `href`) another page,
  * as Planner's Calendar, Tasks and Recipes are each other's tabs.
  */
-export type NavTab = Pick<AppTab, "id" | "label" | "icon"> & {
+export type NavTab = Pick<AppTab, "id" | "label" | "icon" | "count" | "counts"> & {
   /** The page it opens: a link, rather than a view of this page. */
   href?: string;
-  /** What is waiting in it, on its icon, and what that is, read out: 2 "due". */
-  count?: number;
-  counts?: string;
 };
 
 /** What the tab bar needs to show the tabs and switch between them. */
@@ -113,7 +115,10 @@ export function AppFrame({
           onAccount={current === "account"}
         />
       )}
-      <main className={`${styles.main} ${nav?.current === "calendar" ? styles.calendarMain : ""}`}>{children}</main>
+      <main className={`${styles.main} ${nav?.current === "calendar" ? styles.calendarMain : ""}`}>
+        <OfflineNotice />
+        <InFrame value>{children}</InFrame>
+      </main>
       {overlay}
     </div>
   );
@@ -136,6 +141,7 @@ export function AppShell({
   initial,
   tabs,
   username,
+  userName,
   avatarUrl,
   theme,
   title,
@@ -154,6 +160,8 @@ export function AppShell({
   /** The first tab is the default view. */
   tabs: readonly AppTab[];
   username: string;
+  /** The user's name (`name` is the app's), for the initials in Account's picture without one. */
+  userName: string | null;
   /** The user's profile picture, Account's in the top bar. */
   avatarUrl?: string | null;
   /** The user's saved theme, rendered by the server. It is changed in /account. */
@@ -191,7 +199,9 @@ export function AppShell({
   const appView = useMemo(() => ({ ...history, setView }), [history, setView]);
 
   function selectTab(id: string) {
-    if (id !== view) window.scrollTo(0, 0);
+    // The tab that is open: back to its top, as a phone's apps do.
+    if (id === view) return scrollToTop();
+    window.scrollTo(0, 0);
     setView(id);
   }
 
@@ -204,6 +214,7 @@ export function AppShell({
       <AppFrame
         theme={theme}
         username={username}
+        name={userName}
         avatarUrl={avatarUrl}
         inApp
         appName={title ?? name}

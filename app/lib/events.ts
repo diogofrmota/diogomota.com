@@ -1,17 +1,23 @@
 import "server-only";
 import type { PoolClient } from "pg";
-import type { z } from "zod";
+import { z } from "./zod";
 import { recordActivity } from "./activity";
-import { localParts, type CalendarEvent } from "./calendar";
+import { eventPartNames, eventParts, localParts, withParts, type CalendarEvent } from "./calendar";
 import { HttpError } from "./http";
-import type { eventInput } from "./schemas";
-import { isUuid } from "./schemas";
+import { eventInput, isUuid } from "./schemas";
 import type { Space } from "./space-types";
 
 // A space's events. Every function runs in inSpace's transaction (lib/spaces.ts),
 // with the space's rows locked for sharing, so its members can't change halfway.
 
 type EventFields = z.output<typeof eventInput>;
+
+/**
+ * An event changed: all its fields and, with `was`, the ones it had when the form
+ * opened, so that only what was changed in it is (updateEvent). Without it (a page
+ * from an older release), every field is replaced.
+ */
+export const eventChange = z.intersection(eventInput, z.object({ was: z.object(eventInput.shape).optional() }));
 
 const select = `SELECT e.id, e.title, e.starts_at AS "startsAt", e.ends_at AS "endsAt", e.all_day AS "allDay",
     e.is_group AS "isGroup", e.source_id AS "sourceId",
@@ -97,9 +103,39 @@ export async function createEvent(db: PoolClient, space: Space, userId: string, 
   return getEvent(db, space, id);
 }
 
-/** Replaces an event's fields (all of them: the form sends the whole event). */
-export async function updateEvent(db: PoolClient, space: Space, userId: string, id: string, event: EventFields) {
-  await getEvent(db, space, id);
+/**
+ * The event with what was changed in the form: each part that differs from what the
+ * form opened with (`was`), over the event as it is now, so what the other one changed
+ * meanwhile is kept. A part both changed, each their own way, is refused (409): the
+ * form says so, and saved again puts this one (EventDialog).
+ */
+function mergeChange(space: Space, now: CalendarEvent, change: EventFields, was: EventFields): EventFields {
+  const members = space.members.map((member) => member.id);
+  const [theirs, mine, opened] = [now, change, was].map((event) => eventParts(event, members));
+  const clash = eventPartNames.filter(
+    (part) => mine[part] !== opened[part] && theirs[part] !== opened[part] && theirs[part] !== mine[part],
+  );
+  if (clash.length)
+    throw new HttpError(
+      `The ${new Intl.ListFormat("en-GB").format(clash)} of this event changed while you were editing it. Save again to put yours, or Cancel to see it as it is now.`,
+      409,
+    );
+  return withParts(now, change, (part) => mine[part] !== opened[part]);
+}
+
+/** Changes an event: only what was changed in the form with `was`, otherwise all its fields. */
+export async function updateEvent(
+  db: PoolClient,
+  space: Space,
+  userId: string,
+  id: string,
+  { was, ...change }: z.output<typeof eventChange>,
+) {
+  if (!isUuid(id)) throw new HttpError("Event not found.", 404);
+  // Locked before it is read, so two changes at once are one after the other.
+  await db.query("SELECT 1 FROM events WHERE space_id = $1 AND id = $2 FOR UPDATE", [space.id, id]);
+  const now = await getEvent(db, space, id);
+  const event = was ? mergeChange(space, now, change, was) : change;
   checkFields(space, event);
   await db.query(
     `UPDATE events SET title = $3, starts_at = $4, ends_at = $5, is_group = $6, all_day = $7

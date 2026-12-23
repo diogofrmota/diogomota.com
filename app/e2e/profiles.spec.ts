@@ -78,6 +78,47 @@ test("friend lifecycle in the Books profile: requests, decline, cancellation, cr
   }
 });
 
+test("friend requests are at the top of your profile, and counted on its tab in all of Trackers until answered", async ({
+  page,
+  browser,
+}) => {
+  const me = await openProfile(page, "shows");
+  const [first, second] = [await otherPerson(browser), await otherPerson(browser)];
+  try {
+    const profileTab = page.locator("[data-tab=profile]");
+    await expect(profileTab).toHaveAccessibleName("Profile");
+    for (const { page: theirs } of [first, second])
+      expect((await theirs.request.post("/api/social/friends", { data: { username: me.username } })).status()).toBe(
+        201,
+      );
+    for (const path of ["/movies", "/books", "/shows"]) {
+      await page.goto(path);
+      await expect(profileTab).toHaveAccessibleName("Profile (2 friend requests)");
+    }
+
+    await profileTab.click();
+    const requests = page.getByRole("region", { name: "Friend requests", exact: true });
+    const statistics = page.getByRole("term").first();
+    await expect(requests.getByRole("listitem")).toHaveCount(2);
+    expect((await requests.boundingBox())!.y).toBeLessThan((await statistics.boundingBox())!.y);
+
+    // Answered here, the count follows without a reload, and Friends has the new one.
+    await requests.getByRole("button", { name: `Accept ${first.user.username}` }).click();
+    await expect(requests).toContainText(`You and ${first.user.username} are now friends.`);
+    await expect(profileTab).toHaveAccessibleName("Profile (1 friend request)");
+    await expect(page.getByRole("list", { name: "Your friends" })).toContainText(first.user.username);
+    await requests.getByRole("button", { name: `Decline ${second.user.username}` }).click();
+    await expect(requests).toContainText(`Declined ${second.user.username}'s friend request.`);
+    await expect(profileTab).toHaveAccessibleName("Profile");
+    await page.reload();
+    await expect(page.getByRole("list", { name: "Your friends" })).toBeVisible();
+    await expect(requests).toHaveCount(0);
+  } finally {
+    await first.context.close();
+    await second.context.close();
+  }
+});
+
 test("Trackers' profile shares planned shows, shelves, stats and progress only with accepted friends", async ({
   page,
   browser,
