@@ -11,10 +11,14 @@
 # Empty placeholder, replaced by --build-context migrations=...
 FROM scratch AS migrations
 
-FROM node:24-alpine AS base
+# An exact version and build (docs/operations.md, Update Postgres, nginx and Node).
+FROM node:24.24.0-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS base
 # The base image's Alpine packages can lag behind their security fixes (zlib,
-# CVE-2026-4738, stopped a deploy's image scan): take the fixed ones.
-RUN apk upgrade --no-cache
+# CVE-2026-4738, stopped a deploy's image scan): take the fixed ones. With the base
+# pinned, nothing else would ever make a cached build look again: deploy.yml passes
+# the day here.
+ARG PACKAGES_DAY=any
+RUN echo "Alpine's packages, day: $PACKAGES_DAY" && apk upgrade --no-cache
 ENV NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app
 

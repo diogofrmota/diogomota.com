@@ -12,9 +12,11 @@ x-logging: &logging
 
 services:
   postgres:
-    # An exact version, moved by hand here (docs/decisions/0015); a deploy pulls it.
-    # A new major needs a dump and restore.
-    image: postgres:16.16
+    # An exact version and build (docs/operations.md, Update Postgres, nginx and
+    # Node). A deploy never touches the running one: infra/update-postgres.sh moves
+    # it to what this says. A new major needs a dump and restore.
+    # POSTGRES_IMAGE is only for that script, to go back; don't set it.
+    image: ${POSTGRES_IMAGE:-postgres:16.16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084}
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
@@ -62,8 +64,10 @@ services:
   # so it starts and serves certificates before the app exists, and returns 502
   # while the app is down.
   nginx:
-    # An exact version, moved by hand here (docs/decisions/0015); a deploy pulls it.
-    image: nginx:1.30.9-alpine
+    # An exact version and build (docs/operations.md, Update Postgres, nginx and
+    # Node); a deploy moves to it. NGINX_IMAGE is only for infra/deploy.sh, to go
+    # back; don't set it.
+    image: ${NGINX_IMAGE:-nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce}
     restart: unless-stopped
     # Picks nginx/nginx.conf once the certificate exists, nginx/bootstrap.conf before.
     command: ["/bin/sh", "/etc/nginx/site/start.sh"]

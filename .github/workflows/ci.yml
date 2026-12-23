@@ -1,10 +1,11 @@
 # Checks the app in three jobs that run side by side, a few minutes in all:
 # formatting, lint, typecheck, the migration rule and the unit tests; the
 # integration tests (a fresh database); and the Playwright @smoke tests (signing
-# up and in, every app's views, what keeps each account's data its own, the
-# offline and upload regressions) against a production build. The rest of the
-# Playwright suite runs locally, only for what a change touches (`npm run
-# test:affected`), or all of it from Actions → CI → Run workflow with e2e: all.
+# up and in, every app's views on a computer and on a phone, what keeps each
+# account's data its own, the offline and upload regressions) against a production
+# build. The rest of the Playwright suite runs locally, only for what a change
+# touches (`npm run test:affected`), and all of it every week (weekly-tests.yml) or
+# from Actions → CI → Run workflow with e2e: all.
 # GitHub lists each job by its name, after the caller's: "CI / Integration tests"
 # on a pull request, "Tests / Integration tests" in a deploy (deploy.yml).
 name: CI
@@ -45,7 +46,7 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          node-version: 24.24.0
           cache: npm
           cache-dependency-path: app/package-lock.json
 
@@ -78,7 +79,7 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          node-version: 24.24.0
           cache: npm
           cache-dependency-path: app/package-lock.json
 
@@ -90,16 +91,17 @@ jobs:
   e2e:
     name: End-to-end tests
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.e2e == 'all' && 45 || 15 }}
+    timeout-minutes: ${{ inputs.e2e == 'all' && 45 || 20 }}
     defaults:
       run:
         working-directory: app
     env:
       NEXT_TELEMETRY_DISABLED: 1
       # scripts/run-e2e.mjs sets the server's own AUTH_URL, AUTH_SECRET and database.
-      # One of two fixed values, never user input: the @smoke tests on the
-      # desktop, or everything (both projects).
-      E2E_ARGS: ${{ inputs.e2e == 'all' && ' ' || '--grep @smoke --project=desktop' }}
+      # One of two fixed values, never user input: the @smoke tests, or everything.
+      # Both on both sizes: the phone's project is the walk through every view
+      # (playwright.config.ts).
+      E2E_ARGS: ${{ inputs.e2e == 'all' && ' ' || '--grep @smoke' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -107,7 +109,7 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          node-version: 24.24.0
           cache: npm
           cache-dependency-path: app/package-lock.json
 

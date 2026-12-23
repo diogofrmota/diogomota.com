@@ -1,0 +1,22 @@
+# Every Sunday: every Playwright test, on a computer and on a phone (ci.yml, with
+# the rest of its checks). A deploy only waits for the @smoke ones, so this finds
+# what slipped past them. GitHub emails when it fails, and turns scheduled
+# workflows off in a repository without activity for 60 days (it emails first):
+# Actions → Weekly tests → Enable workflow.
+name: Weekly tests
+
+on:
+  schedule:
+    - cron: "41 5 * * 0" # UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Every test
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+    with:
+      e2e: all

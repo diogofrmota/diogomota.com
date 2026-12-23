@@ -1,5 +1,5 @@
-# Deploys main to https://diogomota.com: check (ci.yml) while the image is built
-# and scanned (build), push the image to Docker Hub once both pass (image), then
+# Deploys main to https://diogomota.com: check (ci.yml) while the image is built,
+# scanned and tried out (build), push the image to Docker Hub once both pass (image), then
 # copy the stack files to the VPS and run infra/deploy.sh there.
 # Rollback: run it by hand on main with image_tag set to an older short SHA, which
 # skips check, build and image (README.md, Production).
@@ -39,14 +39,15 @@ jobs:
       e2e: smoke
 
   # At the same time as check: the image is built into the runner's Docker and
-  # scanned, and its layers cached, but nothing is pushed until check passes too.
+  # scanned and started, and its layers cached, but nothing is pushed until check passes too.
   build:
-    name: Build and scan the image
+    name: Build, scan and try the image
     if: github.ref == 'refs/heads/main' && !inputs.image_tag
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
       version: ${{ steps.version.outputs.version }}
+      day: ${{ steps.version.outputs.day }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -68,6 +69,9 @@ jobs:
           line=${BASH_REMATCH[1]}
           last=$(git tag --list "v$line.*" | sed -nE 's/^v[0-9]+\.[0-9]+\.([0-9]+)$/\1/p' | sort -n | tail -n 1)
           echo "version=v$line.$((${last:--1} + 1))" >> "$GITHUB_OUTPUT"
+          # Alpine's updates are looked for again once a day (Dockerfile). The image
+          # job builds with the same day, so from this build's cache.
+          echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
 
       # Pulls the base image logged in (Docker Hub's anonymous pulls are rate limited).
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -83,7 +87,9 @@ jobs:
           context: ./app
           # db/migrations is outside ./app; the Dockerfile copies it from this named context.
           build-contexts: migrations=db/migrations
-          build-args: APP_VERSION=${{ steps.version.outputs.version }}
+          build-args: |
+            APP_VERSION=${{ steps.version.outputs.version }}
+            PACKAGES_DAY=${{ steps.version.outputs.day }}
           load: true
           tags: ${{ env.IMAGE }}:scan
           cache-from: type=gha
@@ -99,6 +105,12 @@ jobs:
           severity-cutoff: critical
           only-fixed: true
           output-format: table
+
+      # The image itself, as docker-compose.prod.yml runs it: it migrates an empty
+      # database, becomes healthy and serves its pages. The browser tests (check)
+      # run another build of the app, outside an image.
+      - name: Try the image
+        run: bash infra/test-image.sh scan
 
   image:
     name: Push the image and release
@@ -138,7 +150,9 @@ jobs:
         with:
           context: ./app
           build-contexts: migrations=db/migrations
-          build-args: APP_VERSION=${{ env.VERSION }}
+          build-args: |
+            APP_VERSION=${{ env.VERSION }}
+            PACKAGES_DAY=${{ needs.build.outputs.day }}
           push: true
           tags: |
             ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}

@@ -13,6 +13,10 @@
 # Database dump at 03:00 every day; dumps older than 14 days are deleted.
 0 3 * * * bash /opt/diogomota/infra/backup.sh >> /opt/diogomota/logs/backup.log 2>&1
 
+# Every Sunday, the newest dump restored into a Postgres of its own and looked at;
+# infra/check.sh, every morning, fails when that failed or is long ago.
+45 3 * * 0 bash /opt/diogomota/infra/check-backup.sh >> /opt/diogomota/logs/check-backup.log 2>&1
+
 # Optional: the newest dump copied offsite half an hour later. Uncomment once
 # infra/offsite-backup.sh is set up (docs/operations.md, Offsite backup).
 #30 3 * * * bash /opt/diogomota/infra/offsite-backup.sh >> /opt/diogomota/logs/offsite-backup.log 2>&1

@@ -156,11 +156,11 @@ fi
 
 if $app_running; then
     log "Applying pending migrations"
-    docker compose run --rm app npm run migrate
+    docker compose run --rm --no-deps app npm run migrate
     log "Starting the app"
-    docker compose up -d app
+    docker compose up -d --no-deps app
 else
-    echo "The app was not running; start it with: docker compose up -d app"
+    echo "The app was not running; start it with: docker compose up -d --no-deps app"
 fi
 
 log "Done: $db restored from $dump"

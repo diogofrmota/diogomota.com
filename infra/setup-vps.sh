@@ -5,7 +5,8 @@
 # - deploy user (docker group, no password) with the SSH keys of the ubuntu user
 # - SSH: keys only, no root login
 # - UFW: only 22, 80 and 443 in
-# - fail2ban (sshd jail), unattended security upgrades (reboot at 04:30 if needed)
+# - fail2ban (sshd jail), unattended security upgrades, Docker's included (reboot at
+#   04:30 if needed)
 # - 2 GB swapfile if the machine has no swap
 # - Docker Engine + compose plugin from Docker's apt repository
 # - /opt/diogomota with backups/ and logs/, owned by deploy
@@ -100,7 +101,23 @@ Signed-By: /etc/apt/keyrings/docker.asc
 EOF
 apt-get update -q
 apt-get install -y -q docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+# live-restore: the containers keep running while an update restarts Docker
+# (below), so the site doesn't go down with it. Kept beside whatever else is set.
+python3 - /etc/docker/daemon.json <<'EOF'
+import json, os, sys
+path = sys.argv[1]
+settings = {}
+if os.path.exists(path) and os.path.getsize(path):
+    with open(path) as file:
+        settings = json.load(file)
+settings["live-restore"] = True
+with open(path + ".new", "w") as file:
+    json.dump(settings, file, indent=2)
+    file.write("\n")
+os.replace(path + ".new", path)
+EOF
 systemctl enable --now docker.service containerd.service
+systemctl reload docker.service   # takes live-restore without a restart
 
 # --- deploy user ---------------------------------------------------------------
 
@@ -205,6 +222,17 @@ cat > /etc/apt/apt.conf.d/20auto-upgrades <<'EOF'
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
 EOF
+# Ubuntu's own security updates are on by default; packages from anywhere else are
+# left alone unless their origin is named. Docker publishes its fixes only as new
+# versions of the one repository, so this takes every new version, major ones too.
+cat > /etc/apt/apt.conf.d/51diogomota-docker <<'EOF'
+// Written by infra/setup-vps.sh: update Docker as well (its own apt repository).
+Unattended-Upgrade::Origins-Pattern {
+    "origin=Docker,label=Docker CE,suite=${distro_codename}";
+};
+EOF
+apt-config dump Unattended-Upgrade::Origins-Pattern | grep 'origin=Docker' >/dev/null ||
+    die "apt doesn't read /etc/apt/apt.conf.d/51diogomota-docker"
 reboot_conf=/etc/apt/apt.conf.d/52diogomota-reboot
 if [[ -n $AUTO_REBOOT_TIME ]]; then
     cat > "$reboot_conf" <<EOF
@@ -227,9 +255,9 @@ row "SSH" "$(grep -E '^(passwordauthentication|kbdinteractiveauthentication|perm
 row "firewall" "$(ufw status | head -n1)"
 ufw status | grep -E 'ALLOW' | sed 's/^/                          /' || true
 row "fail2ban" "$(systemctl is-active fail2ban.service || true), jails: $(fail2ban-client status 2>/dev/null | sed -n 's/.*Jail list:[[:space:]]*//p' || true)"
-row "unattended-upgrades" "$(systemctl is-active unattended-upgrades.service || true), auto reboot: ${AUTO_REBOOT_TIME:-off}"
+row "unattended-upgrades" "$(systemctl is-active unattended-upgrades.service || true), auto reboot: ${AUTO_REBOOT_TIME:-off}, Docker included"
 row "swap" "$(swapon --show=NAME,SIZE --noheadings | paste -sd ',' | tr -s ' ')"
-row "docker" "$(docker --version), compose $(docker compose version --short)"
+row "docker" "$(docker --version), compose $(docker compose version --short), live-restore: $(docker info -f '{{.LiveRestoreEnabled}}')"
 row "directories" "$APP_DIR (backups/, logs/), owner $DEPLOY_USER"
 if [[ -f /var/run/reboot-required ]]; then
     row "reboot" "REQUIRED by the upgrades: sudo reboot"

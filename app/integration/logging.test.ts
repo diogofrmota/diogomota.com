@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import https from "node:https";
 import { expect, it } from "vitest";
+import { nginxImage } from "../scripts/images.mjs";
 
 it("nginx logs redact bearer paths, queries and referrers even for upstream and rate-limit failures", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "diogomota-nginx-test-"));
@@ -45,7 +46,7 @@ it("nginx logs redact bearer paths, queries and referrers even for upstream and 
       `${path.resolve("../nginx")}:/etc/nginx/site:ro`,
       "-v",
       `${root}:/etc/letsencrypt:ro`,
-      "nginx:1.30-alpine",
+      nginxImage,
       "nginx",
       "-c",
       "/etc/nginx/site/nginx.conf",

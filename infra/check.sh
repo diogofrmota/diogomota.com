@@ -3,10 +3,13 @@
 # check, exit 1 if any failed. Reads only. Run every morning by
 # .github/workflows/daily-check.yml, whose failure GitHub emails; by hand:
 #   bash /opt/diogomota/infra/check.sh
+# The workflow's SSH key can run this and nothing else (docs/operations.md, Daily
+# check key), so it must take nothing from whoever runs it: no arguments, no input.
 # The workflow's log is public: print no names, addresses or log lines here.
 set -uo pipefail
 
 MAX_DUMP_AGE_HOURS=26   # infra/crontab makes one every 24
+MAX_RESTORE_TEST_DAYS=8   # infra/crontab makes one every 7
 MIN_CERT_DAYS=20        # certbot renews 30 days before the end
 MAX_DISK_PERCENT=80
 
@@ -56,6 +59,18 @@ if [[ -f logs/backup.log ]]; then
         ok "backup: the last nightly run had no problem"
     else
         fail "backup: the last nightly run left something out (logs/backup.log)"
+    fi
+fi
+# infra/check-backup.sh leaves this file when a restored dump was fine, and takes it
+# away when it starts, so a run that failed or never ended leaves none.
+if [[ ! -f logs/check-backup.ok ]]; then
+    fail "backup: the last test restore failed, or there was none (logs/check-backup.log)"
+else
+    days=$(( ($(date +%s) - $(stat -c %Y logs/check-backup.ok)) / 86400 ))
+    if (( days <= MAX_RESTORE_TEST_DAYS )); then
+        ok "backup: a dump was test restored $days day(s) ago"
+    else
+        fail "backup: the last test restore was $days days ago (logs/check-backup.log)"
     fi
 fi
 if crontab -l 2>/dev/null | cmp -s - infra/crontab; then

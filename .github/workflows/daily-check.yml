@@ -11,6 +11,9 @@ on:
     - cron: "23 6 * * *"
   workflow_dispatch:
 
+# It logs in with a key of its own, which the server lets run that one script and
+# nothing else (docs/operations.md, Daily check key): the deploy's key, which can do
+# anything there, isn't used here.
 # It checks nothing out and calls no GitHub API.
 permissions: {}
 
@@ -21,26 +24,30 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      APP_DIR: /opt/diogomota
       HEALTH_URL: https://diogomota.com/api/health
     steps:
-      # As in deploy.yml.
+      # As in deploy.yml, with the other key.
       - name: Configure SSH
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
-          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_CHECK_SSH_KEY: ${{ secrets.VPS_CHECK_SSH_KEY }}
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
         run: |
+          # Not the deploy's key instead: that would go on for good, unseen.
+          if [[ -z $VPS_CHECK_SSH_KEY ]]; then
+            echo "::error::The secret VPS_CHECK_SSH_KEY isn't set, so the server was NOT checked. How to make the key: docs/operations.md, Daily check key."
+            exit 1
+          fi
           install -d -m 700 ~/.ssh
           # tr: secrets pasted on Windows can have CRLF line endings, which ssh rejects.
-          (umask 077 && printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key)
+          (umask 077 && printf '%s\n' "$VPS_CHECK_SSH_KEY" | tr -d '\r' > ~/.ssh/check_key)
           printf '%s\n' "$VPS_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
           cat > ~/.ssh/config <<EOF
           Host vps
             HostName $VPS_HOST
             User $VPS_USER
-            IdentityFile ~/.ssh/deploy_key
+            IdentityFile ~/.ssh/check_key
             IdentitiesOnly yes
             # Only the host keys in VPS_KNOWN_HOSTS are accepted.
             StrictHostKeyChecking yes
@@ -53,8 +60,8 @@ jobs:
       - name: Check the server
         run: |
           # Twice before failing: a deploy may be replacing a container right now.
-          # shellcheck disable=SC2029 # expands on the runner on purpose
-          check() { ssh vps "bash $APP_DIR/infra/check.sh"; }
+          # No command: the server runs infra/check.sh for this key, whatever is asked.
+          check() { ssh -T vps </dev/null; }
           check || { echo "Trying again in two minutes."; sleep 120; check; }
 
       - name: Check the site from outside

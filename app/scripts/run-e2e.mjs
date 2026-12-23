@@ -28,6 +28,7 @@ import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
 import { mkdir, rm, cp } from "node:fs/promises";
 import os from "node:os";
+import { nginxImage, postgresImage } from "./images.mjs";
 
 const e2ePort = 3100; // playwright.config.ts: the tests' own dev server.
 const playwrightLimit = 30 * 60_000; // playwright.config.ts: globalTimeout.
@@ -277,13 +278,15 @@ try {
     `POSTGRES_PASSWORD=${password}`,
     "-e",
     `POSTGRES_DB=${database}`,
-    "postgres:16",
+    postgresImage,
   ]);
   const mapping = docker(["port", container, "5432/tcp"]);
   const dbPort = mapping.match(/127\.0\.0\.1:(\d+)/)?.[1];
   if (!dbPort) throw new Error("Test database is not loopback-only");
   Object.assign(process.env, {
     E2E_RUN_ID: run,
+    // For e2e/nginx.ts: Playwright can't load images.mjs itself (import.meta).
+    E2E_NGINX_IMAGE: nginxImage,
     DATABASE_URL: `postgresql://test:${password}@127.0.0.1:${dbPort}/${database}`,
     AVATAR_DIR: path.join(mediaRoot, "avatars"),
     RECIPE_PHOTO_DIR: path.join(mediaRoot, "recipe-photos"),
