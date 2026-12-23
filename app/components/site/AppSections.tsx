@@ -26,7 +26,7 @@ const screenshots: Record<string, StaticImageData> = {
 
 /** What each home app is for, in a line (its name and apps: lib/apps.ts). */
 const points: Record<HomeAppId, string> = {
-  planner: "One calendar, one set of task lists and one recipe box, for the two of you.",
+  planner: "One calendar, one set of task lists and one recipe box, for you two, the family or the flat.",
   trackers: "What you're watching and reading, where you left off, and what's next.",
   fitness: "Workouts, runs and weight, just for you.",
 };

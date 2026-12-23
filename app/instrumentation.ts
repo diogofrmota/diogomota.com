@@ -1,6 +1,7 @@
 // Run once as the server starts (Next.js instrumentation): the hourly look for
 // the followed calendars due their daily check (lib/calendar-imports.ts), the
-// expired logins deleted (lib/expired-logins.ts), and
+// expired logins deleted (lib/expired-logins.ts), the reminders and the others'
+// changes sent to people's devices (lib/reminders.ts), and
 // Discover's lists loaded ahead (lib/warm-up.ts). Only in Node.js, where the
 // database is.
 export async function register() {
@@ -9,6 +10,8 @@ export async function register() {
   startCalendarImports();
   const { startDeletingExpiredLogins } = await import("./lib/expired-logins");
   startDeletingExpiredLogins();
+  const { startReminders } = await import("./lib/reminders");
+  startReminders();
   const { startWarmUp } = await import("./lib/warm-up");
   startWarmUp();
 }

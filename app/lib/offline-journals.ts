@@ -38,23 +38,25 @@ export function clearKeptViews(storage: Storage, forget: string | null = null) {
 }
 
 const appLabels: Record<string, string> = {
-  shared: "Tasks",
+  shared: "Planner",
   recipes: "Recipes",
   shows: "Trackers",
   books: "Trackers",
   fitness: "Fitness",
 };
 
-/** The user's changes waiting here to be sent: how many, and in which apps. */
-export function unsentChanges(storage: Storage, userId: string): { count: number; apps: string[] } {
+/** The user's changes waiting here to be sent: how many, in which apps, and in the journals of which (QueryProvider's `app`). */
+export function unsentChanges(storage: Storage, userId: string): { count: number; apps: string[]; journals: string[] } {
   let count = 0;
   const apps = new Set<string>();
+  const journals = new Set<string>();
   for (const key of Object.keys(storage)) {
     if (!key.startsWith(prefix) || userOf(key) !== userId) continue;
     const raw = storage.getItem(key) ?? "";
     if (!holdsChanges(key, raw)) continue;
     count += changesIn(raw) ?? 1;
     apps.add(appLabels[appOf(key)] ?? "the apps");
+    journals.add(appOf(key));
   }
-  return { count, apps: [...apps].sort() };
+  return { count, apps: [...apps].sort(), journals: [...journals].sort() };
 }

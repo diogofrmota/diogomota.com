@@ -47,7 +47,15 @@ test("one user's changes are deleted when they ask, and only theirs", () => {
 
 test("what is waiting is counted by user, an unreadable journal too", () => {
   const storage = storageOf(kept());
-  expect(unsentChanges(storage, "ana")).toEqual({ count: 3, apps: ["Fitness", "Tasks"] });
-  expect(unsentChanges(storage, "bia")).toEqual({ count: 2, apps: ["Fitness", "Trackers"] });
-  expect(unsentChanges(storage, "carla")).toEqual({ count: 0, apps: [] });
+  expect(unsentChanges(storage, "ana")).toEqual({
+    count: 3,
+    apps: ["Fitness", "Planner"],
+    journals: ["fitness", "shared"],
+  });
+  expect(unsentChanges(storage, "bia")).toEqual({
+    count: 2,
+    apps: ["Fitness", "Trackers"],
+    journals: ["fitness", "shows"],
+  });
+  expect(unsentChanges(storage, "carla")).toEqual({ count: 0, apps: [], journals: [] });
 });

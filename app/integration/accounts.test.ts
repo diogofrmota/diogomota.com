@@ -122,7 +122,9 @@ it("wrong passwords for one account are limited whatever network they come from,
   const link = /https?:\S+/.exec(mailsTo(who.email, "Reset your diogomota.com password")[0].text)![0];
   await auth.api.resetPassword({ body: { newPassword, token: new URL(link).searchParams.get("token")! } });
   await expect(attempt(who.username, newPassword, 101)).rejects.toThrow(/^redirect /);
-});
+  // Over 20 passwords hashed at their real, slow cost (lib/password.ts): longer than
+  // the usual limit on a busy machine.
+}, 60_000);
 
 it("logins that ended are deleted, with their IP address and browser; the others stay", async () => {
   const who = await account();

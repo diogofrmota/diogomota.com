@@ -9,6 +9,8 @@ import { assertTestIsolation } from "./isolation";
 /** Real production nginx config with only the local app upstream changed. */
 export async function isolatedNginx(cookie: string) {
   assertTestIsolation();
+  const nginxImage = process.env.E2E_NGINX_IMAGE; // scripts/run-e2e.mjs
+  if (!nginxImage) throw new Error("Run the tests with npm run test:e2e");
   const root = await mkdtemp(path.join(os.tmpdir(), "diogomota-upload-test-"));
   const name = `diogomota-upload-test-${randomUUID()}`;
   const docker = (args: string[]) =>
@@ -45,16 +47,7 @@ export async function isolatedNginx(cookie: string) {
       ],
       { stdio: "ignore", windowsHide: true },
     );
-    const host = docker([
-      "run",
-      "--rm",
-      "--add-host",
-      "app:host-gateway",
-      "nginx:1.30-alpine",
-      "getent",
-      "ahostsv4",
-      "app",
-    ])
+    const host = docker(["run", "--rm", "--add-host", "app:host-gateway", nginxImage, "getent", "ahostsv4", "app"])
       .trim()
       .split(/\s+/)[0];
     if (!/^[\d.]+$/.test(host)) throw new Error("Unexpected host gateway");
@@ -74,7 +67,7 @@ export async function isolatedNginx(cookie: string) {
       `${path.resolve("../nginx")}:/etc/nginx/site:ro`,
       "-v",
       `${root}:/etc/letsencrypt:ro`,
-      "nginx:1.30-alpine",
+      nginxImage,
       "nginx",
       "-c",
       "/etc/letsencrypt/nginx.conf",

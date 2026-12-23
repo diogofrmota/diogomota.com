@@ -27,7 +27,10 @@
 //   libraries' posters show at once each time, offline too, instead of being
 //   fetched again. The latest maxPosters are kept.
 // - Everything else, the APIs too, goes to the network as usual.
-// Logging out deletes the caches (clearOfflineData). v3: For Couples' apps
+// It also shows the notifications Planner sends to a device that asked for them
+// (lib/push.ts, components/planner/NotificationsPage), and opens what they are about.
+//
+// Logging out turns those off here and deletes the caches (clearOfflineData). v3: For Couples' apps
 // moved (/shared to /calendar, /tasks and /couples), so the pages kept at
 // their old addresses go with the old cache. v4: the site's new icon, so phones
 // that kept the old one (the icons are kept once fetched) fetch it again. v5:
@@ -56,10 +59,55 @@ let generation = 0;
 let postersKept = 0;
 let trimming = false;
 const writes = new Set();
-const unavailable = () => new Response(
-  '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>View unavailable offline</title><main><h1>This view is not available offline.</h1><p>Reconnect to open it, then it can be kept on this device.</p></main></html>',
-  { status: 503, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } },
-);
+// What shows for a page that was never kept, with no connection: the look of the
+// site's other messages (components/site/MessagePage), all in here, as nothing
+// else is sure to be kept. Light or dark as the device is set, or the theme the
+// account chose, which the kept copy of home says. The colors are those of
+// components/common/themes.module.css (test/themes.test.ts compares them).
+// Try again is a link to the page itself, so it needs no script.
+async function unavailable(path) {
+  const home = await keptPage(new Request(self.location.origin + "/"))
+    .then((copy) => copy?.text())
+    .catch(() => undefined);
+  const chosen = /data-theme="(minimal-neutrals|graphite)"/.exec(home ?? "")?.[1];
+  const light = "color-scheme:light;--bg:#e6e6e6;--surface:#f4f4f4;--text:#101014;--muted:#4e4e58;--border:#c9cad4;--accent:#30507a";
+  const dark = "color-scheme:dark;--bg:#1f2023;--surface:#28292d;--text:#ececee;--muted:#a4a6ad;--border:#3c3d43;--accent:#a9c8ee";
+  const colors = chosen
+    ? `:root{${chosen === "graphite" ? dark : light}}`
+    : `:root{${light}}@media (prefers-color-scheme:dark){:root{${dark}}}`;
+  return new Response(
+    `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+${!chosen || chosen === "minimal-neutrals" ? `<meta name="theme-color"${chosen ? "" : ' media="(prefers-color-scheme:light)"'} content="#e6e6e6">` : ""}
+${!chosen || chosen === "graphite" ? `<meta name="theme-color"${chosen ? "" : ' media="(prefers-color-scheme:dark)"'} content="#1f2023">` : ""}
+<title>Not available offline · diogo mota</title>
+<style>
+${colors}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:1rem/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+main{display:grid;gap:1rem;max-width:28rem;margin:0 auto;padding:max(4rem,env(safe-area-inset-top)) 1.25rem 2rem}
+h1{margin:0;font-size:1.75rem;line-height:1.2;letter-spacing:-.025em;text-wrap:balance}
+p{margin:0;color:var(--muted)}
+nav{display:flex;flex-wrap:wrap;gap:.5rem}
+a{display:inline-flex;align-items:center;min-height:2.75rem;padding:.5rem 1rem;border:1px solid var(--border);border-radius:.5rem;background:var(--surface);color:var(--text);font-weight:500;text-decoration:none}
+a:last-child{border-color:var(--accent);background:var(--accent);color:var(--bg);font-weight:600}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<h1>This page isn't available offline</h1>
+<p>Connect to the internet and try again. Once it has opened, this device keeps it for when you're offline.</p>
+<nav aria-label="What to do next">${path === "/" ? "" : '<a href="/">Home</a>'}<a href="">Try again</a></nav>
+</main>
+</body>
+</html>`,
+    { status: 503, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } },
+  );
+}
 
 self.addEventListener("message", (event) => {
   if (event.data?.type === "KEEP_PAGE") {
@@ -69,6 +117,11 @@ self.addEventListener("message", (event) => {
   if (event.data?.type !== "CLEAR_ACCOUNT") return;
   generation++;
   event.waitUntil((async () => {
+    // The next one to log in here isn't told what this one is.
+    await self.registration.pushManager
+      ?.getSubscription()
+      .then((subscription) => subscription?.unsubscribe())
+      .catch(() => {});
     await Promise.allSettled([...writes]);
     await Promise.all((await caches.keys()).filter((key) => key.startsWith("diogomota-")).map((key) => caches.delete(key)));
     event.ports[0]?.postMessage({ cleared: true });
@@ -182,7 +235,7 @@ async function page(event, request, key, started) {
   try {
     response = await network;
   } catch {
-    return unavailable();
+    return unavailable(new URL(key.url).pathname);
   }
   if (response.ok && !response.redirected) keep(event, key, response.clone(), started);
   return response;
@@ -205,6 +258,49 @@ function isLinkData(request, url) {
     return false;
   return !request.referrer || new URL(request.referrer).pathname !== url.pathname;
 }
+
+// A notification from Planner ({title, body, url, tag}: lib/notification-types.ts).
+self.addEventListener("push", (event) => {
+  let message = {};
+  try {
+    message = event.data?.json() ?? {};
+  } catch {
+    // Not one of the site's: browsers want every one shown, so a plain one is.
+  }
+  event.waitUntil(
+    self.registration.showNotification(message.title ?? "Planner", {
+      body: message.body ?? "Something changed.",
+      tag: message.tag,
+      icon: "/icons/icon-192.png",
+      data: { url: message.url ?? "/planner/notifications" },
+    }),
+  );
+});
+
+// A tap opens what it is about, on this site only: in a window of its own, so nothing being typed in another is lost.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL(String(event.notification.data?.url ?? "/"), self.location.origin);
+  event.waitUntil(self.clients.openWindow(url.origin === self.location.origin ? url.href : "/"));
+});
+
+// The browser gave the device another address: the server is told, or the notifications would stop.
+self.addEventListener("pushsubscriptionchange", (event) => {
+  const key = event.oldSubscription?.options.applicationServerKey;
+  if (!event.newSubscription && !key) return;
+  event.waitUntil(
+    (async () => {
+      const subscription =
+        event.newSubscription ??
+        (await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }));
+      await fetch("/api/planner/notifications/devices", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(subscription),
+      });
+    })(),
+  );
+});
 
 self.addEventListener("install", () => self.skipWaiting());
 

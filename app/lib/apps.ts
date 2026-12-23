@@ -11,7 +11,7 @@ export type AppInfo = {
   href: `/${string}`;
   /** One sentence: what it is, under its icon on home (for screen readers) and in its login prompt. */
   description: string;
-  /** What it is in a few words, lowercase, for /about's line: "a calendar for two". */
+  /** What it is in a few words, lowercase, for /about's line: "a shared calendar". */
   summary: string;
   /** Square image in public/logos: an app icon with its own colored tile, shown at 56x56. */
   logo: `/logos/${string}`;
@@ -21,22 +21,22 @@ export const apps: readonly AppInfo[] = [
   {
     name: "Calendar",
     href: "/calendar",
-    description: "Shared calendar for couples",
-    summary: "a calendar for two",
+    description: "A calendar to share",
+    summary: "a shared calendar",
     logo: "/logos/calendar.svg",
   },
   {
     name: "Tasks",
     href: "/tasks",
-    description: "Shared task lists for couples",
-    summary: "task lists for two",
+    description: "Task lists to share",
+    summary: "shared task lists",
     logo: "/logos/tasks.svg",
   },
   {
     name: "Recipes",
     href: "/recipes",
     description: "Save your favourite recipes",
-    summary: "a recipe box for two",
+    summary: "a shared recipe box",
     logo: "/logos/recipes.svg",
   },
   {
@@ -75,7 +75,7 @@ export type HomeApp = Pick<AppInfo, "name" | "href" | "description" | "summary" 
   id: HomeAppId;
   /** Its apps, by href, in their order. */
   apps: readonly AppInfo["href"][];
-  /** Only the group's two people see what is in it: a lock on its page. */
+  /** Only the group's people see what is in it: a lock on its page. */
   private: boolean;
   /** Its tabs over its views (SectionTabs, their names), when they aren't its apps one to one: Trackers' Movies, TV Shows and Books. */
   sections?: readonly Pick<AppInfo, "name" | "href">[];
@@ -87,8 +87,8 @@ export const homeApps: readonly HomeApp[] = [
     id: "planner",
     name: "Planner",
     href: "/calendar",
-    description: "A calendar, task lists and recipes for the two of you",
-    summary: "a calendar, task lists and recipes for two",
+    description: "A calendar, task lists and recipes to share",
+    summary: "a calendar, task lists and recipes to share",
     logo: "/logos/planner.svg",
     apps: ["/calendar", "/tasks", "/recipes"],
     private: true,
@@ -121,7 +121,7 @@ export const homeApps: readonly HomeApp[] = [
 ];
 
 /**
- * The top bar's link on the left in Planner's settings (/planner/settings): ‹ Planner,
+ * The top bar's link on the left in Planner's settings and notifications (/planner/settings): ‹ Planner,
  * back to the app it was opened from (Calendar when the page was loaded there).
  */
 export const plannerBack = { label: "Planner", href: "/calendar", history: true } as const;

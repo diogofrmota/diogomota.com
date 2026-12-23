@@ -207,6 +207,13 @@
   opacity: 1;
 }
 
+/* Where a field is, and a switch that is off, has to show (3:1, WCAG 1.4.11):
+   in one, --border is the theme's stronger --control-border, whatever module
+   styles it. */
+:where(.shell) :is(input, select, textarea) {
+  --border: var(--control-border);
+}
+
 /* The page under the top bar (.withTopBar), or clear of the notch or status
    bar (the safe area) without one, and clear of the tabs along the bottom of a
    phone (.withTabs) and of the home indicator. */
@@ -231,6 +238,37 @@
     --main-padding-bottom: 3rem;
     padding: var(--main-padding-top) 2.5rem var(--main-padding-bottom);
   }
+}
+
+/* Focused by the skip link, or a click on nothing in it: it is all there is on the page, so no ring. */
+.main:focus {
+  outline: none;
+}
+
+/* Skip to content (AppShell.tsx): over the top bar, there only with the focus. */
+.skip {
+  position: fixed;
+  z-index: 40;
+  top: calc(env(safe-area-inset-top) + var(--space-1));
+  left: max(var(--space-2), env(safe-area-inset-left));
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: var(--weight-semibold);
+}
+
+.skip:not(:focus) {
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* The app's views, one shown at a time (AppShell). Hidden ones are display:
@@ -345,7 +383,95 @@
   text-overflow: ellipsis;
 }
 
-/* On the right: Account, and what goes before it (Planner's group settings).
+/* The group shown, for someone in several (Planner, PlannerNav's PlannerTitle): the
+   list of them, in the look of the title, with room for a name on a phone. */
+.topBar:has(.groups) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.title:has(.groups) {
+  overflow: visible;
+  min-width: 0;
+  text-align: center;
+}
+
+.groups {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+}
+
+.groups select {
+  field-sizing: content;
+  max-width: 100%;
+  min-width: 0;
+  min-height: var(--control-height);
+  padding: 0 1.75rem 0 var(--space-2);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-md); /* 16px, so iOS doesn't zoom in on it */
+  font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+  appearance: none;
+  cursor: pointer;
+}
+
+/* The list itself, which some browsers draw in the select's colors. */
+.groups option {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.groups svg {
+  position: absolute;
+  right: var(--space-2);
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.groupFailed {
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  left: 50%;
+  width: max-content;
+  max-width: min(20rem, 90vw);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--danger);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  white-space: normal;
+  transform: translateX(-50%);
+}
+
+@media (hover: hover) {
+  .groups select:hover {
+    background: var(--hover);
+  }
+}
+
+/* A narrow phone (320px): Planner's bell and gear need the room, so the name is in the middle of what is left. */
+@media (max-width: 22.49rem) {
+  .topBar:has(.barIcon) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .topBar:has(.barIcon) .title {
+    text-align: center;
+  }
+}
+
+/* On the right: Account, and what goes before it (Planner's bell and gear).
    No gap: each round target has room enough around its icon. */
 .trail {
   grid-column: 3;
@@ -354,8 +480,9 @@
   align-items: center;
 }
 
-/* An icon before Account (Planner's group settings): a round 44px target. */
+/* An icon before Account (Planner's bell and gear): a round 44px target. */
 .barIcon {
+  position: relative;
   display: grid;
   flex: none;
   place-items: center;
@@ -381,6 +508,11 @@
     background: var(--hover);
     color: var(--text);
   }
+}
+
+.barIcon .tabCount {
+  top: 0.25rem;
+  left: 50%;
 }
 
 /* Account: the user's profile picture, or their initials, a 44px target. */
@@ -560,6 +692,14 @@
     align-items: center;
     gap: var(--space-2);
     min-width: 0;
+  }
+
+  .topBar:has(.groups) {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+
+  .title:has(.groups) {
+    text-align: start;
   }
 
   .back {

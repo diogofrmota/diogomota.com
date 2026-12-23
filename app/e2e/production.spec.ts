@@ -74,12 +74,67 @@ test("offline Fitness edits survive Books switching, another app tab, reload and
   expect(patches).toBe(1);
   await context.setOffline(true);
   await page.goto("/books/discover");
-  await expect(page.getByRole("heading", { name: "This view is not available offline." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "This page isn't available offline" })).toBeVisible();
+  // In the site's colors, with a way on: the page again, and home, kept if it was opened.
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(230, 230, 230)");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(31, 32, 35)");
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(page.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("href", "/");
+  await page.getByRole("link", { name: "Try again" }).click();
+  await expect(page).toHaveURL("/books/discover");
+  await expect(page.getByRole("heading", { name: "This page isn't available offline" })).toBeVisible();
   await context.setOffline(false);
   await another.close();
   await page.goto("/fitness");
   await expect(page.locator('data[value="250"]')).toBeVisible();
   expect(patches).toBe(1);
+});
+
+test("a change made as the connection goes, the app closed after it, is sent from home once it is back @smoke", async ({
+  page,
+  context,
+}) => {
+  await signUp(page, newUser(), "/signup?next=/fitness");
+  await expect(page).toHaveURL("/fitness");
+  await controlled(page, "/");
+  await controlled(page, "/fitness");
+  await expect(page.getByRole("button", { name: "250 ml", exact: true })).toBeVisible();
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "250 ml", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "1 change waiting to be sent." })).toBeVisible();
+  await page.goto("/");
+  const waiting = page.getByRole("status").filter({ hasText: "1 change in Fitness waiting to be sent." });
+  await expect(waiting).toBeVisible();
+  await context.setOffline(false);
+  await expect(waiting).toBeHidden();
+  const days = (await (await page.request.get("/api/fitness")).json()).data.days as { waterMl: number }[];
+  expect(days.map((day) => day.waterMl)).toEqual([250]);
+});
+
+test("offline, Calendar takes a new event and says it waits, once; home sends it", async ({ page, context }) => {
+  await signUp(page, newUser(), "/signup?next=/calendar");
+  await expect(page).toHaveURL("/calendar");
+  await controlled(page, "/");
+  await controlled(page, "/calendar");
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Add event", exact: true }).click();
+  const quick = page.getByRole("dialog", { name: "New event" });
+  await quick.getByLabel("The event, in your words").fill("Dentist");
+  await quick.getByRole("button", { name: "Add event", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const event = page.getByRole("button", { name: /^Dentist,/ });
+  await expect(event).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "1 change waiting to be sent." })).toHaveCount(1);
+  await page.reload();
+  await expect(event).toBeVisible();
+  await page.goto("/");
+  const waiting = page.getByRole("status").filter({ hasText: "1 change in Planner waiting to be sent." });
+  await expect(waiting).toBeVisible();
+  await context.setOffline(false);
+  await expect(waiting).toBeHidden();
+  const events = (await (await page.request.get("/api/planner/events")).json()).data as { title: string }[];
+  expect(events.map(({ title }) => title)).toEqual(["Dentist"]);
 });
 
 test("multi-year data measurements and quota failure keep pending operations recoverable @smoke", async ({
@@ -307,8 +362,12 @@ test("an app open when its device is logged out from another one goes to log in,
   await withDatabase((db) =>
     db.query("DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE username = $1)", [user.username]),
   );
-  // The server hears of this device again with the book's page or, at the latest, a change to its shelf.
-  await page.getByText("KEPT_ON_THE_LOST_PHONE").click();
+  // The server hears of this device again with the book's page or, at the latest, a change to its shelf:
+  // or before either, with a refresh, when the page is on its way to log in already.
+  await page
+    .getByText("KEPT_ON_THE_LOST_PHONE")
+    .click({ timeout: 5000 })
+    .catch(() => {});
   await page
     .getByRole("group", { name: "Shelf" })
     .locator('button[aria-pressed="false"]')
@@ -327,8 +386,9 @@ test("production nginx and Next accept bounded photos; reject oversized, chunked
   await signUp(page, newUser(), "/signup?next=/recipes");
   await expect(page).toHaveURL("/recipes");
   expect((await page.request.post("/api/planner/spaces", { data: {} })).ok()).toBe(true);
-  const recipe = (await (await page.request.post("/api/recipes", { data: { title: "Upload boundaries" } })).json())
-    .data;
+  const recipe = (
+    await (await page.request.post("/api/recipes", { data: { title: "Upload boundaries", servings: 4 } })).json()
+  ).data;
   const cookie = (await context.cookies()).map((cookie) => `${cookie.name}=${cookie.value}`).join("; ");
   const nginx = await isolatedNginx(cookie);
   try {
@@ -417,17 +477,25 @@ test("offline journal discovery failure pauses editing and offers the retained c
       { mutationKey: ["fitness", "change"], state: { status: "pending", variables: { privateValue: "recover-me" } } },
     ],
   });
-  await page.evaluate(({ key, raw }) => localStorage.setItem(key, raw), { key, raw });
   // Fail before a journal is claimed, in the outer initialization catch. The
   // warning starts "Editing is paused"; recovery must not depend on its case.
-  await page.addInitScript(() => {
-    const getItem = Storage.prototype.getItem;
-    Storage.prototype.getItem = function (key: string) {
-      if (this === sessionStorage && key.startsWith("diogomota-journal:"))
-        throw new DOMException("Session storage unavailable", "SecurityError");
-      return getItem.call(this, key);
-    };
-  });
+  await page.addInitScript(
+    ({ key, raw }) => {
+      // Put there as Fitness loads: home, still starting, would send it.
+      localStorage.setItem(key, raw);
+      // Only the first look for the journals fails: the download looks for them too.
+      const keys = Object.keys;
+      let failed = false;
+      Object.keys = (of: object) => {
+        if (of === localStorage && !failed) {
+          failed = true;
+          throw new DOMException("Local storage unavailable", "SecurityError");
+        }
+        return keys(of);
+      };
+    },
+    { key, raw },
+  );
   await page.goto("/fitness");
   await expect(page.getByRole("alert").filter({ hasText: "Offline storage is unavailable" })).toHaveText(
     "Offline storage is unavailable. Editing is paused to protect your changes.",

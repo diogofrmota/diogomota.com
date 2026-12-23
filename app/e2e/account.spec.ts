@@ -77,7 +77,7 @@ test("Account settings on / opens the settings: only ‹ Home in the top bar, a 
     new RegExp(`^Name.*${user.name}`),
     new RegExp(`^Username.*${user.username}`),
     new RegExp(`^Email.*${user.email}`),
-    /^Theme.*Light/,
+    /^Theme.*Automatic/,
     /^Password.*Change/,
     /^Data \/ Privacy page.*Manage/,
   ]);
@@ -633,9 +633,8 @@ test("Download my data has the account, library and group; Delete my account tak
 }) => {
   const user = newUser();
   await signUp(page, user, "/signup?next=%2Fcalendar");
-  await page.getByRole("button", { name: "Create a group" }).click();
   await expect(page.getByRole("heading", { name: "Calendar", exact: true })).toBeVisible();
-  const { data: space } = await (await page.request.get("/api/planner/spaces")).json();
+  const { data: group } = await (await page.request.get("/api/planner/spaces")).json();
   await page.goto("/account");
 
   // A file with what the site keeps about them, from Data / Privacy page.
@@ -648,7 +647,7 @@ test("Download my data has the account, library and group; Delete my account tak
   expect([...files.keys()]).toEqual(["data.json"]);
   const data = JSON.parse(files.get("data.json")!.toString("utf8"));
   expect(data.account).toMatchObject({ username: user.username, email: user.email, name: user.name });
-  expect(data.planner.members).toEqual([{ username: user.username, name: user.name, role: "owner" }]);
+  expect(data.planner.groups[0].members).toEqual([{ username: user.username, name: user.name, role: "owner" }]);
   expect(data.shows.library).toEqual([]);
   expect(data.devicesLoggedIn).toHaveLength(1);
   expect(JSON.stringify(data)).not.toContain("password");
@@ -674,7 +673,7 @@ test("Download my data has the account, library and group; Delete my account tak
   await withDatabase(async (db) => {
     expect((await db.query("SELECT 1 FROM users WHERE username = $1", [user.username])).rowCount).toBe(0);
     // The group went with its last member.
-    expect((await db.query("SELECT 1 FROM spaces WHERE id = $1", [space.id])).rowCount).toBe(0);
+    expect((await db.query("SELECT 1 FROM spaces WHERE id = $1", [group.id])).rowCount).toBe(0);
   });
   await logIn(page, user.username, user.password);
   await expect(formAlert(page)).toHaveText("Wrong username/email or password.");

@@ -1,0 +1,126 @@
+/* Today, under the apps on / (HomeToday): a card each for the events, the tasks
+   due and what to watch next, one over the other on a phone, side by side where
+   they fit. */
+.today {
+  display: grid;
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+}
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+}
+
+.heading h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.heading time {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.card {
+  min-width: 0;
+  padding: var(--space-3) var(--space-2) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+}
+
+.card h3 {
+  margin: 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.card > p {
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.card ul {
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The whole row is the link, a finger's height. */
+.row,
+.more {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-height);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-lg);
+  text-decoration: none;
+}
+
+.row {
+  color: var(--text);
+}
+
+.row svg,
+.more svg {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--muted);
+}
+
+.more {
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+@media (hover: hover) {
+  .row:hover,
+  .more:hover {
+    background: var(--hover);
+  }
+}
+
+/* An event's time, its own column. */
+.lead {
+  flex: none;
+  min-width: 3.25rem;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.title {
+  overflow-wrap: anywhere;
+  line-height: var(--leading-snug);
+}
+
+.meta {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.overdue {
+  color: var(--danger);
+  font-weight: var(--weight-semibold);
+}

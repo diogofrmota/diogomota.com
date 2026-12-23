@@ -236,13 +236,13 @@ export type SessionUser = { id: string; username: string; emailVerified: boolean
  * renders, so the row would be extended and the browser's cookie not, and not
  * for another day, as the row then looks fresh. proxy.ts extends both.
  */
-export const getSession = cache(async (): Promise<{ user: SessionUser } | null> => {
+export const getSession = cache(async (): Promise<{ id: string; user: SessionUser } | null> => {
   // headers() first: it marks the page dynamic before auth (and the database) is touched.
   const requestHeaders = await headers();
   const session = await auth.api.getSession({ headers: requestHeaders, query: { disableRefresh: true } });
   if (!session) return null;
   const user = session.user as typeof session.user & { username: string };
-  return { user: { id: user.id, username: user.username, emailVerified: user.emailVerified } };
+  return { id: session.session.id, user: { id: user.id, username: user.username, emailVerified: user.emailVerified } };
 });
 
 /**

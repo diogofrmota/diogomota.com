@@ -49,22 +49,9 @@ describe("durable offline snapshots", () => {
     expect(local.getItem(key)).toBe(original);
     expect(warn).toHaveBeenCalledWith(expect.objectContaining({ pauseEditing: true, offerRecovery: true }));
   });
-  it("writes pending operations before large caches and reports quota failure", async () => {
+  it("says so when a change can't be kept on this device", async () => {
     const local = storage();
     const warn = vi.fn();
-    const original = local.setItem;
-    local.setItem = (key, value) => {
-      if (!key.endsWith(":pending")) throw new Error("QuotaExceededError");
-      original(key, value);
-    };
-    await offlinePersister(local, "A", "fitness", "1", () => true, warn).persistClient(snapshot("fitness"));
-    expect(local.getItem(`${offlineKey("A", "fitness")}:pending`)).toContain("pending");
-    expect(warn).toHaveBeenCalledWith(
-      expect.objectContaining({
-        message: expect.stringContaining("Pending changes are still saved"),
-        offerRecovery: true,
-      }),
-    );
     local.setItem = () => {
       throw new Error("QuotaExceededError");
     };

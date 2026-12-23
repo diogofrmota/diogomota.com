@@ -1,7 +1,7 @@
 /* The theme picker (Account), in the page's theme. Each card's
    sample is in its own theme instead (themes.module.css, data-theme-preview). */
 
-/* As many columns as fit: two on the narrowest phones. */
+/* As many columns as fit: two on phones. */
 .grid {
   display: grid;
   min-width: 0;
@@ -45,6 +45,20 @@
   border: 1px solid var(--border);
   border-radius: calc(var(--radius-lg) - 0.375rem);
   background-color: var(--bg);
+}
+
+/* Automatic: the two samples in one place, Dark's cut to its right half. */
+.both {
+  display: grid;
+  min-width: 0;
+}
+
+.both > * {
+  grid-area: 1 / 1;
+}
+
+.both > :last-child {
+  clip-path: inset(0 0 0 50%);
 }
 
 .sampleCard {

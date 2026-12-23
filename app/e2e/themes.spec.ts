@@ -1,4 +1,4 @@
-import { themes } from "../lib/themes";
+import { themeChoices, themes } from "../lib/themes";
 import { rgb } from "./checks";
 import { withDatabase } from "./db";
 import { accountSetting, expect, logIn, logOut, newUser, saveTheme, signUp, test } from "./fixtures";
@@ -19,17 +19,17 @@ test("every theme saves from Account, colors the page, the page behind it and th
   await row.click();
   const form = page.getByRole("dialog", { name: "Theme", exact: true });
   // New accounts start in the default theme.
-  await expect(form.getByRole("radio", { name: "Light", exact: true })).toBeChecked();
+  await expect(form.getByRole("radio", { name: "Automatic", exact: true })).toBeChecked();
   // All in one list, in lib/themes.ts's order, with no headings between them.
   const radios = form.getByRole("radio");
-  await expect(radios).toHaveCount(themes.length);
-  for (const [index, { name }] of themes.entries()) await expect(radios.nth(index)).toHaveAccessibleName(name);
+  await expect(radios).toHaveCount(themeChoices.length);
+  for (const [index, { name }] of themeChoices.entries()) await expect(radios.nth(index)).toHaveAccessibleName(name);
   await expect(form.getByRole("heading")).toHaveText(["Theme"]);
   // Each one's name and sample, nothing else: no badges.
   await expect(form.locator("label svg")).toHaveCount(0);
 
   // Each one differs from the one before, so the page changes with every save.
-  for (const { id, name, background } of [...themes.slice(1), themes[0]]) {
+  for (const { id, name, background } of themes) {
     // Opens the popup, which closes once it's saved.
     await saveTheme(page, name);
     await expect(shell).toHaveAttribute("data-theme", id);
@@ -63,11 +63,51 @@ test("every theme saves from Account, colors the page, the page behind it and th
   await row.click();
   await expect(form.getByRole("radio", { name: "Dark", exact: true })).toBeChecked();
 
-  // A theme that no longer exists shows as Light.
+  // A theme that no longer exists shows as Automatic.
   await withDatabase((db) =>
     db.query("UPDATE users SET theme_preference = 'space' WHERE username = $1", [user.username]),
   );
   await page.goto("/account");
-  await expect(shell).toHaveAttribute("data-theme", "minimal-neutrals");
-  await expect(row).toContainText("Light");
+  await expect(shell).toHaveAttribute("data-theme", "automatic");
+  await expect(row).toContainText("Automatic");
+});
+
+test("Automatic is light or dark as the device is set, logged out and in, and changes with it; a chosen theme doesn't", async ({
+  page,
+}) => {
+  const [light, dark] = themes;
+  const color = (background: string) =>
+    Promise.all([
+      expect(page.locator("[data-theme]")).toHaveCSS("background-color", rgb(background)),
+      expect(page.locator("html")).toHaveCSS("background-color", rgb(background)),
+      // The one theme-color whose media applies.
+      expect
+        .poll(() =>
+          page.evaluate(() =>
+            [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')]
+              .filter(({ media }) => !media || matchMedia(media).matches)
+              .map(({ content }) => content),
+          ),
+        )
+        .toEqual([background]),
+    ]);
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/");
+  await color(dark.background);
+  await page.goto("/login");
+  await color(dark.background);
+  await page.emulateMedia({ colorScheme: "light" });
+  await color(light.background);
+
+  await signUp(page, newUser());
+  await expect(page).toHaveURL("/");
+  await page.goto("/account");
+  await color(light.background);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await color(dark.background);
+  await saveTheme(page, "Light");
+  await color(light.background);
+  await saveTheme(page, "Automatic");
+  await color(dark.background);
 });

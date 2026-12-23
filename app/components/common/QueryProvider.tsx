@@ -10,6 +10,7 @@ import { openOfflineClient } from "@/lib/offline-client";
 import { ApiError } from "@/lib/api-request";
 import { clearOfflineData, stopWriters, transitionKey } from "@/lib/clear-offline-data";
 import { AppFrame } from "./AppShell";
+import { WaitingChanges } from "./WaitingChanges";
 import { InFrame, NoticeContext, OfflineNotice as NoticeMessage } from "./OfflineNotice";
 
 let clientSequence = 0;
@@ -156,20 +157,20 @@ export function QueryProvider({
           });
         });
       } else {
-        dispose = openOfflineClient(
-          userId,
+        dispose = openOfflineClient({
+          user: userId,
           app,
           version,
           setup,
-          (value) => {
+          opened: (value) => {
             setEditable(true);
             setReady(true);
             setOwner({ ...value, id: value.client === preview ? 0 : ++clientSequence });
           },
-          setNotice,
-          () => active && localStorage.getItem(transitionKey) === generation,
-          () => preview,
-        );
+          warn: setNotice,
+          validSession: () => active && localStorage.getItem(transitionKey) === generation,
+          takeInitialClient: () => preview,
+        });
       }
     });
     return () => {
@@ -227,6 +228,7 @@ export function QueryProvider({
       <QueryClientProvider key={owner?.id ?? 0} client={owner?.client ?? preview}>
         <IsRestoringProvider value={!ready}>
           <fieldset disabled={!ready} style={{ display: "contents" }}>
+            {inFrame && <WaitingChanges />}
             {children}
           </fieldset>
         </IsRestoringProvider>

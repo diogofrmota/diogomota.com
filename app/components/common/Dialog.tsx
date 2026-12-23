@@ -235,6 +235,8 @@ export function Dialog({
       data-kind={kind}
       {...labelling}
       onCancel={(e) => {
+        // One opened over it from inside (a date's calendar): Escape closes that one alone.
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
         onClose();
       }}

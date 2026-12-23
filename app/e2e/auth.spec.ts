@@ -35,7 +35,7 @@ test("sign up logs the new user in, home, whose icons go straight into the apps;
   await openFromHome(page, "Movies & TV Shows");
   await expect(page).toHaveURL("/shows");
   await expect(homeLink(page)).toBeVisible();
-  // With a session the spaces endpoint returns the user's current group.
+  // With a session the groups endpoint returns the user's current group.
   expect(await (await page.request.get("/api/planner/spaces")).json()).toEqual({ data: null });
 
   // Logged in, /login and /signup go on home or to next.

@@ -57,6 +57,7 @@ export const config = {
     "/api/social/:path*",
     "/recipes/:path*",
     "/fitness/:path*",
+    "/friends/:path*",
     "/account/:path*",
     "/api/planner/:path*",
     "/api/shows/:path*",

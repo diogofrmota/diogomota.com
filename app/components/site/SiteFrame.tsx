@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { LoggedOut } from "@/components/common/LoggedOut";
+import { ThemeColor } from "@/components/common/ThemeColor";
 import shell from "@/components/common/AppShell.module.css";
 import themeStyles from "@/components/common/themes.module.css";
-import { themeBackground, type Theme } from "@/lib/themes";
+import type { Theme } from "@/lib/themes";
 import { SiteHeader, type SitePage, type SiteUser } from "./SiteHeader";
 import styles from "./SiteFrame.module.css";
 
@@ -27,7 +28,7 @@ function SiteFooter() {
 /**
  * The website (docs/decisions/0016): the front page (home, logged out), /about,
  * and /privacy logged out. A header with the site's links and Log in and Sign
- * up (SiteHeader), the page, and a footer with the year, Privacy, Report a bug and version, in the theme given (Light
+ * up (SiteHeader), the page, and a footer with the year, Privacy, Report a bug and version, in the theme given (Automatic
  * logged out, the user's own logged in) and on the apps' scales
  * (AppShell.module.css's shell), so its parts are the apps' parts. The apps,
  * and the pages around them, are in their own frame (AppFrame).
@@ -49,8 +50,7 @@ export function SiteFrame({
 }) {
   return (
     <div className={`${themeStyles.theme} ${shell.shell} ${styles.frame}`} data-theme={theme}>
-      {/* Browser UI color on mobile. React moves it into <head>. */}
-      <meta name="theme-color" content={themeBackground(theme)} />
+      <ThemeColor theme={theme} />
       {!user && <LoggedOut />}
       <SiteHeader user={user} next={next} current={current} />
       <main className={styles.main}>{children}</main>

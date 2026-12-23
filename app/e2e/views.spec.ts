@@ -111,12 +111,9 @@ test("the site's pages @smoke", async ({ page }) => {
   await signUp(page, user);
   await expect(page).toHaveURL("/");
   await checkView(page, "apps, logged in");
-  // Planner, before there is a group, offers one; once made, it is Calendar, with its apps as tabs.
+  // Planner opens on a calendar ready to use, with its apps as tabs.
   await page.getByRole("main").getByRole("link", { name: "Planner", exact: true }).click();
   await expect(page).toHaveURL("/calendar");
-  await expect(page.getByRole("button", { name: "Create a group" })).toBeVisible();
-  await checkView(page, "Planner without a group");
-  await page.getByRole("button", { name: "Create a group" }).click();
   await expect(page.getByRole("navigation", { name: "Planner", exact: true })).toBeVisible();
   await checkView(page, "Planner");
   await page.goBack();
@@ -153,21 +150,15 @@ test("the site's pages @smoke", async ({ page }) => {
 
 test("Planner: Calendar, Tasks and the group's settings, every view and dialog, each closed with Back @smoke", async ({
   page,
-  isMobile,
 }) => {
   await signUp(page, newUser(), "/signup?next=/calendar");
-  await expect(page.getByRole("heading", { name: "Planner", exact: true })).toBeVisible();
-  await checkView(page, "Planner welcome");
-
-  await page.getByRole("button", { name: "Create a group" }).click();
   await expect(viewHeading(page)).toHaveText("Calendar");
   await expect(page.getByRole("region", { name: /^(agenda|month|week|day) calendar$/ })).toBeVisible();
   await checkView(page, "Calendar, empty");
 
-  // A phone's opens quick add, whose More options is the form.
+  // It opens quick add, whose More options is the form.
   const addEvent = async () => {
     await page.getByRole("button", { name: "Add event", exact: true }).click();
-    if (!isMobile) return;
     const quick = page.getByRole("dialog", { name: "New event" });
     await checkView(page, "quick add");
     await quick.getByRole("button", { name: "More options" }).click();
@@ -178,6 +169,11 @@ test("Planner: Calendar, Tasks and the group's settings, every view and dialog, 
   await checkView(page, "new event");
   await page.goBack();
   await expect(newEvent).toBeHidden();
+  await page.getByRole("button", { name: "Search events" }).click();
+  await expect(page.getByRole("dialog", { name: "Search events" })).toBeVisible();
+  await checkView(page, "search events");
+  await page.goBack();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await addEvent();
   await newEvent.getByLabel("Event title").fill("Dinner");
   await newEvent.getByRole("button", { name: "Save", exact: true }).click();
@@ -214,6 +210,11 @@ test("Planner: Calendar, Tasks and the group's settings, every view and dialog, 
   // Once saved: "Saving…" fades in when saving is slow, and axe would catch it half faded.
   await expect(page.getByText("Saving…")).toHaveCount(0);
   await checkView(page, "Tasks");
+  const chips = page.getByRole("group", { name: "Task lists" });
+  await chips.getByRole("button", { name: "All lists" }).click();
+  await expect(page.getByLabel("Search all lists")).toBeVisible();
+  await checkView(page, "Tasks, all lists");
+  await chips.getByRole("button", { name: "Groceries" }).click();
 
   await page.getByRole("button", { name: /^Apples/ }).click();
   const task = page.getByRole("dialog", { name: "Edit task" });
@@ -251,7 +252,12 @@ test("Planner: Calendar, Tasks and the group's settings, every view and dialog, 
   await page.getByRole("button", { name: "Leave the group", exact: true }).click();
   await expect(page.getByRole("button", { name: "Leave and delete" })).toBeVisible();
   await checkView(page, "Group settings, confirm leave");
+  await page.goto("/planner/notifications");
+  await expect(viewHeading(page)).toHaveText("Notifications");
+  await expect(page.getByRole("region", { name: "What to tell you" })).toBeVisible();
+  await checkView(page, "Notifications");
 
+  await goBackTo(page, "Group settings");
   await goBackTo(page, "Tasks");
   await goBackTo(page, "Calendar");
 });
@@ -299,12 +305,19 @@ test("Shows: every view and dialog, each closed with Back @smoke", async ({ page
   await loadSections(page);
   await checkView(page, "Discover");
 
-  const input = page.getByRole("main").getByRole("searchbox", { name: "Search TV shows" });
+  await page.route("**/api/books/search?*", (route) =>
+    route.fulfill({
+      json: {
+        data: [{ catalogId: "OL999000001W", title: "The Harbor", author: "Someone", coverId: null, totalPages: 200 }],
+      },
+    }),
+  );
+  const input = page.getByRole("main").getByRole("searchbox", { name: "Search movies, TV shows and books" });
   await input.fill("harbor");
   const search = page.getByRole("main").getByRole("region", { name: "Search results" });
-  await expect(card(grid(search, "TV shows found"), "Harbor Lights")).toBeVisible();
+  await expect(card(grid(search, "Movies and TV shows found"), "Harbor Lights")).toBeVisible();
   await checkView(page, "search");
-  await card(grid(search, "TV shows found"), "Harbor Lights").click();
+  await card(grid(search, "Movies and TV shows found"), "Harbor Lights").click();
   const title = page.getByRole("dialog", { name: "Harbor Lights" });
   await expect(title.getByRole("group", { name: "Add to Library" })).toBeVisible();
   await checkView(page, "title");
@@ -362,12 +375,8 @@ test("Shows: every view and dialog, each closed with Back @smoke", async ({ page
     .getByRole("link", { name: new RegExp(friend.user.username) });
   await expect(friendLink).toBeVisible();
   await checkView(page, "Shows Profile friends");
-  await page.getByLabel("Add a friend").fill(asker.user.username.slice(0, 10));
-  await expect(
-    page.getByRole("listbox", { name: "People" }).getByRole("option", { name: new RegExp(asker.user.username) }),
-  ).toBeVisible();
-  await checkView(page, "Shows Profile search suggestions");
-  await page.getByLabel("Add a friend").fill("");
+  await page.getByText("Blocked people").click();
+  await checkView(page, "Shows Profile blocked people");
   await friendLink.click();
   // Their own page (its first visit can take a while to load): your profile has Harbor Lights too.
   await expect(page).toHaveURL(`/shows/profile/${friend.id}`);
@@ -389,9 +398,6 @@ test("Shows: every view and dialog, each closed with Back @smoke", async ({ page
 
 test("Recipes: every view and dialog, each closed with Back @smoke", async ({ page }) => {
   await signUp(page, newUser(), "/signup?next=/recipes");
-  // The group's, so a group first (Planner).
-  await expect(page.getByRole("heading", { name: "Planner", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Create a group" }).click();
   await expect(page.getByRole("heading", { name: "Your recipes, in one place" })).toBeVisible();
   await checkView(page, "Recipes, empty");
   // One page: no tab bar.
@@ -429,7 +435,9 @@ test("Recipes: every view and dialog, each closed with Back @smoke", async ({ pa
     });
     expect(added.status()).toBe(201);
   }
-  expect((await page.request.post("/api/recipes", { data: { title: "Toast", tags: ["Breakfast"] } })).ok()).toBe(true);
+  expect(
+    (await page.request.post("/api/recipes", { data: { title: "Toast", servings: 2, tags: ["Breakfast"] } })).ok(),
+  ).toBe(true);
   await page.reload();
   await expect(page.getByRole("button", { name: /^Toast/ })).toBeVisible();
   await checkView(page, "Recipes, filled");
@@ -438,6 +446,15 @@ test("Recipes: every view and dialog, each closed with Back @smoke", async ({ pa
   const dialog = page.getByRole("dialog", { name: /^Roast chicken/ });
   await expect(dialog.getByRole("img", { name: /^Photo of Roast chicken/ })).toBeVisible();
   await checkView(page, "recipe");
+  await dialog.getByRole("button", { name: "Photo 2" }).click();
+  await expect(dialog.getByRole("img", { name: "Photo 2 of Roast chicken" })).toBeVisible();
+  await checkView(page, "recipe, a photo picked");
+  await dialog.getByRole("button", { name: "Add to a task list" }).click();
+  const toTasks = page.getByRole("dialog", { name: "Add to a task list" });
+  await expect(toTasks.getByRole("combobox", { name: "List" })).toBeVisible();
+  await checkView(page, "ingredients to a task list");
+  await page.goBack();
+  await expect(toTasks).toBeHidden();
   // For six: 3 lemons.
   await dialog.getByRole("button", { name: "More servings" }).click();
   await dialog.getByRole("button", { name: "More servings" }).click();
@@ -453,6 +470,14 @@ test("Recipes: every view and dialog, each closed with Back @smoke", async ({ pa
   await page.goBack();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("button", { name: /^Favourite Toast/ })).toHaveCount(0);
+
+  expect((await page.request.delete(`/api/recipes/${recipe.id}`)).ok()).toBe(true);
+  await page.getByRole("button", { name: "Bin", exact: true }).click();
+  const bin = page.getByRole("dialog", { name: "Bin" });
+  await expect(bin.getByRole("button", { name: /^Restore Roast chicken/ })).toBeVisible();
+  await checkView(page, "recipes' bin");
+  await page.goBack();
+  await expect(bin).toBeHidden();
 });
 
 test("Fitness: every view and dialog, each closed with Back @smoke", async ({ page }) => {
@@ -508,10 +533,15 @@ test("Fitness: every view and dialog, each closed with Back @smoke", async ({ pa
   await page.goBack();
   await expect(supplements).toBeHidden();
   await page.getByRole("button", { name: "Goal 2,000 ml" }).click();
-  const goals = page.getByRole("dialog", { name: "Daily goals" });
-  await checkView(page, "daily goals");
+  const goals = page.getByRole("dialog", { name: "Daily goal" });
+  await checkView(page, "daily goal");
   await page.goBack();
   await expect(goals).toBeHidden();
+  await page.getByRole("button", { name: "Choose cards" }).click();
+  const cards = page.getByRole("dialog", { name: "Cards on Today" });
+  await checkView(page, "cards on Today");
+  await page.goBack();
+  await expect(cards).toBeHidden();
 
   // Filled: a routine, six weeks of workouts and runs, two months of days, supplements.
   const lisbonToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon" }).format(new Date());
@@ -547,12 +577,12 @@ test("Fitness: every view and dialog, each closed with Back @smoke", async ({ pa
   }
   for (let n = 60; n >= 0; n--) {
     const response = await page.request.patch(`/api/fitness/days/${day(n)}`, {
-      data: { steps: 5000 + ((n * 1373) % 8000), waterMl: 1000 + ((n * 250) % 1500), weightKg: 80 - n * 0.04 },
+      data: { waterMl: 1000 + ((n * 250) % 1500), weightKg: 80 - n * 0.04 },
     });
     expect(response.ok()).toBe(true);
   }
   // Today: the water's goal met (its card green), and up on yesterday's weight
-  // (body weight folded to a line, green, with the change in red).
+  // (body weight folded to a line, green, with the change).
   await page.request.patch(`/api/fitness/days/${day(0)}`, { data: { waterMl: 2000, weightKg: 80.5 } });
   await post("/supplements", { name: "Creatine" });
   await post("/supplements", { name: "Vitamin D" });
@@ -581,7 +611,29 @@ test("Fitness: every view and dialog, each closed with Back @smoke", async ({ pa
   await bench.getByLabel("Set 1 weight in kg").fill("72.5");
   await bench.getByRole("button", { name: "Set 1 done" }).click();
   await expect(workout.getByText("A personal record", { exact: true })).toBeVisible();
-  await checkView(page, "workout");
+  await expect(workout.getByRole("timer")).toBeVisible();
+  await checkView(page, "workout, resting");
+  await workout.getByRole("button", { name: "Skip" }).click();
+  // With nothing to count yet, a tick asks for it.
+  await workout.getByLabel("Add an exercise").fill("Plank");
+  await workout.getByLabel("Counted in").selectOption("Time");
+  await workout.getByRole("button", { name: "Add", exact: true }).click();
+  await workout.getByRole("region", { name: "Plank" }).getByRole("button", { name: "Set 1 done" }).click();
+  await expect(workout.getByText("Enter how many seconds it lasted, then tick it.")).toBeVisible();
+  await checkView(page, "workout, a set asked for its time");
+  await workout.getByRole("button", { name: "Rest timer: 1:30" }).click();
+  const rest = page.getByRole("dialog", { name: "Rest timer" });
+  await checkView(page, "rest timer");
+  await page.goBack();
+  await expect(rest).toBeHidden();
+  await workout.getByRole("button", { name: "Edit Plank" }).click();
+  const exercise = page.getByRole("dialog", { name: "Edit exercise" });
+  await exercise.getByLabel("Name").fill("Dips");
+  await exercise.getByRole("button", { name: "Save" }).click();
+  await expect(exercise.getByRole("button", { name: "Put them together" })).toBeVisible();
+  await checkView(page, "edit exercise, joining another");
+  await page.goBack();
+  await expect(exercise).toBeHidden();
   await workout.getByRole("button", { name: "Remove Dips" }).click();
   await expect(workout.getByText("Dips removed.")).toBeVisible();
   await workout.getByRole("button", { name: "Undo" }).focus();
@@ -589,6 +641,7 @@ test("Fitness: every view and dialog, each closed with Back @smoke", async ({ pa
   await workout.getByRole("button", { name: "Undo" }).click();
   await page.goBack();
   await expect(workout).toBeHidden();
+  await expect(page.getByRole("button", { name: /^Continue Push day/ })).toBeVisible();
   await page.getByRole("button", { name: /^Edit Push day/ }).click();
   const edit = page.getByRole("dialog", { name: "Edit routine" });
   await expect(edit.getByLabel("Exercise 3", { exact: true })).toHaveValue("Dips");
@@ -611,7 +664,7 @@ test("Fitness: every view and dialog, each closed with Back @smoke", async ({ pa
   await expect(page.getByRole("heading", { name: "Personal records" })).toBeVisible();
   await page.getByText("Show as a table").first().click();
   // A chart's point, shown from the keyboard.
-  await page.getByRole("group", { name: /^Bench press, heaviest set each day/ }).focus();
+  await page.getByRole("group", { name: /^Bench press, 1-rep max each day/ }).focus();
   await checkView(page, "Progress, filled");
   await goBackTo(page, "Workouts");
   await goBackTo(page, "Today");
@@ -635,7 +688,6 @@ test("a load that fails says so, and Retry loads it again", async ({ page, isMob
   };
 
   await signUp(page, newUser(), "/signup?next=/calendar");
-  await page.getByRole("button", { name: "Create a group" }).click();
   await expect(viewHeading(page)).toHaveText("Calendar");
   // Persisted data from before stays shown under the alert (components/common/QueryProvider).
   await failing(

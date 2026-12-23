@@ -64,18 +64,21 @@ describe("the APIs' schemas", () => {
     });
     expect(message(moveInput.safeParse({ beforeId: "first" }))).toBe("Invalid position.");
     expect(message(moveInput.safeParse({ listId: 7 }))).toBe("List not found.");
-    expect(message(recommendInput.safeParse({ friendId: "ana", type: "tv", tmdbId: 1 }))).toBe("Choose a friend.");
-    expect(recommendInput.parse({ friendId: upper, type: "tv", tmdbId: 1 }).friendId).toBe(event.assigneeIds[0]);
+    expect(message(recommendInput.safeParse({ friendIds: ["ana"], type: "tv", tmdbId: 1 }))).toBe("Choose a friend.");
+    expect(recommendInput.parse({ friendIds: [upper, upper], type: "tv", tmdbId: 1 })).toMatchObject({
+      friendIds: [event.assigneeIds[0]],
+      note: null,
+    });
   });
 
   test("an invite code is read in any case and with spaces around it", () => {
-    expect(joinInput.parse({ code: " abcd2345 " })).toEqual({ code: "ABCD2345" });
+    expect(joinInput.parse({ code: " abcd2345 " })).toEqual({ code: "ABCD2345", bring: false });
     expect(joinInput.safeParse({ code: "ABCD1234" }).success).toBe(false);
   });
 
   test("an invite code is read as shown (two groups), with dashes, or as the whole link (Postel's law)", () => {
     for (const typed of ["ABCD 2345", "abcd-2345", " AB CD 23 45 ", "https://diogomota.com/join/abcd2345"]) {
-      expect(joinInput.parse({ code: typed })).toEqual({ code: "ABCD2345" });
+      expect(joinInput.parse({ code: typed })).toEqual({ code: "ABCD2345", bring: false });
     }
     expect(inviteCodeOf("https://diogomota.com/join/ABCD2345?from=share#top")).toBe("ABCD2345");
     // Generous, not careless: what isn't a code still isn't one.

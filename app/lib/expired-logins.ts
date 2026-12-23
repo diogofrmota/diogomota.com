@@ -1,6 +1,8 @@
 import "server-only";
 import { deleteOldActivity } from "./activity";
+import { emptyOldBins } from "./recipes";
 import { query } from "./db";
+import { forgetDeletedLists } from "./tasks";
 import { testHooksEnabled } from "./test-hooks";
 
 const hour = 60 * 60_000;
@@ -17,12 +19,14 @@ export async function deleteExpiredLogins(): Promise<number> {
 
 const globalForLogins = globalThis as typeof globalThis & { expiredLogins?: ReturnType<typeof setInterval> };
 
-/** Does so every hour, and deletes the activity that is too old (lib/activity.ts), from a minute after the server starts (instrumentation.ts). Not while the e2e tests run. */
+/** Does so every hour, deletes the activity that is too old (lib/activity.ts), the recipes past their time in the bin (lib/recipes.ts) and the task lists nobody put back (lib/tasks.ts), from a minute after the server starts (instrumentation.ts). Not while the e2e tests run. */
 export function startDeletingExpiredLogins() {
   if (globalForLogins.expiredLogins || testHooksEnabled()) return;
   const look = () => {
     deleteExpiredLogins().catch((error) => console.error("Deleting the expired logins failed", error));
     deleteOldActivity().catch((error) => console.error("Deleting the old activity failed", error));
+    emptyOldBins().catch((error) => console.error("Emptying the recipes' bins failed", error));
+    forgetDeletedLists().catch((error) => console.error("Deleting the deleted task lists failed", error));
   };
   globalForLogins.expiredLogins = setInterval(look, hour);
   globalForLogins.expiredLogins.unref();

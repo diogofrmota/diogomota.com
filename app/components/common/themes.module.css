@@ -7,27 +7,37 @@
    background, so overscroll doesn't show another color, and its scrollbars.
    data-theme-preview is for a sample of a theme inside the page (ThemePicker).
 
+   Automatic is Light, and Dark when the device is set to dark: both rules name
+   it, so a page is in the right colors as it is first drawn.
+
    Every theme passes WCAG AA for the pairs the apps use: --text and --muted on
    --bg, --surface and --hover; --accent on --bg, --surface and --accent-soft;
    --bg on --accent, --danger and --success (buttons); --danger on --bg and
    --surface; --text on the spaces' colors mixed into --surface (Calendar): 4.5:1.
+   --border is for lines that only divide or decorate. What shows where a field
+   is, or a switch that is off, is --control-border: 3:1 on --bg, --surface,
+   --hover and --accent-soft, and under a switch's white knob
+   (test/themes.test.ts computes them all). Fields and switches get it as their
+   --border from the shell (AppShell.module.css).
 
    No rule for .theme alone: in a list with the html selector, it can be
    compiled into one :is(), as specific as html:has(...), which would win over
    every theme's rule. */
 
 /* Light (id minimal-neutrals): shadow black and slate gray on warm gray and
-   light gray-blue, with slate blue. New accounts' theme, and the one logged out
-   (lib/themes.ts, defaultTheme). */
+   light gray-blue, with slate blue. Automatic's too, unless the device is dark. */
 .theme[data-theme="minimal-neutrals"],
+.theme[data-theme="automatic"],
 .theme[data-theme-preview="minimal-neutrals"],
-:global(html):has(.theme[data-theme="minimal-neutrals"]) {
+:global(html):has(.theme[data-theme="minimal-neutrals"]),
+:global(html):has(.theme[data-theme="automatic"]) {
   --bg: #e6e6e6;
   --surface: #f4f4f4;
   --hover: #dadbe3;
   --text: #101014;
   --muted: #4e4e58;
   --border: #c9cad4;
+  --control-border: #747682;
   --accent: #30507a;
   --accent-soft: #d5dce8;
   --danger: #a3262a;
@@ -46,11 +56,31 @@
   --text: #ececee;
   --muted: #a4a6ad;
   --border: #3c3d43;
+  --control-border: #85878f;
   --accent: #a9c8ee;
   --accent-soft: #2e3744;
   --danger: #ff8f8f;
   --success: #86cf9c;
   color-scheme: dark;
+}
+
+/* The same as Dark's: change both together (test/themes.test.ts compares them). */
+@media (prefers-color-scheme: dark) {
+  .theme[data-theme="automatic"],
+  :global(html):has(.theme[data-theme="automatic"]) {
+    --bg: #1f2023;
+    --surface: #28292d;
+    --hover: #333439;
+    --text: #ececee;
+    --muted: #a4a6ad;
+    --border: #3c3d43;
+    --control-border: #85878f;
+    --accent: #a9c8ee;
+    --accent-soft: #2e3744;
+    --danger: #ff8f8f;
+    --success: #86cf9c;
+    color-scheme: dark;
+  }
 }
 
 :global(html):has(.theme[data-theme]) {

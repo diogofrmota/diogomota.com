@@ -90,17 +90,24 @@ describe("the activity feed", () => {
     expect(groupActivity(items).map((line) => line.map((item) => item.id))).toEqual([["a", "b", "c"], ["d"], ["e"]]);
   });
 
-  test("not across more than an hour, and never for Shows' titles", () => {
+  test("not across more than an hour; in Trackers, past what came between", () => {
     const items = [task("a", "diogo", "2026-11-14T12:00:00Z"), task("b", "diogo", "2026-11-14T10:00:00Z")];
     expect(groupActivity(items)).toHaveLength(2);
-    const watching = (id: string): ActivityItem => ({
+    const did = (id: string, kind: "watching" | "planned", at: string, by = "diogo"): ActivityItem => ({
       id,
-      kind: "watching",
+      kind,
       data: {},
-      createdAt: "2026-11-14T10:00:00Z",
-      person: person("diogo"),
+      createdAt: `2026-11-14T${at}:00Z`,
+      person: person(by),
       title: null,
     });
-    expect(groupActivity([watching("x"), watching("y")])).toHaveLength(2);
+    const feed = [
+      did("a", "watching", "12:00"),
+      did("b", "planned", "11:58"),
+      did("c", "watching", "11:57", "rita"),
+      did("d", "watching", "11:50"),
+      did("e", "watching", "10:30"),
+    ];
+    expect(groupActivity(feed).map((line) => line.map((item) => item.id).join(""))).toEqual(["ad", "b", "c", "e"]);
   });
 });

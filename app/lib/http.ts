@@ -1,12 +1,15 @@
 import "server-only";
 import { z } from "./zod";
 import { getSession, type SessionUser } from "@/auth";
+import { groupHeader, userHeader } from "./api-request";
 
 /** A refused request: the message the API answers with, and its HTTP status. */
 export class HttpError extends Error {
   constructor(
     message: string,
     public status = 400,
+    /** For a 429: in how many seconds to try again. */
+    public retryAfter?: number,
   ) {
     super(message);
   }
@@ -47,6 +50,8 @@ type RouteContext = { params: Promise<Record<string, string | string[] | undefin
 
 export type ApiContext<Body> = {
   user: SessionUser;
+  /** The user in the group the page shows (groupHeader), for Planner's data (lib/groups.ts, Who). */
+  who: { id: string; group: string | null };
   body: Body;
   /** The route's dynamic segments, e.g. { id } for /api/planner/events/[id]. */
   params: Record<string, string>;
@@ -67,7 +72,7 @@ export function apiRoute<Schema extends z.ZodType = z.ZodType<Record<string, nev
     label: string;
     body?: Schema;
     status?: number;
-    limit?: (userId: string) => boolean;
+    limit?: ((userId: string) => boolean) & { retryAfter: (userId: string) => number };
     mapError?: (error: unknown) => Response | undefined;
   },
   handler: (context: ApiContext<z.output<Schema>>) => Promise<unknown>,
@@ -75,12 +80,19 @@ export function apiRoute<Schema extends z.ZodType = z.ZodType<Record<string, nev
   return async (request: Request, context: RouteContext): Promise<Response> => {
     const headers = { "Cache-Control": "no-store" };
     const session = await getSession();
-    if (!session) return Response.json({ error: "Please log in again." }, { status: 401, headers });
+    // A change that waited on a page of someone who was logged in here before is theirs, not this user's.
+    const from = request.headers.get(userHeader);
+    if (!session || (from && from !== session.user.id))
+      return Response.json({ error: "Please log in again." }, { status: 401, headers });
     try {
       if (request.method !== "GET" && !fromThisSite(request))
         throw new HttpError("Request must come from this site.", 403);
       if (options.limit && !options.limit(session.user.id))
-        throw new HttpError("Too many requests. Wait a minute and try again.", 429);
+        throw new HttpError(
+          "Too many requests. Wait a minute and try again.",
+          429,
+          options.limit.retryAfter(session.user.id),
+        );
       let body: unknown = {};
       if (options.body) {
         const raw = request.method === "GET" || request.method === "DELETE" ? {} : await jsonBody(request);
@@ -97,6 +109,7 @@ export function apiRoute<Schema extends z.ZodType = z.ZodType<Record<string, nev
       for (const text of [...Object.values(params), ...searchParams.values()]) refuseNul(text);
       const data = await handler({
         user: session.user,
+        who: { id: session.user.id, group: request.headers.get(groupHeader) },
         body: body as z.output<Schema>,
         params,
         request,
@@ -105,7 +118,15 @@ export function apiRoute<Schema extends z.ZodType = z.ZodType<Record<string, nev
       if (data instanceof Response) return data;
       return Response.json({ data: data ?? null }, { status: options.status ?? 200, headers });
     } catch (error) {
-      if (error instanceof HttpError) return Response.json({ error: error.message }, { status: error.status, headers });
+      if (error instanceof HttpError)
+        return Response.json(
+          { error: error.message },
+          {
+            status: error.status,
+            // A change made offline waits that long, and is then sent (lib/offline-retry.ts).
+            headers: { ...headers, ...(error.retryAfter && { "Retry-After": String(error.retryAfter) }) },
+          },
+        );
       const mapped = options.mapError?.(error);
       if (mapped) return mapped;
       console.error(`${options.label} failed`, error);

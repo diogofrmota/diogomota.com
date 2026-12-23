@@ -4,10 +4,16 @@
 // message is what the API answers when a field is wrong.
 
 import { z } from "./zod";
-import { maxPages, shelves, type BookInput } from "./book-types";
-import { fitnessLimits } from "./fitness-types";
-import { defaultServings, normalizeSourceUrl, normalizeTags, recipeLimits } from "./recipe-types";
-import { repeats } from "./task-types";
+import { safeLink } from "./linkify";
+import { isZone } from "./time-zones";
+import { maxPages, shelves, type SentBook } from "./book-types";
+import { calendarColors, calendarZone } from "./calendar";
+import { exerciseKinds, fitnessLimits, todayCards } from "./fitness-types";
+import { normalizeSourceUrl, normalizeTags, recipeLimits } from "./recipe-types";
+import { reminderChoices } from "./notification-types";
+import { groupNameMax } from "./group-types";
+import { importBatch, recommendNoteMax } from "./social-types";
+import { everyMax, repeats } from "./task-types";
 
 const uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -50,14 +56,14 @@ const wholeNumber = (min: number, max: number, message: string) =>
 
 /**
  * Moving a list or a task before another one, or to the end (null); a task to
- * the end of another list of the space with `listId`.
+ * the end of another list of the group with `listId`.
  */
 export const moveInput = z.object({
   beforeId: uuidWith("Invalid position.").nullable().default(null),
   listId: uuidWith("List not found.").optional(),
 });
 
-// --- Planner: spaces ----------------------------------------------------------
+// --- Planner: groups ----------------------------------------------------------
 
 /**
  * An invite code as it was typed or pasted, read generously (Postel's law):
@@ -75,15 +81,63 @@ export const joinInput = z.object({
     .string({ error: "Invalid invite code. Check the code and try again." })
     .transform(inviteCodeOf)
     .pipe(z.string().regex(/^[A-HJ-NP-Z2-9]{8}$/, { error: "Invalid invite code. Check the code and try again." })),
+  /** Bringing along what is in the group they are alone in, which then closes. */
+  bring: z.boolean().default(false),
+});
+
+const groupNameMessage = `A group's name has up to ${groupNameMax} characters.`;
+/** A group's name, its spaces tidied; empty or null: none (it is called by its people). */
+export const groupInput = z.object({
+  name: z
+    .string({ error: groupNameMessage })
+    .transform((name) => name.trim().replace(/\s+/g, " "))
+    .pipe(z.string().max(groupNameMax, { error: groupNameMessage }))
+    .nullable()
+    .default(null)
+    .transform((name) => name || null),
+});
+
+/** What the user wants to be told (lib/notification-types.ts). */
+export const notificationSettings = z.object({
+  reminderMinutes: z
+    .number({ error: "Choose when to be reminded." })
+    .refine((minutes) => reminderChoices.some((choice) => choice.minutes === minutes), {
+      error: "Choose when to be reminded.",
+    })
+    .nullable(),
+  tasks: z.boolean(),
+  changes: z.boolean(),
+});
+export const seenInput = z.object({
+  until: z.string({ error: "Invalid date." }).refine(isInstant, { error: "Invalid date." }),
+});
+/** A browser's push subscription (PushSubscription.toJSON). */
+export const pushDevice = z.object({
+  endpoint: z.string().max(2000),
+  keys: z.object({ p256dh: z.string().min(1).max(200), auth: z.string().min(1).max(100) }),
 });
 
 // --- Planner: calendar --------------------------------------------------------
 
-const instant = z.string().refine(isInstant);
+export const instant = z.string().refine(isInstant);
+
+const repeatMessage = "Choose how often it repeats.";
+/** How an event repeats (lib/event-repeats.ts): the days it doesn't say are its first date's. */
+const eventRepeat = z.object({
+  every: wholeNumber(1, 99, "Repeat every 1 to 99 days, weeks, months or years."),
+  unit: z.enum(["day", "week", "month", "year"], { error: repeatMessage }),
+  weekdays: z
+    .array(wholeNumber(0, 6, repeatMessage))
+    .max(7)
+    .default([]),
+  monthDay: wholeNumber(1, 31, repeatMessage).nullable().default(null),
+  until: z.string().refine(isDate, { error: "Enter the last day as a date." }).nullable().default(null),
+});
 
 /**
  * An event, created or replaced: who it's for is the whole group, or one or
- * more members (assigneeIds), checked against the space by lib/events.ts.
+ * more members (assigneeIds), checked against the group by lib/events.ts. What is
+ * optional is what a page from an older release doesn't send: it stays as it is.
  */
 export const eventInput = z
   .object({
@@ -96,6 +150,28 @@ export const eventInput = z
       .array(uuid, { error: "Assign the event to current members or the whole group." })
       .max(10)
       .default([]),
+    place: z.string().trim().max(200, { error: "The place has up to 200 characters." }).optional(),
+    link: z
+      .string()
+      .trim()
+      .max(2000, { error: "That link is too long." })
+      .nullable()
+      .transform((link) => link || null)
+      .refine((link) => !link || !!safeLink(link), { error: "That isn't a link to a site. It starts with https://." })
+      .transform((link) => link && safeLink(link))
+      // Longer than it was typed, with its accents written as an address has them.
+      .refine((link) => !link || link.length <= 2000, { error: "That link is too long." })
+      .optional(),
+    notes: z.string().trim().max(5000, { error: "The notes have up to 5000 characters." }).optional(),
+    timeZone: z
+      .string()
+      .max(64)
+      // By its name: "+01:00" is one to Intl too, but not to calendar files.
+      .refine((zone) => /^[a-z]/i.test(zone) && isZone(zone), { error: "Choose a time zone from the list." })
+      .nullable()
+      .transform((zone) => (zone === calendarZone ? null : zone))
+      .optional(),
+    repeat: eventRepeat.nullable().optional(),
   })
   .refine((event) => Date.parse(event.endsAt) > Date.parse(event.startsAt), {
     error: "Provide valid UTC times, with the end after the start.",
@@ -103,7 +179,40 @@ export const eventInput = z
   .refine((event) => (event.isGroup ? event.assigneeIds.length === 0 : event.assigneeIds.length > 0), {
     error: "Assign the event to current members or the whole group.",
   });
-export type EventInput = z.input<typeof eventInput>;
+
+const calendarName = z
+  .string({ error: "Give it a name of up to 60 characters." })
+  .transform((name) => name.trim().replace(/\s+/g, " "))
+  .pipe(z.string().max(60, { error: "Give it a name of up to 60 characters." }));
+const calendarColor = z.enum(
+  calendarColors.map((color) => color.hex),
+  { error: "Choose one of the colors." },
+);
+const calendarLinkMessage = "Paste the calendar's whole link: it starts with https:// or webcal://.";
+/**
+ * A calendar to follow by its link: https, which webcal:// and http:// ones are
+ * asked for as too. Without a name, its own; without a color, one not used yet.
+ */
+export const calendarLink = z.object({
+  url: z
+    .string({ error: calendarLinkMessage })
+    .trim()
+    .max(2000, { error: "That link is too long." })
+    .transform((text) => text.replace(/^(webcals?|http):\/\//i, "https://"))
+    .refine((text) => /^https:\/\//i.test(text) && URL.canParse(text), { error: calendarLinkMessage })
+    .transform((text) => {
+      const url = new URL(text);
+      url.hash = "";
+      return url.href;
+    })
+    .refine((url) => url.length <= 2000, { error: "That link is too long." }),
+  name: calendarName.nullish().transform((name) => name || null),
+  color: calendarColor.nullish().transform((color) => color ?? null),
+});
+export const calendarChange = z.object({
+  name: calendarName.refine((name) => name.length > 0, { error: "Give it a name of up to 60 characters." }),
+  color: calendarColor,
+});
 
 /** The events between two instants (a calendar's visible period, give or take). */
 export const eventRange = z
@@ -112,6 +221,13 @@ export const eventRange = z
   .refine((range) => Date.parse(range.to) - Date.parse(range.from) <= 400 * 86_400_000, {
     error: "Ask for at most 400 days at a time.",
   });
+
+/** What to look for in the calendar: every word of it, in an event's title, place or notes. */
+export const eventSearch = z
+  .string({ error: "Write what to look for." })
+  .trim()
+  .min(2, { error: "Write at least 2 letters." })
+  .max(100, { error: "Look for up to 100 characters." });
 
 /** The agenda's events: the first `limit` that haven't ended by `from` (the start of its first day). */
 export const upcomingEvents = z.object({
@@ -127,6 +243,7 @@ export const upcomingEvents = z.object({
 
 export const listInput = z.object({ id: uuid.optional(), name: title(80, "a list name") });
 export const listRename = z.object({ name: title(80, "a list name") });
+export const listRestore = z.object({ beforeId: uuidWith("Invalid position.").nullable().default(null) });
 
 const taskFields = {
   title: title(200, "a task title"),
@@ -145,6 +262,14 @@ const taskFields = {
     .optional(),
   isComplete: z.boolean({ error: "isComplete must be true or false." }),
   repeat: z.enum(repeats, { error: "Repeat it daily, weekly, monthly or yearly, or not at all." }).nullable(),
+  /** More than `repeat` says (lib/task-types.ts, RepeatRule). */
+  repeatRule: z
+    .object(
+      { every: z.number().int().min(1).max(everyMax), weekdays: z.array(z.number().int().min(0).max(6)).max(7) },
+      { error: `Repeat it every 1 to ${everyMax} days, weeks, months or years.` },
+    )
+    .nullable()
+    .optional(),
 };
 
 /** A new task: only its title is needed. */
@@ -157,10 +282,20 @@ export const taskCreate = z.object({
   assigneeIds: taskFields.assigneeIds,
   isComplete: taskFields.isComplete.default(false),
   repeat: taskFields.repeat.default(null),
+  repeatRule: taskFields.repeatRule,
+  /** Before the list's other tasks; at its end without it, as an older release's and a recipe's ingredients go. */
+  top: z.boolean().optional(),
 });
 
 /** A change to a task: any of its fields. */
-export const taskPatch = z.object({ ...taskFields, expectedDueDate: taskFields.dueDate }).partial();
+export const taskPatch = z
+  .object({
+    ...taskFields,
+    expectedDueDate: taskFields.dueDate,
+    tickedAt: z.string().refine(isInstant, { error: "Say when it was ticked off." }),
+    movedFrom: taskFields.dueDate,
+  })
+  .partial();
 
 // --- Shows -------------------------------------------------------------------
 
@@ -175,13 +310,26 @@ export const libraryAdd = z.object({
   status: z.enum(["planned", "watching", "completed"], { error: "Add it as Watching, Planned or Completed." }),
 });
 
+const thumb = z.union([z.literal(1), z.literal(-1)], { error: "Choose a thumbs up or down, or neither." }).nullable();
+const hiddenFromFriends = z.boolean({ error: "Hide it from friends or not." });
+
+const watchedDay = z.string({ error: "Choose a day." }).refine(isDate, { error: "Choose a day." });
+
 /**
  * A change to a library entry. Unknown fields (a rating, from before ratings
  * went) are ignored; progress is checked against the show's seasons by lib/shows.ts.
  */
 export const libraryPatch = z.object({
-  status: z.enum(["watching", "planned", "completed"], { error: "Choose Watching, Planned or Completed." }).optional(),
+  status: z
+    .enum(["watching", "planned", "completed", "stopped"], { error: "Choose Watching, Planned, Completed or Stopped." })
+    .optional(),
+  /** The day it was finished, for a completed one; null: not known. */
+  finishedOn: watchedDay.nullable().optional(),
+  /** With a progress: the day that episode was watched. */
+  watchedOn: watchedDay.optional(),
   isFavourite: z.boolean({ error: "Mark it as a favourite or not." }).optional(),
+  thumb: thumb.optional(),
+  hidden: hiddenFromFriends.optional(),
   currentSeason: z.unknown().optional(),
   currentEpisode: z.unknown().optional(),
 });
@@ -189,15 +337,86 @@ export const libraryPatch = z.object({
 // Checked in sendFriendRequest (lib/friends.ts), which says "Enter a username." for none.
 export const friendRequest = z.object({ username: z.unknown().optional() });
 
-/** Recommending a title to a friend. */
-export const recommendInput = z.object({
-  friendId: uuidWith("Choose a friend."),
-  type: mediaTypeSchema,
-  tmdbId,
+/** Blocking someone, by their exact username. */
+export const blockInput = friendRequest;
+
+const recommendTo = {
+  friendIds: z
+    .array(uuidWith("Choose a friend."), { error: "Choose who to send it to." })
+    .min(1, { error: "Choose who to send it to." })
+    .max(50, { error: "Send it to at most 50 friends at a time." })
+    .transform((ids) => [...new Set(ids)]),
+  note: z
+    .string({ error: `A note has up to ${recommendNoteMax} characters.` })
+    .transform((text) => text.trim().replace(/\s+/g, " "))
+    .pipe(z.string().max(recommendNoteMax, { error: `A note has up to ${recommendNoteMax} characters.` }))
+    .nullable()
+    .default(null)
+    .transform((text) => text || null),
+};
+
+/** Recommending a movie, a TV show or a book of Open Library to some friends. */
+export const recommendInput = z.discriminatedUnion("type", [
+  z.object({ ...recommendTo, type: mediaTypeSchema, tmdbId }),
+  z.object({
+    ...recommendTo,
+    type: z.literal("book"),
+    catalogId: z.string().regex(/^OL\d{1,20}W$/),
+    title: z.string().trim().min(1).max(300),
+    author: z.string().trim().max(500).default(""),
+    coverId: z.number().int().positive().max(2147483647).nullable().default(null),
+  }),
+]);
+export type RecommendInput = z.input<typeof recommendInput>;
+
+/** Discover showed the recommendations of TV shows, movies or books the user was sent. */
+export const recommendationsSeenInput = z.object({
+  type: z.enum(["tv", "movie", "book"], { error: "Choose TV shows, movies or books." }),
 });
 
-/** Discover showed the recommendations of TV shows or movies the user was sent. */
-export const recommendationsSeenInput = z.object({ type: mediaTypeSchema });
+const importDate = z.string().refine(isDate).nullable().default(null);
+/** Titles of an imported file, to look up on TMDB. */
+export const importLookup = z.object({
+  titles: z
+    .array(
+      z.object({
+        type: mediaTypeSchema,
+        title: z.string().trim().min(1).max(300),
+        year: z.number().int().min(1800).max(2200).nullable().default(null),
+      }),
+    )
+    .min(1)
+    .max(importBatch),
+});
+/** The ones to add, with what the file says of each. */
+export const importSave = z.object({
+  titles: z
+    .array(
+      z.object({
+        type: mediaTypeSchema,
+        tmdbId,
+        status: z.enum(["planned", "watching", "completed"]),
+        /** The last episode watched, for a TV show. */
+        season: z.number().int().min(1).max(1000).nullable().default(null),
+        episode: z.number().int().min(1).max(10_000).nullable().default(null),
+        /** The day it was finished, and the day it was added there. */
+        finishedOn: importDate,
+        addedOn: importDate,
+        thumb: thumb.default(null),
+        isFavourite: z.boolean().default(false),
+      }),
+    )
+    .min(1)
+    .max(importBatch),
+});
+
+// --- Books, as friends see them -----------------------------------------------
+
+/** The user's thumb on a book, and whether friends see it. */
+export const bookForFriends = z
+  .object({ thumb, hidden: hiddenFromFriends })
+  .partial()
+  .refine((change) => change.thumb !== undefined || change.hidden !== undefined, { error: "Nothing to change." });
 
 // --- Books ------------------------------------------------------------------
 
@@ -214,12 +433,17 @@ export const bookInput = z
     coverId: z.number().int().positive().max(2147483647).nullable().default(null),
     totalPages: z.number().int().min(1).max(maxPages).nullable().default(null),
     pagesRead: z.number().int().min(0).max(maxPages).default(0),
+    // Left out by a page or a change from before they were there: they stay as they are (lib/books.ts).
+    percentRead: z.number().int().min(0).max(100).nullable().optional(),
     shelf: z.enum(shelves).default("want-to-read"),
+    finishedOn: z.string().refine(isDate, { error: "Enter a valid finish date, or none." }).nullable().optional(),
   })
   .superRefine((book, ctx) => {
     if (book.totalPages !== null && book.pagesRead > book.totalPages)
       ctx.addIssue({ code: "custom", path: ["pagesRead"], message: "Pages read cannot exceed the book's page count." });
-  }) satisfies z.ZodType<BookInput>;
+  }) satisfies z.ZodType<SentBook>;
+/** A new one: with the id it was given in the browser, so one sent twice is there once. */
+export const bookCreate = bookInput.and(z.object({ id: uuid.optional() }));
 
 // --- Recipes -----------------------------------------------------------------
 
@@ -259,54 +483,32 @@ const recipeFields = {
         .array(z.string().max(recipeLimits.tag, { error: `Keep each tag to ${recipeLimits.tag} characters.` }))
         .max(recipeLimits.tags, { error: `A recipe can have up to ${recipeLimits.tags} tags.` }),
     ),
-  isFavourite: z.boolean({ error: "Mark it as a favourite or not." }),
 };
 
-/** A new recipe: only its title is needed. */
+/** A new recipe: its title and how many it serves (never guessed: its amounts are scaled by it). */
 export const recipeCreate = z.object({
   id: uuid.optional(),
   title: recipeFields.title,
-  servings: recipeFields.servings.default(defaultServings),
+  servings: recipeFields.servings,
   ingredients: recipeFields.ingredients.default([]),
   steps: recipeFields.steps.default([]),
   notes: recipeFields.notes.default(""),
   sourceUrl: recipeFields.sourceUrl.default(null),
   tags: recipeFields.tags.default([]),
-  isFavourite: recipeFields.isFavourite.default(false),
 });
 
-/** A change to a recipe: any of its fields. */
-export const recipePatch = z.object(recipeFields).partial();
-
-const shoppingText = title(recipeLimits.shoppingText, "an item");
-
-/** Lines added to the end of the shopping list, typed or from a recipe's ingredients. */
-export const shoppingAdd = z.object({
-  items: z
-    .array(
-      z.object({
-        id: uuid.optional(),
-        text: shoppingText,
-        recipeId: uuid.nullable().default(null),
-      }),
-      { error: "Send the items to add." },
-    )
-    .min(1, { error: "Add at least one item." })
-    .max(recipeLimits.ingredients, { error: `Add up to ${recipeLimits.ingredients} items at a time.` }),
-});
-
-/** A change to a line of the shopping list: its text, or ticked off (or not). */
-export const shoppingPatch = z.object({
-  text: shoppingText.optional(),
-  isChecked: z.boolean({ error: "Tick it off or not." }).optional(),
-});
-
-/** Lines taken off the shopping list (Clear ticked, or one deleted). */
-export const shoppingRemove = z.object({
-  ids: z
-    .array(uuid, { error: "Send the items to remove." })
-    .min(1, { error: "Choose an item to remove." })
-    .max(recipeLimits.shoppingItems, { error: "Too many items at once." }),
+/**
+ * A change to a recipe: any of its fields. `was` is what they were as it was made, so
+ * what someone else changed meanwhile isn't lost (lib/recipe-merge.ts).
+ */
+export const recipePatch = z.object({ ...recipeFields, was: z.object(recipeFields).partial() }).partial();
+/** The page to read a recipe from. */
+export const recipeImport = z.object({
+  url: z
+    .string({ error: "Enter a link to a recipe." })
+    .max(recipeLimits.sourceUrl, { error: "That link is too long." })
+    .transform((url) => normalizeSourceUrl(url))
+    .refine((url) => typeof url === "string", { error: "Enter a link to a recipe, like https://example.com/recipe." }),
 });
 
 // --- Fitness -------------------------------------------------------------------
@@ -318,11 +520,15 @@ const fitnessNotes = z
   .string({ error: "Notes must be at most 2,000 characters." })
   .max(fitnessLimits.notes, { error: "Notes must be at most 2,000 characters." });
 const exerciseName = title(fitnessLimits.name, "an exercise's name");
+const exerciseKind = z.enum(exerciseKinds, { error: "Choose how the exercise is counted." });
+const setSeconds = (min: number) => wholeNumber(min, fitnessLimits.setSeconds, "Enter a time up to 10 hours.");
 
 const routineExercise = z.object({
   name: exerciseName,
   sets: wholeNumber(1, fitnessLimits.targetSets, `Enter from 1 to ${fitnessLimits.targetSets} sets.`),
   reps: wholeNumber(1, fitnessLimits.targetReps, `Enter from 1 to ${fitnessLimits.targetReps} reps.`),
+  kind: exerciseKind.optional(),
+  seconds: setSeconds(1).optional(),
 });
 
 const routineFields = {
@@ -353,6 +559,7 @@ const workoutSet = z.object({
     .max(fitnessLimits.weightKg, { error: `Enter a weight from 0 to ${fitnessLimits.weightKg} kg.` })
     .transform((kg) => Math.round(kg * 100) / 100)
     .nullable(),
+  seconds: setSeconds(0).nullable().optional(),
   done: z.boolean({ error: "Mark the set done or not." }),
 });
 
@@ -362,7 +569,11 @@ const workoutExercise = z.object({
   sets: z
     .array(workoutSet, { error: "Send the exercise's sets." })
     .max(fitnessLimits.sets, { error: `An exercise can have up to ${fitnessLimits.sets} sets.` }),
+  kind: exerciseKind.optional(),
 });
+
+/** A change to an exercise wherever it is written: its name, and how it is counted. */
+export const exerciseChange = z.object({ from: exerciseName, to: exerciseName, kind: exerciseKind.optional() });
 
 const workoutFields = {
   date: fitnessDate,
@@ -414,7 +625,10 @@ export const supplementCreate = z.object({
   name: title(fitnessLimits.supplementName, "a name"),
 });
 
-/** A change to a day of the log: any of its fields; null clears the steps or the weight. */
+/**
+ * A change to a day of the log: any of its fields; null clears the weight. Steps
+ * aren't asked for any more, but a change made before may still be waiting to be sent.
+ */
 export const dayPatch = z.object({
   steps: wholeNumber(0, fitnessLimits.steps, `Enter from 0 to ${fitnessLimits.steps.toLocaleString("en")} steps.`)
     .nullable()
@@ -447,7 +661,18 @@ export const healthConsentPatch = z.object({
   allowed: z.boolean({ error: "Say whether they may be kept." }),
 });
 
-/** A change to the daily goals. */
+/** A change to how Fitness is set up: the cards hidden on Today, and the rest timer. */
+export const fitnessSettingsPatch = z
+  .object({
+    hiddenCards: z
+      .array(z.enum(todayCards), { error: "Choose the cards to hide." })
+      .transform((cards) => [...new Set(cards)]),
+    restSeconds: wholeNumber(0, fitnessLimits.restSeconds, "Enter a rest of up to an hour."),
+    restSound: z.boolean({ error: "Turn the sound on or off." }),
+  })
+  .partial();
+
+/** A change to the daily goals (steps: from a version that asked for them). */
 export const goalsPatch = z.object({
   waterMl: wholeNumber(
     fitnessLimits.waterGoalMin,

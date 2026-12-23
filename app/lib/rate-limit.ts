@@ -20,7 +20,8 @@ export const booksRequestLimit = rateLimit("books", 120, MINUTE);
 export const bookSearchLimit = rateLimit("book-search", 60, MINUTE);
 
 // Returns a function that records one attempt for `key` and says whether it is
-// within `limit` attempts per `windowMs`; its `forget` starts `key` again.
+// within `limit` attempts per `windowMs`; its `forget` starts `key` again, and
+// its `retryAfter` says in how many seconds `key` can try again.
 function rateLimit(name: string, limit: number, windowMs: number) {
   const attempt = (key: string): boolean => {
     const now = Date.now();
@@ -37,7 +38,11 @@ function rateLimit(name: string, limit: number, windowMs: number) {
     window.count += 1;
     return window.count <= limit;
   };
-  return Object.assign(attempt, { forget: (key: string) => void windows.delete(`${name}:${key}`) });
+  return Object.assign(attempt, {
+    forget: (key: string) => void windows.delete(`${name}:${key}`),
+    retryAfter: (key: string) =>
+      Math.max(1, Math.ceil(((windows.get(`${name}:${key}`)?.resetAt ?? 0) - Date.now()) / 1000)),
+  });
 }
 
 /** Login attempts per client network (clientNetwork). */
@@ -71,11 +76,17 @@ export const resetEmailLimit = rateLimit("reset-email", 3, 60 * MINUTE);
 /** Profile picture uploads, per authenticated user: each one is resized on the server. */
 export const avatarUploadLimit = rateLimit("avatar", 20, 15 * MINUTE);
 /** Short invite code guesses, per authenticated user. */
-export const spaceJoinLimit = rateLimit("space-join", 20, 15 * MINUTE);
+export const groupJoinLimit = rateLimit("group-join", 20, 15 * MINUTE);
+/** Calendars followed by link or checked again, per authenticated user: each reads a file from another site. */
+export const calendarLinkLimit = rateLimit("calendar-link", 20, 15 * MINUTE);
+/** Devices asking for notifications, per authenticated user: each time Planner opens on one that has. */
+export const deviceLimit = rateLimit("push-device", 60, 15 * MINUTE);
 /** Friend requests (that pass validation), per authenticated user: each one says whether a username exists. */
 export const friendRequestLimit = rateLimit("friend-request", 20, 15 * MINUTE);
-/** Username suggestions in Shows' Add a friend (one per pause in typing), per authenticated user. */
-export const userSearchLimit = rateLimit("user-search", 60, MINUTE);
+/** Opening someone's link to add them (/friends/username), and blocking someone, per authenticated user: each says whether a username exists. */
+export const personLookupLimit = rateLimit("person-lookup", 20, 15 * MINUTE);
+/** Batches of an imported file's titles looked up on TMDB or added, per authenticated user: up to 20 titles each. */
+export const importLimit = rateLimit("import", 60, MINUTE);
 /**
  * Shows API requests (each may call TMDB with the site's token), per authenticated
  * user. Discover alone loads up to seven sections per type; TMDB's lists are
@@ -86,6 +97,8 @@ export const showsRequestLimit = rateLimit("shows", 240, MINUTE);
 export const recipesRequestLimit = rateLimit("recipes", 240, MINUTE);
 /** Recipe photo uploads, per authenticated user: each one is made smaller on the server. */
 export const recipePhotoUploadLimit = rateLimit("recipe-photo", 30, 15 * MINUTE);
+/** Recipes imported from a link, per authenticated user: the server fetches each page. */
+export const recipeImportLimit = rateLimit("recipe-import", 20, 10 * MINUTE);
 /** Fitness API requests, per authenticated user: a workout being logged sends a change for each set ticked off. */
 export const fitnessRequestLimit = rateLimit("fitness", 240, MINUTE);
 

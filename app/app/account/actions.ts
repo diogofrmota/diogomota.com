@@ -173,7 +173,7 @@ export async function resendVerification(): Promise<FormState> {
 }
 
 /**
- * Deletes the account, after the password: it leaves its space first (auth.ts,
+ * Deletes the account, after the password: it leaves its groups first (auth.ts,
  * beforeDelete), and everything of theirs goes with it. Then back home,
  * logged out, which says it's done.
  */

@@ -164,6 +164,16 @@ export function DoneIcon() {
   );
 }
 
+/** Stopped, given up on: a square (a stop button) in a circle. */
+export function StoppedIcon() {
+  return (
+    <Icon>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M9.5 9.5h5v5h-5z" />
+    </Icon>
+  );
+}
+
 export function ClockIcon() {
   return (
     <Icon>
@@ -242,6 +252,15 @@ export function TasksIcon() {
   );
 }
 
+/** A bell: what the others changed, and reminders (Planner's notifications). */
+export function BellIcon() {
+  return (
+    <Icon>
+      <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 21h4" />
+    </Icon>
+  );
+}
+
 export function SettingsIcon() {
   return (
     <Icon>
@@ -251,7 +270,7 @@ export function SettingsIcon() {
   );
 }
 
-/** A padlock: what only the two of a group see (Planner's group settings). */
+/** A padlock: what only a group sees (Planner's group settings). */
 export function LockIcon() {
   return (
     <Icon>
@@ -310,6 +329,25 @@ export function RepeatIcon() {
   );
 }
 
+/** A pin on a map: where something is. */
+export function PinIcon() {
+  return (
+    <Icon>
+      <path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z" />
+      <circle cx="12" cy="9.5" r="2.5" />
+    </Icon>
+  );
+}
+
+/** Lines of writing: a note. */
+export function NoteIcon() {
+  return (
+    <Icon>
+      <path d="M4 6.5h16M4 12h16M4 17.5h10" />
+    </Icon>
+  );
+}
+
 /** A copy of something: copying a link. */
 export function CopyIcon() {
   return (
@@ -347,22 +385,11 @@ export function DownloadIcon() {
   );
 }
 
-// Recipes' tabs: Recipes and Shopping list (Favourites is HeartIcon).
-
 /** An open book: a recipe book. */
 export function BookIcon() {
   return (
     <Icon>
       <path d="M12 6.5C10.3 5.2 7.9 4.5 4 4.5v13c3.9 0 6.3.7 8 2 1.7-1.3 4.1-2 8-2v-13c-3.9 0-6.3.7-8 2zM12 6.5v13" />
-    </Icon>
-  );
-}
-
-/** A basket: the shopping list. */
-export function BasketIcon() {
-  return (
-    <Icon>
-      <path d="M3.5 10h17l-1.8 8.4a2 2 0 0 1-2 1.6H7.3a2 2 0 0 1-2-1.6zM8 10l3-5.5M16 10l-3-5.5M9.5 13.5v3M14.5 13.5v3" />
     </Icon>
   );
 }
@@ -403,15 +430,6 @@ export function DropIcon() {
   return (
     <Icon>
       <path d="M12 3.5c3.6 4.3 6 7.5 6 10.6a6 6 0 0 1-12 0c0-3.1 2.4-6.3 6-10.6z" />
-    </Icon>
-  );
-}
-
-/** Two footprints: steps. */
-export function StepsIcon() {
-  return (
-    <Icon>
-      <path d="M8 3c-1.9 0-3.2 2.2-3.2 5 0 2.1.8 3.5 1.1 5h4.2c.3-1.5 1.1-2.9 1.1-5C11.2 5.2 9.9 3 8 3zM5.9 15.5h4.2v1.2a2.1 2.1 0 0 1-4.2 0zM16 6.5c1.9 0 3.2 2.2 3.2 5 0 2.1-.8 3.5-1.1 5h-4.2c-.3-1.5-1.1-2.9-1.1-5 0-2.8 1.3-5 3.2-5zM13.9 19h4.2v1.2a2.1 2.1 0 0 1-4.2 0z" />
     </Icon>
   );
 }
@@ -467,6 +485,30 @@ export function BallIcon() {
     <Icon>
       <circle cx="12" cy="12" r="9.5" />
       <path d="m12 8 3.8 2.8-1.5 4.4H9.7l-1.5-4.4zM12 8V2.5M15.8 10.8l5-1.6M14.3 15.2l3.1 4.3M9.7 15.2l-3.1 4.3M8.2 10.8l-5-1.6" />
+    </Icon>
+  );
+}
+
+export function ThumbUpIcon({ filled = false }: { filled?: boolean }) {
+  return (
+    <Icon filled={filled}>
+      <path d="M7 11v9H4v-9zM7 11l4-8a2.5 2.5 0 0 1 2.5 2.8L13 9h5.2a2 2 0 0 1 2 2.4l-1.4 7a2 2 0 0 1-2 1.6H7" />
+    </Icon>
+  );
+}
+
+export function ThumbDownIcon({ filled = false }: { filled?: boolean }) {
+  return (
+    <Icon filled={filled}>
+      <path d="M17 13V4h3v9zM17 13l-4 8a2.5 2.5 0 0 1-2.5-2.8L11 15H5.8a2 2 0 0 1-2-2.4l1.4-7a2 2 0 0 1 2-1.6H17" />
+    </Icon>
+  );
+}
+
+export function EyeOffIcon() {
+  return (
+    <Icon>
+      <path d="M4 4l16 16M9.9 5.2A9.7 9.7 0 0 1 12 5c5.5 0 9 7 9 7a16 16 0 0 1-2.7 3.5M6.5 6.9A15.6 15.6 0 0 0 3 12s3.5 7 9 7a9.3 9.3 0 0 0 4.5-1.2M10 10a2.8 2.8 0 0 0 4 4" />
     </Icon>
   );
 }

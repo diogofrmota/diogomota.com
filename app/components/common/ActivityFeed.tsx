@@ -1,13 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import Link from "next/link";
 import { Avatar } from "@/components/common/Avatar";
 import ui from "@/components/common/ui.module.css";
+import { groupSentence, runSentence } from "@/lib/activity-text";
 import { groupActivity, type ActivityItem } from "@/lib/activity-types";
-import { localParts } from "@/lib/calendar";
 import { memberName } from "@/lib/names";
-import type { TitleSummary } from "@/lib/show-types";
+import { titleKey, type TitleSummary } from "@/lib/show-types";
 import styles from "./ActivityFeed.module.css";
 
 const relative = new Intl.RelativeTimeFormat("en-GB", { numeric: "auto" });
@@ -23,113 +23,134 @@ export function timeAgo(instant: string, now = Date.now()): string {
   return days < 7 ? relative.format(-days, "day") : dayFormat.format(new Date(instant));
 }
 
-/** An event's day, for "added Dinner on 14 Nov". */
-function onDay(startsAt: string) {
-  const { date } = localParts(startsAt);
-  return dayFormat.format(new Date(`${date}T12:00:00Z`));
+/** What a line of Trackers is about: a title of Shows, or a book. */
+type Subject = { key: string; name: string; open?: () => void; href?: string };
+
+/** A name: a button when it opens its panel, a link when it is to be seen on another page. */
+function SubjectName({ name, open, href }: Subject) {
+  if (href) return <Link href={href}>{name}</Link>;
+  return open ? (
+    <button type="button" className={styles.title} onClick={open}>
+      {name}
+    </button>
+  ) : (
+    <strong>{name}</strong>
+  );
 }
 
-/** What happened, as a sentence after the person's name, with the title (a button) where there is one. */
-function sentence(item: ActivityItem, title: React.ReactNode, viewer?: string): React.ReactNode {
-  switch (item.kind) {
-    case "joined":
-      return "joined the group";
-    case "left":
-      return "left the group";
-    case "event-added":
-      return `added ${item.data.title} on ${onDay(item.data.startsAt)}`;
-    case "event-changed":
-      return `changed ${item.data.title}`;
-    case "event-deleted":
-      return `deleted ${item.data.title}`;
-    case "list-added":
-      return `made the list ${item.data.name}`;
-    case "task-added":
-      return `added ${item.data.title} to ${item.data.list}`;
-    case "task-done":
-      return `ticked off ${item.data.title}`;
-    case "book-planned":
-      return (
+/** How many names a line gives before "and 9 more". */
+const namesShown = 3;
+
+/** "Paper Moons, Harbor Lights, Northern Line and 9 more", whose 9 a tap shows. */
+function Subjects({ subjects }: { subjects: readonly Subject[] }) {
+  const [all, setAll] = useState(false);
+  // One left over is named rather than counted.
+  const shown = all || subjects.length <= namesShown + 1 ? subjects : subjects.slice(0, namesShown);
+  const more = subjects.length - shown.length;
+  return shown.map((subject, i) => (
+    <Fragment key={subject.key}>
+      {i > 0 && (i === shown.length - 1 && !more ? " and " : ", ")}
+      <SubjectName {...subject} />
+      {!!more && i === shown.length - 1 && (
         <>
-          wants to read <Link href={`/books/profile/${item.person.id}`}>{item.data.title}</Link>
+          {" and "}
+          <button type="button" className={styles.title} onClick={() => setAll(true)}>
+            {more} more
+          </button>
         </>
-      );
-    case "book-reading":
-      return (
-        <>
-          started reading <Link href={`/books/profile/${item.person.id}`}>{item.data.title}</Link>
-        </>
-      );
-    case "book-finished":
-      return (
-        <>
-          finished reading <Link href={`/books/profile/${item.person.id}`}>{item.data.title}</Link>
-        </>
-      );
-    case "watching":
-      return <>started watching {title}</>;
-    case "planned":
-      return <>wants to watch {title}</>;
-    case "completed":
-      return <>finished {title}</>;
-    case "favourite":
-      return <>made {title} a favourite</>;
-    case "recommended":
-      return (
-        <>
-          recommended {title} to {item.data.to.username === viewer ? "you" : memberName(item.data.to)}
-        </>
-      );
+      )}
+    </Fragment>
+  ));
+}
+
+type OpenBook = (book: { catalogId: string; title: string }) => void;
+
+/** What a run of items is about, each once. `profile`: whose book, added by hand, has no page of its own. */
+function subjectsOf(
+  run: readonly ActivityItem[],
+  onOpenTitle?: (title: TitleSummary) => void,
+  onOpenBook?: OpenBook,
+  profile?: string,
+): Subject[] {
+  const subjects = new Map<string, Subject>();
+  for (const { title, data } of run) {
+    if (title) {
+      const key = titleKey(title);
+      subjects.set(key, { key, name: title.title, open: onOpenTitle && (() => onOpenTitle(title)) });
+    } else if ("title" in data) {
+      const name = data.title;
+      const catalogId = "catalogId" in data ? data.catalogId : undefined;
+      const key = catalogId ?? name;
+      subjects.set(key, {
+        key,
+        name,
+        open: catalogId && onOpenBook ? () => onOpenBook({ catalogId, title: name }) : undefined,
+        href: catalogId ? undefined : profile,
+      });
+    }
   }
+  return [...subjects.values()];
 }
 
-const list = new Intl.ListFormat("en-GB", { type: "conjunction" });
-
-/** A run of one kind by one person, as one line. */
-function runSentence(run: ActivityItem[]): string {
-  const n = run.length;
-  const names = (values: string[]) => list.format([...new Set(values)]);
-  const first = run[0];
-  switch (first.kind) {
-    case "event-added":
-      return `added ${n} events`;
-    case "event-changed":
-      return `changed ${n} events`;
-    case "event-deleted":
-      return `deleted ${n} events`;
-    case "list-added":
-      return `made the lists ${names(run.map((item) => (item.kind === "list-added" ? item.data.name : "")))}`;
-    case "task-added":
-      return `added ${n} tasks to ${names(run.map((item) => (item.kind === "task-added" ? item.data.list : "")))}`;
-    case "task-done":
-      return `ticked off ${n} tasks`;
+/** What happened, as a sentence after the person's name, with the titles and books of Trackers (`names`) in it. */
+function sentence(run: readonly ActivityItem[], names: React.ReactNode, several: boolean): React.ReactNode {
+  const [item] = run;
+  switch (item.kind) {
+    case "book-planned":
+      return <>wants to read {names}</>;
+    case "book-reading":
+      return <>started reading {names}</>;
+    case "book-finished":
+      return <>finished reading {names}</>;
+    case "watching":
+      return <>started watching {names}</>;
+    case "planned":
+      return <>wants to watch {names}</>;
+    case "completed":
+      return <>finished {names}</>;
+    case "favourite":
+      return (
+        <>
+          made {names} {several ? "favourites" : "a favourite"}
+        </>
+      );
+    case "recommended":
+    case "book-recommended":
+      return (
+        <>
+          recommended {names} to you
+          {item.data.note && <span className={styles.note}>&ldquo;{item.data.note}&rdquo;</span>}
+        </>
+      );
     default:
-      return "";
+      return run.length > 1 ? runSentence(run) : groupSentence(item);
   }
 }
 
 /**
  * An activity feed (lib/activity.ts): what the group's members, or the user's
  * friends, did lately, newest first, a run of the same thing as one line. In
- * Shows, a title opens its panel. With `limit`, the first that many lines,
+ * Trackers, a title or a book opens its panel. With `limit`, the first that many lines,
  * then Show more for the rest.
  */
 export function ActivityFeed({
   items,
   empty,
   onOpenTitle,
-  viewer,
+  onOpenBook,
   limit,
   social,
+  where,
 }: {
   items: ActivityItem[];
   empty: string;
   onOpenTitle?: (title: TitleSummary) => void;
-  /** The user's username: something done to them reads "to you". */
-  viewer?: string;
+  onOpenBook?: OpenBook;
   limit?: number;
   /** The app whose profiles a name opens ("/shows"); without it a name is not a link. */
   social?: "/shows" | "/books";
+  /** The group a line is about, said after it, for someone in several. */
+  where?: (item: ActivityItem) => string | null;
 }) {
   const [all, setAll] = useState(false);
   if (!items.length) return <p className={styles.empty}>{empty}</p>;
@@ -140,15 +161,7 @@ export function ActivityFeed({
       <ol className={styles.feed}>
         {shown.map((run, index) => {
           const item = run[0];
-          const title =
-            item.title &&
-            (onOpenTitle ? (
-              <button type="button" className={styles.title} onClick={() => onOpenTitle(item.title!)}>
-                {item.title.title}
-              </button>
-            ) : (
-              <strong>{item.title.title}</strong>
-            ));
+          const subjects = subjectsOf(run, onOpenTitle, onOpenBook, social && `${social}/profile/${item.person.id}`);
           return (
             <li key={item.id} style={{ "--i": index } as React.CSSProperties}>
               <Avatar
@@ -165,9 +178,9 @@ export function ActivityFeed({
                 ) : (
                   <strong>{memberName(item.person)}</strong>
                 )}{" "}
-                {run.length > 1 ? runSentence(run) : sentence(item, title, viewer)}
+                {sentence(run, <Subjects subjects={subjects} />, subjects.length > 1)}
                 <time dateTime={item.createdAt} className={styles.when}>
-                  {timeAgo(item.createdAt)}
+                  {[timeAgo(item.createdAt), where?.(item)].filter(Boolean).join(" · ")}
                 </time>
               </p>
             </li>

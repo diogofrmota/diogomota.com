@@ -2,11 +2,13 @@
 
 import { Activity, useCallback, useMemo, useState } from "react";
 import { AppViewContext, useAppViewHistory, type AppViewState } from "@/hooks/useAppView";
-import { themeBackground, type Theme } from "@/lib/themes";
+import type { Theme } from "@/lib/themes";
 import { TopBar, type BackTarget } from "./HeaderTabs";
 import { scrollToTop } from "./motion";
 import { InFrame, OfflineNotice } from "./OfflineNotice";
 import { OfflineSupport } from "./OfflineSupport";
+import { WaitingChanges } from "./WaitingChanges";
+import { ThemeColor } from "./ThemeColor";
 import styles from "./AppShell.module.css";
 import themeStyles from "./themes.module.css";
 
@@ -40,17 +42,39 @@ export type TabNavProps = {
   onSelect: (id: string) => void;
 };
 
+const mainId = "main";
+
+/**
+ * The first Tab of a page: past the top bar, to what the page is for. Shown only
+ * with the focus. It moves the focus itself: following the # would be another entry
+ * in the history the views keep (hooks/useAppView.ts).
+ */
+function SkipLink() {
+  return (
+    <a
+      href={`#${mainId}`}
+      className={styles.skip}
+      onClick={(event) => {
+        event.preventDefault();
+        document.getElementById(mainId)?.focus();
+      }}
+    >
+      Skip to content
+    </a>
+  );
+}
+
 /**
  * The frame of the apps and every page around them (/ logged in, /account, the
  * login pages, /privacy, an invite, the group's settings, the 404), in the
  * user's theme, with a top bar (HeaderTabs' TopBar): ‹ Home on the left (to /:
  * logged in, the profile and the apps; logged out, the front page), the
  * app's name in an app, and the user's picture on the right, the way to
- * Account (Planner's group settings before it). An app with views of its own
+ * Account (Planner's bell and gear before it). An app with views of its own
  * has its tabs in it too: along the bottom of a phone's screen, within reach of a thumb, and in the middle of
  * the bar on a wider one. In an app (its tabs, or its one view, as Calendar's)
- * the page has the whole width; without (/account and the rest, Planner's
- * apps before there is a group) it is a centered column. `bare` leaves the bar
+ * the page has the whole width; without (/account and the rest) it is a
+ * centered column. `bare` leaves the bar
  * out: on / logged in, whose profile and apps are the way to everything,
  * and on the error page, which can't tell who is logged in.
  */
@@ -78,14 +102,14 @@ export function AppFrame({
   avatarUrl?: string | null;
   /** On /account, which the top bar doesn't link to. */
   current?: "account";
-  /** An app's page: its name in the top bar, and its tabs (nav) once it has them (Planner's apps before there is a group don't). */
+  /** An app's page: its name in the top bar, and its tabs (nav). */
   inApp?: boolean;
   /** The app, named in the top bar: its tabs' name (nav's label) without it. */
-  appName?: string;
+  appName?: React.ReactNode;
   bare?: boolean;
   /** Where the top bar's link on the left goes: ‹ Home without it. */
   back?: BackTarget;
-  /** On the right of the top bar, before Account: Planner's group settings. */
+  /** On the right of the top bar, before Account: Planner's notifications and group settings. */
   beside?: React.ReactNode;
   nav?: TabNavProps;
   /** The page, in <main>. */
@@ -100,8 +124,8 @@ export function AppFrame({
       className={`${themeStyles.theme} ${styles.shell} ${nav ? "" : styles.withoutNav} ${bare ? "" : styles.withTopBar} ${tabs ? styles.withTabs : ""}`}
       data-theme={theme}
     >
-      {/* Browser UI color on mobile. React moves it into <head>. */}
-      <meta name="theme-color" content={themeBackground(theme)} />
+      <ThemeColor theme={theme} />
+      {!bare && <SkipLink />}
       {/* Before the page: sticky at the top, its tabs (if any) fixed to the bottom on a phone. */}
       {bare ? null : (
         <TopBar
@@ -115,8 +139,13 @@ export function AppFrame({
           onAccount={current === "account"}
         />
       )}
-      <main className={`${styles.main} ${nav?.current === "calendar" ? styles.calendarMain : ""}`}>
+      <main
+        id={mainId}
+        tabIndex={-1}
+        className={`${styles.main} ${nav?.current === "calendar" ? styles.calendarMain : ""}`}
+      >
         <OfflineNotice />
+        <WaitingChanges />
         <InFrame value>{children}</InFrame>
       </main>
       {overlay}
@@ -167,10 +196,10 @@ export function AppShell({
   /** The user's saved theme, rendered by the server. It is changed in /account. */
   theme: Theme;
   /** The app's name in the top bar, when its tabs are one part of it (Trackers' Shows): `name` without it. */
-  title?: string;
+  title?: React.ReactNode;
   /** Where the top bar's link on the left goes: ‹ Home without it. */
   back?: BackTarget;
-  /** On the right of the top bar, before Account: Planner's group settings. */
+  /** On the right of the top bar, before Account: Planner's notifications and group settings. */
   beside?: React.ReactNode;
   /**
    * The tab bar, when its tabs are pages rather than this app's views (Planner:

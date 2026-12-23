@@ -39,7 +39,7 @@ import { useFormAction } from "@/hooks/useFormAction";
 import { accountPopups, type AccountPopup } from "@/lib/account-popups";
 import { ApiError, apiRequest } from "@/lib/api-request";
 import type { FormState } from "@/lib/form-state";
-import { isTheme, themes, type Theme } from "@/lib/themes";
+import { isTheme, themeChoices, type Theme } from "@/lib/themes";
 import styles from "./AccountSettings.module.css";
 
 /** Called with what a form saved ("Name saved."), once it has: its popup then closes. */
@@ -157,9 +157,7 @@ function NameForm({ name, typed, onSaved }: { name: string | null; typed?: strin
         maxLength={NAME_MAX}
         defaultValue={state.values?.name ?? typed ?? name ?? ""}
       />
-      <p className={formStyles.hint}>
-        Your friends in Trackers and your partner in Planner see it, with your username.
-      </p>
+      <p className={formStyles.hint}>Your friends in Trackers and your groups in Planner see it, with your username.</p>
       <FormMessage error={state.error} success={state.success} />
       <SubmitButton label="Save name" pending={pending} />
     </form>
@@ -384,7 +382,7 @@ function AvatarForm({
       </div>
       <p id={hintId} className={formStyles.hint}>
         JPEG, PNG or WebP, up to {avatarMaxMb} MB. You choose the part of it to show, and it&apos;s made smaller. Your
-        friends in Trackers and your partner in Planner see it.
+        friends in Trackers and your groups in Planner see it.
       </p>
       {cropping && (
         <AvatarCrop
@@ -431,7 +429,7 @@ function ThemeForm({ theme, labelledBy, onSaved }: { theme: Theme; labelledBy: s
     <form action={action} className={formStyles.form}>
       <fieldset className={styles.fieldset} aria-labelledby={labelledBy} aria-describedby={hintId}>
         <p id={hintId} className={formStyles.hint}>
-          Applies to every app, and to this page.
+          Applies to every app, and to this page. Automatic is light or dark as each of your devices is set.
         </p>
         <ThemeOptions defaultValue={selected} />
       </fieldset>
@@ -618,7 +616,7 @@ export function AccountSettings({
     { id: "name", value: user.name },
     { id: "username", value: user.username },
     { id: "email", value: user.emailVerified ? user.email : `${user.email} (not confirmed)` },
-    { id: "theme", value: themes.find((theme) => theme.id === user.themePreference)?.name ?? null },
+    { id: "theme", value: themeChoices.find((theme) => theme.id === user.themePreference)?.name ?? null },
     { id: "password", label: "Password", value: "Change" },
     { id: "data", value: "Manage" },
   ];

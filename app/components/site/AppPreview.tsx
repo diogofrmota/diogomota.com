@@ -1,4 +1,4 @@
-import { memberColors } from "@/lib/space-types";
+import { memberColors } from "@/lib/group-types";
 import styles from "./AppPreview.module.css";
 
 // A small picture of an app, drawn with the page's theme from the apps' own

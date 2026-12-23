@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/auth";
@@ -7,11 +8,15 @@ import { OfflineSupport } from "@/components/common/OfflineSupport";
 import { AppGrid, type GridApp } from "@/components/site/AppGrid";
 import { FreshCounts } from "@/components/site/FreshCounts";
 import { FrontPage } from "@/components/site/FrontPage";
+import { HomeToday } from "@/components/site/HomeToday";
 import { ProfileHeader } from "@/components/site/ProfileHeader";
 import { SiteFrame } from "@/components/site/SiteFrame";
 import { VerifyNote } from "@/components/site/VerifyNote";
+import { WaitingElsewhere } from "@/components/site/WaitingElsewhere";
 import { appViewport, homeApps, type HomeAppId } from "@/lib/apps";
 import { homeBadges } from "@/lib/badges";
+import { readHomeToday } from "@/lib/home-today";
+import { lastTracker, lastTrackerCookie } from "@/lib/last-tracker";
 import { safeNextPath } from "@/lib/next-path";
 import { baseOpenGraph, siteDescription as description, siteTitle } from "@/lib/site";
 import { defaultTheme } from "@/lib/themes";
@@ -27,7 +32,7 @@ export const metadata: Metadata = {
 export const viewport = appViewport;
 
 /** Home's folders, before they were apps (docs/decisions/0025), and the app each is now. */
-const folderApps: Record<string, string> = { couples: "/calendar", trackers: "/movies", health: "/fitness" };
+const folderApps: Record<string, string> = { couples: "/calendar", health: "/fitness" };
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
@@ -38,7 +43,8 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
 // its prompt opens. Logged in, in the user's theme, without a top bar: who is
 // here at the top (ProfileHeader: the picture, the name, the username and
 // Account settings), then the apps, Planner, Trackers and Fitness (AppGrid,
-// docs/decisions/0025), each with what is waiting in it (lib/badges.ts). The build's version,
+// docs/decisions/0025), each with what is waiting in it (lib/badges.ts), and under them what today has for them
+// (HomeToday). The build's version,
 // Privacy, Report a bug and Add to Home Screen are at the bottom of the page, however little is above them.
 export default async function Home({ searchParams }: PageProps<"/">) {
   const session = await getSession();
@@ -56,12 +62,14 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
   // Old links to a folder of home (?p=folder:couples): its app now.
   const folder = [query.p ?? []].flat().find((panel) => panel.startsWith("folder:"));
-  if (folder) redirect(folderApps[folder.slice(7)] ?? "/");
+  // Trackers opens on the part last open on this device: Movies, TV Shows or Books.
+  const trackersHref = lastTracker((await cookies()).get(lastTrackerCookie)?.value);
+  if (folder) redirect(folder === "folder:trackers" ? trackersHref : (folderApps[folder.slice(7)] ?? "/"));
 
   // The image's Docker Hub version tag (Dockerfile, deploy.yml); unset outside the image.
   const version = process.env.APP_VERSION ?? "dev";
-  const badges = await homeBadges(user.id);
-  const planner = badges.tasks;
+  const [badges, today] = await Promise.all([homeBadges(user.id), readHomeToday(user.id)]);
+  const planner = badges.tasks + badges.changes;
   const trackers = badges.shows + badges.social;
   const counts: Record<HomeAppId, [number, string]> = {
     planner: [planner, `${planner} waiting`],
@@ -70,18 +78,20 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   };
   const gridApps: GridApp[] = homeApps.map((app) => {
     const [badge, badgeLabel] = counts[app.id];
-    return { app, href: app.href, badge, badgeLabel };
+    return { app, href: app.id === "trackers" ? trackersHref : app.href, badge, badgeLabel };
   });
 
   return (
     <AppFrame theme={user.themePreference} username={user.username} name={user.name} avatarUrl={user.avatarUrl} bare>
       <OfflineSupport />
       <FreshCounts />
+      <WaitingElsewhere userId={user.id} />
       <div className={styles.view}>
         {!user.emailVerified && <VerifyNote email={user.email} />}
         <div className={styles.launcher}>
           <ProfileHeader username={user.username} name={user.name} avatarUrl={user.avatarUrl} />
           <AppGrid apps={gridApps} />
+          {today && <HomeToday today={today} />}
         </div>
         {/* Which build is live (for whoever deploys it, so out of the way), how the data is kept, and where to say what's broken. */}
         <footer className={styles.footer}>

@@ -6,9 +6,10 @@ const session = vi.hoisted(() => ({ id: "" }));
 vi.mock("@/auth", () => ({ getSession: async () => ({ user: { id: session.id } }) }));
 import { friendRequests, homeBadges } from "../lib/badges";
 import { getPool } from "../lib/db";
-import { acceptFriendRequest, removeFriend, searchPeople, sendFriendRequest } from "../lib/friends";
+import { acceptFriendRequest, removeFriend, sendFriendRequest } from "../lib/friends";
 import { apiRoute } from "../lib/http";
 import { discoverSection } from "../lib/shows";
+import { userHeader } from "../lib/api-request";
 import { eventInput, taskCreate } from "../lib/schemas";
 
 assertTestIsolation();
@@ -75,9 +76,29 @@ it("text with a NUL character is refused with a 400, in a body or in the address
   // The six characters \u0000, typed, are only text.
   expect((await send({ title: "a\\u0000b" })).status).toBe(200);
 
-  const search = apiRoute({ label: "Test" }, ({ user, searchParams }) => searchPeople(user.id, searchParams.get("q")));
+  const search = apiRoute({ label: "Test" }, async ({ searchParams }) => searchParams.get("q"));
   expect((await search(new Request(`${url}?q=an%00a`), context)).status).toBe(400);
   expect((await search(new Request(`${url}?q=ana`), context)).status).toBe(200);
+});
+
+it("a change made by someone else, sent from a page they left open, isn't saved as the one logged in now", async () => {
+  const [ana, rita] = [await person(), await person()];
+  session.id = rita.id;
+  const saved = vi.fn(async () => null);
+  const post = apiRoute({ label: "Test" }, saved);
+  const send = (headers: Record<string, string>) =>
+    post(
+      new Request("http://localhost:3100/api/test", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...headers },
+        body: "{}",
+      }),
+      { params: Promise.resolve({}) },
+    );
+  expect((await send({ [userHeader]: ana.id })).status).toBe(401);
+  expect(saved).not.toHaveBeenCalled();
+  expect((await send({ [userHeader]: rita.id })).status).toBe(200);
+  expect((await send({})).status).toBe(200);
 });
 
 it("an event in the year 0, which the database doesn't have, is refused", () => {

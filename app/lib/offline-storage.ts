@@ -7,7 +7,10 @@ export const offlineKey = (user: string, app: string, slot = "") =>
   `diogomota-cache:${user}:${app}:v1${slot ? `:tab:${slot}` : ""}`;
 const week = 7 * 86400_000;
 
-/** Caller holds the app's exclusive Web Lock. Never remove an unreadable queue. */
+/**
+ * Caller holds the app's exclusive Web Lock. Never remove an unreadable queue.
+ * The views are kept in IndexedDB only (`queryStore`; null: they are left alone).
+ */
 export function offlinePersister(
   storage: Storage,
   user: string,
@@ -17,7 +20,7 @@ export function offlinePersister(
   warn: (notice: OfflineNotice) => void,
   active: () => boolean = () => true,
   slot = "",
-  queryStore: OfflineQueryStore | undefined = browserQueryStore(),
+  queryStore: OfflineQueryStore | null | undefined = browserQueryStore(),
 ): Persister {
   const key = offlineKey(user, app, slot);
   let blocked = false;
@@ -31,11 +34,7 @@ export function offlinePersister(
         JSON.stringify({ format: offlineFormat, mutations: value.clientState.mutations }),
       );
       try {
-        const snapshot = { ...value, version, clientState: { ...value.clientState, mutations: [] } };
-        if (queryStore) {
-          await queryStore.put(key, snapshot, active);
-          if (active()) storage.removeItem(key);
-        } else storage.setItem(key, JSON.stringify(snapshot));
+        await queryStore?.put(key, { ...value, version, clientState: { ...value.clientState, mutations: [] } }, active);
       } catch {
         warn({
           message: "Offline views could not be saved. Pending changes are still saved on this device.",
@@ -58,15 +57,12 @@ export function offlinePersister(
     restoreClient: async () => {
       try {
         const pending = storage.getItem(`${key}:pending`);
-        const raw = storage.getItem(key);
-        const fallback = !raw && slot ? storage.getItem(offlineKey(user, app)) : null;
         let cached;
         try {
           cached = (await queryStore?.get(key)) ?? (slot ? await queryStore?.get(offlineKey(user, app)) : undefined);
         } catch {
           warn({ message: "Offline views could not be loaded. Pending changes are still retained." });
         }
-        cached ??= raw ? JSON.parse(raw) : fallback ? JSON.parse(fallback) : undefined;
         let mutations: PersistedClient["clientState"]["mutations"] = [];
         if (pending) {
           const journal = JSON.parse(pending);

@@ -100,12 +100,11 @@ test("Planner", async ({ page, browser }) => {
   test.setTimeout(120_000);
   const ana = { ...newUser(), name: "Ana" };
   await signUp(page, ana, "/signup?next=/calendar");
-  await page.getByRole("button", { name: "Create a group" }).click();
   await expect(page.getByRole("heading", { name: "Calendar", exact: true })).toBeVisible();
-  const space = (await (await page.request.get("/api/planner/spaces")).json()).data;
+  const group = (await (await page.request.get("/api/planner/spaces")).json()).data;
   const rui = await otherPerson(browser);
   await withDatabase((db) => db.query("UPDATE users SET name = 'Rui' WHERE id = $1", [rui.id]));
-  const { code } = await post<{ code: string }>(page.request, `/api/planner/spaces/${space.id}/invites`, {});
+  const { code } = await post<{ code: string }>(page.request, `/api/planner/spaces/${group.id}/invites`, {});
   await post(rui.page.request, "/api/planner/spaces/join", { code });
   await rui.context.close();
   const anaId = await userId(ana.username);
@@ -177,7 +176,6 @@ test("Planner", async ({ page, browser }) => {
       servings: 2,
       ingredients: ["200 g rice"],
       steps: ["Cook it."],
-      isFavourite: title === "Caldo verde",
     });
     const added = await page.request.post(`/api/recipes/${recipe.id}/photos`, {
       multipart: { photo: { name: "dish.jpg", mimeType: "image/jpeg", buffer: await photo } },
@@ -358,7 +356,6 @@ test("Fitness", async ({ page }) => {
   for (let ago = 0; ago < 14; ago++) {
     const day = await page.request.patch(`/api/fitness/days/${datePlus(today, -ago)}`, {
       data: {
-        steps: [7450, 9120, 10480, 6230, 11200, 8740, 9900][ago % 7],
         waterMl: [1500, 2000, 2250, 1750, 2000, 2500, 1750][ago % 7],
         weightKg: 64 + ago * 0.1,
         taken: [supplement.id],

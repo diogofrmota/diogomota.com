@@ -37,8 +37,8 @@ export default async function PrivacyPage() {
     <article className={`${styles.page} ${user ? "" : styles.inSite}`}>
       <h1 className={ui.heading}>Privacy</h1>
       <p className={ui.muted}>
-        diogomota.com is a personal site with small apps (a couple&rsquo;s planner, trackers and a fitness log), run by
-        Diogo Mota in Lisbon, Portugal, who decides what it keeps and answers for it (the controller, in the law&rsquo;s
+        diogomota.com is a personal site with small apps (a shared planner, trackers and a fitness log), run by Diogo
+        Mota in Lisbon, Portugal, who decides what it keeps and answers for it (the controller, in the law&rsquo;s
         words). This is what it keeps about you, why, and what you can do about it.
       </p>
 
@@ -47,30 +47,54 @@ export default async function PrivacyPage() {
         <li>
           <strong>Your account:</strong> your name, username, email and password (only a hash of it, never the password
           itself), your theme, and your profile picture if you add one (made small, without its location or other
-          metadata). Anyone with an account can find your name, username and picture, to add you as a friend.
+          metadata). Someone with an account who types your exact username, or opens the link you give them, sees your
+          name, username and picture, to add you as a friend; not whoever you blocked.
         </li>
         <li>
-          <strong>Planner:</strong> your group&rsquo;s two members, its calendar events and task lists, and its recipes
-          (their ingredients, steps, notes, tags and links), their photos (made smaller, without their location or other
-          metadata) and favourites. Both of you see and change them.
+          <strong>Planner:</strong> your groups (you can be in several, of up to ten people each), their names and
+          members, each one&rsquo;s calendar events (their place, link, notes, time zone and how they repeat too) and
+          task lists (with when each task was done), and recipes (their ingredients, steps, notes, tags and links),
+          their photos (made smaller, without their location or other metadata) and favourites. A deleted recipe stays
+          in the group&rsquo;s bin for 30 days, unless you delete it for good there; a deleted task list is kept for a
+          day, so Undo can put it back. Everyone in a group sees and changes what is in it, and nobody else. The
+          servings you choose, the ingredients you tick off while cooking and what you typed in a task or an event and
+          didn&rsquo;t save stay on your device, until you log out.
         </li>
         <li>
           <strong>Planner&rsquo;s calendar link:</strong> if you subscribe to the calendar from another app, it uses a
-          secret link. Whoever has the link can read the group&rsquo;s events, your partner&rsquo;s as well as yours,
-          without logging in, and so can the calendar app you give it to (Google, Apple or Microsoft, say). Each of you
-          has your own; New link, in Planner&rsquo;s settings, stops the old one.
+          secret link. Whoever has the link can read the events of all your groups, everyone&rsquo;s as well as yours,
+          without logging in, and so can the calendar app you give it to (Google, Apple or Microsoft, say). Each person
+          has their own; Make a new link, in Planner&rsquo;s settings, stops the old one.
         </li>
         <li>
-          <strong>Trackers, movies and TV shows:</strong> your library (what you watch, plan and finished, and your
-          progress), and what you recommend to friends. Only friends you accepted see your library on your profile.
+          <strong>Calendars your group follows:</strong> when someone adds one by its link, the link, who added it and
+          its events (their titles, days and hours, from three months ago to about a year ahead). The site reads it once
+          a day, telling the calendar&rsquo;s own site nothing about you. Everyone in the group sees the events, but the
+          link is never shown again, to anyone. Removing the calendar, or whoever added it leaving the group, deletes it
+          with its events.
         </li>
         <li>
-          <strong>Trackers, books:</strong> your books, reading shelves and page progress. You and your accepted friends
-          can see them on your profile.
+          <strong>Planner&rsquo;s notifications:</strong> when to remind you and what to tell you about, the last time
+          you looked, and, if you turn them on on a device, the address its browser gives for sending them there. It
+          goes when you turn them off or log out.
         </li>
         <li>
-          <strong>Fitness:</strong> your gym routines, workouts (exercises, sets, reps and weights) and runs, and the
-          steps and water you log each day, with your daily goals. Only you see them.
+          <strong>Trackers, movies and TV shows:</strong> your library (what you watch, plan, finished and stopped, and
+          your progress), the days you finished something or watched an episode, your thumbs up and down, what you hide
+          from friends, and what you recommend with its note. Only friends you accepted see your library and thumbs on
+          your profile, without what you hide, what you stopped (unless it is a favourite or has your thumb) and those
+          days. Only the friends you send a recommendation to see it. A file from Letterboxd or TV Time is read on your
+          device: only its titles, their years, your progress and dates are sent.
+        </li>
+        <li>
+          <strong>Trackers, books:</strong> your books, the shelf each is on, how far you are, when you finished it,
+          your thumb, and which you hide from friends. Your accepted friends can see them on your profile, without the
+          ones you hide or stopped (unless it has your thumb); only you see when you finished.
+        </li>
+        <li>
+          <strong>Fitness:</strong> your gym routines, workouts (exercises, sets, reps and weights) and runs, the water
+          you log each day and your daily goal, and how you set it up (the cards you hide, the rest timer). Steps you
+          logged before are kept too, and are in Download my data; Fitness no longer asks for them. Only you see them.
         </li>
         <li>
           <strong>Fitness, health data:</strong> your body weight and the supplements you take, only if you allow it on
@@ -78,21 +102,24 @@ export default async function PrivacyPage() {
           them.
         </li>
         <li>
-          <strong>Friends:</strong> your friends and requests. Your profiles in Trackers share statistics, plans and
-          progress with accepted friends only.
+          <strong>Friends:</strong> your friends and requests, and who you blocked, which they aren&rsquo;t told. A
+          request that was declined is remembered for 30 days, so it isn&rsquo;t sent again meanwhile. Your profiles in
+          Trackers share statistics, plans and progress with accepted friends only.
         </li>
         <li>
-          <strong>Activity:</strong> what you did lately (an event added, a show or book finished), shown to your group
-          or your friends for 60 days.
+          <strong>Activity:</strong> what you did lately (an event added, moved or deleted, a show or book finished),
+          shown to your group or your friends for 60 days.
         </li>
         <li>
           <strong>Sessions:</strong> a cookie that keeps you logged in, and which devices are logged in (their IP
-          address and browser), so logging out or changing your password can end them. No tracking or advertising
-          cookies, and no analytics.
+          address and browser), so logging out or changing your password can end them. Another remembers which tab of
+          Trackers you opened last. No tracking or advertising cookies, and no analytics.
         </li>
         <li>
           <strong>On your device:</strong> the apps keep a copy of what they last showed, to open offline. It goes when
-          you log out, or, if you were logged out from another device, the next time this one is online.
+          you log out, or, if you were logged out from another device, the next time this one is online. Changes made
+          offline that couldn&rsquo;t be sent yet stay until you log in on it again, unless you choose to delete them as
+          you log out.
         </li>
         <li>
           <strong>Messages:</strong> what you send from Get in touch or Report a bug: your name, email and message, and
@@ -115,8 +142,8 @@ export default async function PrivacyPage() {
         </li>
         <li>
           <strong>Because you said yes</strong> (consent, articles 6(1)(a) and 9(2)(a)): your body weight and
-          supplements, which can say something about your health. You can take it back at any time; what was done before
-          stays lawful.
+          supplements, which can say something about your health, and notifications on a device. You can take it back at
+          any time; what was done before stays lawful.
         </li>
         <li>
           <strong>To keep the site safe and working, and to answer you</strong> (legitimate interests, article 6(1)(f)):
@@ -144,12 +171,21 @@ export default async function PrivacyPage() {
           to.
         </li>
         <li>
+          <strong>Your browser&rsquo;s maker</strong> (Google, Apple, Mozilla or Microsoft), only if you turn
+          notifications on: it delivers them to your device. They are encrypted, so it can&rsquo;t read them, but it
+          sees that this site sent you one, and when.
+        </li>
+        <li>
           <strong>TMDB</strong> (United States), where the movies and TV shows in Trackers come from, sees your IP
           address and browser as the posters load. The site asks it for titles and searches without saying who you are.
         </li>
         <li>
           <strong>Open Library</strong>, of the Internet Archive (United States), is the same for books and their
           covers.
+        </li>
+        <li>
+          <strong>A recipe site</strong>, only when you import a recipe from its link: this site&rsquo;s server reads
+          that page, without saying who asked.
         </li>
       </ul>
 
@@ -190,11 +226,12 @@ export default async function PrivacyPage() {
         </li>
         <li>
           <strong>Delete it:</strong> <strong>Delete my account</strong>, in the same place, deletes it all at once: you
-          leave your group (it goes with its last member, with its calendar, tasks, recipes and photos) and your
+          leave your groups (each goes with its last member, with its calendar, tasks, recipes and photos) and your
           library, friends, books, fitness log and activity go. Backups forget it within two weeks.
         </li>
         <li>
-          <strong>Take back your consent</strong> for health data, on Fitness&rsquo;s Today.
+          <strong>Take back your consent</strong> for health data, on Fitness&rsquo;s Today, and for notifications, in
+          Planner&rsquo;s.
         </li>
         <li>
           <strong>Object to, or limit,</strong> what is kept for the site&rsquo;s own reasons (its legitimate interests,

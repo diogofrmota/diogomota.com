@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 };
 
 // Who runs the site, in the website's frame (SiteFrame, docs/decisions/0016),
-// in Light, or the user's theme when logged in: Diogo's initials, name, work
+// in the default theme, or the user's theme when logged in: Diogo's initials, name, work
 // and city; then what the site is, in his words, with a link to each app; and
 // Get in touch, a form that emails him (CONTACT_EMAIL, when set: the address
 // itself is never on the page).

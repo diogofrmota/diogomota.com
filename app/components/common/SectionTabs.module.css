@@ -37,6 +37,14 @@
   text-decoration: none;
 }
 
+/* The narrowest phones: "TV Shows" whole, on one line. */
+@media (max-width: 23.5rem) {
+  .section {
+    padding-inline: var(--space-1);
+    font-size: var(--text-sm);
+  }
+}
+
 .section[aria-current="page"] {
   background: var(--accent-soft);
   color: var(--accent);

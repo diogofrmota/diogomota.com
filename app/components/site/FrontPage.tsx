@@ -13,7 +13,7 @@ const steps = [
   ["Pick an app", "Every app is there from the start, on your phone or your computer."],
   [
     "Share what you want",
-    "Invite your partner to your group in Planner, or add friends in Trackers to see what they watch and read. Fitness is only yours.",
+    "Invite your partner, family or flatmates to a group in Planner, or add friends in Trackers to see what they watch and read. Fitness is only yours.",
   ],
 ] as const;
 

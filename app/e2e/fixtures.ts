@@ -160,7 +160,7 @@ export async function openGroupSettings(page: Page) {
 
 /**
  * A setting's row on /account (Name, Username, Email or Theme): a button, named
- * by the setting and what it is now ("Theme: Light mode"), that opens its popup.
+ * by the setting and what it is now ("Theme: Light"), that opens its popup.
  */
 export function accountSetting(page: Page, name: string) {
   return page.getByRole("main").getByRole("button", { name: new RegExp(`^${name}\\s*:`) });

@@ -1,4 +1,4 @@
-import { type Page } from "@playwright/test";
+import { type Locator, type Page } from "@playwright/test";
 import {
   expect,
   followAccountMenu,
@@ -36,7 +36,7 @@ const appViews = [
   { path: "/books", name: "Books", title: "Trackers", views: ["Library", "Discover", "Profile"] },
   { path: "/fitness", name: "Fitness", title: "Fitness", views: ["Today", "Workouts", "Progress"] },
 ] as const;
-const sharedApps = [
+const plannerApps = [
   { path: "/calendar", name: "Calendar" },
   { path: "/tasks", name: "Tasks" },
   { path: "/recipes", name: "Recipes" },
@@ -62,7 +62,6 @@ async function openApp(page: Page, path: string) {
   await signUp(page, user, `/signup?${new URLSearchParams({ next: path })}`);
   await expect(page).toHaveURL(path, { timeout: 30000 });
   if (path === "/calendar") {
-    await page.getByRole("button", { name: "Create a group" }).click();
     await expect(viewHeading(page)).toHaveText("Calendar");
   }
   return user;
@@ -89,7 +88,7 @@ test("each app's tabs switch views, each at its own URL, without loading a page,
   const user = await openApp(page, "/calendar");
   // Planner's apps, one view each: Planner in the top bar, the group's settings before Account, and its apps as
   // tabs, links to their pages.
-  for (const app of sharedApps) {
+  for (const app of plannerApps) {
     await page.goto(app.path);
     await expect(page).toHaveTitle(`${app.name} · diogo mota`);
     await expect(viewHeading(page)).toHaveText(app.name);
@@ -99,6 +98,7 @@ test("each app's tabs switch views, each at its own URL, without loading a page,
       "Calendar",
       "Tasks",
       "Recipes",
+      "Notifications",
       "Group settings",
       "Account",
     ]);
@@ -108,7 +108,7 @@ test("each app's tabs switch views, each at its own URL, without loading a page,
     expect(Math.abs(gear.x + gear.width - account.x)).toBeLessThanOrEqual(1);
     expect(gear.y).toBe(account.y);
     const nav = topBar(page).getByRole("navigation", { name: "Planner", exact: true });
-    await expect(nav.getByRole("link")).toHaveText(sharedApps.map((each) => each.name));
+    await expect(nav.getByRole("link")).toHaveText(plannerApps.map((each) => each.name));
     await expect(nav.getByRole("link", { name: app.name, exact: true })).toHaveAttribute("aria-current", "page");
     await expect(nav.locator("[aria-current]")).toHaveCount(1);
   }
@@ -262,50 +262,35 @@ test("back pressed while the page is still loading still goes to the previous vi
   await expect(viewHeading(page)).toHaveText("Library");
 });
 
-test("Planner, its apps and settings offer a group until there is one; leaving it, from its settings, offers one again", async ({
+test("Planner opens ready to use, on any of its pages; leaving the last group asks first, then opens a new one", async ({
   page,
 }) => {
   await signUp(page, newUser(), "/signup?next=%2Fcalendar");
-  await expect(viewHeading(page)).toHaveText("Planner");
-  // No tabs yet, nor the group's settings: the top bar has ‹ Home, Planner and Account.
+  await expect(viewHeading(page)).toHaveText("Calendar");
   await expect(topBar(page)).toContainText("Planner");
-  expect(await linkNames(topBar(page))).toEqual(["Home", "Account"]);
-  await expect(page.getByRole("navigation")).toHaveCount(0);
-  for (const path of ["/tasks", "/recipes"]) {
-    await page.goto(path);
-    await expect(viewHeading(page)).toHaveText("Planner");
-    await expect(topBar(page)).toContainText("Planner");
-    await expect(page.getByRole("navigation")).toHaveCount(0);
-  }
   // /planner opens Calendar, as /shared (what Planner was called) does.
   for (const path of ["/planner", "/shared"]) {
     await page.goto(path);
     await expect(page).toHaveURL("/calendar");
   }
-  await page.goto("/planner/settings");
-  await expect(viewHeading(page)).toHaveText("Planner");
-  await page.getByRole("button", { name: "Create a group" }).click();
-  await expect(viewHeading(page)).toHaveText("Group settings");
-  // A group has no name to change.
-  await expect(page.getByLabel("Space name")).toHaveCount(0);
   await page.goto("/tasks");
   await expect(viewHeading(page)).toHaveText("Tasks");
+  const group = async () => (await (await page.request.get("/api/planner/spaces")).json()).data.id as string;
+  const first = await group();
 
   await page.goto("/planner/settings");
-  // The last member: leaving deletes the group, so it asks first (no Undo).
+  await expect(viewHeading(page)).toHaveText("Group settings");
   await page.getByRole("button", { name: "Leave the group", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Leave and delete this group?" })).toBeFocused();
   await page.getByRole("button", { name: "Leave and delete" }).click();
-  await expect(viewHeading(page)).toHaveText("Planner");
-
-  // Back to the settings from another page shows them as they are now (useGroup checks the group once shown): none.
-  await followAccountMenu(page, "Switch app");
-  await expect(page).toHaveURL("/");
-  // Home was reached through ‹ Planner (Calendar, as the settings were loaded there).
-  await page.goBack();
   await expect(page).toHaveURL("/calendar");
+  await expect(viewHeading(page)).toHaveText("Calendar");
+  expect(await group()).not.toBe(first);
+
+  // Back to the settings shows them as they are now (useGroup checks the group once shown).
   await page.goBack();
   await expect(page).toHaveURL("/planner/settings");
-  await expect(viewHeading(page)).toHaveText("Planner");
+  await expect(viewHeading(page)).toHaveText("Group settings");
 });
 
 test("theme changes show on pages reached with the back button, and keep the view history", async ({ page }) => {
@@ -353,7 +338,7 @@ test("the tab that is open goes to the top of its view; a delete is sent as the 
   await expect.poll(scrolled).toBe(0);
   await expect(page).toHaveURL("/fitness/workouts");
 
-  // Not after the 5 seconds of its Undo, which a phone may never run; back in the app, that Undo is gone.
+  // Not after the 10 seconds of its Undo, which a phone may never run; back in the app, that Undo is gone.
   await run.click();
   await page.getByRole("button", { name: "Delete run" }).click();
   const undo = page.getByRole("button", { name: "Undo", exact: true });
@@ -364,6 +349,37 @@ test("the tab that is open goes to the top of its view; a delete is sent as the 
   await putAway(page, "visible");
   await expect(undo).toBeHidden();
   await expect(run).toBeHidden();
+});
+
+test("Undo without a mouse: Ctrl+Z but in a field, and the next Tab, where it waits", async ({ page, isMobile }) => {
+  test.skip(isMobile, "for a keyboard");
+  await openApp(page, "/fitness/workouts");
+  const saved = await page.request.post("/api/fitness/runs", {
+    data: { date: "2026-01-05", distanceM: 5120, durationS: 1500 },
+  });
+  expect(saved.ok()).toBe(true);
+  await page.reload();
+  const run = page.getByRole("button", { name: /5\.12 km/ });
+  const remove = async () => {
+    await run.click();
+    await page.getByRole("button", { name: "Delete run" }).click();
+    await expect(run).toBeHidden();
+  };
+  const toast = page.getByRole("status").filter({ hasText: "Deleted the run" });
+  await remove();
+  await page.keyboard.press("Control+z");
+  await expect(run).toBeVisible();
+  await expect(toast).toHaveCount(0);
+
+  await remove();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("Tab");
+  await expect(toast.getByRole("button", { name: "Undo" })).toBeFocused();
+  // Longer than it has: it waits while it has the focus.
+  await page.waitForTimeout(11_000);
+  await page.keyboard.press("Enter");
+  await expect(run).toBeVisible();
+  expect((await (await page.request.get("/api/fitness")).json()).data.runs).toHaveLength(1);
 });
 
 test.describe("on a phone", () => {
@@ -390,9 +406,12 @@ test.describe("on a phone", () => {
       const gear = (await settings.count()) ? (await settings.boundingBox())! : null;
       expect(home.x).toBeLessThan(title.x);
       expect(title.x + title.width).toBeLessThan(account.x);
-      expect(Math.abs(title.x + title.width / 2 - 160)).toBeLessThanOrEqual(2);
-      if (gear) {
-        expect(gear.x).toBeGreaterThanOrEqual(title.x + title.width);
+      if (!gear) expect(Math.abs(title.x + title.width / 2 - 160)).toBeLessThanOrEqual(2);
+      else {
+        const bell = (await topBar(page)
+          .getByRole("link", { name: /^Notifications/ })
+          .boundingBox())!;
+        expect(bell.x).toBeGreaterThanOrEqual(title.x + title.width);
         expect(Math.abs(gear.x + gear.width - account.x)).toBeLessThanOrEqual(1);
       }
       for (const box of [home, account, ...(gear ? [gear] : [])]) {
@@ -403,13 +422,13 @@ test.describe("on a phone", () => {
 
     // Planner's apps: Planner in the top bar, the group's settings before Account, and its apps along the bottom,
     // each a link to its page.
-    for (const app of sharedApps) {
+    for (const app of plannerApps) {
       await page.goto(app.path);
       await expect(viewHeading(page)).toHaveText(app.name);
       await expectTopBar("Planner");
       const bar = (await tabBar(page, "Planner").boundingBox())!;
       expect(Math.abs(bar.y + bar.height - 740)).toBeLessThanOrEqual(1);
-      for (const each of sharedApps) {
+      for (const each of plannerApps) {
         const link = tabBar(page, "Planner").getByRole("link", { name: each.name, exact: true });
         await expect(link).toBeInViewport({ ratio: 1 });
         await expect(link.locator("svg")).toHaveCount(1);
@@ -453,6 +472,38 @@ test.describe("on a phone", () => {
       await expect(homeLink(page)).toBeInViewport();
     }
   });
+
+  for (const width of [320, 360])
+    test(`at ${width}px, no tab's or status's name is cut off`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 });
+      await signUp(page, newUser(), "/signup?next=%2Fshows%2Fdiscover");
+      /** Those of these with words past their own edges, or ending in "…". */
+      const cutOff = (labels: Locator) =>
+        labels.evaluateAll((elements) =>
+          elements
+            .filter((element) => {
+              const words = document.createRange();
+              words.selectNodeContents(element);
+              const [text, box] = [words.getBoundingClientRect(), element.getBoundingClientRect()];
+              const clipped = [element, ...element.querySelectorAll("span")].some(
+                (each) => getComputedStyle(each).textOverflow === "ellipsis" && each.scrollWidth > each.clientWidth,
+              );
+              return clipped || text.left < box.left - 0.5 || text.right > box.right + 0.5;
+            })
+            .map((element) => element.textContent),
+        );
+      const parts = page.getByRole("navigation", { name: "Trackers" }).getByRole("link");
+      await expect(parts).toHaveCount(3);
+      expect(await cutOff(parts)).toEqual([]);
+      expect(await cutOff(tabBar(page, "Movies & TV Shows").getByRole("button"))).toEqual([]);
+      await page
+        .getByRole("button", { name: /^Add .* to your library$/ })
+        .first()
+        .click();
+      const statuses = page.getByRole("group", { name: /^Add .* as$/ }).locator("button[aria-pressed]");
+      await expect(statuses).toHaveText(["Planned", "Watching", "Completed"]);
+      expect(await cutOff(statuses)).toEqual([]);
+    });
 });
 
 test.describe("panels", () => {
@@ -523,9 +574,12 @@ test.describe("panels", () => {
     await page.getByRole("button", { name: "Refresh" }).click();
     await refreshed;
     await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeVisible();
+    // And their address, which a reload or a shared link goes by.
+    await expect(page).toHaveURL("/test/app-shell/two");
 
     await page.goBack();
     await expect(viewHeading(page)).toHaveText("One");
+    await expect(page).toHaveURL("/test/app-shell");
     await page.goForward();
     await expect(viewHeading(page)).toHaveText("Two");
   });
@@ -534,6 +588,8 @@ test.describe("panels", () => {
     await page.goto("/test/app-shell/two?p=first");
     await expect(viewHeading(page)).toHaveText("Two");
     await expect(panel(page, "First panel")).toBeVisible();
+    // The server drew the panel: a click counts once the app has taken the page over (useAppView marks its entry).
+    await expect.poll(() => page.evaluate(() => !!history.state?.appView)).toBe(true);
     await panel(page, "First panel").getByRole("button", { name: "Open second panel" }).click();
     await expect(page).toHaveURL("/test/app-shell/two?p=first&p=second");
     await page.reload();

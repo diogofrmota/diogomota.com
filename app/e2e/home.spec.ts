@@ -1,7 +1,9 @@
 import type { Page } from "@playwright/test";
 import { apps, appsOf, homeApps } from "../lib/apps";
+import { datePlus, localInstants, localParts } from "../lib/calendar";
 import { siteDescription, siteLead, siteTagline } from "../lib/site";
 import { comeBack, expect, homeLink, linkNames, newUser, signUp, test } from "./fixtures";
+import { checkView } from "./checks";
 import { mockBase, otherPerson, userId } from "./shows";
 
 // Home (docs/decisions/0014, 0016, 0023). Logged out, the website's front
@@ -34,9 +36,9 @@ test("logged out, home is the website's front page (/apps redirects to it): what
   await expect(page.getByRole("status")).toHaveText("Your account and everything it had here were deleted.");
 
   await page.goto("/");
-  await expect(page).toHaveTitle("Diogo Mota: couple's planner, trackers and fitness log");
-  // Logged out, in Light.
-  await expect(page.locator("[data-theme]")).toHaveAttribute("data-theme", "minimal-neutrals");
+  await expect(page).toHaveTitle("Diogo Mota: shared planner, trackers and fitness log");
+  // Logged out, as the device is set.
+  await expect(page.locator("[data-theme]")).toHaveAttribute("data-theme", "automatic");
   const main = page.getByRole("main");
   const hero = main.getByRole("region", { name: siteTagline });
   await expect(hero.getByRole("heading", { level: 1 })).toHaveText(siteTagline);
@@ -95,7 +97,7 @@ test("logged out, home is the website's front page (/apps redirects to it): what
   await expect(steps.getByRole("listitem")).toHaveCount(3);
   await expect(steps.getByRole("heading", { level: 3 })).toHaveText(["Sign up", "Pick an app", "Share what you want"]);
   await expect(steps).toContainText(
-    "Invite your partner to your group in Planner, or add friends in Trackers to see what they watch and read. Fitness is only yours.",
+    "Invite your partner, family or flatmates to a group in Planner, or add friends in Trackers to see what they watch and read. Fitness is only yours.",
   );
   const title = steps.getByRole("heading", { level: 3 }).first();
   await expect(title).toHaveCSS("font-size", "24px");
@@ -245,10 +247,10 @@ test.describe("on a phone", () => {
       "/login",
     );
     // The groups, one over the other, each with its apps' icons.
-    const [couples, trackers, health] = await Promise.all(
+    const [planner, trackers, health] = await Promise.all(
       ["Planner", "Trackers", "Fitness"].map(async (title) => (await appGroup(page, title).boundingBox())!),
     );
-    expect(trackers.y).toBeGreaterThan(couples.y + couples.height);
+    expect(trackers.y).toBeGreaterThan(planner.y + planner.height);
     expect(health.y).toBeGreaterThan(trackers.y + trackers.height);
     for (const app of apps) await expect(appIcon(page, app.name)).toBeVisible();
 
@@ -388,21 +390,18 @@ test("logged in, / is who is here and the apps, Planner, Trackers and Fitness, n
     await expect(links[i].locator("img")).toHaveAttribute("src", app.logo);
   }
   // No folders any more, and Books is no app of its own on home: it is Trackers' other tab.
-  await expect(main.getByRole("button", { name: /Planner|Trackers|Fitness|For Couples|Health/ })).toHaveCount(0);
+  await expect(main.getByRole("button", { name: /Planner|Trackers|Fitness|For PlannerView|Health/ })).toHaveCount(0);
   await expect(main.getByRole("link", { name: "Books", exact: true })).toHaveCount(0);
   // Old links to a folder go to its app.
   await page.goto("/?p=folder:health");
   await expect(page).toHaveURL("/fitness");
   await page.goto("/");
 
-  // Planner opens on Calendar (docs/decisions/0027): before there is a group, it offers one; once made, its three
-  // apps are its tabs, and the group's settings are before Account.
+  // Planner opens on Calendar (docs/decisions/0027), ready to use (0030): its three apps are its tabs, and the group's settings are before Account.
   const [planner] = links;
   await planner.click();
   await expect(page).toHaveURL("/calendar");
   await expect(page.getByRole("banner")).toContainText("Planner");
-  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Planner");
-  await main.getByRole("button", { name: "Create a group" }).click();
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("Calendar");
   const tabs = page.getByRole("navigation", { name: "Planner", exact: true }).getByRole("link");
   await expect(tabs).toHaveText(appsOf(homeApps[0]).map((app) => app.name));
@@ -410,7 +409,7 @@ test("logged in, / is who is here and the apps, Planner, Trackers and Fitness, n
   await page.getByRole("banner").getByRole("link", { name: "Group settings", exact: true }).click();
   await expect(page).toHaveURL("/planner/settings");
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("Group settings");
-  await expect(main).toContainText("Private group: only its two members see what’s in it.");
+  await expect(main).toContainText("Private group: only its members see what’s in it.");
   await expect(
     main.getByRole("region", { name: "Members" }).getByRole("button", { name: "Share invite link" }),
   ).toBeVisible();
@@ -439,6 +438,11 @@ test("logged in, / is who is here and the apps, Planner, Trackers and Fitness, n
   await expect(page).toHaveURL("/books");
   await expect(page.getByRole("banner")).toContainText("Trackers");
   await expect(sections.getByRole("link", { name: "Books" })).toHaveAttribute("aria-current", "page");
+  await homeLink(page).click();
+  await expect(page).toHaveURL("/");
+  // The icon opens the one last open next time: Books.
+  await links[1].click();
+  await expect(page).toHaveURL("/books");
   await homeLink(page).click();
   await expect(page).toHaveURL("/");
 
@@ -526,9 +530,6 @@ test("badges: Tasks' due for you, Shows' friend requests and new recommendations
     const created = await page.request.post(`/api/planner/tasks/lists/${list.id}/tasks`, { data: task });
     expect(created.ok(), task.title).toBe(true);
   }
-  // Recipes has no shopping list any more: a line left on the group's list isn't counted.
-  const shopping = await page.request.post("/api/recipes/shopping", { data: { items: [{ text: "Bread" }] } });
-  expect(shopping.ok()).toBe(true);
   await page.reload();
   // On Planner's icon, added up.
   await expect(icon("Planner")).toHaveAccessibleName("Planner, 2 waiting");
@@ -545,14 +546,14 @@ test("badges: Tasks' due for you, Shows' friend requests and new recommendations
   expect((await page.request.post("/api/social/friends", { data: { username: friend.user.username } })).ok()).toBe(
     true,
   );
-  const recommended = await friend.page.request.post("/api/shows/recommendations", {
-    data: { friendId: meId, type: "tv", tmdbId: mockBase + 103 },
+  const recommended = await friend.page.request.post("/api/social/recommendations", {
+    data: { friendIds: [meId], type: "tv", tmdbId: mockBase + 103 },
   });
   expect(recommended.ok()).toBe(true);
   await page.reload();
   await expect(icon("Trackers")).toHaveAccessibleName("Trackers, 1 new");
 
-  const seen = page.waitForResponse((response) => response.url().endsWith("/api/shows/recommendations/seen"));
+  const seen = page.waitForResponse((response) => response.url().endsWith("/api/social/recommendations/seen"));
   await page.goto("/shows/discover");
   await expect(page.getByRole("region", { name: "Recommended by Friends" })).toBeVisible();
   expect((await seen).ok()).toBe(true);
@@ -584,4 +585,34 @@ test("home left open counts again when it is come back to, but not at once", asy
   await comeBack(page);
   await expect(planner).toHaveAccessibleName("Planner, 1 waiting");
   expect(loads).toEqual(["/"]);
+});
+
+test("home has today: what is on, what is due and the next episode, each a link to it", async ({ page }) => {
+  const user = newUser();
+  await signUp(page, user);
+  await expect(page).toHaveURL("/");
+  const today = page.getByRole("main").getByRole("region", { name: "Today", exact: true });
+  await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toBeVisible();
+  // Nothing used yet: only the apps.
+  await expect(today).toHaveCount(0);
+
+  expect((await page.request.post("/api/planner/spaces", { data: {} })).ok()).toBe(true);
+  const day = localParts(new Date()).date;
+  const [startsAt, endsAt] = [day, datePlus(day, 1)].map((date) => localInstants(date, "00:00")[0]);
+  const event = await page.request.post("/api/planner/events", {
+    data: { title: "Day trip", startsAt, endsAt, allDay: true, isGroup: true, assigneeIds: [] },
+  });
+  expect(event.status()).toBe(201);
+  const library = await page.request.post("/api/shows/library", {
+    data: { type: "tv", tmdbId: mockBase + 101, status: "watching" },
+  });
+  expect(library.ok()).toBe(true);
+  await page.reload();
+  // Tasks isn't used: no part for it.
+  await expect(today.getByRole("heading", { level: 3 })).toHaveText(["Events", "Watch next"]);
+  await expect(today.getByRole("region", { name: "Watch next" }).getByRole("link")).toContainText("Harbor Lights");
+  await checkView(page, "home, with today");
+  await today.getByRole("link", { name: /Day trip/ }).click();
+  await expect(page).toHaveURL(/\/calendar\?p=event/);
+  await expect(page.getByRole("dialog")).toContainText("Day trip");
 });

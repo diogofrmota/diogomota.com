@@ -119,7 +119,7 @@ function TabBar({ label, tabs, current, onSelect }: TabNavProps) {
  * The top bar of the apps and the pages around them (AppFrame): ‹ Home on the
  * left (‹ Back on a friend's profile), then the app's name in an app; on the
  * right, the user's picture, the way to Account (not on /account itself, nor
- * logged out), with what goes beside it before it (Planner's group settings).
+ * logged out), with what goes beside it before it (Planner's bell and gear).
  * An app's tabs, when it has more than one, are in it too:
  * on a phone they are fixed along the bottom of the screen, within reach of a
  * thumb; on a wider screen, in the middle of the bar.
@@ -134,10 +134,10 @@ export function TopBar({
   avatarUrl,
   onAccount = false,
 }: {
-  /** The app's name; none on the pages around the apps, whose heading is just under it. */
-  title?: string;
+  /** The app's name (Planner's: the group shown, for someone in several); none on the pages around the apps, whose heading is just under it. */
+  title?: React.ReactNode;
   back?: BackTarget;
-  /** On the right, before Account: Planner's group settings. */
+  /** On the right, before Account: Planner's notifications and group settings. */
   beside?: React.ReactNode;
   nav?: TabNavProps;
   /** Null when logged out: no Account. */

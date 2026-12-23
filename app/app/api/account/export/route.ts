@@ -2,24 +2,25 @@ import { getSession } from "@/auth";
 import { readAvatar } from "@/lib/avatars";
 import { query, transaction } from "@/lib/db";
 import { listBooks } from "@/lib/books";
-import { listEvents } from "@/lib/events";
+import { listStoredEvents } from "@/lib/events";
 import { readFitness } from "@/lib/fitness";
 import { readPhotoFile } from "@/lib/recipe-photos";
 import { exportRecipes } from "@/lib/recipes";
-import { readSpaceInTransaction } from "@/lib/spaces";
-import { readLists } from "@/lib/tasks";
+import { listFollowed } from "@/lib/followed-calendars";
+import { readGroupsInTransaction } from "@/lib/groups";
+import { readDeletedLists, readLists } from "@/lib/tasks";
 import { zipStream, type ZipFile } from "@/lib/zip";
 
 // GET /api/account/export: everything the site keeps about you, as a zip file
 // (Account, Data / Privacy page): data.json, with your account and the devices
-// logged in, your Shows library, friends and recommendations, what you did (the
-// activity feeds), your group's calendar, tasks and recipes, which you share with
-// your partner (or without a group, the recipes you kept on your own; and the
-// lines of the shopping list there once was), your books, and your fitness log
+// logged in, your Shows library, friends, blocked people and recommendations, what you did (the
+// activity feeds), your groups' calendars, tasks and recipes, which you share with
+// their people (and any recipes you kept outside a group), your books, and your fitness log
 // (routines, workouts, runs, supplements, the days logged and the goals); your
 // profile picture; and the recipes' photos, each named in its recipe. Not what
 // would open the account or the calendar to whoever has the file: the password,
-// the sessions' tokens and the calendar link.
+// the sessions' tokens, the addresses notifications are sent to, the calendar link and the links of the calendars your
+// groups follow.
 
 /** A photo's name in the file: "Grandma's soup" is photos/grandma-s-soup-1a2b3c4d.webp. */
 function photoName(title: string, id: string): string {
@@ -43,8 +44,10 @@ export async function GET() {
     library,
     friends,
     recommendations,
+    blocked,
+    declined,
     activity,
-    [planner, { recipes, shopping }],
+    [groups, recipes],
     fitness,
     books,
     devices,
@@ -52,14 +55,20 @@ export async function GET() {
     query(
       `SELECT username, name, email, email_verified AS "emailVerified", theme_preference AS theme,
          created_at AS "createdAt", avatar_updated_at AS "pictureSetAt",
-         health_consent_at AS "healthDataAllowedAt"
+         health_consent_at AS "healthDataAllowedAt", event_reminder_minutes AS "remindMinutesBefore",
+         notify_tasks AS "notifiedOfTasks", notify_changes AS "notifiedOfChanges"
        FROM users WHERE id = $1`,
       [userId],
     ),
     query(
       `SELECT s.type, s.tmdb_id AS "tmdbId", s.title, s.year, us.status, us.current_season AS "currentSeason",
-         us.current_episode AS "currentEpisode", us.is_favourite AS "isFavourite",
-         us.completed_episodes AS "completedEpisodes", us.updated_at AS "updatedAt"
+         us.current_episode AS "currentEpisode", us.is_favourite AS "isFavourite", us.thumb,
+         us.hidden AS "hiddenFromFriends",
+         us.completed_episodes AS "completedEpisodes", us.finished_on::text AS "finishedOn",
+         (SELECT coalesce(json_agg(json_build_object('season', w.season, 'episode', w.episode, 'watchedOn', w.watched_on)
+             ORDER BY w.season, w.episode), '[]')
+           FROM episode_watches w WHERE w.user_show_id = us.id) AS "episodesWatched",
+         us.updated_at AS "updatedAt"
        FROM user_shows us JOIN shows s ON s.id = us.show_id WHERE us.user_id = $1 ORDER BY us.updated_at DESC`,
       [userId],
     ),
@@ -72,10 +81,22 @@ export async function GET() {
     ),
     query(
       `SELECT CASE WHEN r.from_user = $1 THEN 'sent' ELSE 'received' END AS direction,
-         u.username AS "with", s.type, s.tmdb_id AS "tmdbId", s.title, r.created_at AS "at"
-       FROM recommendations r JOIN shows s ON s.id = r.show_id
+         u.username AS "with", coalesce(s.type, 'book') AS type, s.tmdb_id AS "tmdbId", r.catalog_id AS "catalogId",
+         coalesce(s.title, r.book_title) AS title, r.note, r.created_at AS "at"
+       FROM recommendations r LEFT JOIN shows s ON s.id = r.show_id
          JOIN users u ON u.id = CASE WHEN r.from_user = $1 THEN r.to_user ELSE r.from_user END
        WHERE r.from_user = $1 OR r.to_user = $1 ORDER BY r.created_at DESC`,
+      [userId],
+    ),
+    query(
+      `SELECT u.username, b.created_at AS "at" FROM user_blocks b JOIN users u ON u.id = b.blocked_id
+       WHERE b.user_id = $1 ORDER BY u.username`,
+      [userId],
+    ),
+    query(
+      `SELECT CASE WHEN d.user_id = $1 THEN 'sent' ELSE 'received' END AS request, u.username, d.declined_at AS "declinedAt"
+       FROM declined_requests d JOIN users u ON u.id = CASE WHEN d.user_id = $1 THEN d.friend_id ELSE d.user_id END
+       WHERE $1 IN (d.user_id, d.friend_id) ORDER BY d.declined_at DESC`,
       [userId],
     ),
     query(
@@ -83,23 +104,34 @@ export async function GET() {
       [userId],
     ),
     transaction(async (db) => {
-      const space = await readSpaceInTransaction(db, userId);
-      return [
-        space
-          ? {
-              members: space.members.map(({ username, name, role }) => ({ username, name, role })),
-              events: await listEvents(db, space),
-              taskLists: await readLists(db, space),
-            }
-          : null,
-        await exportRecipes(db, userId, space?.id ?? null),
-      ] as const;
+      const groups = [];
+      const recipes = [...(await exportRecipes(db, userId, null))];
+      for (const group of await readGroupsInTransaction(db, userId)) {
+        groups.push({
+          name: group.name,
+          members: group.members.map(({ username, name, role }) => ({ username, name, role })),
+          events: await listStoredEvents(db, group),
+          taskLists: await readLists(db, group),
+          deletedTaskLists: await readDeletedLists(db, group),
+          // Without their links, which are secrets, as the calendar's own is.
+          followedCalendars: (await listFollowed(db, group)).map(({ name, site, addedBy, syncedAt }) => ({
+            name,
+            site,
+            addedByYou: addedBy === userId,
+            lastCheckedAt: syncedAt,
+          })),
+        });
+        recipes.push(...(await exportRecipes(db, userId, group.id)));
+      }
+      return [groups, recipes] as const;
     }),
     readFitness(userId),
     listBooks(userId),
     query(
       `SELECT created_at AS "loggedInAt", updated_at AS "lastExtendedAt", expires_at AS "endsAt",
-         ip_address AS "ipAddress", user_agent AS browser FROM sessions WHERE user_id = $1 ORDER BY created_at DESC`,
+         ip_address AS "ipAddress", user_agent AS browser,
+         EXISTS (SELECT 1 FROM push_subscriptions p WHERE p.session_id = sessions.id) AS "getsNotifications"
+       FROM sessions WHERE user_id = $1 ORDER BY created_at DESC`,
       [userId],
     ),
   ]);
@@ -109,14 +141,13 @@ export async function GET() {
     account: account.rows[0],
     devicesLoggedIn: devices.rows,
     shows: { library: library.rows, friends: friends.rows, recommendations: recommendations.rows },
-    social: { friends: friends.rows },
-    planner,
+    social: { friends: friends.rows, blocked: blocked.rows, declinedRequests: declined.rows },
+    planner: { groups },
     recipes: {
       recipes: recipes.map(({ photos, ...recipe }) => ({
         ...recipe,
         photos: photos.map((photo) => photoName(recipe.title, photo.id)),
       })),
-      shoppingList: shopping.map(({ text, isChecked, recipeId }) => ({ text, isChecked, recipeId })),
     },
     fitness,
     books,

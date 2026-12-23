@@ -57,7 +57,6 @@ test.describe("at 320px wide", () => {
     expect(new Set(tops).size).toBe(1);
     await icons[0].tap();
     await expect(page).toHaveURL("/calendar");
-    await page.getByRole("button", { name: "Create a group" }).tap();
     await expect(
       page.getByRole("navigation", { name: "Planner", exact: true }).getByRole("link", { name: "Recipes" }),
     ).toBeInViewport({ ratio: 1 });
@@ -146,8 +145,8 @@ test("unknown URLs get a 404 page in the apps' look, and a page that fails to re
   expect(response?.status()).toBe(404);
   await expect(page).toHaveTitle("page not found · diogo mota");
   await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
-  // Light, logged out: the theme's gray.
-  await expect(page.locator("[data-theme]")).toHaveAttribute("data-theme", "minimal-neutrals");
+  // Automatic, logged out: Light's gray, on a device set to light.
+  await expect(page.locator("[data-theme]")).toHaveAttribute("data-theme", "automatic");
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe(
     "rgb(230, 230, 230)",
   );
@@ -165,7 +164,7 @@ test("unknown URLs get a 404 page in the apps' look, and a page that fails to re
   await expect(page.getByRole("heading", { level: 1, name: "Something went wrong" })).toBeVisible();
   await expect(page).toHaveTitle("something went wrong · diogo mota");
   // In the apps' look, without a top bar: the server that failed can't say who is logged in.
-  await expect(page.locator("[data-theme]")).toHaveAttribute("data-theme", "minimal-neutrals");
+  await expect(page.locator("[data-theme]")).toHaveAttribute("data-theme", "automatic");
   await expect(page.getByRole("navigation")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Go home" })).toHaveAttribute("href", "/");
   await expect(page.getByRole("link", { name: "Report a bug" })).toHaveAttribute("href", "/report-bug");

@@ -149,9 +149,10 @@ export function useAppViewHistory(basePath: string, views: readonly string[], in
   // Set until the first check for a back or forward during page load (below).
   const checkLoad = useRef(hydrating);
 
+  // Not a page of its own under the app's path, as a friend's profile is under Shows' (/shows/profile/id).
   const inApp = useCallback(
-    () => window.location.pathname === basePath || window.location.pathname.startsWith(`${basePath}/`),
-    [basePath],
+    () => appViewFromUrl(basePath, views, window.location.pathname, "") !== null,
+    [basePath, views],
   );
 
   const write = useCallback(

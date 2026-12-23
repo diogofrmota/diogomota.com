@@ -13,8 +13,8 @@ test("about is in the website's look and the system font, with nothing from othe
   const requests: URL[] = [];
   page.on("request", (request) => requests.push(new URL(request.url())));
   await page.goto("/about");
-  // Light, logged out, as the front page: not black any more.
-  await expect(page.locator("[data-theme]")).toHaveAttribute("data-theme", "minimal-neutrals");
+  // Automatic (Light, on a device set to light), logged out, as the front page: not black any more.
+  await expect(page.locator("[data-theme]")).toHaveAttribute("data-theme", "automatic");
   await expect(page.locator("[data-theme]")).toHaveCSS("background-color", "rgb(230, 230, 230)");
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("Diogo Mota");
@@ -29,7 +29,7 @@ test("about is in the website's look and the system font, with nothing from othe
   await expect(site).toContainText("I make them for my friends and family");
   await expect(site).not.toContainText("Diogo makes");
   await expect(site).toContainText(
-    "Planner, a calendar, task lists and recipes for two, Trackers, a watchlist and a bookshelf, and Fitness, a workout and health tracker.",
+    "Planner, a calendar, task lists and recipes to share, Trackers, a watchlist and a bookshelf, and Fitness, a workout and health tracker.",
   );
   await expect(site.getByRole("link", { name: "Planner", exact: true })).toHaveAttribute("href", "/#planner");
   await expect(site.getByRole("link", { name: "Trackers", exact: true })).toHaveAttribute("href", "/#trackers");

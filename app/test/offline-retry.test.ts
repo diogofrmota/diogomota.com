@@ -14,7 +14,7 @@ function trying(send: () => Promise<unknown>, active = () => true) {
   const client = new QueryClient();
   client.setMutationDefaults(key, { mutationFn: send, scope: { id: "recipes" } });
   const onLoggedOut = vi.fn();
-  const sending = keepTrying(client, { active, onLoggedOut });
+  const sending = keepTrying(client, { user: "ana", active, onLoggedOut });
   const change = client.getMutationCache().build(client, { mutationKey: key });
   void change.execute({ kind: "delete", id: "1" }).catch(() => {});
   return { client, change, sending, onLoggedOut };
@@ -35,12 +35,48 @@ test("a change waits while the app is down, less and less often, and is saved on
   expect(change.state).toMatchObject({ status: "success", data: "saved" });
 });
 
-test.each([400, 403, 404, 409, 429, 500])("a %i is an answer: the change is refused, at once", async (status) => {
+test.each([400, 403, 404, 409, 500])("a %i is an answer: the change is refused, at once", async (status) => {
   const send = vi.fn(refuse(status));
   const { change } = trying(send);
   await vi.advanceTimersByTimeAsync(60_000);
   expect(change.state.status).toBe("error");
   expect(send).toHaveBeenCalledOnce();
+});
+
+test("changes past the rate limit wait as long as the server asks, then go out, all of them and in order", async () => {
+  // As the server counts them: 2 a minute, from the first.
+  let count = 0;
+  let resetAt = 0;
+  const saved: string[] = [];
+  const send = vi.fn(async (change: string) => {
+    if (Date.now() >= resetAt) [count, resetAt] = [0, Date.now() + 60_000];
+    if (++count > 2) throw new ApiError("Too many requests.", 429, resetAt - Date.now());
+    saved.push(change);
+  });
+  const client = new QueryClient();
+  client.setMutationDefaults(key, { mutationFn: send, scope: { id: "recipes" } });
+  const sending = keepTrying(client, { user: "ana", active: () => true, onLoggedOut: vi.fn() });
+  const changes = ["1", "2", "3", "4", "5"].map((change) => {
+    const mutation = client.getMutationCache().build(client, { mutationKey: key });
+    void mutation.execute(change).catch(() => {});
+    return mutation;
+  });
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(saved).toEqual(["1", "2"]);
+  // Asked once, not again and again meanwhile, and the ones behind it wait.
+  expect(send).toHaveBeenCalledTimes(3);
+  expect(sending.waiting()).toBe(true);
+  expect(changes.map((change) => change.state.status)).toEqual(["success", "success", "pending", "pending", "pending"]);
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(saved).toEqual(["1", "2", "3", "4", "5"]);
+});
+
+test("a 429 that doesn't say how long is tried again less and less often", async () => {
+  const send = vi.fn(refuse(429));
+  const { change } = trying(send);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(change.state.status).toBe("pending");
+  expect(send).toHaveBeenCalledTimes(4);
 });
 
 test("once the login has expired, a change is kept but never sent again from this page", async () => {

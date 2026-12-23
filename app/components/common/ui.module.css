@@ -364,18 +364,21 @@
 
 /* The Undo message (components/common/Undo.tsx), at the bottom of the screen:
    over the tab bar on a phone (--bottom-bar, AppShell.module.css), clear of the
-   home indicator. */
-.toast {
+   home indicator. Its place is there without one too, empty. */
+.toastPlace {
   position: fixed;
   z-index: 30;
   left: 50%;
   bottom: calc(var(--bottom-bar, 0px) + env(safe-area-inset-bottom) + 1rem);
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
   transform: translateX(-50%);
   width: max-content;
   max-width: calc(100% - 2rem);
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
   border-radius: var(--radius-lg);
   background: var(--text);
@@ -389,7 +392,7 @@
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translate(-50%, 0.75rem);
+    transform: translateY(0.75rem);
   }
 }
 
@@ -401,7 +404,7 @@
 @keyframes toast-out {
   to {
     opacity: 0;
-    transform: translate(-50%, 0.75rem);
+    transform: translateY(0.75rem);
   }
 }
 
@@ -434,7 +437,7 @@
 }
 
 @media (min-width: 48rem) {
-  .toast {
+  .toastPlace {
     bottom: 1.5rem;
   }
 }

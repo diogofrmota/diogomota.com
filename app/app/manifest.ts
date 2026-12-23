@@ -9,7 +9,7 @@ import { defaultTheme, themeBackground } from "@/lib/themes";
 // The icons are app/icon.svg's "dm" as PNGs; the maskable one is full bleed, for
 // launchers that cut their own shape (the glyph is inside its safe zone). The
 // splash screen and the bar around it take the color of home as it opens, in
-// the default theme (Light), so starting the app doesn't flash black.
+// Light: a manifest has one color, whatever the device is set to.
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/apps",

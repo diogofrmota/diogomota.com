@@ -4,7 +4,7 @@ import { afterAll, afterEach, expect, it, vi } from "vitest";
 const session = vi.hoisted(() => ({ id: "" }));
 vi.mock("@/auth", () => ({ getSession: async () => ({ user: { id: session.id } }) }));
 import { getPool } from "../lib/db";
-import { createSpace, createInvite, joinSpace, leaveSpace, inSpace } from "../lib/spaces";
+import { createGroup, createInvite, joinGroup, leaveGroup, inGroup } from "../lib/groups";
 import { createEvent } from "../lib/events";
 import { calendarFeed, feedCalendar } from "../lib/calendar-feeds";
 import { GET } from "../app/api/account/export/route";
@@ -28,9 +28,9 @@ for (const kind of ["export", "feed"] as const)
     const owner = await user();
     const reader = await user();
     session.id = reader;
-    const space = await createSpace(owner);
-    const invite = await createInvite(owner, space.id);
-    await joinSpace(reader, invite.code);
+    const group = await createGroup(owner);
+    const invite = await createInvite(owner, group.id);
+    await joinGroup(reader, invite.code);
     const token = new URL((await calendarFeed(reader)).url).pathname.split("/").at(-1)!;
     let release!: () => void;
     let paused!: () => void;
@@ -49,7 +49,7 @@ for (const kind of ["export", "feed"] as const)
       const result = Reflect.apply(original, this, args);
       if (sql.includes("SELECT space_id FROM users") && (args[1] as unknown[])?.[0] === reader) membershipRead = true;
       const target =
-        kind === "feed" ? sql.includes('SELECT u.space_id AS "spaceId"') : membershipRead && sql === "COMMIT";
+        kind === "feed" ? sql.includes("FROM calendar_feeds f JOIN users u") : membershipRead && sql === "COMMIT";
       if (target && !intercepted) {
         intercepted = true;
         return Promise.resolve(result).then(async (value) => {
@@ -63,11 +63,11 @@ for (const kind of ["export", "feed"] as const)
     const response = kind === "feed" ? feedCalendar(token) : GET().then((r) => r.text());
     await ready;
     let departed = false;
-    const departure = leaveSpace(reader, space.id).then(() => {
+    const departure = leaveGroup(reader, group.id).then(() => {
       departed = true;
     });
     const laterEvent = () =>
-      inSpace(owner, (db, s) =>
+      inGroup(owner, (db, s) =>
         createEvent(db, s, owner, {
           title: "POST_REVOCATION_SECRET",
           startsAt: new Date().toISOString(),
