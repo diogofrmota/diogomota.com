@@ -8,6 +8,7 @@ next-env.d.ts
 *.tsbuildinfo
 e2e
 integration
+test
 playwright.config.ts
 test-results
 playwright-report
