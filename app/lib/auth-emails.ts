@@ -47,7 +47,7 @@ export function emailVerificationEmail(name: string, link: string): Omit<Email, 
   return accountEmail({
     name,
     subject: "Confirm your email for diogomota.com",
-    intro: "Confirm that this is your email, so it can log in and reset your password.",
+    intro: "Confirm that this is your email: you log in with it, and password resets go to it.",
     action: "Confirm my email",
     link,
     outro:
@@ -55,15 +55,32 @@ export function emailVerificationEmail(name: string, link: string): Omit<Email, 
   });
 }
 
-/** To the address an account had, once it has a new one. It says what happened, and has no link to follow. */
-export function emailChangedEmail(name: string): Omit<Email, "to"> {
-  const lines = [
+/**
+ * To the address an account had, once it has a new one. It says what happened;
+ * `reportUrl` (/report-bug, which needs no login) is where to say it wasn't them,
+ * as whoever did it may have the account.
+ */
+export function emailChangedEmail(name: string, reportUrl: string): Omit<Email, "to"> {
+  return noticeEmail("Your diogomota.com email was changed", [
     `Hi ${name},`,
     "The email of your diogomota.com account was changed. This address no longer logs in, and password resets don't go to it any more.",
-    "If you changed it, there is nothing to do. If you didn't, tell me with Report a bug, at the bottom of diogomota.com.",
-  ];
+    `If you changed it, there is nothing to do. If you didn't, tell me right away. You don't need to log in: ${reportUrl}`,
+  ]);
+}
+
+/** Once a password was changed or reset: what to do if it wasn't them (`resetUrl` is /forgot-password). */
+export function passwordChangedEmail(name: string, resetUrl: string, reportUrl: string): Omit<Email, "to"> {
+  return noticeEmail("Your diogomota.com password was changed", [
+    `Hi ${name},`,
+    "The password of your diogomota.com account was just changed, and other devices were logged out.",
+    `If you changed it, there is nothing to do. If you didn't, choose a new one right away: ${resetUrl}`,
+    `Then tell me what happened. You don't need to log in: ${reportUrl}`,
+  ]);
+}
+
+function noticeEmail(subject: string, lines: string[]): Omit<Email, "to"> {
   return {
-    subject: "Your diogomota.com email was changed",
+    subject,
     text: lines.join("\n\n"),
     html: emailHtml(lines.map((line) => `<p>${escapeHtml(line)}</p>`)),
   };

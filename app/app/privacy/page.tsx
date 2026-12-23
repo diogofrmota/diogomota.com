@@ -17,12 +17,19 @@ export const metadata: Metadata = {
 
 export const viewport = appViewport;
 
+/** The day what this page says last changed: set it with every change to the words. */
+const lastChanged = "2026-12-23";
+const longDate = (date: string) =>
+  new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`));
+
 // What the apps keep about their users (AC1), in plain words: linked from
 // sign-up, the website's footer and /account. Logged out, in the website's
 // frame (SiteFrame); logged in, in the apps' frame and the user's theme, as
 // /account is. Questions go through /about's Get in touch form, there when
 // CONTACT_EMAIL is set (lib/site.ts); without it, "ask Diogo". The address
-// itself is never shown.
+// itself is never shown. What it says of the companies: resend.com/security/gdpr
+// (what it stores is in the US whatever the sending region, 30 days on its plan)
+// and CONTACT_EMAIL's mailbox. A change there, or to what is kept, changes this page.
 export default async function PrivacyPage() {
   const user = await getUser();
   const contact = contactEmail() !== null;
@@ -30,8 +37,9 @@ export default async function PrivacyPage() {
     <article className={`${styles.page} ${user ? "" : styles.inSite}`}>
       <h1 className={ui.heading}>Privacy</h1>
       <p className={ui.muted}>
-        diogomota.com is a personal site with small apps for friends, run by Diogo Mota in Lisbon. This is what it keeps
-        about you, and what you can do about it.
+        diogomota.com is a personal site with small apps (a couple&rsquo;s planner, trackers and a fitness log), run by
+        Diogo Mota in Lisbon, Portugal, who decides what it keeps and answers for it (the controller, in the law&rsquo;s
+        words). This is what it keeps about you, why, and what you can do about it.
       </p>
 
       <h2>What it keeps</h2>
@@ -39,27 +47,38 @@ export default async function PrivacyPage() {
         <li>
           <strong>Your account:</strong> your name, username, email and password (only a hash of it, never the password
           itself), your theme, and your profile picture if you add one (made small, without its location or other
-          metadata).
+          metadata). Anyone with an account can find your name, username and picture, to add you as a friend.
         </li>
         <li>
           <strong>Planner:</strong> your group&rsquo;s two members, its calendar events and task lists, and its recipes
           (their ingredients, steps, notes, tags and links), their photos (made smaller, without their location or other
-          metadata), favourites and shopping list. Both of you see and change them, and nobody else.
+          metadata) and favourites. Both of you see and change them.
         </li>
         <li>
-          <strong>Shows:</strong> your library (what you watch, plan and finished, and your progress), and what you
-          recommend to friends. Only friends you accepted see your library on your Shows profile.
+          <strong>Planner&rsquo;s calendar link:</strong> if you subscribe to the calendar from another app, it uses a
+          secret link. Whoever has the link can read the group&rsquo;s events, your partner&rsquo;s as well as yours,
+          without logging in, and so can the calendar app you give it to (Google, Apple or Microsoft, say). Each of you
+          has your own; New link, in Planner&rsquo;s settings, stops the old one.
         </li>
         <li>
-          <strong>Books:</strong> your books, reading shelves and page progress. You and your accepted friends can see
-          them on your Books profile.
+          <strong>Trackers, movies and TV shows:</strong> your library (what you watch, plan and finished, and your
+          progress), and what you recommend to friends. Only friends you accepted see your library on your profile.
+        </li>
+        <li>
+          <strong>Trackers, books:</strong> your books, reading shelves and page progress. You and your accepted friends
+          can see them on your profile.
         </li>
         <li>
           <strong>Fitness:</strong> your gym routines, workouts (exercises, sets, reps and weights) and runs, and the
-          steps, water, body weight and supplements you log each day, with your daily goals. Only you see them.
+          steps and water you log each day, with your daily goals. Only you see them.
         </li>
         <li>
-          <strong>Friends:</strong> your friends and requests. Your Shows and Books profiles share statistics, plans and
+          <strong>Fitness, health data:</strong> your body weight and the supplements you take, only if you allow it on
+          Fitness&rsquo;s Today. Only you see them. Health data, at the bottom of Today, takes that back and deletes
+          them.
+        </li>
+        <li>
+          <strong>Friends:</strong> your friends and requests. Your profiles in Trackers share statistics, plans and
           progress with accepted friends only.
         </li>
         <li>
@@ -71,25 +90,119 @@ export default async function PrivacyPage() {
           address and browser), so logging out or changing your password can end them. No tracking or advertising
           cookies, and no analytics.
         </li>
+        <li>
+          <strong>On your device:</strong> the apps keep a copy of what they last showed, to open offline. It goes when
+          you log out, or, if you were logged out from another device, the next time this one is online.
+        </li>
+        <li>
+          <strong>Messages:</strong> what you send from Get in touch or Report a bug: your name, email and message, and
+          with a bug report your username, your browser and the site&rsquo;s version. They are emailed to Diogo and
+          aren&rsquo;t kept on the site.
+        </li>
+        <li>
+          <strong>Server logs:</strong> for each page or file asked for, the IP address, the time, the address on the
+          site and how it was answered. The app&rsquo;s own log has its errors, which can quote what a request was
+          about, an email address say.
+        </li>
       </ul>
 
-      <h2>Who else sees it</h2>
+      <h2>Why it may</h2>
+      <p>The law (the GDPR) asks for a reason for each thing kept. These are the site&rsquo;s:</p>
+      <ul>
+        <li>
+          <strong>To give you what you signed up for</strong> (a contract, article 6(1)(b)): your account, your session,
+          and what you put in Planner, Trackers and Fitness.
+        </li>
+        <li>
+          <strong>Because you said yes</strong> (consent, articles 6(1)(a) and 9(2)(a)): your body weight and
+          supplements, which can say something about your health. You can take it back at any time; what was done before
+          stays lawful.
+        </li>
+        <li>
+          <strong>To keep the site safe and working, and to answer you</strong> (legitimate interests, article 6(1)(f)):
+          the devices logged in, the server logs, limits on how often a network can try things, warnings about your
+          account, backups, and the messages you send.
+        </li>
+      </ul>
       <p>
-        Nobody sells or shares it. The site runs on a server in Europe (OVH), emails are sent by Resend (EU), and the
-        Shows app gets titles and posters from TMDB, which then sees your browser loading the posters. Books searches
-        Open Library, which receives your search terms and sees your browser loading book covers. Backups of the
-        database are kept for two weeks.
+        You need a name, a username, an email and a password to have an account; the rest is up to you. Nothing here
+        decides anything about you by itself.
       </p>
 
-      <h2>Your data, your choice</h2>
+      <h2>Who else gets it</h2>
+      <p>Nobody sells it, and it isn&rsquo;t used for advertising. These companies take part in running the site:</p>
+      <ul>
+        <li>
+          <strong>OVH</strong> (France) has the server, in Europe, with the database, photos, logs and backups.
+        </li>
+        <li>
+          <strong>Resend</strong> (United States) sends the site&rsquo;s emails. It keeps your email address, the emails
+          and its log of them in the United States, for 30 days.
+        </li>
+        <li>
+          <strong>Google</strong> (United States) has the mailbox that messages from Get in touch and Report a bug go
+          to.
+        </li>
+        <li>
+          <strong>TMDB</strong> (United States), where the movies and TV shows in Trackers come from, sees your IP
+          address and browser as the posters load. The site asks it for titles and searches without saying who you are.
+        </li>
+        <li>
+          <strong>Open Library</strong>, of the Internet Archive (United States), is the same for books and their
+          covers.
+        </li>
+      </ul>
+
+      <h2>Outside the EU</h2>
       <p>
-        In <Link href="/account">Account</Link>, Data / Privacy page has <strong>Download my data</strong> (everything
-        above, as a file) and <strong>Delete my account</strong>, which deletes it all at once: you leave your group (it
-        goes with its last member, with its calendar, tasks, recipes and photos) and your library, friends, books,
-        fitness log and activity go. Backups forget it within two weeks.
+        So some of it goes to the United States. For Resend and Google, that is covered by the EU&ndash;US Data Privacy
+        Framework, which the European Commission found to protect it well enough, and by its standard contractual
+        clauses. For TMDB and Open Library, your browser asks them for the pictures of what you chose to look up, which
+        Trackers can&rsquo;t show without (article 49(1)(b)). If you don&rsquo;t want that, don&rsquo;t open Trackers:
+        the other apps never contact them.
       </p>
+
+      <h2>How long</h2>
+      <ul>
+        <li>What you put in the apps, and your account: until you delete it, or your account.</li>
+        <li>
+          A login: 30 days from the last day you used it, or a day without Remember me. Its IP address and browser are
+          deleted within an hour or so of it ending.
+        </li>
+        <li>Activity: 60 days.</li>
+        <li>
+          Server logs: the list of requests until newer ones take its place (it has a fixed size, 30 MB); the
+          app&rsquo;s errors, 14 days.
+        </li>
+        <li>Messages to Diogo: as long as it takes to deal with them, or until you ask for them to be deleted.</li>
+        <li>Backups: two weeks.</li>
+      </ul>
+
+      <h2>Your rights</h2>
+      <p>You can ask for any of these, free, and get an answer within a month:</p>
+      <ul>
+        <li>
+          <strong>See it and take it with you:</strong> in <Link href="/account">Account</Link>, Data / Privacy page has{" "}
+          <strong>Download my data</strong>, a zip file with everything you have in the apps, your photos included.
+        </li>
+        <li>
+          <strong>Correct it:</strong> in Account and in the apps.
+        </li>
+        <li>
+          <strong>Delete it:</strong> <strong>Delete my account</strong>, in the same place, deletes it all at once: you
+          leave your group (it goes with its last member, with its calendar, tasks, recipes and photos) and your
+          library, friends, books, fitness log and activity go. Backups forget it within two weeks.
+        </li>
+        <li>
+          <strong>Take back your consent</strong> for health data, on Fitness&rsquo;s Today.
+        </li>
+        <li>
+          <strong>Object to, or limit,</strong> what is kept for the site&rsquo;s own reasons (its legitimate interests,
+          above).
+        </li>
+      </ul>
       <p>
-        Questions, or anything you want changed:{" "}
+        For anything the site doesn&rsquo;t have a button for, and for questions:{" "}
         {contact ? (
           <>
             send a message from <Link href="/about#contact">About</Link>.
@@ -98,7 +211,14 @@ export default async function PrivacyPage() {
           "ask Diogo."
         )}
       </p>
-      <p className={ui.note}>Last changed on 16 November 2026.</p>
+      <p>
+        If you think your data isn&rsquo;t treated as it should be, you can complain to Portugal&rsquo;s data protection
+        authority, the <a href="https://www.cnpd.pt/cidadaos/participacoes/">CNPD</a> (Comissão Nacional de Proteção de
+        Dados), or to the one where you live or work. You don&rsquo;t have to ask here first.
+      </p>
+      <p className={ui.note}>
+        Last changed on <time dateTime={lastChanged}>{longDate(lastChanged)}</time>.
+      </p>
     </article>
   );
   if (!user)

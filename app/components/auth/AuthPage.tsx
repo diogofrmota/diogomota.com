@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getUser } from "@/auth";
 import { AppFrame } from "@/components/common/AppShell";
+import { LoggedOut } from "@/components/common/LoggedOut";
 import { LinkPending } from "@/components/common/LinkPending";
 import ui from "@/components/common/ui.module.css";
 import { defaultTheme } from "@/lib/themes";
@@ -37,6 +38,7 @@ export async function AuthPage({
       name={user?.name}
       avatarUrl={user?.avatarUrl}
     >
+      {!user && <LoggedOut />}
       <div className={styles.column}>
         <h1 className={`${ui.heading} ${styles.title}`}>{title}</h1>
         {intro && <p className={`${ui.muted} ${styles.intro}`}>{intro}</p>}

@@ -44,6 +44,8 @@ export function SupplementsDialog() {
     nameField.current?.focus();
   }
 
+  // A link to it before supplements were allowed to be kept: Today asks.
+  if (data && !data.healthConsent) return null;
   return (
     <Sheet title="Supplements" onClose={closePanel}>
       <p className={styles.sheetLead}>What you take each day, to tick off on Today.</p>

@@ -69,7 +69,7 @@ async function resetPassword(who: Account, address = who.email) {
   return { token, use: () => auth.api.resetPassword({ body: { newPassword: "another good password", token } }) };
 }
 
-it("changes the email in any browser, tells the old address without a link, and ends its reset links", async () => {
+it("changes the email in any browser, tells the old address with no link but Report a bug's, and ends its reset links", async () => {
   const who = await account();
   const next = newAddress();
   const reset = await resetPassword(who);
@@ -82,7 +82,10 @@ it("changes the email in any browser, tells the old address without a link, and 
   const [told, ...others] = mailsTo(who.email);
   expect(others).toEqual([]);
   expect(told.subject).toBe(changedMail);
-  expect(told.text + told.html).not.toMatch(/https?:|href/);
+  // Only the address of Report a bug, which works logged out: nothing that logs in or resets.
+  expect((told.text + told.html).match(/https?:[^\s<]+/g)).toEqual(
+    Array(2).fill(expect.stringMatching(/\/report-bug$/)),
+  );
   await expect(reset.use()).rejects.toMatchObject({ body: { code: "INVALID_TOKEN" } });
 });
 

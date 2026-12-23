@@ -9,6 +9,7 @@ import {
   isEmptyDay,
   sortFitness,
   withDay,
+  withoutHealthData,
   workoutFromRoutine,
   type Day,
   type DayFields,
@@ -64,7 +65,8 @@ type Change =
   | { kind: "supplement-create"; supplement: Supplement }
   | { kind: "supplement-delete"; id: string }
   | { kind: "day"; date: string; fields: DayFields }
-  | { kind: "goals"; fields: Partial<Goals> };
+  | { kind: "goals"; fields: Partial<Goals> }
+  | { kind: "health-consent"; allowed: boolean };
 
 const upsert = <T extends { id: string }>(items: readonly T[], item: T) => [
   ...items.filter((other) => other.id !== item.id),
@@ -112,6 +114,14 @@ function applyChange(data: FitnessData, change: Change): FitnessData {
       return withDayChanged(data, withDay(dayOf(data.days, change.date), change.fields));
     case "goals":
       return { ...data, goals: { ...data.goals, ...change.fields } };
+    case "health-consent":
+      if (change.allowed) return { ...data, healthConsent: true };
+      return {
+        ...data,
+        healthConsent: false,
+        supplements: [],
+        days: data.days.map(withoutHealthData).filter((day) => !isEmptyDay(day)),
+      };
   }
 }
 
@@ -160,6 +170,8 @@ function send(change: Change): Promise<unknown> {
       return fitnessRequest<Day>(`/days/${change.date}`, { method: "PATCH", body: change.fields });
     case "goals":
       return fitnessRequest<Goals>("/goals", { method: "PATCH", body: change.fields });
+    case "health-consent":
+      return fitnessRequest("/health-consent", { method: "PATCH", body: { allowed: change.allowed } });
   }
 }
 
@@ -249,6 +261,8 @@ export type FitnessContextValue = {
   /** Changes a day of the log from what it is now (a glass of water more, a supplement ticked off). */
   updateDay: (date: string, change: (day: Day) => DayFields) => void;
   updateGoals: (fields: Partial<Goals>) => void;
+  /** Allows body weight and supplements to be kept, or stops it, which deletes them. */
+  setHealthConsent: (allowed: boolean) => void;
   /** Deletes wait for their Undo (components/common/Undo). */
   undo: ReturnType<typeof useUndo>;
   /** What is waiting for its Undo, hidden meanwhile: workouts', runs', routines' ids, and exercise:<id>, supplement:<id>. */
@@ -353,6 +367,7 @@ export function FitnessProvider({ children }: { children: React.ReactNode }) {
         change({ kind: "day", date, fields: next(dayOf(latest.current.days, date)) });
       },
       updateGoals: (fields) => change({ kind: "goals", fields }),
+      setHealthConsent: (allowed) => change({ kind: "health-consent", allowed }),
       undo,
       hidden,
     };

@@ -38,6 +38,7 @@ import {
   type FitnessData,
 } from "@/lib/fitness-types";
 import { supplementUndoId, useFitness } from "./fitness-data";
+import { HealthConsent, HealthDataButton } from "./HealthConsent";
 import { CardHeader, ChangeError, FoldButton, FoldedCard, GoalBar, LoadError, Skeleton, useFold } from "./parts";
 import styles from "./Fitness.module.css";
 
@@ -490,7 +491,8 @@ function Supplements({ day, data }: { day: string; data: FitnessData }) {
 /**
  * Today: a day of the log (today to start with, or one before it), with its
  * body weight, supplements, workouts and runs, water and steps. Each card turns
- * green once it is done for the day; body weight and supplements fold to a line.
+ * green once it is done for the day; body weight and supplements fold to a line,
+ * and are there once the user allowed them to be kept (HealthConsent).
  */
 export function TodayView() {
   const { data, today, loadError } = useFitness();
@@ -507,13 +509,22 @@ export function TodayView() {
       {!data ? (
         !loadError && <Skeleton count={5} />
       ) : (
-        <div className={styles.cards}>
-          <BodyWeight key={`weight:${day}`} day={day} data={data} />
-          <Supplements key={`supplements:${day}`} day={day} data={data} />
-          <Training day={day} data={data} />
-          <Water day={day} data={data} />
-          <Steps day={day} data={data} />
-        </div>
+        <>
+          <div className={styles.cards}>
+            {data.healthConsent ? (
+              <>
+                <BodyWeight key={`weight:${day}`} day={day} data={data} />
+                <Supplements key={`supplements:${day}`} day={day} data={data} />
+              </>
+            ) : (
+              <HealthConsent data={data} />
+            )}
+            <Training day={day} data={data} />
+            <Water day={day} data={data} />
+            <Steps day={day} data={data} />
+          </div>
+          {data.healthConsent && <HealthDataButton />}
+        </>
       )}
     </div>
   );

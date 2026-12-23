@@ -10,6 +10,7 @@ import type { AppViewState } from "@/lib/app-views";
 import type { Theme } from "@/lib/themes";
 import { GoalsDialog, SupplementsDialog } from "./DailyDialogs";
 import { FitnessProvider, setupFitness, useFitness } from "./fitness-data";
+import { HealthDataDialog } from "./HealthConsent";
 import { ProgressView } from "./ProgressView";
 import { RoutineForm } from "./RoutineForm";
 import { RunForm } from "./RunForm";
@@ -25,6 +26,7 @@ import { WorkoutsView } from "./WorkoutsView";
 //   new-run:<date>   Log a run on that day; run:<id> a run's
 //   supplements      the supplements taken each day
 //   goals            the daily goals for water and steps
+//   health           what was allowed to be kept (body weight, supplements), and stopping it
 // A workout started from Start a workout opens once that has closed (useOpenAfterClose).
 
 function Panel({ panel }: { panel: string }) {
@@ -47,6 +49,8 @@ function Panel({ panel }: { panel: string }) {
       return <SupplementsDialog />;
     case "goals":
       return <GoalsDialog />;
+    case "health":
+      return <HealthDataDialog />;
     default:
       return null;
   }

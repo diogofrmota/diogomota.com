@@ -227,7 +227,9 @@ async function stopLeftovers() {
 }
 
 const integration = process.argv.includes("--integration");
-const production = process.argv.includes("--production");
+// `npm run screenshots`: takes the front page's pictures of the apps instead (e2e/screenshots.ts).
+const screenshots = process.argv.includes("--screenshots");
+const production = screenshots || process.argv.includes("--production");
 const blocked = integration ? null : await stopLeftovers();
 if (blocked) {
   console.error(blocked);
@@ -289,6 +291,7 @@ try {
     RESEND_API_KEY: "",
     TMDB_READ_TOKEN: "",
     E2E_PRODUCTION: production ? "1" : "0",
+    E2E_SCREENSHOTS: screenshots ? "1" : "0",
     AUTH_URL: "http://localhost:3100",
     NEXT_TELEMETRY_DISABLED: "1",
   });
@@ -331,7 +334,11 @@ const args = integration
       "vitest.integration.config.ts",
       ...process.argv.slice(2).filter((arg) => arg !== "--integration"),
     ]
-  : ["test", ...process.argv.slice(2).filter((arg) => arg !== "--production")];
+  : [
+      "test",
+      ...(screenshots ? ["--project=screenshots"] : []),
+      ...process.argv.slice(2).filter((arg) => arg !== "--production" && arg !== "--screenshots"),
+    ];
 const playwright = spawn(process.execPath, [cli, ...args], { stdio: "inherit" });
 
 // Ctrl+C reaches Playwright too (the same console): it stops its workers and its

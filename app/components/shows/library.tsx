@@ -35,7 +35,9 @@ function applyChange(items: LibraryItem[], change: Change): LibraryItem[] {
   const item = items.find((i) => same(i, change.title));
   if (!item) return items;
   if (change.kind === "remove") return items.filter((i) => i !== item);
-  return [{ ...item, library: { ...item.library, ...change.fields } }, ...items.filter((i) => i !== item)];
+  // As the server does: a status chosen again is about all the episodes there are now.
+  const seen = change.fields.status && { completedEpisodes: null };
+  return [{ ...item, library: { ...item.library, ...change.fields, ...seen } }, ...items.filter((i) => i !== item)];
 }
 
 // Discover's For You is made from the library: once it changes, it loads again when next shown.

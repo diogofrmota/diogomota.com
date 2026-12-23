@@ -14,6 +14,7 @@ import { sendEmail } from "@/lib/email";
 import { afterEmailChange, emailChangeOf, passwordChangedSince } from "@/lib/email-change";
 import { homeWithNext } from "@/lib/next-path";
 import { hashPassword, verifyPassword } from "@/lib/password";
+import { afterPasswordReset } from "@/lib/password-change";
 import { resetEmailLimit } from "@/lib/rate-limit";
 import { findUserById, type User } from "@/lib/users";
 
@@ -107,10 +108,11 @@ function createAuth() {
       password: { hash: hashPassword, verify: ({ hash, password }) => verifyPassword(password, hash) },
       resetPasswordTokenExpiresIn: resetLinkSeconds,
       revokeSessionsOnPasswordReset: true,
-      // Only to a confirmed email, and at most 3 an hour per address. Either way
-      // the form says the same, so it tells nobody whether an account has it.
+      // At most 3 an hour per address. Either way the form says the same, so it
+      // tells nobody whether an account has it. To an email not confirmed yet
+      // too: opening the link proves the address, so using it confirms it.
       sendResetPassword: async ({ user, token }) => {
-        if (!user.emailVerified || !resetEmailLimit(user.email.toLowerCase())) return;
+        if (!resetEmailLimit(user.email.toLowerCase())) return;
         // Only the newest link works: the account's earlier ones go (reset tokens are
         // the only verifications whose value is a user's id; Better Auth keeps their hash).
         const identifier = createHash("sha256").update(`reset-password:${token}`).digest("base64url");
@@ -119,6 +121,7 @@ function createAuth() {
         link.searchParams.set("token", token);
         await sendEmail({ to: user.email, ...resetPasswordEmail(displayName(user), link.href) });
       },
+      onPasswordReset: async ({ user }) => afterPasswordReset({ ...user, name: displayName(user) }),
     },
     emailVerification: {
       sendOnSignUp: true,

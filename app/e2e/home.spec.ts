@@ -1,12 +1,12 @@
 import type { Page } from "@playwright/test";
 import { apps, appsOf, homeApps } from "../lib/apps";
-import { siteTagline } from "../lib/site";
+import { siteDescription, siteLead, siteTagline } from "../lib/site";
 import { comeBack, expect, homeLink, linkNames, newUser, signUp, test } from "./fixtures";
 import { mockBase, otherPerson, userId } from "./shows";
 
 // Home (docs/decisions/0014, 0016, 0023). Logged out, the website's front
 // page: its header, what the site is, Sign up, the apps in three groups (an
-// app's icon opens its login prompt), How it works, Add to Home Screen,
+// app's screenshot opens its login prompt), How it works, Add to Home Screen,
 // and its footer. Logged in, with no top bar: who is here (the picture, the
 // name, the username and Account settings), then the apps, Planner, Trackers
 // and Fitness (docs/decisions/0025), with what is waiting in each.
@@ -17,7 +17,7 @@ const appGroup = (page: Page, title: string) =>
     .getByRole("main")
     .getByRole("article")
     .filter({ has: page.getByRole("heading", { name: title, exact: true }) });
-/** An app's icon on the front page, which opens its login prompt. */
+/** An app's screenshot on the front page, which opens its login prompt. */
 const appIcon = (page: Page, name: string) =>
   page.getByRole("main").getByRole("region", { name: "The apps" }).getByRole("link", { name, exact: true });
 const siteNav = (page: Page) => page.getByRole("banner").getByRole("navigation", { name: "Site" });
@@ -34,58 +34,68 @@ test("logged out, home is the website's front page (/apps redirects to it): what
   await expect(page.getByRole("status")).toHaveText("Your account and everything it had here were deleted.");
 
   await page.goto("/");
-  await expect(page).toHaveTitle("diogo mota");
+  await expect(page).toHaveTitle("Diogo Mota: couple's planner, trackers and fitness log");
   // Logged out, in Light.
   await expect(page.locator("[data-theme]")).toHaveAttribute("data-theme", "minimal-neutrals");
   const main = page.getByRole("main");
   const hero = main.getByRole("region", { name: siteTagline });
-  await expect(hero.getByRole("heading", { level: 1 })).toHaveText("Small apps to share with friends");
-  await expect(hero).toContainText("Shared calendar, Fitness app and Shows Tracker!");
+  await expect(hero.getByRole("heading", { level: 1 })).toHaveText(siteTagline);
+  await expect(hero).toContainText(siteLead);
   await expect(hero.getByRole("link", { name: "Sign up" })).toHaveAttribute("href", "/signup");
   await expect(hero.getByRole("link", { name: "Login", exact: true })).toHaveAttribute("href", "/login");
   // Only the buttons: no "Have an account? Log in" under them, and no pictures of the apps.
   await expect(hero.getByText("Have an account?")).toHaveCount(0);
   await expect(main.getByText(/^diogomota\.com\//)).toHaveCount(0);
 
-  // The apps in three groups, side by side: each its title, its apps' small icons (each its name under
-  // it, and where its link on the site lands), and a line or so about them, each after a tick.
-  expect(apps.map((app) => app.name)).toEqual(["Calendar", "Tasks", "Recipes", "Shows", "Books", "Fitness"]);
+  // The apps in three groups: each its title, a line, and a screenshot of each of its apps (its name under
+  // it, and where its link on the site lands). Planner's across the page, over Trackers' beside Fitness's.
+  expect(apps.map((app) => app.name)).toEqual([
+    "Calendar",
+    "Tasks",
+    "Recipes",
+    "Movies & TV Shows",
+    "Books",
+    "Fitness",
+  ]);
   const groups = [
-    { title: "Planner", id: "planner", apps: ["Calendar", "Tasks", "Recipes"], points: 2 },
-    { title: "Trackers", id: "trackers", apps: ["Shows", "Books"], points: 2 },
-    { title: "Fitness", id: "fitness", apps: ["Fitness"], points: 2 },
+    { title: "Planner", id: "planner", apps: ["Calendar", "Tasks", "Recipes"] },
+    { title: "Trackers", id: "trackers", apps: ["Movies & TV Shows", "Books"] },
+    { title: "Fitness", id: "fitness", apps: ["Fitness"] },
   ];
   await expect(main.getByRole("region", { name: "The apps" }).getByRole("article")).toHaveCount(3);
-  const tops: number[] = [];
+  const boxes: { x: number; y: number; width: number; height: number }[] = [];
   for (const group of groups) {
     const article = appGroup(page, group.title);
     await expect(article).toHaveAttribute("id", group.id);
     await expect(article.getByRole("link")).toHaveText(group.apps);
-    await expect(article.locator("li svg")).toHaveCount(group.points);
-    tops.push((await article.boundingBox())!.y);
+    boxes.push((await article.boundingBox())!);
     for (const name of group.apps) {
       const app = apps.find((app) => app.name === name)!;
       const icon = article.getByRole("link", { name, exact: true });
       // Where its link on the site lands; Fitness's is its group's.
       if (app.href.slice(1) !== group.id) await expect(icon.locator("..")).toHaveAttribute("id", app.href.slice(1));
-      const logo = icon.locator("img");
-      await expect(logo).toHaveAttribute("src", app.logo);
-      expect(await logo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
-      // Small, as before: 36 px, its name under it.
-      const image = (await logo.boundingBox())!;
-      expect(image.width).toBe(36);
+      const screenshot = icon.locator("img");
+      await screenshot.scrollIntoViewIfNeeded();
+      await expect
+        .poll(() => screenshot.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth))
+        .toBeGreaterThan(300);
+      const image = (await screenshot.boundingBox())!;
+      expect(image.width).toBeGreaterThan(250);
       const label = (await icon.getByText(name).boundingBox())!;
       expect(label.y).toBeGreaterThanOrEqual(image.y + image.height);
     }
   }
-  expect(new Set(tops).size).toBe(1);
+  const [planner, trackers, fitness] = boxes;
+  expect(trackers.width).toBeGreaterThan(fitness.width);
+  expect(planner.width).toBeGreaterThan(trackers.width);
+  await expect(main.getByRole("region", { name: "The apps" }).locator("[class*='checks']")).toHaveCount(0);
 
   // How it works, in three steps, each its number beside its title.
   const steps = main.getByRole("region", { name: "How it works" });
   await expect(steps.getByRole("listitem")).toHaveCount(3);
-  await expect(steps.getByRole("heading", { level: 3 })).toHaveText(["Sign up", "Pick an app", "Invite your friends"]);
+  await expect(steps.getByRole("heading", { level: 3 })).toHaveText(["Sign up", "Pick an app", "Share what you want"]);
   await expect(steps).toContainText(
-    "Invite your partner to your group in Planner, or add friends in Shows or Books to share what you read and watch.",
+    "Invite your partner to your group in Planner, or add friends in Trackers to see what they watch and read. Fitness is only yours.",
   );
   const title = steps.getByRole("heading", { level: 3 }).first();
   await expect(title).toHaveCSS("font-size", "24px");
@@ -128,27 +138,32 @@ test("logged out, home is the website's front page (/apps redirects to it): what
   await expect(next).toBeEnabled();
   await previous.click();
   await showing(3);
+  // On Android, in Chrome: its own steps, from the first.
+  const android = guide.getByRole("button", { name: "Android" });
+  await expect(guide.getByRole("button", { name: "iPhone" })).toHaveAttribute("aria-pressed", "true");
+  await android.click();
+  await expect(android).toHaveAttribute("aria-pressed", "true");
+  await expect(slides).toHaveCount(5);
+  await expect(slides.first().getByRole("heading")).toHaveText("Open diogomota.com in Chrome");
+  await showing(0);
 
   // And Sign up once more, at the end, with the footer close under it.
-  const band = main.getByRole("region", { name: "Try it now and join the community" });
+  const band = main.getByRole("region", { name: "Ready to try it?" });
   await expect(band.getByRole("link", { name: "Sign up" })).toHaveAttribute("href", "/signup");
 
-  // Only the year and build version remain in the footer, on the page's own gray (not a white band).
+  // The year, Privacy, Report a bug and the build version in the footer, on the page's own gray (not a white band).
   const footer = page.getByRole("contentinfo");
   const bandBox = (await band.boundingBox())!;
   expect((await footer.boundingBox())!.y - (bandBox.y + bandBox.height)).toBeLessThanOrEqual(32);
   await expect(footer).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-  await expect(footer.getByRole("link")).toHaveCount(0);
+  await expect(footer.getByRole("link")).toHaveText(["Privacy", "Report a bug"]);
   await expect(footer.locator("span")).toHaveCount(2);
   await expect(footer).toContainText(`© ${new Date().getFullYear()} Diogo Mota`);
   await expect(footer.getByText(/^Version (dev|v\d+\.\d+\.\d+)$/)).toBeVisible();
 
   // The site's description and preview say what it is.
   const meta = (attribute: string, value: string) => page.locator(`head meta[${attribute}="${value}"]`);
-  await expect(meta("name", "description")).toHaveAttribute(
-    "content",
-    "Small apps to share with friends: Calendar, Tasks, Recipes, Shows, Books, and Fitness.",
-  );
+  await expect(meta("name", "description")).toHaveAttribute("content", siteDescription);
   await expect(meta("property", "og:url")).toHaveAttribute("content", "https://diogomota.com");
   const image = await page.request.get("/opengraph-image");
   expect(image.ok()).toBe(true);
@@ -198,7 +213,7 @@ test("the website's header: the mark goes home, Apps opens a menu of them, then 
   await expect(page).toHaveURL("/#trackers");
   await expect(nav.getByRole("link", { name: /^Trackers/ })).toBeHidden();
   // Its group, its title clear of the sticky header.
-  await expect(appIcon(page, "Shows")).toBeInViewport();
+  await expect(appIcon(page, "Movies & TV Shows")).toBeInViewport();
   const groupTitle = (await appGroup(page, "Trackers").getByRole("heading").boundingBox())!;
   expect(groupTitle.y).toBeGreaterThanOrEqual((await page.getByRole("banner").boundingBox())!.height);
 
@@ -255,7 +270,7 @@ test.describe("on a phone", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Privacy");
 
     await page.goto("/");
-    await expect(page.getByRole("contentinfo").getByRole("link")).toHaveCount(0);
+    await expect(page.getByRole("contentinfo").getByRole("link")).toHaveText(["Privacy", "Report a bug"]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     // The guide's steps swipe sideways, one at a time, within the page.
     const guide = page.getByRole("main").getByRole("region", { name: "Add to Home Screen" });
@@ -292,7 +307,7 @@ test("the login pages have the apps' top bar, with only ‹ Home (to the front p
 
   // From an app's login prompt, the title says which app.
   await page.goto("/signup?next=%2Fshows");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sign up to use Shows");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sign up to use Movies & TV Shows");
   await page.goto("/login?next=%2Fcalendar");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Log in to open Calendar");
 });
@@ -395,7 +410,7 @@ test("logged in, / is who is here and the apps, Planner, Trackers and Fitness, n
   await page.getByRole("banner").getByRole("link", { name: "Group settings", exact: true }).click();
   await expect(page).toHaveURL("/planner/settings");
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("Group settings");
-  await expect(main).toContainText("Private group, data stored is encrypted.");
+  await expect(main).toContainText("Private group: only its two members see what’s in it.");
   await expect(
     main.getByRole("region", { name: "Members" }).getByRole("button", { name: "Share invite link" }),
   ).toBeVisible();
@@ -428,8 +443,11 @@ test("logged in, / is who is here and the apps, Planner, Trackers and Fitness, n
   await expect(page).toHaveURL("/");
 
   // Version, Privacy and Report a bug at the bottom of the page, well under the apps.
-  const footer = (await main.getByText(/^Version (dev|v\d+\.\d+\.\d+) · Privacy · Report a bug$/).boundingBox())!;
+  const footer = (await main
+    .getByText(/^Version (dev|v\d+\.\d+\.\d+) · Privacy · Report a bug · Add to Home Screen$/)
+    .boundingBox())!;
   await expect(main.getByRole("link", { name: "Report a bug" })).toHaveAttribute("href", "/report-bug");
+  await expect(main.getByRole("link", { name: "Add to Home Screen" })).toHaveAttribute("href", "/home-screen");
   await expect(main.getByRole("link", { name: "About" })).toHaveCount(0);
   const height = await page.evaluate(() => innerHeight);
   // Its links are 44px high to tap, so the line around them is taller than its text.

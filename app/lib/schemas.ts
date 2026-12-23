@@ -442,6 +442,11 @@ export const dayPatch = z.object({
     .optional(),
 });
 
+/** Whether body weight and supplements may be kept. */
+export const healthConsentPatch = z.object({
+  allowed: z.boolean({ error: "Say whether they may be kept." }),
+});
+
 /** A change to the daily goals. */
 export const goalsPatch = z.object({
   waterMl: wholeNumber(

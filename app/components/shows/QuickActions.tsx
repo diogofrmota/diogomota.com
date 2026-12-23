@@ -5,10 +5,10 @@ import { Dialog } from "@/components/common/Dialog";
 import { CloseIcon } from "@/components/common/icons";
 import { Spinner } from "@/components/common/Spinner";
 import { useAppView } from "@/hooks/useAppView";
-import { progressOf, titleKey, type MediaType, type TitleSummary } from "@/lib/show-types";
+import { progressOf, statusChange, titleKey, type MediaType, type TitleSummary } from "@/lib/show-types";
 import { EpisodePicker } from "./EpisodePicker";
 import { ChangeError, useLibrary } from "./library";
-import { StatusPicker } from "./LibraryControls";
+import { NewEpisodesOffer, StatusPicker } from "./LibraryControls";
 import { LoadError } from "./TitleGrid";
 import styles from "./Shows.module.css";
 
@@ -80,7 +80,11 @@ export function QuickActions({ title }: { title: { type: MediaType; tmdbId: numb
         <ChangeError className={styles.changeError} />
         {item ? (
           <>
-            <StatusPicker status={item.library.status} onChange={(status) => library.change(item, { status })} />
+            <StatusPicker
+              status={item.library.status}
+              onChange={(status) => library.change(item, statusChange(item, status))}
+            />
+            <NewEpisodesOffer item={item} />
             {item.type === "tv" && item.library.status === "watching" && !!item.episodesPerSeason?.length && (
               <EpisodePicker
                 seasons={item.episodesPerSeason}

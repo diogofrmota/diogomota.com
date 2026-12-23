@@ -8,8 +8,10 @@ import {
   formatEpisode,
   isLastEpisode,
   libraryStatuses,
+  newEpisodes,
   nextEpisode,
   progressOf,
+  statusChange,
   statusNames,
   type Episode,
   type LibraryItem,
@@ -205,7 +207,12 @@ export function StatusControls({
         In your library
       </p>
       <ChangeError className={styles.changeError} />
-      <StatusPicker icons celebrate={celebrate} status={entry.status} onChange={(status) => change(item, { status })} />
+      <StatusPicker
+        icons
+        celebrate={celebrate}
+        status={entry.status}
+        onChange={(status) => change(item, statusChange(item, status))}
+      />
       <div className={styles.libraryActions}>
         <button
           type="button"
@@ -239,8 +246,41 @@ export function StatusControls({
   );
 }
 
-/** A TV show being watched: its progress, in a panel of its own beside the status. */
+/**
+ * A completed TV show with new episodes since: what came out and how far the
+ * user was, then the two answers, back to Watching from there, or seen already.
+ */
+export function NewEpisodesOffer({ item }: { item: LibraryItem }) {
+  const { change } = useLibrary();
+  const id = useId();
+  const out = newEpisodes(item);
+  if (!out) return null;
+  return (
+    <div className={styles.offer} role="group" aria-labelledby={id}>
+      <p id={id}>
+        {out.label}
+        {out.watched && `. You watched up to ${formatEpisode(out.watched)}`}.
+      </p>
+      <div className={styles.offerButtons}>
+        <Button variant="primary" onClick={() => change(item, statusChange(item, "watching"))}>
+          Watch it
+        </Button>
+        <button type="button" onClick={() => change(item, { status: "completed" })}>
+          Seen it
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** A TV show being watched: its progress, in a panel of its own beside the status; one with new episodes: those. */
 export function LibraryProgress({ item, seasons }: { item: LibraryItem; seasons: readonly number[] }) {
+  if (newEpisodes(item))
+    return (
+      <div className={styles.library}>
+        <NewEpisodesOffer item={item} />
+      </div>
+    );
   if (item.type !== "tv" || item.library.status !== "watching") return null;
   return (
     <div className={styles.library}>

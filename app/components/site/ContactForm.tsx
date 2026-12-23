@@ -1,7 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
 import ui from "@/components/common/ui.module.css";
+import { useFormAction } from "@/hooks/useFormAction";
 import { EMAIL_MAX, NAME_MAX } from "@/lib/account-rules";
 import type { FormState } from "@/lib/form-state";
 import { CONTACT_MESSAGE_MAX } from "@/lib/site";
@@ -26,7 +26,7 @@ export function ContactForm({
   submitLabel?: string;
   defaults?: { name?: string | null; email?: string | null };
 }) {
-  const [state, action, pending] = useActionState(send, {});
+  const [state, action, pending] = useFormAction(send);
 
   return (
     <form action={action} noValidate className={formStyles.form}>

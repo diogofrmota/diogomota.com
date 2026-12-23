@@ -221,7 +221,7 @@ const parts = [
       /^app\/api\/(account|avatars)\//,
       /^components\/account\//,
       /^lib\/write-atomically\./,
-      /^lib\/(accounts|account-rules|account-deletion|avatars|users|names)\./,
+      /^lib\/(accounts|account-rules|account-deletion|account-popups|avatars|users|names|zip)\./,
     ],
     specs: ["account"],
     views: ["the site's pages"],
@@ -240,7 +240,7 @@ const parts = [
       /^app\/(login|signup|forgot-password|reset-password|session-transition)\//,
       /^app\/api\/auth\//,
       /^components\/auth\//,
-      /^lib\/(password|rate-limit|auth-emails|email|email-change|session-transition|next-path)\./,
+      /^lib\/(password|password-change|rate-limit|auth-emails|email|email-change|email-link|expired-logins|session-transition|next-path)\./,
     ],
     specs: ["auth", "password-reset"],
     views: ["the site's pages"],
@@ -249,7 +249,7 @@ const parts = [
     name: "the website",
     files: [
       /^app\/(page\.tsx|page\.module\.css|not-found\.tsx|error\.tsx|manifest\.ts|opengraph-image\.tsx|icon\.svg|apple-icon\.png|favicon\.ico)$/,
-      /^app\/(about|privacy|report-bug|test)\//,
+      /^app\/(about|home-screen|privacy|report-bug|test)\//,
       /^components\/site\//,
       /^lib\/(site|apps|contact-message)\./,
       /^public\//,
@@ -271,8 +271,8 @@ const parts = [
   {
     name: "offline",
     files: [
-      /^lib\/(offline-client|offline-query-cache|offline-retry|offline-storage|offline-notice)\./,
-      /^components\/common\/(OfflineNotice|OfflineSupport|QueryProvider)\./,
+      /^lib\/(clear-offline-data|offline-client|offline-query-cache|offline-retry|offline-storage|offline-notice|offline-journals)\./,
+      /^components\/common\/(LoggedOut|OfflineNotice|OfflineSupport|QueryProvider)\./,
       /^public\/sw\.js$/,
       /^lib\/(upload-body|write-atomically)\./,
     ],

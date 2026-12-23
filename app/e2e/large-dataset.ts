@@ -9,6 +9,7 @@ export async function seedLargeDataset(userId: string) {
     sets: Array.from({ length: 5 }, () => ({ reps: 10, weightKg: 50, done: true })),
   }));
   await withDatabase(async (db) => {
+    await db.query("UPDATE users SET health_consent_at = now() WHERE id = $1", [userId]);
     await db.query(
       "INSERT INTO fitness_days (user_id, date, steps, water_ml, weight_kg) SELECT $1, CURRENT_DATE - n, 8000, 2000, 70 FROM generate_series(0,1824) n",
       [userId],

@@ -3,14 +3,15 @@ import type { Viewport } from "next";
 // The apps' pages, in display order, home app by home app. Adding one is one
 // entry here and its place in a home app (below), plus its logo in
 // public/logos, its route under app/, its views in lib/app-views.ts and its
-// preview on the front page (components/site/AppPreview.tsx).
+// preview in the login prompt (components/site/AppPreview.tsx) and its
+// screenshot on the front page (components/site/screenshots).
 export type AppInfo = {
   name: string;
   /** Where the app lives. */
   href: `/${string}`;
   /** One sentence: what it is, under its icon on home (for screen readers) and in its login prompt. */
   description: string;
-  /** What it is in a few words, lowercase, for /about's line: "a watchlist with your friends". */
+  /** What it is in a few words, lowercase, for /about's line: "a calendar for two". */
   summary: string;
   /** Square image in public/logos: an app icon with its own colored tile, shown at 56x56. */
   logo: `/logos/${string}`;
@@ -39,16 +40,16 @@ export const apps: readonly AppInfo[] = [
     logo: "/logos/recipes.svg",
   },
   {
-    name: "Shows",
+    name: "Movies & TV Shows",
     href: "/shows",
-    description: "Track TV shows and movies with your friends",
-    summary: "a watchlist with your friends",
+    description: "Keep track of what you watch, plan to watch and have seen",
+    summary: "a watchlist",
     logo: "/logos/shows.svg",
   },
   {
     name: "Books",
     href: "/books",
-    description: "Organize your books and track your reading.",
+    description: "Organize your books and track your reading",
     summary: "a bookshelf and reading tracker",
     logo: "/logos/books.svg",
   },
@@ -96,8 +97,8 @@ export const homeApps: readonly HomeApp[] = [
     id: "trackers",
     name: "Trackers",
     href: "/movies",
-    description: "Track TV shows, movies and books with your friends",
-    summary: "a watchlist and a bookshelf with your friends",
+    description: "Keep track of movies, TV shows and books",
+    summary: "a watchlist and a bookshelf",
     logo: "/logos/trackers.svg",
     apps: ["/shows", "/books"],
     private: false,
@@ -135,9 +136,6 @@ export const appsOf = (homeApp: HomeApp): AppInfo[] =>
 
 /** The home app an app is in. */
 export const homeAppOf = (href: AppInfo["href"]): HomeApp => homeApps.find((home) => home.apps.includes(href))!;
-
-/** "Calendar, Tasks, and Recipes". */
-export const appNames = new Intl.ListFormat("en", { type: "conjunction" }).format(apps.map((app) => app.name));
 
 /** The id of an app's place on the front page, and of its link there: "shows" (/#shows). */
 export const appSlug = (app: Pick<AppInfo, "href">) => app.href.slice(1);

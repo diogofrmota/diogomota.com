@@ -47,6 +47,31 @@ describe("scaling an ingredient", () => {
     expect(scaleIngredient("1,000 ml stock", 0.5)).toBe("500 ml stock");
   });
 
+  test("a dot or a comma before three digits is thousands of grams or millilitres, thousandths of a kilo or a litre", () => {
+    expect(scaleIngredient("1.500 g de farinha", 2)).toBe("3000 g de farinha");
+    expect(scaleIngredient("1.000 ml stock", 0.5)).toBe("500 ml stock");
+    expect(scaleIngredient("1.250g/2.500 ml", 2)).toBe("2500g/5000 ml");
+    expect(scaleIngredient("1,500 kg potatoes", 2)).toBe("3 kg potatoes");
+    expect(scaleIngredient("1.250 kg potatoes", 2)).toBe("2.5 kg potatoes");
+    expect(scaleIngredient("0.500 g saffron", 2)).toBe("1 g saffron");
+    expect(scaleIngredient("1.000-1.500 g beef", 2)).toBe("2000-3000 g beef");
+  });
+
+  test("the rest of the amount is scaled with it", () => {
+    expect(scaleIngredient("200 g - 250 g rice", 2)).toBe("400 g - 500 g rice");
+    expect(scaleIngredient("1 cup plus 2 tbsp sugar", 2)).toBe("2 cup plus 4 tbsp sugar");
+    expect(scaleIngredient("1 cup (240 ml) plus 2 tbsp milk", 2)).toBe("2 cup (480 ml) plus 4 tbsp milk");
+    expect(scaleIngredient("1 lb 2 oz beef", 2)).toBe("2 lb 4 oz beef");
+    expect(scaleIngredient("1 cup or 240 ml milk", 2)).toBe("2 cup or 480 ml milk");
+    expect(scaleIngredient("2 tbsp butter and 1 egg", 2)).toBe("4 tbsp butter and 1 egg");
+  });
+
+  test("never none of it, and a few of something measured in parts aren't rounded", () => {
+    expect(scaleIngredient("1/8 tsp cayenne", 1 / 8)).toBe("0.02 tsp cayenne");
+    expect(scaleIngredient("6.25 kg flour", 2)).toBe("12.5 kg flour");
+    expect(scaleIngredient("2 1/2 cups stock", 5)).toBe("12½ cups stock");
+  });
+
   test("a range is scaled at both ends", () => {
     expect(scaleIngredient("2-3 cloves garlic", 2)).toBe("4-6 cloves garlic");
     expect(scaleIngredient("1 to 2 chillies", 2)).toBe("2 to 4 chillies");
@@ -59,14 +84,14 @@ describe("scaling an ingredient", () => {
     expect(scaleIngredient("Juice of 2 lemons", 1.5)).toBe("Juice of 3 lemons");
   });
 
-  test("the same amount in other units is scaled with it; a tin's size, a piece's and one in two parts aren't", () => {
+  test("the same amount in other units is scaled with it; a tin's size and a piece's aren't", () => {
     expect(scaleIngredient("1 cup (240 ml) milk", 2)).toBe("2 cup (480 ml) milk");
     expect(scaleIngredient("225g/8oz plain flour", 2)).toBe("450g/16oz plain flour");
     expect(scaleIngredient("2 tbsp / 30 ml oil", 0.5)).toBe("1 tbsp / 15 ml oil");
     expect(scaleIngredient("2 colheres de chá (10 ml) de sal", 1.5)).toBe("3 colheres de chá (15 ml) de sal");
     expect(scaleIngredient("1 tin (400 g) tomatoes", 2)).toBe("2 tin (400 g) tomatoes");
     expect(scaleIngredient("100 g (50 g each) chocolate", 2)).toBe("200 g (50 g each) chocolate");
-    expect(scaleIngredient("500g/1lb 2oz beef", 2)).toBe("1000g/1lb 2oz beef");
+    expect(scaleIngredient("500g/1lb 2oz beef", 2)).toBe("1000g/2lb 4oz beef");
     expect(scaleIngredient("200 g (1 packet) biscuits", 2)).toBe("400 g (1 packet) biscuits");
   });
 

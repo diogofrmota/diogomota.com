@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useId, useState, useSyncExternalStore, type DragEvent } from "react";
+import { useEffect, useId, useState, useSyncExternalStore, type DragEvent } from "react";
 import {
   avatarChanged,
   changeEmail,
@@ -9,22 +9,14 @@ import {
   changePassword,
   changeUsername,
   deleteAccount,
-  logOut,
   resendVerification,
   saveTheme,
 } from "@/app/account/actions";
 import { AvatarCrop } from "@/components/account/AvatarCrop";
-import { LogoutButton } from "@/components/account/LogoutButton";
+import { LogOut } from "@/components/account/LogOut";
 import { Avatar } from "@/components/common/Avatar";
 import { Dialog } from "@/components/common/Dialog";
-import {
-  ChevronRightIcon,
-  CloseIcon,
-  DownloadIcon,
-  LogoutIcon,
-  PencilIcon,
-  PhotoIcon,
-} from "@/components/common/icons";
+import { ChevronRightIcon, CloseIcon, DownloadIcon, PencilIcon, PhotoIcon } from "@/components/common/icons";
 import { InlineSpinner, PendingOverlay } from "@/components/common/Spinner";
 import { ThemeOptions } from "@/components/common/ThemePicker";
 import ui from "@/components/common/ui.module.css";
@@ -42,6 +34,9 @@ import {
   usernameHint,
   usernameError,
 } from "@/lib/account-rules";
+import { useAppViewHistory } from "@/hooks/useAppView";
+import { useFormAction } from "@/hooks/useFormAction";
+import { accountPopups, type AccountPopup } from "@/lib/account-popups";
 import { ApiError, apiRequest } from "@/lib/api-request";
 import type { FormState } from "@/lib/form-state";
 import { isTheme, themes, type Theme } from "@/lib/themes";
@@ -50,18 +45,20 @@ import styles from "./AccountSettings.module.css";
 /** Called with what a form saved ("Name saved."), once it has: its popup then closes. */
 type OnSaved = (message: string) => void;
 
-/** useActionState for a form in a popup: the server action, then `onSaved` once it says it saved. */
+/** useFormAction for a form in a popup: the server action, then `onSaved` once it says it saved. */
 function useSavingAction(action: (previous: FormState, formData: FormData) => Promise<FormState>, onSaved: OnSaved) {
-  return useActionState(async (previous: FormState, formData: FormData) => {
+  return useFormAction(async (previous, formData) => {
     const result = await action(previous, formData);
     if (result.success) onSaved(result.success);
     return result;
-  }, {});
+  });
 }
 
-function UsernameForm({ username, onSaved }: { username: string; onSaved: OnSaved }) {
+function UsernameForm({ username, typed, onSaved }: { username: string; typed?: string; onSaved: OnSaved }) {
   const [state, action, pending] = useSavingAction(changeUsername, onSaved);
-  const [draft, setDraft] = useState<{ value: string; previous: FormState } | null>(null);
+  const [draft, setDraft] = useState<{ value: string; previous: FormState } | null>(
+    typed === undefined ? null : { value: typed, previous: state },
+  );
   const [check, setCheck] = useState<{ username: string; available?: boolean; error?: string } | null>(null);
   const statusId = useId();
   const value = draft?.value ?? username;
@@ -143,7 +140,7 @@ function UsernameForm({ username, onSaved }: { username: string; onSaved: OnSave
 }
 
 /** Their name, as they want it ("Diogo" or "Diogo Mota"), shown with the username in both apps. */
-function NameForm({ name, onSaved }: { name: string | null; onSaved: OnSaved }) {
+function NameForm({ name, typed, onSaved }: { name: string | null; typed?: string; onSaved: OnSaved }) {
   const [state, action, pending] = useSavingAction(changeName, onSaved);
   const errors = state.fieldErrors ?? {};
 
@@ -158,9 +155,11 @@ function NameForm({ name, onSaved }: { name: string | null; onSaved: OnSaved }) 
         required
         data-autofocus
         maxLength={NAME_MAX}
-        defaultValue={state.values?.name ?? name ?? ""}
+        defaultValue={state.values?.name ?? typed ?? name ?? ""}
       />
-      <p className={formStyles.hint}>Your friends in Shows and your partner in Planner see it, with your username.</p>
+      <p className={formStyles.hint}>
+        Your friends in Trackers and your partner in Planner see it, with your username.
+      </p>
       <FormMessage error={state.error} success={state.success} />
       <SubmitButton label="Save name" pending={pending} />
     </form>
@@ -168,7 +167,7 @@ function NameForm({ name, onSaved }: { name: string | null; onSaved: OnSaved }) 
 }
 
 /** The email they log in with and get password resets at. Changing it takes the current password. */
-function EmailForm({ email, onSaved }: { email: string; onSaved: OnSaved }) {
+function EmailForm({ email, typed, onSaved }: { email: string; typed?: string; onSaved: OnSaved }) {
   const [state, action, pending] = useSavingAction(changeEmail, onSaved);
   const errors = state.fieldErrors ?? {};
 
@@ -183,7 +182,7 @@ function EmailForm({ email, onSaved }: { email: string; onSaved: OnSaved }) {
         required
         maxLength={EMAIL_MAX}
         data-autofocus
-        defaultValue={state.values?.email ?? email}
+        defaultValue={state.values?.email ?? typed ?? email}
       />
       <Field
         label="Current password"
@@ -200,9 +199,9 @@ function EmailForm({ email, onSaved }: { email: string; onSaved: OnSaved }) {
   );
 }
 
-// On success it logs out everywhere, this device too, so it has no onSaved.
-function PasswordForm() {
-  const [state, action, pending] = useActionState(changePassword, {});
+// On success the user's other devices are logged out, and this one stays.
+function PasswordForm({ onSaved }: { onSaved: OnSaved }) {
+  const [state, action, pending] = useSavingAction(changePassword, onSaved);
   const errors = state.fieldErrors ?? {};
 
   return (
@@ -234,7 +233,7 @@ function PasswordForm() {
         autoComplete="new-password"
         required
       />
-      <p className={formStyles.hint}>Changing password logs you out on every device.</p>
+      <p className={formStyles.hint}>Changing it logs you out on your other devices, not on this one.</p>
       <FormMessage error={state.error} success={state.success} />
       <SubmitButton label="Change password" pending={pending} />
       <p className={`${formStyles.hint} ${styles.forgot}`}>
@@ -385,7 +384,7 @@ function AvatarForm({
       </div>
       <p id={hintId} className={formStyles.hint}>
         JPEG, PNG or WebP, up to {avatarMaxMb} MB. You choose the part of it to show, and it&apos;s made smaller. Your
-        friends in Shows and your partner in Planner see it.
+        friends in Trackers and your partner in Planner see it.
       </p>
       {cropping && (
         <AvatarCrop
@@ -448,7 +447,7 @@ function ThemeForm({ theme, labelledBy, onSaved }: { theme: Theme; labelledBy: s
  * can't be undone, so the button says so.
  */
 function DeleteForm() {
-  const [state, action, pending] = useActionState(deleteAccount, {});
+  const [state, action, pending] = useFormAction(deleteAccount);
   const errors = state.fieldErrors ?? {};
   return (
     <form action={action} noValidate className={formStyles.form}>
@@ -478,7 +477,7 @@ function DeleteForm() {
 
 /**
  * Data / Privacy page: the Privacy page (what is kept, and why), Download my data
- * (everything, as a file) and Delete my account, which opens its own popup in
+ * (everything, as a zip file) and Delete my account, which opens its own popup in
  * this one's place. A row each, as on the page.
  */
 function DataOptions({ onDelete }: { onDelete: () => void }) {
@@ -498,7 +497,7 @@ function DataOptions({ onDelete }: { onDelete: () => void }) {
         <a href="/api/account/export" download className={styles.row}>
           <span className={styles.rowTitle}>Download my data</span>
           <span className={ui.srOnly}>: </span>
-          <span className={styles.rowValue}>All of it, as a file</span>
+          <span className={styles.rowValue}>All of it, photos too</span>
           <span className={styles.rowChevron} aria-hidden="true">
             <DownloadIcon />
           </span>
@@ -524,12 +523,12 @@ function DataOptions({ onDelete }: { onDelete: () => void }) {
 
 /** Not confirmed yet: the link went to their email; this sends another. */
 function VerifyEmail({ email }: { email: string }) {
-  const [state, action, pending] = useActionState(resendVerification, {});
+  const [state, action, pending] = useFormAction(resendVerification);
   return (
     <form action={action} className={styles.verify}>
       <p>
-        Confirm your email: we sent a link to <strong>{email}</strong>. Until you open it, password resets don&rsquo;t
-        go to it.
+        Confirm your email: we sent a link to <strong>{email}</strong>. Password resets and warnings about your account
+        go to it, so open it to be sure it&rsquo;s right.
       </p>
       <FormMessage error={state.error} success={state.success} />
       <SubmitButton label="Send the link again" pending={pending} />
@@ -537,7 +536,10 @@ function VerifyEmail({ email }: { email: string }) {
   );
 }
 
-type Setting = "avatar" | "name" | "username" | "email" | "theme" | "password" | "data" | "delete";
+type Setting = AccountPopup;
+const isSetting = (panel: string | undefined): panel is Setting => accountPopups.some((name) => name === panel);
+/** The page as useAppViewHistory has it: one view, and its popups the panels in its address. */
+const views = ["settings"];
 const subscribeHydration = () => () => {};
 
 /** Each setting's popup title. */
@@ -561,13 +563,16 @@ const titles: Record<Setting, string> = {
  * or its × close it), which closes once saved, saying so under the rows; the
  * page then shows the new value. An email not confirmed yet says so, with a
  * way to send the link again; `message` is what an emailed link did (it came
- * back here).
+ * back here). The popup open is in the page's address and history
+ * (/account?p=email), as the apps' are: Back closes it, and a reload keeps it.
  */
 export function AccountSettings({
   user,
   message,
+  popup,
 }: {
   user: {
+    id: string;
     username: string;
     email: string;
     emailVerified: boolean;
@@ -576,6 +581,8 @@ export function AccountSettings({
     themePreference: Theme;
   };
   message?: string;
+  /** The popup the address opens. */
+  popup?: string;
 }) {
   // Server-rendered dialog triggers cannot handle clicks until hydration.
   const ready = useSyncExternalStore(
@@ -583,16 +590,26 @@ export function AccountSettings({
     () => true,
     () => false,
   );
-  const [open, setOpen] = useState<Setting | null>(null);
+  const { panels, openPanel, closePanel, replacePanel } = useAppViewHistory("/account", views, {
+    view: views[0],
+    panels: popup ? [popup] : [],
+  });
+  const top = panels.at(-1);
+  const open = isSetting(top) ? top : null;
   const [notice, setNotice] = useState(message ?? "");
+  // What was typed in Name, Username and Email and not saved, for when they open again. Never a password.
+  const [typed, setTyped] = useState<Partial<Record<Setting, string>>>({});
   const headingId = useId();
   const show = (setting: Setting) => {
     setNotice("");
-    setOpen(setting);
+    // Delete my account takes Data / Privacy page's place: Back goes to the settings from either.
+    if (open) replacePanel(setting);
+    else openPanel(setting);
   };
-  const close = () => setOpen(null);
+  const close = closePanel;
   const saved = (message: string) => {
-    setOpen(null);
+    if (open) setTyped((all) => ({ ...all, [open]: undefined }));
+    closePanel();
     setNotice(message);
   };
   // Each row: the setting, what it is now, and its popup. The password and
@@ -655,19 +672,42 @@ export function AccountSettings({
         {notice}
       </p>
 
+      <ul className={styles.list} aria-label="Help">
+        {(
+          [
+            ["Add to Home Screen", "/home-screen"],
+            ["Report a bug", "/report-bug"],
+          ] as const
+        ).map(([label, href]) => (
+          <li key={href}>
+            <Link href={href} className={styles.row} data-press="wide">
+              <span className={styles.rowTitle}>{label}</span>
+              <span className={styles.rowChevron} aria-hidden="true">
+                <ChevronRightIcon />
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+
       {/* Log out on its own, easy to find. */}
-      <form action={logOut} className={styles.logout}>
-        <LogoutButton className={`${ui.button} ${styles.logoutButton}`} icon={<LogoutIcon />} />
-      </form>
+      <LogOut userId={user.id} asking={top === "logout"} onAsk={() => openPanel("logout")} onClose={closePanel} />
 
       {open && (
         <Dialog
           key={open}
           className={`${styles.dialog} ${open === "theme" ? styles.wideDialog : ""}`}
           aria-labelledby={headingId}
+          keepTyped={open !== "avatar"}
           onClose={close}
         >
-          <div className={styles.dialogBody}>
+          <div
+            className={styles.dialogBody}
+            onInput={({ target }) => {
+              if (target instanceof HTMLInputElement && target.name === open)
+                setTyped((all) => ({ ...all, [open]: target.value }));
+            }}
+          >
             <div className={styles.dialogHeader}>
               <h2 id={headingId}>{titles[open]}</h2>
               <button type="button" className={styles.close} aria-label="Close" onClick={close}>
@@ -677,11 +717,11 @@ export function AccountSettings({
             {open === "avatar" ? (
               <AvatarForm username={user.username} name={user.name} avatarUrl={user.avatarUrl} onSaved={saved} />
             ) : open === "name" ? (
-              <NameForm name={user.name} onSaved={saved} />
+              <NameForm name={user.name} typed={typed.name} onSaved={saved} />
             ) : open === "username" ? (
-              <UsernameForm username={user.username} onSaved={saved} />
+              <UsernameForm username={user.username} typed={typed.username} onSaved={saved} />
             ) : open === "email" ? (
-              <EmailForm email={user.email} onSaved={saved} />
+              <EmailForm email={user.email} typed={typed.email} onSaved={saved} />
             ) : open === "theme" ? (
               <ThemeForm theme={user.themePreference} labelledBy={headingId} onSaved={saved} />
             ) : open === "data" ? (
@@ -689,7 +729,7 @@ export function AccountSettings({
             ) : open === "delete" ? (
               <DeleteForm />
             ) : (
-              <PasswordForm />
+              <PasswordForm onSaved={saved} />
             )}
           </div>
         </Dialog>

@@ -7,12 +7,11 @@ import { offlinePersister } from "@/lib/offline-storage";
 import { defaultTheme, type Theme } from "@/lib/themes";
 
 import { openOfflineClient } from "@/lib/offline-client";
-import { clearOfflineQueryCache } from "@/lib/offline-query-cache";
+import { ApiError } from "@/lib/api-request";
+import { clearOfflineData, stopWriters, transitionKey } from "@/lib/clear-offline-data";
 import { AppFrame } from "./AppShell";
 import { InFrame, NoticeContext, OfflineNotice as NoticeMessage } from "./OfflineNotice";
 
-const transitionKey = "diogomota-session-transition";
-const stopWriters = new Set<() => void>();
 let clientSequence = 0;
 
 function recoveryCopy(userId: string, client?: QueryClient) {
@@ -43,35 +42,19 @@ function recoveryCopy(userId: string, client?: QueryClient) {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-/** Await successful local session transitions before navigating away. */
-export async function clearOfflineData(preservePending = false) {
-  for (const stop of stopWriters) stop();
-  localStorage.setItem(transitionKey, crypto.randomUUID());
-  for (const key of Object.keys(localStorage))
-    if (!preservePending && key.startsWith("diogomota-cache:")) localStorage.removeItem(key);
-  await clearOfflineQueryCache();
-  if ("serviceWorker" in navigator) {
-    // The worker acknowledges once its pending cache writes are done and its caches are gone (public/sw.js).
-    const worker = (await navigator.serviceWorker.getRegistration())?.active;
-    if (worker)
-      await new Promise<void>((resolve, reject) => {
-        const channel = new MessageChannel();
-        const timeout = setTimeout(() => {
-          channel.port1.close();
-          reject(new Error("Worker cleanup timed out"));
-        }, 10000);
-        channel.port1.onmessage = () => {
-          clearTimeout(timeout);
-          channel.port1.close();
-          resolve();
-        };
-        worker.postMessage({ type: "CLEAR_ACCOUNT" }, [channel.port2]);
-      });
-  }
-  if (typeof caches !== "undefined")
-    await Promise.all(
-      (await caches.keys()).filter((key) => key.startsWith("diogomota-")).map((key) => caches.delete(key)),
-    );
+/** What a request answered with a 401 says: the login on this device has ended. */
+const loggedOut = (error: unknown) => error instanceof ApiError && error.status === 401;
+
+/**
+ * The login ended somewhere else (logged out from another device, a password
+ * change, expired): what this device keeps of it to open offline goes, then to
+ * Log in, which comes back here. Changes not sent yet stay, for that login.
+ */
+async function leaveLoggedOut() {
+  const next = `${window.location.pathname}${window.location.search}`;
+  // If it can't all be cleared, the login page tries again (LoggedOut).
+  await clearOfflineData().catch(() => {});
+  window.location.replace(`/login?${new URLSearchParams({ ended: "", next })}`);
 }
 
 export function QueryProvider({
@@ -200,6 +183,27 @@ export function QueryProvider({
 
   const inFrame = useContext(InFrame);
   const client = owner?.client;
+  useEffect(() => {
+    if (!client) return;
+    let leaving = false;
+    const check = (error: unknown) => {
+      if (leaving || !loggedOut(error)) return;
+      leaving = true;
+      void leaveLoggedOut();
+    };
+    const queries = client.getQueryCache().subscribe((event) => {
+      if (event.type === "updated" && event.action.type === "error") check(event.action.error);
+    });
+    // One that is safe to repeat waits rather than fails (lib/offline-retry.ts): kept in its journal by then.
+    const mutations = client.getMutationCache().subscribe((event) => {
+      if (event.type === "updated" && (event.action.type === "failed" || event.action.type === "error"))
+        check(event.action.error);
+    });
+    return () => {
+      queries();
+      mutations();
+    };
+  }, [client]);
   const shown = useMemo(
     () => notice && { notice, download: () => recoveryCopy(userId, client) },
     [notice, userId, client],

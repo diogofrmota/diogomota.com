@@ -47,3 +47,9 @@
   padding-inline: var(--space-1);
   color: inherit;
 }
+
+@media (display-mode: standalone) {
+  .browserOnly {
+    display: none;
+  }
+}

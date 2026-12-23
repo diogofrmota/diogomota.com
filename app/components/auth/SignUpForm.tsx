@@ -1,9 +1,10 @@
 "use client";
 
-import { useActionState } from "react";
+import { useState } from "react";
 import { signUp } from "@/app/signup/actions";
 import { Field, FormMessage, SubmitButton } from "@/components/site/Form";
 import formStyles from "@/components/site/Form.module.css";
+import { useFormAction } from "@/hooks/useFormAction";
 import {
   EMAIL_MAX,
   NAME_MAX,
@@ -17,8 +18,10 @@ import {
 // The constraint attributes are there for password managers and assistive
 // tech; noValidate leaves checking to the server, which explains what's wrong.
 export function SignUpForm({ next }: { next: string | null }) {
-  const [state, action, pending] = useActionState(signUp, {});
+  const [state, action, pending] = useFormAction(signUp);
   const errors = state.fieldErrors ?? {};
+  // Kept here, as the server never sends it back: a taken username doesn't mean typing it again.
+  const [password, setPassword] = useState("");
 
   return (
     <form action={action} noValidate className={formStyles.form}>
@@ -64,6 +67,8 @@ export function SignUpForm({ next }: { next: string | null }) {
         autoComplete="new-password"
         required
         minLength={PASSWORD_MIN}
+        value={password}
+        onChange={(event) => setPassword(event.target.value)}
       />
       <FormMessage error={state.error} />
       <SubmitButton label="Sign up" pending={pending} wide />

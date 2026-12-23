@@ -8,6 +8,8 @@ const globalForLimits = globalThis as typeof globalThis & { rateLimitWindows?: M
 const windows = (globalForLimits.rateLimitWindows ??= new Map());
 
 const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 
 export const booksRequestLimit = rateLimit("books", 120, MINUTE);
 /**
@@ -18,9 +20,9 @@ export const booksRequestLimit = rateLimit("books", 120, MINUTE);
 export const bookSearchLimit = rateLimit("book-search", 60, MINUTE);
 
 // Returns a function that records one attempt for `key` and says whether it is
-// within `limit` attempts per `windowMs`.
+// within `limit` attempts per `windowMs`; its `forget` starts `key` again.
 function rateLimit(name: string, limit: number, windowMs: number) {
-  return (key: string): boolean => {
+  const attempt = (key: string): boolean => {
     const now = Date.now();
     if (windows.size > 10_000) {
       for (const [k, window] of windows) if (window.resetAt <= now) windows.delete(k);
@@ -35,19 +37,34 @@ function rateLimit(name: string, limit: number, windowMs: number) {
     window.count += 1;
     return window.count <= limit;
   };
+  return Object.assign(attempt, { forget: (key: string) => void windows.delete(`${name}:${key}`) });
 }
 
-/** Login attempts per client IP. */
+/** Login attempts per client network (clientNetwork). */
 export const loginLimit = rateLimit("login", 10, 15 * MINUTE);
-/** Sign-up attempts (that pass validation) per client IP. */
-export const signUpLimit = rateLimit("signup", 5, 60 * MINUTE);
+/**
+ * Wrong passwords per account, from every network together (someone guessing from
+ * many). More than one network gets, so whoever's account it is isn't kept out by
+ * their own typing; a login or a password reset starts it again. A name without an
+ * account is counted the same, so being refused doesn't say which there are.
+ */
+export const loginAccountLimit = rateLimit("login-account", 20, 15 * MINUTE);
+/** Accounts made per client network: only the tries that got as far as making one. */
+export const signUpLimit = rateLimit("signup", 5, HOUR);
+/** Sign-up tries (that pass validation) per client network: each says whether a username or an email is taken. */
+export const signUpTryLimit = rateLimit("signup-try", 30, HOUR);
 /** Current-password checks in account settings, per user. */
 export const passwordCheckLimit = rateLimit("password", 10, 15 * MINUTE);
 /** Live username availability checks, per authenticated user. */
 export const usernameCheckLimit = rateLimit("username-check", 60, MINUTE);
-/** Messages from /about's Get in touch form (that pass validation), per client IP: each one is an email to Diogo. */
-export const contactLimit = rateLimit("contact", 5, 60 * MINUTE);
-/** Password reset requests (that pass validation) per client IP. */
+/** Messages from /about's Get in touch form (that pass validation), per client network: each one is an email to Diogo. */
+export const contactLimit = rateLimit("contact", 5, HOUR);
+/**
+ * Messages from both forms and everyone together, a day. Resend's free plan sends
+ * 100 emails a day, password resets among them: messages can take a fifth of them.
+ */
+export const contactDayLimit = rateLimit("contact-day", 20, DAY);
+/** Password reset requests (that pass validation) per client network. */
 export const resetRequestLimit = rateLimit("reset", 5, 60 * MINUTE);
 /** Password reset emails per address (lowercase), whether or not an account has it. */
 export const resetEmailLimit = rateLimit("reset-email", 3, 60 * MINUTE);
@@ -72,11 +89,41 @@ export const recipePhotoUploadLimit = rateLimit("recipe-photo", 30, 15 * MINUTE)
 /** Fitness API requests, per authenticated user: a workout being logged sends a change for each set ticked off. */
 export const fitnessRequestLimit = rateLimit("fitness", 240, MINUTE);
 
+/** Emails that confirm an address, sent again from Account, per user. */
+export const verifyEmailLimit = rateLimit("verify-email", 3, HOUR);
+/** Links sent to a new email, per user: an hour, and a day. Each goes to whatever address was typed, a stranger's too. */
+const changeEmailHourLimit = rateLimit("change-email", 3, HOUR);
+const changeEmailDayLimit = rateLimit("change-email-day", 6, DAY);
+/** The same per address (lowercase), whichever accounts ask. */
+const changeEmailAddressLimit = rateLimit("change-email-address", 3, DAY);
+
+/** Whether the user can have a link sent to a new email, which this counts. */
+export const changeEmailLimit = (userId: string, email: string) =>
+  changeEmailHourLimit(userId) && changeEmailDayLimit(userId) && changeEmailAddressLimit(email.toLowerCase());
+
+/**
+ * An address as the limits count it: an IPv4 one as it is, and an IPv6 one by its
+ * first 64 bits, which are one home's or one server's. Whoever has them has
+ * 2^64 addresses, so a count for each would be no limit.
+ */
+export function networkOf(address: string): string {
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
+  if (mapped) return mapped[1];
+  if (!address.includes(":")) return address;
+  const [head, tail] = address.toLowerCase().split("%")[0].split("::");
+  const start = head ? head.split(":") : [];
+  const end = tail ? tail.split(":") : [];
+  const zeros = tail === undefined ? 0 : Math.max(0, 8 - start.length - end.length);
+  const groups = [...start, ...Array<string>(zeros).fill("0"), ...end];
+  return `${groups
+    .slice(0, 4)
+    .map((group) => group.replace(/^0+(?=.)/, ""))
+    .join(":")}::/64`;
+}
+
 // nginx sets X-Forwarded-For to exactly the client address (nginx/nginx.conf), so
 // in production its first entry can be trusted. In development it is whatever the
 // client sent, or the socket address that Next.js fills in when it's missing.
-export function clientIp(headers: Headers): string {
-  return headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
+export function clientNetwork(headers: Headers): string {
+  return networkOf(headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown");
 }
-/** Emails that confirm an address, sent again from Account, per user. */
-export const verifyEmailLimit = rateLimit("verify-email", 3, 60 * MINUTE);

@@ -2,6 +2,7 @@ import "server-only";
 import { emailChangedEmail } from "./auth-emails";
 import { query } from "./db";
 import { sendEmail } from "./email";
+import { siteUrl } from "./site";
 
 // What auth.ts adds to Better Auth's change of email: the link sent to the new
 // address is a signed token, kept nowhere, so nothing could take it back.
@@ -50,7 +51,11 @@ export async function afterEmailChange({ userId, from }: EmailChange, name: stri
   try {
     // Reset tokens are the only verifications whose value is a user's id (auth.ts, sendResetPassword).
     await query("DELETE FROM verifications WHERE value = $1", [userId]);
-    if (tell) await sendEmail({ to: from, ...emailChangedEmail(name) });
+    if (tell)
+      await sendEmail({
+        to: from,
+        ...emailChangedEmail(name, new URL("/report-bug", process.env.AUTH_URL ?? siteUrl).href),
+      });
   } catch (error) {
     console.error("Finishing a change of email failed", error);
   }

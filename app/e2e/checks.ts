@@ -164,6 +164,8 @@ export function rgb(hex: string) {
  * phone, whose colors are the same too, so the phone checks only the layout.
  */
 export async function checkView(page: Page, view: string) {
+  // A page the browser went on to by itself (after signing up, say) may still be loading its styles.
+  await page.waitForLoadState();
   await test.step(`check ${view}`, async () => {
     const phone = !!test.info().project.use.isMobile;
     const sizes = phone ? phoneSizes : [desktopSize];

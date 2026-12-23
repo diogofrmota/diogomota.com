@@ -13,6 +13,9 @@
 //   link to an app loads its data rather than its page (Next.js's RSC requests):
 //   one that hangs is given up on, so Next.js loads the page itself, from here.
 //   Anything the server does answer, a redirect to log in too, is what shows.
+//   A view opened that way never loads as a page, so each one shown says so
+//   (KEEP_PAGE, OfflineSupport), and its page is fetched behind it, with the
+//   built files it asks for, when there is no copy or an old one.
 // - Next.js's built files (/_next/static, whose names change with their
 //   content): from this cache once fetched.
 // - The icons and the logos, whose names stay the same when they change: from
@@ -46,6 +49,8 @@ const maxPosters = 800;
 const patience = 4000;
 const impatience = 500;
 const impatientFor = 30_000;
+// A view shown without loading its page has it fetched when the copy is older than this.
+const pageKeptFor = 60 * 60_000;
 let hungAt = -Infinity;
 let generation = 0;
 let postersKept = 0;
@@ -57,6 +62,10 @@ const unavailable = () => new Response(
 );
 
 self.addEventListener("message", (event) => {
+  if (event.data?.type === "KEEP_PAGE") {
+    event.waitUntil(keepShown(event, event.data.path).catch(() => {}));
+    return;
+  }
   if (event.data?.type !== "CLEAR_ACCOUNT") return;
   generation++;
   event.waitUntil((async () => {
@@ -75,6 +84,32 @@ function keep(event, key, response, started, name = cacheName) {
   writes.add(write);
   event.waitUntil(write.finally(() => writes.delete(write)));
   return write;
+}
+
+// The page of a view that is showing but was opened from a link, kept as if it
+// had been loaded. Its built files first: those of the page the link was on were
+// maybe loaded before this worker was there, and without one the copy is no use.
+async function keepShown(event, path) {
+  const started = generation;
+  const url = new URL(String(path), self.location.origin);
+  if (url.origin !== self.location.origin || !appPages.test(url.pathname)) return;
+  const key = new Request(url.origin + url.pathname);
+  const copy = await keptPage(key);
+  if (copy && Date.now() - Date.parse(copy.headers.get("date") ?? "") < pageKeptFor) return;
+  const response = await fetch(key, { credentials: "same-origin", headers: { Accept: "text/html" } });
+  if (!response.ok || response.redirected) return;
+  const html = await response.clone().text();
+  const files = new Set(html.match(/\/_next\/static\/[^"'\\\s<>)]+/g));
+  const cache = await caches.open(cacheName);
+  await Promise.all(
+    [...files].map(async (file) => {
+      if (await cache.match(file)) return;
+      const built = await fetch(file);
+      if (!built.ok) throw new Error(`${file} answered ${built.status}`);
+      await keep(event, file, built, started);
+    }),
+  );
+  await keep(event, key, response, started);
 }
 
 // Past maxPosters, the ones kept longest go (a cache lists its entries in the

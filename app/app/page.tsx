@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/auth";
 import { AppFrame } from "@/components/common/AppShell";
+import { OfflineSupport } from "@/components/common/OfflineSupport";
 import { AppGrid, type GridApp } from "@/components/site/AppGrid";
 import { FreshCounts } from "@/components/site/FreshCounts";
 import { FrontPage } from "@/components/site/FrontPage";
@@ -12,7 +13,7 @@ import { VerifyNote } from "@/components/site/VerifyNote";
 import { appViewport, homeApps, type HomeAppId } from "@/lib/apps";
 import { homeBadges } from "@/lib/badges";
 import { safeNextPath } from "@/lib/next-path";
-import { baseOpenGraph, siteDescription as description, siteName } from "@/lib/site";
+import { baseOpenGraph, siteDescription as description, siteTitle } from "@/lib/site";
 import { defaultTheme } from "@/lib/themes";
 import { findUserById } from "@/lib/users";
 import styles from "./page.module.css";
@@ -20,7 +21,7 @@ import styles from "./page.module.css";
 export const metadata: Metadata = {
   description,
   alternates: { canonical: "/" },
-  openGraph: { ...baseOpenGraph, title: siteName, description, url: "/" },
+  openGraph: { ...baseOpenGraph, title: siteTitle, description, url: "/" },
 };
 
 export const viewport = appViewport;
@@ -38,7 +39,7 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
 // here at the top (ProfileHeader: the picture, the name, the username and
 // Account settings), then the apps, Planner, Trackers and Fitness (AppGrid,
 // docs/decisions/0025), each with what is waiting in it (lib/badges.ts). The build's version,
-// Privacy and Report a bug are at the bottom of the page, however little is above them.
+// Privacy, Report a bug and Add to Home Screen are at the bottom of the page, however little is above them.
 export default async function Home({ searchParams }: PageProps<"/">) {
   const session = await getSession();
   const user = session ? await findUserById(session.user.id) : null;
@@ -74,6 +75,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
   return (
     <AppFrame theme={user.themePreference} username={user.username} name={user.name} avatarUrl={user.avatarUrl} bare>
+      <OfflineSupport />
       <FreshCounts />
       <div className={styles.view}>
         {!user.emailVerified && <VerifyNote email={user.email} />}
@@ -84,6 +86,11 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         {/* Which build is live (for whoever deploys it, so out of the way), how the data is kept, and where to say what's broken. */}
         <footer className={styles.footer}>
           Version {version} · <Link href="/privacy">Privacy</Link> · <Link href="/report-bug">Report a bug</Link>
+          {/* Not in the app it makes. */}
+          <span className={styles.browserOnly}>
+            {" "}
+            · <Link href="/home-screen">Add to Home Screen</Link>
+          </span>
         </footer>
       </div>
     </AppFrame>

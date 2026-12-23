@@ -4,6 +4,7 @@ import { APIError } from "better-auth";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { takenBy } from "@/lib/accounts";
 import {
   emailError,
   formPassword,
@@ -17,11 +18,11 @@ import {
 import type { FormState } from "@/lib/form-state";
 import { safeNextPath } from "@/lib/next-path";
 import { grantSessionTransition } from "@/lib/session-transition";
-import { clientIp, signUpLimit } from "@/lib/rate-limit";
+import { clientNetwork, signUpLimit, signUpTryLimit } from "@/lib/rate-limit";
 
 // Signs up and logs straight in. A link to confirm the email is sent at the same
-// time (auth.ts): until it is opened, the account works, but password resets
-// don't go to that email.
+// time (auth.ts). A username or an email that is taken says so on its field: that
+// tells whoever asks who has an account, which signUpTryLimit keeps slow.
 export async function signUp(_previous: FormState, formData: FormData): Promise<FormState> {
   const name = normalizeName(formData.get("name"));
   const username = normalizeUsername(formData.get("username"));
@@ -39,9 +40,20 @@ export async function signUp(_previous: FormState, formData: FormData): Promise<
 
   // Before hashing, which is the slow part.
   const requestHeaders = await headers();
-  if (!signUpLimit(clientIp(requestHeaders))) {
-    return { error: "Too many sign-ups from your network. Try again in an hour.", values };
+  const network = clientNetwork(requestHeaders);
+  const tooMany = { error: "Too many sign-ups from your network. Try again in an hour.", values };
+  if (!signUpTryLimit(network)) return tooMany;
+  const taken = await takenBy(username, email);
+  if (taken.username || taken.email) {
+    return {
+      fieldErrors: {
+        username: taken.username ? "That username is taken. Try another one." : undefined,
+        email: taken.email ? "An account already uses that email. Log in, or reset its password." : undefined,
+      },
+      values,
+    };
   }
+  if (!signUpLimit(network)) return tooMany;
 
   try {
     await auth.api.signUpEmail({
@@ -50,12 +62,8 @@ export async function signUp(_previous: FormState, formData: FormData): Promise<
     });
   } catch (error) {
     if (!(error instanceof APIError)) throw error;
-    // Doesn't say whether the username or the email is taken.
-    return {
-      error:
-        "Couldn't sign up with that username and email. Try another username, or log in if you already have an account.",
-      values,
-    };
+    // Such as when someone else took the username just now: trying again says which it is.
+    return { error: "Couldn't sign up. Try again.", values };
   }
-  redirect(await grantSessionTransition(safeNextPath(formData.get("next")) ?? "/", true));
+  redirect(await grantSessionTransition(safeNextPath(formData.get("next")) ?? "/"));
 }

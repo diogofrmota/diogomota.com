@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { emailError, nameError, normalizeEmail, normalizeName } from "@/lib/account-rules";
 import { emailHtml, escapeHtml, sendEmail } from "@/lib/email";
 import type { FormState } from "@/lib/form-state";
-import { clientIp, contactLimit } from "@/lib/rate-limit";
+import { clientNetwork, contactDayLimit, contactLimit } from "@/lib/rate-limit";
 import { CONTACT_MESSAGE_MAX, contactEmail } from "@/lib/site";
 
 /** What makes one kind of message: /about's Get in touch, or /report-bug. */
@@ -23,7 +23,7 @@ export type MessageKind = {
 // A message from a form on the site to CONTACT_EMAIL (lib/site.ts), which the
 // page never shows: a name, an email and the message. Its Reply-To is the
 // sender's email, so answering it goes straight to them. At most 5 an hour per
-// network, both forms together; a filled-in `website` (a field people don't
+// network and 20 a day from everyone, both forms together; a filled-in `website` (a field people don't
 // see, which bots fill in) gets the same thanks and no email.
 export async function sendContactForm(formData: FormData, kind: MessageKind): Promise<FormState> {
   const to = contactEmail();
@@ -50,8 +50,12 @@ export async function sendContactForm(formData: FormData, kind: MessageKind): Pr
   if (formData.get("website")) return { success: kind.sent };
 
   const requestHeaders = await headers();
-  if (!contactLimit(clientIp(requestHeaders))) {
+  if (!contactLimit(clientNetwork(requestHeaders))) {
     return { error: "Too many messages from your network. Try again in an hour.", values };
+  }
+  // Last, so one network's refused messages don't use up everyone's.
+  if (!contactDayLimit("all")) {
+    return { error: "The site has had too many messages today. Copy yours and try again tomorrow.", values };
   }
 
   const from = `From: ${name} <${email}>`;

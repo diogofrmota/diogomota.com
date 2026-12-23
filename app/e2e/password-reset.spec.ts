@@ -16,7 +16,7 @@ import {
 } from "./fixtures";
 
 const requested =
-  "If an account uses that email and it is confirmed, we've sent it a link to reset the password. The link works for 1 hour.";
+  "If an account uses that email, we've sent it a link to reset the password. The link works for 1 hour.";
 const linkExpired = "This password reset link has expired or was already used. Each link works once, for 1 hour.";
 const wrongCredentials = "Wrong username/email or password.";
 
@@ -30,7 +30,7 @@ test.beforeEach(async ({ request }) => {
   ).toBe(200);
 });
 
-/** Signs up a new account and confirms its email (resets only go to a confirmed one), then logs out. */
+/** Signs up a new account and confirms its email, then logs out. */
 async function existingUser(page: Page): Promise<TestUser> {
   const user = newUser();
   await signUp(page, user);
@@ -142,9 +142,13 @@ test("the emailed link resets the password once, by the sign-up's rules, and log
   await logIn(page, user.email, "a brand new password");
   await expect(page).toHaveURL("/");
   await expect(accountButton(page, user.username)).toBeVisible();
+  // Told once, with what to do if it wasn't them.
+  const [told, ...more] = await allEmailsTo(request, user.email, "Your diogomota.com password was changed");
+  expect(more).toEqual([]);
+  expect(told.text).toMatch(/\/forgot-password/);
 });
 
-test("the same answer whether or not an account has the email, or has confirmed it; a link expires after an hour", async ({
+test("the same answer whether or not an account has the email; one never confirmed can be reset, which confirms it; a link expires after an hour", async ({
   page,
   request,
 }) => {
@@ -171,7 +175,7 @@ test("the same answer whether or not an account has the email, or has confirmed 
   expect(email.html).toContain(link);
   expect(await emailsTo(request, unknown)).toEqual([]);
 
-  // An email nobody confirmed gets no reset link, and the same answer.
+  // An email never confirmed gets a link too, and the same answer: opening it shows whose the address is.
   const unconfirmed = newUser();
   await signUp(page, unconfirmed);
   await expect(page).toHaveURL("/");
@@ -179,8 +183,13 @@ test("the same answer whether or not an account has the email, or has confirmed 
   await expect(page.getByRole("main")).toContainText(`Confirm your email (${unconfirmed.email})`);
   await logOut(page, unconfirmed.username);
   await requestReset(page, unconfirmed.email);
-  // The sign-up's confirmation is the only email it got.
-  await expect.poll(async () => (await allEmailsTo(request, unconfirmed.email)).length).toBe(1);
+  await page.goto(await resetLink(request, unconfirmed.email));
+  await setNewPassword(page, "a brand new password");
+  await expect(page).toHaveURL("/login?password=changed");
+  await logIn(page, unconfirmed.username, "a brand new password");
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("main")).not.toContainText("Confirm your email");
+  await logOut(page, unconfirmed.username);
 
   // The hour passes while the reset page is open: the link is refused, and the password stays the same.
   await page.goto(link);
@@ -192,7 +201,6 @@ test("the same answer whether or not an account has the email, or has confirmed 
   await expect(page.getByRole("main")).toContainText(linkExpired);
   await logIn(page, user.username, user.password);
   await expect(page).toHaveURL("/");
-  expect(await emailsTo(request, unconfirmed.email)).toEqual([]);
 });
 
 test("a new request replaces the earlier link, and an address gets at most 3 an hour, with the same answer after that", async ({

@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import {
   AddSquareIcon,
   ChevronLeftIcon,
@@ -12,10 +12,13 @@ import {
 } from "@/components/common/icons";
 import styles from "./HomeScreenGuide.module.css";
 
-type Screen = "page" | "more" | "menu" | "share" | "add" | "home";
+type Screen =
+  "page" | "more" | "menu" | "share" | "add" | "home" | "chrome" | "chrome-more" | "chrome-menu" | "install";
+type Step = { screen: Screen; title: string; text: string };
+type Platform = "iphone" | "android";
 
 /** The steps, in Safari on an iPhone (iOS 26; older versions have Share in the bar, no ⋯). */
-const steps: { screen: Screen; title: string; text: string }[] = [
+const iphoneSteps: Step[] = [
   {
     screen: "page",
     title: "Open diogomota.com in Safari",
@@ -47,6 +50,53 @@ const steps: { screen: Screen; title: string; text: string }[] = [
     text: "It opens full screen, without Safari’s bars, like an app of its own.",
   },
 ];
+
+/** The steps, in Chrome on Android. */
+const androidSteps: Step[] = [
+  {
+    screen: "chrome",
+    title: "Open diogomota.com in Chrome",
+    text: "Log in first, so it opens straight on your apps.",
+  },
+  {
+    screen: "chrome-more",
+    title: "Tap ⋮ next to the address",
+    text: "At the top of the screen, on the right.",
+  },
+  {
+    screen: "chrome-menu",
+    title: "Tap Add to Home screen",
+    text: "Scroll down the menu to find it. On some phones it’s called Install app.",
+  },
+  {
+    screen: "install",
+    title: "Tap Install",
+    text: "If it asks, choose Install, not Create shortcut: a shortcut opens in the browser.",
+  },
+  {
+    screen: "home",
+    title: "Open it from your Home Screen",
+    text: "It opens full screen, without Chrome’s bars. If it isn’t there, it’s in your list of apps: drag it out.",
+  },
+];
+
+const platforms: { id: Platform; label: string; steps: Step[] }[] = [
+  { id: "iphone", label: "iPhone", steps: iphoneSteps },
+  { id: "android", label: "Android", steps: androidSteps },
+];
+const noChanges = () => () => {};
+
+/** Chrome's bar along the top on Android: the address, and ⋮. */
+function ChromeBar({ target }: { target?: "address" | "more" }) {
+  return (
+    <div className={styles.chromeBar}>
+      <span className={`${styles.address} ${target === "address" ? styles.target : ""}`}>diogomota.com</span>
+      <span className={`${styles.chromeMore} ${target === "more" ? styles.target : ""}`}>
+        <MoreIcon />
+      </span>
+    </div>
+  );
+}
 
 /** Safari's bar along the bottom: back, the address, and ⋯. */
 function SafariBar({ target }: { target?: "address" | "more" }) {
@@ -80,7 +130,7 @@ function PageBehind() {
   );
 }
 
-/** An iPhone, drawn: what the screen shows at a step, with what to tap ringed. Decorative: the words say it. */
+/** A phone, drawn: what the screen shows at a step, with what to tap ringed. Decorative: the words say it. */
 function Phone({ screen }: { screen: Screen }) {
   let content: React.ReactNode;
   if (screen === "page" || screen === "more") {
@@ -88,6 +138,57 @@ function Phone({ screen }: { screen: Screen }) {
       <>
         <PageBehind />
         <SafariBar target={screen === "page" ? "address" : "more"} />
+      </>
+    );
+  } else if (screen === "chrome" || screen === "chrome-more") {
+    content = (
+      <>
+        <ChromeBar target={screen === "chrome" ? "address" : "more"} />
+        <PageBehind />
+      </>
+    );
+  } else if (screen === "chrome-menu") {
+    content = (
+      <>
+        <ChromeBar />
+        <PageBehind />
+        <span className={styles.dim} />
+        <div className={`${styles.menu} ${styles.chromeMenu}`}>
+          {[60, 45, 55, 40].map((width) => (
+            <span key={width} className={styles.menuRow}>
+              <span className={styles.line} style={{ width: `${width}%` }} />
+            </span>
+          ))}
+          <span className={`${styles.menuRow} ${styles.target}`}>
+            Add to Home screen
+            <AddSquareIcon />
+          </span>
+          <span className={styles.menuRow}>
+            <span className={styles.line} style={{ width: "50%" }} />
+          </span>
+        </div>
+      </>
+    );
+  } else if (screen === "install") {
+    content = (
+      <>
+        <ChromeBar />
+        <PageBehind />
+        <span className={styles.dim} />
+        <div className={styles.installDialog}>
+          <strong>Install app</strong>
+          <span className={styles.sheetHeader}>
+            <Image unoptimized src="/apple-icon.png" alt="" width={40} height={40} className={styles.siteIcon} />
+            <span>
+              <strong>diogo mota</strong>
+              <span>diogomota.com</span>
+            </span>
+          </span>
+          <span className={styles.installActions}>
+            <span>Cancel</span>
+            <span className={styles.target}>Install</span>
+          </span>
+        </div>
       </>
     );
   } else if (screen === "menu") {
@@ -195,13 +296,41 @@ function Phone({ screen }: { screen: Screen }) {
 }
 
 /**
- * The front page's Add to Home Screen: the steps in Safari on an
- * iPhone, a slide each (a drawing of the phone at that step, with what to tap
+ * Add to Home Screen, on the front page and at /home-screen: the steps in
+ * Safari on an iPhone or in Chrome on Android, starting with the phone it is
+ * read on (an iPhone's on anything else).
+ */
+export function HomeScreenGuide() {
+  const onAndroid = useSyncExternalStore(
+    noChanges,
+    () => /android/i.test(navigator.userAgent),
+    () => false,
+  );
+  const [chosen, setChosen] = useState<Platform | null>(null);
+  const current = chosen ?? (onAndroid ? "android" : "iphone");
+
+  return (
+    <div className={styles.guide}>
+      <div className={styles.platforms} role="group" aria-label="Your phone">
+        {platforms.map(({ id, label }) => (
+          <button key={id} type="button" aria-pressed={id === current} onClick={() => setChosen(id)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {/* Its own for each phone, so the other's starts from its first step. */}
+      <Steps key={current} steps={platforms.find(({ id }) => id === current)!.steps} />
+    </div>
+  );
+}
+
+/**
+ * The steps, a slide each (a drawing of the phone at that step, with what to tap
  * ringed, then the step in words). Swiped, scrolled, or moved with ‹ and ›
  * (a finger's size) or the arrow keys, Home and End; the dots under it, one a
  * step, follow whichever is showing.
  */
-export function HomeScreenGuide() {
+function Steps({ steps }: { steps: Step[] }) {
   const track = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
 
@@ -215,7 +344,7 @@ export function HomeScreenGuide() {
   }
 
   return (
-    <div className={styles.guide}>
+    <>
       <div
         ref={track}
         className={styles.track}
@@ -284,6 +413,6 @@ export function HomeScreenGuide() {
           <ChevronRightIcon />
         </button>
       </div>
-    </div>
+    </>
   );
 }

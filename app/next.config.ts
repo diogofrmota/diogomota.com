@@ -1,5 +1,12 @@
 import type { NextConfig } from "next";
 
+// A form's server action is found by an id made from its name and this key, which
+// Next.js otherwise makes anew in each build: a form open since before a deploy
+// then sends an id the new build doesn't know, and fails. Constant, the ids are
+// too. It isn't a secret here: what it encrypts is the variables a server action
+// written inside a component closes over, and none is (test/server-actions.test.ts).
+process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY ??= Buffer.from("diogomota.com server action ids!").toString("base64");
+
 // The e2e tests' production build (scripts/run-e2e.mjs --production).
 const e2eBuild = process.env.E2E_PRODUCTION === "1" && !!process.env.E2E_RUN_ID;
 

@@ -13,6 +13,10 @@ function database() {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
     request.onblocked = () => reject(new Error("Offline query storage is blocked"));
+  }).catch((error) => {
+    // The next call tries again.
+    connection = undefined;
+    throw error;
   }));
 }
 function finished(transaction: IDBTransaction) {
@@ -40,6 +44,14 @@ export function browserQueryStore(): OfflineQueryStore | undefined {
       await finished(transaction);
     },
   };
+}
+/** Whether any view is kept here, anyone's. */
+export async function hasOfflineQueries(): Promise<boolean> {
+  if (typeof indexedDB === "undefined") return false;
+  const transaction = (await database()).transaction("snapshots", "readonly");
+  const request = transaction.objectStore("snapshots").count();
+  await finished(transaction);
+  return request.result > 0;
 }
 /** Clear in a transaction, without deleteDatabase's cross-tab open-connection race. */
 export async function clearOfflineQueryCache() {

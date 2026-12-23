@@ -59,7 +59,7 @@ type TmdbTvDetails = TmdbTvItem &
   TmdbGenres & {
     overview?: string;
     episode_run_time?: number[];
-    seasons?: { season_number?: number; episode_count?: number }[];
+    seasons?: { season_number?: number; episode_count?: number; air_date?: string | null }[];
     last_episode_to_air?: TmdbEpisode | null;
     next_episode_to_air?: TmdbEpisode | null;
   };
@@ -342,9 +342,12 @@ export function searchTitles(type: MediaType, query: string): Promise<TitleSumma
 }
 
 // TV: the episode count of each regular season, season 1 first; season 0 holds
-// the specials. Seasons without episodes yet (announced ones) are left out at
-// the end, and count 0 in a gap.
-function seasonEpisodes(seasons: TmdbTvDetails["seasons"]): number[] {
+// the specials. Seasons not out yet (announced: no episodes, or a first one
+// still to air) are left out at the end, and count 0 in a gap.
+export function seasonEpisodes(
+  seasons: TmdbTvDetails["seasons"],
+  today = localParts(new Date().toISOString()).date,
+): number[] {
   const counts: number[] = [];
   for (const season of Array.isArray(seasons) ? seasons : []) {
     const number = season?.season_number,
@@ -356,7 +359,8 @@ function seasonEpisodes(seasons: TmdbTvDetails["seasons"]): number[] {
       number <= 1000 &&
       typeof count === "number" &&
       Number.isInteger(count) &&
-      count > 0
+      count > 0 &&
+      !(typeof season.air_date === "string" && season.air_date > today)
     )
       counts[number - 1] = count;
   }

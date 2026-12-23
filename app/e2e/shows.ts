@@ -35,7 +35,9 @@ export async function userId(username: string): Promise<string> {
 }
 
 export const tab = (page: Page, view: string) =>
-  page.getByRole("navigation", { name: "Shows", exact: true }).getByRole("button", { name: view, exact: true });
+  page
+    .getByRole("navigation", { name: "Movies & TV Shows", exact: true })
+    .getByRole("button", { name: view, exact: true });
 export const viewHeading = (page: Page) => page.getByRole("main").getByRole("heading", { level: 1 });
 export const section = (scope: Page | Locator, heading: string) =>
   scope.getByRole("region", { name: heading, exact: true });

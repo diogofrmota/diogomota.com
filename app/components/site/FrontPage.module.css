@@ -78,20 +78,27 @@
   margin-top: var(--space-2);
 }
 
-/* The apps, in three groups (AppSections): one over the other on a phone,
-   side by side from 48rem, as cards. Each its title, its apps' icons (small,
-   each its name under it, opening its login prompt) and what they do. An
-   app's link (/#shows) lands on its icon with its group's title in view. */
+/* The apps, in three groups (AppSections), as cards: each its title, a line,
+   and a screenshot of each of its apps over the app's name, opening its login
+   prompt. One over the other on a phone, where a group of more than one app
+   scrolls sideways, the next one peeking in; from 48rem Planner's three across
+   the page, then Trackers' two beside Fitness's one, all the same size. An
+   app's link (/#shows) lands on its screenshot with its group's title in view. */
 .groups {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
 }
 
 .group {
+  --group-padding: var(--space-6);
+
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto 1fr;
-  gap: var(--space-5);
-  padding: var(--space-6);
+  gap: var(--space-2);
+  padding: var(--group-padding);
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   background: var(--surface);
@@ -106,75 +113,59 @@
   letter-spacing: var(--tracking-tight);
 }
 
+.groupText {
+  margin: 0;
+  color: var(--muted);
+  line-height: var(--leading-normal);
+}
+
+/* To the card's edges, so the next picture is cut by the card and not in it. */
 .groupApps {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
+  gap: var(--space-4);
+  margin: var(--space-2) calc(-1 * var(--group-padding)) 0;
+  padding: var(--space-1) var(--group-padding) var(--space-2);
+  overflow-x: auto;
+  scroll-padding-inline: var(--group-padding);
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
   list-style: none;
 }
 
 .groupApp {
-  scroll-margin-top: 9rem;
+  flex: 0 0 82%;
+  scroll-margin-top: 11rem;
+  scroll-snap-align: start;
 }
 
-/* Wider than its icon, for a finger and for the name under it. */
+.groupApp:only-child {
+  flex-basis: 100%;
+}
+
 .appTile {
   display: grid;
-  justify-items: center;
-  gap: var(--space-2);
-  min-width: 4.5rem;
-  padding: var(--space-2);
-  border-radius: var(--radius-md);
+  gap: var(--space-3);
+  border-radius: var(--radius-lg);
   color: var(--text);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-semibold);
+  text-align: center;
   text-decoration: none;
 }
 
 .appTile img {
-  flex: none;
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: 22.5%;
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
 }
 
 @media (hover: hover) {
-  .appTile:hover {
-    background: var(--hover);
+  .appTile:hover span {
+    color: var(--accent);
+    text-decoration: underline;
   }
-}
-
-/* What it does: a line each, after a tick in the accent on its soft tint. */
-.checks {
-  display: grid;
-  align-content: start;
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  color: var(--muted);
-  list-style: none;
-}
-
-.checks li {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--space-3);
-  align-items: start;
-}
-
-.checks svg {
-  flex: none;
-  width: 1.25rem;
-  height: 1.25rem;
-  margin-top: 0.125rem;
-  padding: 0.1875rem;
-  border-radius: 50%;
-  background: var(--accent-soft);
-  color: var(--accent);
-  stroke-width: 3;
 }
 
 /* How it works: three cards in a row, wider; each its number in the accent,
@@ -284,6 +275,20 @@
   .groups,
   .steps {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .group:nth-child(1) {
+    grid-column: span 3;
+  }
+
+  .group:nth-child(2) {
+    grid-column: span 2;
+  }
+
+  .groupApp,
+  .groupApp:only-child {
+    flex: 1 1 0;
+    min-width: 0;
   }
 
   .band {

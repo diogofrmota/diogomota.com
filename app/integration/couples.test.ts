@@ -130,6 +130,86 @@ for (const how of ["leaving", "deleting their account"] as const)
     expect((await joinSpace(someone, (await createInvite(owner, space.id)).code)).id).toBe(space.id);
   });
 
+it("someone alone in a group brings everything in it into their partner's; with a partner, they leave first", async () => {
+  const owner = await person();
+  const joiner = await person();
+  const theirs = await createSpace(owner);
+  const mine = await createSpace(joiner);
+  const add = async (spaceId: string, name: string, source: string | null) => {
+    const event = await getPool().query(
+      `INSERT INTO events (space_id, title, starts_at, ends_at, is_group, source_id)
+       VALUES ($1, $2, now(), now() + interval '1 hour', false, $3) RETURNING id`,
+      [spaceId, name, source],
+    );
+    const list = await getPool().query(
+      "INSERT INTO task_lists (space_id, name, position) VALUES ($1, $2, 0) RETURNING id",
+      [spaceId, name],
+    );
+    await getPool().query("INSERT INTO tasks (list_id, title, position) VALUES ($1, $2, 0)", [list.rows[0].id, name]);
+    await getPool().query("INSERT INTO calendar_imports (space_id, source, created_by) VALUES ($1, 'benfica', NULL)", [
+      spaceId,
+    ]);
+    return event.rows[0].id as string;
+  };
+  await add(theirs.id, "Theirs", "benfica:1");
+  const dinner = await add(mine.id, "Mine", null);
+  await getPool().query("INSERT INTO event_assignees (event_id, user_id) VALUES ($1, $2)", [dinner, joiner]);
+  // The same game, followed by both.
+  await getPool().query(
+    `INSERT INTO events (space_id, title, starts_at, ends_at, is_group, source_id)
+     VALUES ($1, 'Game', now(), now() + interval '2 hours', true, 'benfica:1')`,
+    [mine.id],
+  );
+  const soup = await createRecipe(joiner, { ...recipe("My soup"), id: randomUUID() });
+  const photo = await photoOf(soup.id);
+  await addShopping(owner, { items: [{ id: randomUUID(), text: "milk", recipeId: null }] });
+  await addShopping(joiner, { items: [{ id: randomUUID(), text: "bread", recipeId: null }] });
+
+  const own = await createInvite(joiner, mine.id);
+  expect(await refusal(joinSpace(joiner, own.code))).toMatchObject({ status: 409 });
+  const invite = await createInvite(owner, theirs.id);
+  const joined = await joinSpace(joiner, invite.code);
+  expect(joined.id).toBe(theirs.id);
+  expect(joined.members.map((member) => member.id)).toEqual([owner, joiner]);
+
+  const titles = async (sql: string) => (await getPool().query(sql, [theirs.id])).rows.map((row) => row.title);
+  expect(await titles("SELECT title FROM events WHERE space_id = $1 ORDER BY title")).toEqual(["Mine", "Theirs"]);
+  expect(await titles("SELECT name AS title FROM task_lists WHERE space_id = $1 ORDER BY position")).toEqual([
+    "Theirs",
+    "Mine",
+  ]);
+  expect(
+    await titles("SELECT t.title FROM tasks t JOIN task_lists l ON l.id = t.list_id WHERE l.space_id = $1 ORDER BY 1"),
+  ).toEqual(["Mine", "Theirs"]);
+  expect((await listRecipes(owner)).map((r) => r.title)).toEqual(["My soup"]);
+  expect(await canSeePhoto(owner, photo.id)).toBe(true);
+  expect(await exists(photo.files[0])).toBe(true);
+  expect((await listShopping(owner)).map((item) => item.text)).toEqual(["milk", "bread"]);
+  const assigned = await getPool().query("SELECT user_id FROM event_assignees WHERE event_id = $1", [dinner]);
+  expect(assigned.rows).toEqual([{ user_id: joiner }]);
+  expect((await getPool().query("SELECT 1 FROM spaces WHERE id = $1", [mine.id])).rowCount).toBe(0);
+  expect(await previewInvite(own.code)).toBeNull();
+
+  // Now with a partner: they leave them first.
+  const third = await person();
+  const other = await createSpace(third);
+  expect(await refusal(joinSpace(joiner, (await createInvite(third, other.id)).code))).toEqual({
+    status: 409,
+    message: "Leave your current group before joining another.",
+  });
+});
+
+it("two people joining each other's groups at once end up in one, with neither waiting on the other", async () => {
+  const [a, b] = [await person(), await person()];
+  const [spaceA, spaceB] = [await createSpace(a), await createSpace(b)];
+  const [toA, toB] = [await createInvite(a, spaceA.id), await createInvite(b, spaceB.id)];
+  const results = await Promise.allSettled([joinSpace(a, toB.code), joinSpace(b, toA.code)]);
+  expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+  for (const result of results) if (result.status === "rejected") expect(result.reason).toBeInstanceOf(HttpError);
+  const { rows } = await getPool().query("SELECT DISTINCT space_id FROM users WHERE id = ANY($1::uuid[])", [[a, b]]);
+  expect(rows).toHaveLength(1);
+});
+
 it("recipes kept outside a group come into it on creating and on joining; the list keeps each one's order", async () => {
   const owner = await person();
   const partner = await person();

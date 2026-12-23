@@ -11,6 +11,7 @@
     "test:e2e": "node scripts/run-e2e.mjs",
     "test:affected": "node scripts/test-affected.mjs",
     "test:smoke": "node scripts/run-e2e.mjs --production --grep @smoke --project=desktop",
+    "screenshots": "node scripts/run-e2e.mjs --screenshots",
     "migrate": "node --env-file-if-exists=.env.local scripts/migrate.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

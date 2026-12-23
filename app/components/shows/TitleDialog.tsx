@@ -10,6 +10,7 @@ import ui from "@/components/common/ui.module.css";
 import {
   addStatuses,
   formatRuntime,
+  newEpisodes,
   progressOf,
   statusNames,
   titleKey,
@@ -85,7 +86,8 @@ export function Overview({ text }: { text: string }) {
 // the current one.
 function Seasons({ seasons, item }: { seasons: readonly number[]; item: LibraryItem | undefined }) {
   const status = item?.library.status;
-  const progress = item && status === "watching" ? progressOf(item.library) : null;
+  const out = item && newEpisodes(item);
+  const progress = out ? out.watched : item && status === "watching" ? progressOf(item.library) : null;
   return (
     <section className={styles.seasons} aria-label="Seasons">
       <h3>Seasons</h3>
@@ -93,7 +95,7 @@ function Seasons({ seasons, item }: { seasons: readonly number[]; item: LibraryI
         {seasons.map((count, i) => {
           const season = i + 1;
           const watched =
-            status === "completed" ||
+            (status === "completed" && !out) ||
             (!!progress && (season < progress.season || (season === progress.season && progress.episode >= count)));
           const current = !watched && progress?.season === season ? progress : null;
           return (
@@ -256,7 +258,7 @@ export function TitleDialog({ title, onClose }: { title: Pick<TitleSummary, "typ
 
   // The library's part: its progress (a TV show being watched: first, as it's what the panel is opened
   // for), or Add to Library.
-  const progressFirst = item?.library.status === "watching";
+  const progressFirst = item && (item.library.status === "watching" || !!newEpisodes(item));
   const progress = (known || removed || adding || addError) && (
     <>
       {!library.items ? (

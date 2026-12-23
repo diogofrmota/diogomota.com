@@ -1,6 +1,7 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import sharp from "sharp";
 import { expect, newUser, signUp, test } from "./fixtures";
+import { exportedFiles } from "./export";
 import { otherPerson } from "./shows";
 
 // The Recipes app (/recipes): a recipe's form and page, its ingredients scaled
@@ -390,13 +391,17 @@ test("the API: only your group's recipes and photos, and what it refuses @smoke"
   expect(again.status()).toBe(201);
   expect((await again.json()).data.id).toBe(mine.id);
 
-  // Download my data has the recipes, each with its photos' links.
-  const exported = await (await page.request.get("/api/account/export")).json();
+  // Download my data has the recipes, each naming its photos, which are in the file too.
+  const files = await exportedFiles(page.request);
+  const exported = JSON.parse(files.get("data.json")!.toString("utf8"));
+  const photoFile = `photos/secret-sauce-${photoId}.webp`;
+  expect([...files.keys()]).toEqual(["data.json", photoFile]);
+  expect((await sharp(files.get(photoFile)!).metadata()).format).toBe("webp");
   expect(exported.recipes.recipes).toEqual([
     expect.objectContaining({
       title: "Secret sauce",
       ingredients: ["1 tbsp miso"],
-      photos: [`/api/recipes/photos/${photoId}`],
+      photos: [photoFile],
     }),
   ]);
   expect(exported.recipes.shoppingList).toEqual([]);

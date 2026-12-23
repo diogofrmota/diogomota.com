@@ -4,6 +4,56 @@ Each deploy publishes a GitHub Release (`vX.Y.Z`) listing its commits (`.github/
 
 ## Unreleased
 
+- **The privacy page says everything it should.** Why each thing may be kept, your rights and how to use them, the CNPD if you want to complain, and what goes to the United States: Resend keeps account emails there, not in the EU as the page said. Server logs, contact messages and the calendar link, which shows both partners' events to whoever has it, are on it too, and the shopping list is gone.
+
+- **The old shopping lists are deleted.** Recipes stopped showing them, but their lines were still kept (`038_delete_shopping_list.sql`).
+
+- **Fitness asks before it keeps your body weight and supplements**, since they can say something about your health. If you logged them before, they are hidden until you allow it or delete them. Health data, under Today, takes it back and deletes them.
+
+- **Download my data has the photos too**: a zip file with your profile picture, your recipes' photos and everything else.
+
+- **Sign up says which is taken**, the username or the email, and keeps the password you typed. Trying another username no longer counts towards the limit.
+
+- **Changing your password keeps you logged in** on the device you're using, and logs out the others. An email tells you when it was changed or reset.
+
+- **Forgot your password before confirming your email?** You can reset it now, which confirms the email too.
+
+- **A device logged out from another one forgets what it kept** to open offline, the next time it is online.
+
+- **Logins that ended are deleted within an hour or so**, with their IP address and browser. They were kept for good. Activity goes after 60 days, on time.
+
+- **Harder to guess or misuse**: wrong passwords are limited per account too, an IPv6 network counts as one, links to a new email are limited per address, and messages to Diogo can't use up the emails that password resets need.
+
+- **The link to a new email says what it did** when you open it logged out.
+
+- **The page between logging in or out and the next one** looks like the rest of the site, and has a way on if something fails.
+
+- **Back closes a popup in Account**, instead of leaving the page and losing what you typed.
+
+- **The front page shows the apps.** Screenshots of Planner, Trackers and Fitness take the place of the small icons and ticked lines, and its words say what is here: a planner for couples, trackers and a fitness log. Page titles and descriptions say who and what too, for search results. Privacy and Report a bug are in the website's footer.
+
+- **An app opened from Home opens offline.** Only pages loaded by their address were kept on the device; now every app you open is.
+
+- **Logging out keeps what wasn't saved.** With changes made offline still waiting, Log out says so, and you choose to keep them for your next login or delete them. Someone else's on the same device are never touched.
+
+- **Both made a group? Join the other's.** Alone in yours, you can join your partner's with their invite, and your events, tasks and recipes come with you. Before, you had to delete your group first.
+
+- **New seasons of a show you completed show up.** It goes to the top of your Library, under New episodes, until you watch it or say you've seen it. Before, they were counted as watched.
+
+- **A form that can't be sent keeps what you typed**, and says so, also when the site was updated while it was open. A form open during a deploy now goes on working after it.
+
+- **Add to Home Screen, on Android too**, and on a page of its own: from Home and from Account, which also has Report a bug, as do the error pages.
+
+- **Quick add understands more**: "7.30pm", "8 p.m.", "the day after tomorrow", "the day before Friday", "a week from Monday".
+
+- **Recipes scale right**: 1.500 g doubled is 3000 g, not 3 g, and both parts of "1 lb 2 oz" or "200 g - 250 g" are scaled.
+
+- **Lifting your finger after a long press** on a poster no longer presses what opened under it.
+
+- **Planner's settings no longer say your data is encrypted**, which it isn't beyond the connection: they say who can see it. The email about a changed address links to Report a bug, which works logged out.
+
+- **Trackers, not Shows**, everywhere the old name was left.
+
 - **The apps open on a bad connection, and during a deploy.** A page kept on the device shows when the server hasn't answered after 4 seconds, or when only the proxy answers (502, 503 or 504); before, only with no connection at all. One that isn't kept waits, as before.
 
 - **Trackers loads about a quarter less code**: 236 KB instead of 336 for Movies, 240 instead of 330 for Books.

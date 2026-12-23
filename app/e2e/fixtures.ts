@@ -143,7 +143,7 @@ export async function openFromHome(page: Page, name: string) {
     if (name !== "Calendar") await plannerTab(page, name as "Tasks" | "Recipes").click();
   } else if (homeApp.href !== appsOf(homeApp).find((part) => part.name === name)!.href) {
     await expect(page).toHaveURL(homeApp.href);
-    const tab = name === "Shows" ? "TV Shows" : name;
+    const tab = name === "Movies & TV Shows" ? "TV Shows" : name;
     await page.getByRole("navigation", { name: homeApp.name }).getByRole("link", { name: tab, exact: true }).click();
   }
 }

@@ -27,6 +27,18 @@ describe("quick add: days", () => {
     expect(parse("Market on sat")).toMatchObject({ title: "Market", date: "2026-12-19" });
   });
 
+  test("a day counted from another", () => {
+    expect(parse("Lunch day after tomorrow")).toMatchObject({ title: "Lunch", date: "2026-12-16" });
+    expect(parse("Lunch the day after tomorrow at 1pm")).toMatchObject({
+      title: "Lunch",
+      date: "2026-12-16",
+      time: "13:00",
+    });
+    expect(parse("Pack the day before friday")).toMatchObject({ title: "Pack", date: "2026-12-17" });
+    expect(parse("Rest the day after sunday")).toMatchObject({ title: "Rest", date: "2026-12-21" });
+    expect(parse("Call back a week from tomorrow")).toMatchObject({ title: "Call back", date: "2026-12-22" });
+  });
+
   test("sat and sun alone, where a day would be said", () => {
     const sat = "2026-12-19",
       sun = "2026-12-20";
@@ -83,6 +95,23 @@ describe("quick add: times", () => {
     expect(parse("Game 20h45")).toMatchObject({ title: "Game", time: "20:45" });
     expect(parse("Run at 7")).toMatchObject({ title: "Run", time: "07:00" });
     expect(parse("Lunch at noon")).toMatchObject({ title: "Lunch", time: "12:00" });
+  });
+
+  test("minutes after a dot, and a.m. and p.m.", () => {
+    expect(parse("Dinner at 7.30pm")).toMatchObject({ title: "Dinner", time: "19:30" });
+    expect(parse("Dinner 7.30pm")).toMatchObject({ title: "Dinner", time: "19:30" });
+    expect(parse("Dentist at 9.15")).toMatchObject({ title: "Dentist", time: "09:15" });
+    expect(parse("Dinner tomorrow 7:30 p.m.")).toMatchObject({ title: "Dinner", date: "2026-12-15", time: "19:30" });
+    expect(parse("Cinema 7.30-9.15pm")).toMatchObject({ title: "Cinema", time: "19:30", endTime: "21:15" });
+    // An amount, a version or a longer number isn't one.
+    for (const title of [
+      "Buy 1.50 of ham",
+      "Sell at 12.50 €",
+      "Sell it at 12.50 euros",
+      "Install 7.30",
+      "Run 1.10-2.30",
+    ])
+      expect(parse(title)).toMatchObject({ title, time: null });
   });
 
   test("ranges and lengths give an end", () => {

@@ -1,0 +1,84 @@
+"use client";
+import Link from "next/link";
+import { useId } from "react";
+import { ScaleIcon } from "@/components/common/icons";
+import { Button } from "@/components/common/ui";
+import ui from "@/components/common/ui.module.css";
+import { useAppView } from "@/hooks/useAppView";
+import { hasHealthData, type FitnessData } from "@/lib/fitness-types";
+import { useFitness } from "./fitness-data";
+import { CardHeader } from "./parts";
+import { Sheet } from "./Sheet";
+import styles from "./Fitness.module.css";
+
+/**
+ * In place of Today's Body weight and Supplements until the user allows them to be
+ * kept: they can say something about their health, so nothing is kept before.
+ * Someone who logged them before this was asked can delete them instead.
+ */
+export function HealthConsent({ data }: { data: FitnessData }) {
+  const { setHealthConsent } = useFitness();
+  const id = useId();
+  const logged = hasHealthData(data);
+  return (
+    <section className={`${styles.card} ${styles.wideCard}`} aria-labelledby={id}>
+      <CardHeader id={id} icon={<ScaleIcon />} title="Body weight and supplements" />
+      <p className={styles.cardNote}>
+        Log your weight and tick off what you take each day. They can say something about your health, so they are only
+        kept if you allow it. Only you see them, and you can stop at any time, which deletes them. The rest of Fitness
+        works without. <Link href="/privacy">Privacy</Link>
+      </p>
+      {logged && (
+        <p className={styles.cardNote}>You logged some before this was asked. They stay hidden until you choose.</p>
+      )}
+      <div className={styles.cardActions}>
+        <Button variant="primary" onClick={() => setHealthConsent(true)}>
+          Allow
+        </Button>
+        {logged && (
+          <Button variant="remove" onClick={() => setHealthConsent(false)}>
+            Delete what I logged
+          </Button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** Under Today's cards, once allowed: the way to take it back. */
+export function HealthDataButton() {
+  const { openPanel } = useAppView();
+  return (
+    <p className={styles.healthData}>
+      <Button variant="quiet" onClick={() => openPanel("health")}>
+        Health data
+      </Button>
+    </p>
+  );
+}
+
+/** Health data (panel health): what was allowed, and stopping, which deletes it. */
+export function HealthDataDialog() {
+  const { data, setHealthConsent } = useFitness();
+  const { closePanel } = useAppView();
+  if (!data?.healthConsent) return null;
+  return (
+    <Sheet title="Health data" onClose={closePanel}>
+      <p className={styles.sheetLead}>
+        You allowed Fitness to keep your body weight and supplements. Stopping deletes every weight and supplement you
+        logged, and can&rsquo;t be undone. Workouts, runs, water and steps stay.
+      </p>
+      <div className={ui.actions}>
+        <Button
+          variant="danger"
+          onClick={() => {
+            setHealthConsent(false);
+            closePanel();
+          }}
+        >
+          Stop and delete them
+        </Button>
+      </div>
+    </Sheet>
+  );
+}

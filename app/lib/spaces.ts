@@ -5,7 +5,8 @@ import { recordActivity } from "./activity";
 import { cleanupMediaJobs } from "../scripts/media-cleanup.mjs";
 import { getPool, transaction } from "./db";
 import { HttpError } from "./http";
-import { adoptParked, removeGroupRecipes } from "./recipe-groups";
+import { moveGroupEvents } from "./calendar-imports";
+import { adoptParked, moveGroupRecipes, removeGroupRecipes } from "./recipe-groups";
 import { groupSize, memberColors, type Invite, type InvitePreview, type Space } from "./space-types";
 import { avatarUrlSql } from "./users";
 
@@ -24,7 +25,8 @@ import { avatarUrlSql } from "./users";
 //   member list, their colors and the owner change, so they wait for the space's
 //   other requests to finish, and those wait for them. A member can't leave
 //   halfway through a request that assigns them something, and two people can't
-//   take the last place or the same color.
+//   take the last place or the same color. Joining from a group of one's own
+//   takes both spaces', in the order of their ids.
 // - Nothing upgrades a lock it took FOR SHARE to FOR UPDATE: two members doing
 //   so at once would wait on each other for good.
 
@@ -104,11 +106,37 @@ export function createSpace(userId: string): Promise<Space> {
   });
 }
 
-/** Joins the space of an invite code, which is then used up. */
+// Everything of the group the user is alone in goes with them into another, `to`
+// (both rows locked): its events, task lists, recipes and shopping list, with who
+// they are for. Then the group, empty, goes, with its open invites.
+async function bringGroup(db: PoolClient, from: string, to: string) {
+  await moveGroupEvents(db, from, to);
+  await db.query(
+    `WITH top AS (SELECT coalesce(max(position), -1) AS top FROM task_lists WHERE space_id = $2),
+       moved AS (SELECT id, row_number() OVER (ORDER BY position, id) AS n FROM task_lists WHERE space_id = $1)
+     UPDATE task_lists l SET space_id = $2, position = top.top + moved.n FROM top, moved WHERE l.id = moved.id`,
+    [from, to],
+  );
+  await moveGroupRecipes(db, from, to);
+}
+
+/**
+ * Joins the space of an invite code, which is then used up. Someone alone in a
+ * group of their own brings what is in it along (bringGroup); someone with a
+ * partner leaves them first.
+ */
 export function joinSpace(userId: string, code: string): Promise<Space> {
   return transaction(async (db) => {
-    if (await spaceIdOf(db, userId, "UPDATE"))
-      throw new HttpError("Leave your current group before joining another.", 409);
+    const current = await spaceIdOf(db, userId, "UPDATE");
+    // The spaces before the invite, which goes with its space: two people joining each other's don't wait on each other.
+    const target = await db.query("SELECT space_id FROM invites WHERE code = $1", [code]);
+    await db.query("SELECT 1 FROM spaces WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE", [
+      [current, target.rows[0]?.space_id].filter(Boolean),
+    ]);
+    if (current) {
+      const members = await db.query("SELECT 1 FROM users WHERE space_id = $1", [current]);
+      if (members.rows.length > 1) throw new HttpError("Leave your current group before joining another.", 409);
+    }
     const { rows } = await db.query(
       "SELECT *, expires_at <= clock_timestamp() AS expired FROM invites WHERE code = $1 FOR UPDATE",
       [code],
@@ -117,8 +145,13 @@ export function joinSpace(userId: string, code: string): Promise<Space> {
     if (!invite) throw new HttpError("Invalid invite code. Check the code and try again.");
     if (invite.used) throw new HttpError("This invite code has already been used. Ask for a new one.");
     if (invite.expired) throw new HttpError("This invite code has expired. Ask for a new one.");
-    await db.query("SELECT 1 FROM spaces WHERE id = $1 FOR UPDATE", [invite.space_id]);
+    if (invite.space_id === current)
+      throw new HttpError("This invite is to your own group. Send it to your partner.", 409);
     await addMember(db, userId, invite.space_id);
+    if (current) {
+      await bringGroup(db, current, invite.space_id);
+      await db.query("DELETE FROM spaces WHERE id = $1", [current]);
+    }
     await db.query("UPDATE invites SET used = true WHERE id = $1", [invite.id]);
     await recordActivity(db, { userId, spaceId: invite.space_id, kind: "joined" });
     return loadSpace(db, invite.space_id, "UPDATE");
@@ -131,7 +164,7 @@ export function joinSpace(userId: string, code: string): Promise<Space> {
  */
 export async function previewInvite(code: string): Promise<InvitePreview | null> {
   const { rows } = await getPool().query(
-    `SELECT u.name, u.username, i.used, i.expires_at <= clock_timestamp() AS expired,
+    `SELECT i.space_id AS "spaceId", u.name, u.username, i.used, i.expires_at <= clock_timestamp() AS expired,
        (SELECT count(*) FROM users m WHERE m.space_id = i.space_id)::int AS members
      FROM invites i LEFT JOIN users u ON u.id = i.created_by WHERE i.code = $1`,
     [code],
@@ -139,6 +172,7 @@ export async function previewInvite(code: string): Promise<InvitePreview | null>
   const row = rows[0];
   if (!row) return null;
   return {
+    spaceId: row.spaceId,
     from: row.username ? { name: row.name, username: row.username } : null,
     members: row.members,
     state: row.used

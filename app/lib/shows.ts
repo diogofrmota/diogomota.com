@@ -51,10 +51,10 @@ const showColumns = `id, type, tmdb_id AS "tmdbId", title, year, poster_url AS "
   episode_runtime AS "episodeRuntime", episodes_per_season AS "episodesPerSeason",
   last_updated < now() - interval '${refreshAfter}' AS stale`;
 const entryColumns = `id, status, current_season AS "currentSeason",
-  current_episode AS "currentEpisode", is_favourite AS "isFavourite"`;
+  current_episode AS "currentEpisode", is_favourite AS "isFavourite", completed_episodes AS "completedEpisodes"`;
 // The same, of user_shows as "us", in a statement that has shows too.
 const usEntryColumns = `us.id, us.status, us.current_season AS "currentSeason",
-  us.current_episode AS "currentEpisode", us.is_favourite AS "isFavourite"`;
+  us.current_episode AS "currentEpisode", us.is_favourite AS "isFavourite", us.completed_episodes AS "completedEpisodes"`;
 
 type ShowRow = TmdbTitle & { id: string; stale: boolean };
 
@@ -72,8 +72,17 @@ export function tmdbId(value: unknown): number {
 
 async function saveTitle(title: TmdbTitle): Promise<ShowRow> {
   // poster_url holds TMDB's image path (e.g. "/abc.jpg"); tmdbImageUrl builds the URLs.
+  // Whoever completed a show watched the episodes its copy had until now (a
+  // statement sees the rows as they were before it): any more are new to them.
+  // With fewer now (one that isn't out yet was counted), those are the ones.
   const { rows } = await query<ShowRow>(
-    `INSERT INTO shows (tmdb_id, type, title, poster_url, year, overview, runtime, episode_runtime,
+    `WITH watched AS (
+       UPDATE user_shows us SET completed_episodes = least(
+         coalesce(us.completed_episodes, (SELECT sum(count) FROM unnest(s.episodes_per_season) count)),
+         (SELECT sum(count) FROM unnest($9::int[]) count))
+       FROM shows s WHERE s.id = us.show_id AND s.tmdb_id = $1 AND s.type = $2
+         AND us.status = 'completed' AND s.episodes_per_season <> $9::int[])
+     INSERT INTO shows (tmdb_id, type, title, poster_url, year, overview, runtime, episode_runtime,
        episodes_per_season, vote_average, genres, last_updated)
      VALUES ($1, $2, $3, $4, $5, nullif($6, ''), $7, $8, $9, $10, $11, now())
      ON CONFLICT (tmdb_id, type) DO UPDATE SET title = EXCLUDED.title, poster_url = EXCLUDED.poster_url,
@@ -255,7 +264,8 @@ async function libraryItems(userId: string): Promise<LibraryItem[]> {
        s.vote_average::float8 AS rating, s.runtime, s.episode_runtime AS "episodeRuntime",
        s.episodes_per_season AS "episodesPerSeason",
        json_build_object('id', us.id, 'status', us.status, 'currentSeason', us.current_season,
-         'currentEpisode', us.current_episode, 'isFavourite', us.is_favourite) AS library,
+         'currentEpisode', us.current_episode, 'isFavourite', us.is_favourite,
+         'completedEpisodes', us.completed_episodes) AS library,
        s.last_updated < now() - interval '${refreshAfter}' AS stale
      FROM user_shows us JOIN shows s ON s.id = us.show_id
      WHERE us.user_id = $1 ORDER BY us.updated_at DESC, us.id`,
@@ -289,7 +299,7 @@ export async function sharedLibrary(userId: string): Promise<{ stats: LibrarySta
     stats: libraryStats(items),
     // Only these fields: the entry's id stays private.
     items: items.map((item) => {
-      const { status, currentSeason, currentEpisode, isFavourite } = item.library;
+      const { status, currentSeason, currentEpisode, isFavourite, completedEpisodes } = item.library;
       return {
         type: item.type,
         tmdbId: item.tmdbId,
@@ -298,7 +308,7 @@ export async function sharedLibrary(userId: string): Promise<{ stats: LibrarySta
         posterPath: item.posterPath,
         rating: item.rating,
         episodesPerSeason: item.episodesPerSeason,
-        library: { status, currentSeason, currentEpisode, isFavourite },
+        library: { status, currentSeason, currentEpisode, isFavourite, completedEpisodes },
       };
     }),
   };
@@ -335,7 +345,11 @@ export async function updateLibraryEntry(
   };
 
   // The schema checked status and isFavourite; progress is checked against the show here.
-  if (body.status !== undefined) set("status", body.status);
+  // Completed (again) is all the episodes there are now: completed_episodes says when more come out.
+  if (body.status !== undefined) {
+    set("status", body.status);
+    columns.push("completed_episodes = NULL");
+  }
   if (body.isFavourite !== undefined) set("is_favourite", body.isFavourite);
   if ("currentSeason" in body || "currentEpisode" in body) {
     const { currentSeason: season, currentEpisode: episode } = body;

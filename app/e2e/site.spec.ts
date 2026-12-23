@@ -12,6 +12,7 @@ const pages = [
   "/reset-password",
   "/privacy",
   "/report-bug",
+  "/home-screen",
   "/no-such-page",
 ];
 
@@ -36,7 +37,7 @@ test.describe("at 320px wide", () => {
       await expectNoHorizontalScroll(page);
     }
     await page.goto("/");
-    await page.getByRole("main").getByRole("link", { name: "Shows", exact: true }).click();
+    await page.getByRole("main").getByRole("link", { name: "Movies & TV Shows", exact: true }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await expectNoHorizontalScroll(page);
     // Nor with the website's menu open.
@@ -152,6 +153,10 @@ test("unknown URLs get a 404 page in the apps' look, and a page that fails to re
   );
   // Logged out, the top bar has only ‹ Home, to the front page.
   expect(await linkNames(page.getByRole("banner"))).toEqual(["Home"]);
+  await expect(page.getByRole("main").getByRole("link", { name: "Report a bug" })).toHaveAttribute(
+    "href",
+    "/report-bug",
+  );
   await page.getByRole("main").getByRole("link", { name: "Go home" }).click();
   await expect(page).toHaveURL("/");
 
@@ -163,6 +168,7 @@ test("unknown URLs get a 404 page in the apps' look, and a page that fails to re
   await expect(page.locator("[data-theme]")).toHaveAttribute("data-theme", "minimal-neutrals");
   await expect(page.getByRole("navigation")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Go home" })).toHaveAttribute("href", "/");
+  await expect(page.getByRole("link", { name: "Report a bug" })).toHaveAttribute("href", "/report-bug");
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Rendered" })).toBeVisible();
 });
@@ -178,7 +184,7 @@ test("keyboard focus is visible", async ({ page }) => {
 
   await page.goto("/");
   // The header (the mark, Apps, How it works, About, Log in and Sign up), then
-  // the hero's Sign up and Login, then Calendar's icon.
+  // the hero's Sign up and Login, then Calendar's screenshot.
   for (let i = 0; i < 9; i++) await page.keyboard.press("Tab");
   const open = page.getByRole("main").getByRole("link", { name: "Calendar", exact: true });
   await expect(open).toBeFocused();

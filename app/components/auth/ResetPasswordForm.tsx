@@ -1,13 +1,13 @@
 "use client";
 
-import { useActionState } from "react";
 import { setNewPassword } from "@/app/reset-password/actions";
 import { Field, FormMessage, SubmitButton } from "@/components/site/Form";
 import formStyles from "@/components/site/Form.module.css";
+import { useFormAction } from "@/hooks/useFormAction";
 import { PASSWORD_MIN, passwordHint } from "@/lib/account-rules";
 
 export function ResetPasswordForm({ token, username }: { token: string; username: string }) {
-  const [state, action, pending] = useActionState(setNewPassword, {});
+  const [state, action, pending] = useFormAction(setNewPassword);
   const errors = state.fieldErrors ?? {};
 
   return (

@@ -48,6 +48,19 @@ export async function adoptParked(db: PoolClient, userId: string, spaceId: strin
   }
 }
 
+/** Moves a group's recipes and shopping list into another, the lines after its own, in their order. */
+export async function moveGroupRecipes(db: PoolClient, from: string, to: string): Promise<void> {
+  await db.query("UPDATE recipes SET space_id = $2 WHERE space_id = $1", [from, to]);
+  await lockShopping(db, to);
+  await db.query(
+    `WITH top AS (SELECT coalesce(max(position), -1) AS top FROM shopping_items WHERE space_id = $2),
+       moved AS (SELECT id, row_number() OVER (ORDER BY position, id) AS n FROM shopping_items WHERE space_id = $1)
+     UPDATE shopping_items s SET space_id = $2, position = top.top + moved.n
+     FROM top, moved WHERE s.id = moved.id`,
+    [from, to],
+  );
+}
+
 /**
  * Deletes a group's recipes and shopping list, as its last member leaves it,
  * and queues their photos' files for removal (scripts/media-cleanup.mjs) once

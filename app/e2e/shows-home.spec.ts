@@ -686,6 +686,37 @@ test.describe("on a phone", () => {
     );
     await expect(wholeCard(card(section(page, "Watching"), "Harbor Lights"))).toContainText("2021 · S1 E1");
   });
+  test("lifting the finger of a long press over the menu it opened presses nothing in it", async ({ page }) => {
+    const user = await openShows(page);
+    await add(page, harbor, "watching");
+    await page.reload();
+    const harborCard = card(section(page, "Watching"), "Harbor Lights");
+    await longPress(page, harborCard);
+    const menu = page.getByRole("dialog", { name: "Harbor Lights" });
+    const planned = menu.getByRole("group", { name: "Status" }).getByRole("button", { name: "Planned" });
+    await expect(planned).toBeVisible();
+    await page.waitForTimeout(600);
+    // Where Planned is, the card is moved under it, and pressed there again.
+    const middle = async (locator: Locator) => {
+      const box = (await locator.boundingBox())!;
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    const target = await middle(planned);
+    await page.goBack();
+    await expect(menu).toBeHidden();
+    const from = await middle(harborCard);
+    await harborCard.evaluate((element, by) => (element.parentElement!.style.translate = `${by.x}px ${by.y}px`), {
+      x: target.x - from.x,
+      y: target.y - from.y,
+    });
+    await longPress(page, harborCard);
+    await expect(planned).toBeVisible();
+    await page.waitForTimeout(600);
+    expect((await libraryRows(user.username))[0].status).toBe("watching");
+    // The next tap is the user's own.
+    await planned.tap();
+    await expect.poll(async () => (await libraryRows(user.username))[0].status).toBe("planned");
+  });
 });
 
 test("the library API lists, changes and removes titles, and checks every change @smoke", async ({
@@ -725,6 +756,7 @@ test("the library API lists, changes and removes titles, and checks every change
       currentSeason: null,
       currentEpisode: null,
       isFavourite: false,
+      completedEpisodes: null,
     },
   });
 
@@ -741,6 +773,7 @@ test("the library API lists, changes and removes titles, and checks every change
     currentSeason: 2,
     currentEpisode: 8,
     isFavourite: true,
+    completedEpisodes: null,
   });
   expect(await titles()).toEqual(["The Quiet Orchard", "Paper Moons", "Harbor Lights"]);
   expect((await patch(orchard, { currentSeason: null, currentEpisode: null })).status()).toBe(200);

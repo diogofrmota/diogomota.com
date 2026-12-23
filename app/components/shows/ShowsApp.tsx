@@ -62,7 +62,7 @@ export function ShowsApp({
     return (
       <FriendProfile
         app="shows"
-        name="Shows"
+        name="Movies & TV Shows"
         title="Trackers"
         tabs={[
           { id: "library", label: "Library", icon: <LibraryIcon /> },
@@ -96,7 +96,7 @@ function MyShows({
   return (
     <ShowsTypeContext value={type}>
       <AppShell
-        name="Shows"
+        name="Movies & TV Shows"
         title="Trackers"
         sections={
           <SectionTabs

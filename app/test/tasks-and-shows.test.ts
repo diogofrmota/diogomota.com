@@ -4,7 +4,10 @@ import {
   hasEpisode,
   libraryStats,
   mergeRecommendations,
+  newEpisodes,
   nextEpisode,
+  shareWatched,
+  statusChange,
   tmdbImageUrl,
   type LibraryItem,
   type TitleSummary,
@@ -271,6 +274,38 @@ describe("the Shows library", () => {
     episodesPerSeason: null,
     library: { id: "e", status: "planned", currentSeason: null, currentEpisode: null, isFavourite: false },
     ...fields,
+  });
+
+  test("a completed show's new episodes aren't watched: they're said, and watching goes on from the last one", () => {
+    const show = (episodesPerSeason: number[], completedEpisodes: number | null) =>
+      item({
+        type: "tv",
+        episodeRuntime: 10,
+        episodesPerSeason,
+        library: {
+          id: "1",
+          status: "completed",
+          currentSeason: null,
+          currentEpisode: null,
+          isFavourite: false,
+          completedEpisodes,
+        },
+      });
+    expect(newEpisodes(show([10, 8], null))).toBeNull();
+    expect(newEpisodes(show([10, 8], 18))).toBeNull();
+    const out = show([10, 8, 6], 18);
+    expect(newEpisodes(out)).toEqual({
+      count: 6,
+      next: { season: 3, episode: 1 },
+      watched: { season: 2, episode: 8 },
+      label: "Season 3 is out",
+    });
+    expect(newEpisodes(show([10, 8], 17))?.label).toBe("1 new episode");
+    expect(libraryStats([out]).episodesWatched).toBe(18);
+    expect(shareWatched(out)).toBe(18 / 24);
+    expect(shareWatched(show([10, 8], null))).toBe(1);
+    expect(statusChange(out, "watching")).toEqual({ status: "watching", currentSeason: 2, currentEpisode: 8 });
+    expect(statusChange(out, "planned")).toEqual({ status: "planned" });
   });
 
   test("stats count episodes up to the current one, completed shows whole, and completed movies", () => {

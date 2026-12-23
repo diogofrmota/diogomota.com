@@ -11,7 +11,7 @@ vi.mock("@/lib/rate-limit", () => ({}));
 vi.mock("@/lib/users", () => ({ avatarUrlSql: () => "" }));
 
 import { readLibrary, search } from "@/lib/shows";
-import { collectTitles } from "@/lib/tmdb";
+import { collectTitles, seasonEpisodes } from "@/lib/tmdb";
 import { startWarmUp } from "@/lib/warm-up";
 
 const asked: URL[] = [];
@@ -30,6 +30,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.useRealTimers();
+});
+
+test("a season counts once it is out, not when it is announced", () => {
+  const season = (season_number: number, episode_count: number, air_date?: string | null) => ({
+    season_number,
+    episode_count,
+    air_date,
+  });
+  const seasons = [season(0, 3), season(1, 10, "2024-01-01"), season(2, 8, null), season(3, 6, "2027-01-10")];
+  expect(seasonEpisodes(seasons, "2026-12-23")).toEqual([10, 8]);
+  expect(seasonEpisodes(seasons, "2027-01-10")).toEqual([10, 8, 6]);
 });
 
 test("a search is of one type, kept by type, and a year at its end is the year", async () => {

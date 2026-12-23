@@ -11,7 +11,7 @@ export type User = {
   avatarUrl: string | null;
   /** "Diogo" or "Diogo Mota", as they want it; null until they set one (014_one_name.sql). */
   name: string | null;
-  /** Whether they opened the link that confirms their email (auth.ts): password resets only go to a confirmed one. */
+  /** Whether their email is confirmed (auth.ts): only a confirmed one is told of changes to the account. */
   emailVerified: boolean;
 };
 

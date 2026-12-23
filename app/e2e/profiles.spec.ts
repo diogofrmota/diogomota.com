@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { expect, test, newUser, signUp } from "./fixtures";
+import { exportedData } from "./export";
 import { mockBase, otherPerson, userId } from "./shows";
 import { withDatabase } from "./db";
 
@@ -8,7 +9,7 @@ test.beforeEach(() => test.slow());
 
 const state = async (page: Page) => (await (await page.request.get("/api/social/friends")).json()).data;
 const profile = (page: Page, id: string) => page.request.get(`/api/social/profiles/${id}`);
-const appTab = (page: Page, app: "Shows" | "Books", name: string) =>
+const appTab = (page: Page, app: "Movies & TV Shows" | "Books", name: string) =>
   page.getByRole("navigation", { name: app, exact: true }).getByRole("button", { name, exact: true });
 // Friends, profiles and friends' activity are in the Profile tab of Shows and of Books.
 async function openProfile(page: Page, app: "shows" | "books" = "books") {
@@ -213,7 +214,7 @@ test("Trackers' profile shares planned shows, shelves, stats and progress only w
     await expect(page.getByRole("dialog", { name: "Harbor Lights" })).toBeVisible();
     await page.goBack();
     await expect(page).toHaveURL(`/shows/profile/${friend.id}`);
-    await appTab(page, "Shows", "Profile").click();
+    await appTab(page, "Movies & TV Shows", "Profile").click();
     await expect(page).toHaveURL("/shows/profile");
     await expect(page.getByRole("heading", { name: me.name, level: 1 })).toBeVisible();
     await page.goto("/social");
@@ -293,8 +294,7 @@ test("Books activity follows shelf changes, stays private, exports, and cascades
     await page.getByRole("link", { name: "Feed book", exact: true }).click();
     await expect(page).toHaveURL(`/books/profile/${friend.id}`);
     await expect(page.getByRole("region", { name: "Finished", exact: true })).toContainText("Feed book");
-    const exported = await friend.page.request.get("/api/account/export");
-    const archive = await exported.json();
+    const archive = await exportedData(friend.page.request);
     expect(archive.activity).toContainEqual(
       expect.objectContaining({ kind: "book-finished", bookId: saved.id, data: { title: "Feed book" } }),
     );
@@ -352,7 +352,7 @@ test("Shows refreshes friend discovery after friendships change", async ({ page,
     await expect(added).toContainText("No TV shows from friends yet.");
     await friend.page.request.post("/api/social/friends", { data: { username: me.username } });
     await page.request.post(`/api/social/friends/${friend.id}/accept`, { data: {} });
-    const shows = page.getByRole("navigation", { name: "Shows", exact: true });
+    const shows = page.getByRole("navigation", { name: "Movies & TV Shows", exact: true });
     await shows.getByRole("button", { name: "Library", exact: true }).click();
     await shows.getByRole("button", { name: "Discover", exact: true }).click();
     await added.scrollIntoViewIfNeeded();
@@ -389,7 +389,7 @@ test("‹ Back on a friend's profile goes back to where it was opened from, or t
     const entries = await page.evaluate(() => history.length);
     await back.click();
     await expect(page).toHaveURL("/shows/profile");
-    await expect(appTab(page, "Shows", "Profile")).toHaveAttribute("aria-current", "page");
+    await expect(appTab(page, "Movies & TV Shows", "Profile")).toHaveAttribute("aria-current", "page");
     expect(await page.evaluate(() => "sameDocument" in window)).toBe(true);
     expect(await page.evaluate(() => history.length)).toBe(entries);
 
@@ -397,7 +397,7 @@ test("‹ Back on a friend's profile goes back to where it was opened from, or t
     await page.goto(`/shows/profile/${friend.id}`);
     await back.click();
     await expect(page).toHaveURL("/shows/profile");
-    await expect(appTab(page, "Shows", "Profile")).toHaveAttribute("aria-current", "page");
+    await expect(appTab(page, "Movies & TV Shows", "Profile")).toHaveAttribute("aria-current", "page");
   } finally {
     await friend.context.close();
   }

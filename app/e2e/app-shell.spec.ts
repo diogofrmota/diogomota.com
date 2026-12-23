@@ -19,8 +19,20 @@ import {
 // Planner's tabs, each its page (docs/decisions/0027), with the group's settings
 // (a page of their own, /planner/settings) before Account.
 const appViews = [
-  { path: "/shows", name: "Shows", title: "Trackers", page: "TV Shows", views: ["Library", "Discover", "Profile"] },
-  { path: "/movies", name: "Shows", title: "Trackers", page: "Movies", views: ["Library", "Discover", "Profile"] },
+  {
+    path: "/shows",
+    name: "Movies & TV Shows",
+    title: "Trackers",
+    page: "TV Shows",
+    views: ["Library", "Discover", "Profile"],
+  },
+  {
+    path: "/movies",
+    name: "Movies & TV Shows",
+    title: "Trackers",
+    page: "Movies",
+    views: ["Library", "Discover", "Profile"],
+  },
   { path: "/books", name: "Books", title: "Trackers", views: ["Library", "Discover", "Profile"] },
   { path: "/fitness", name: "Fitness", title: "Fitness", views: ["Today", "Workouts", "Progress"] },
 ] as const;
@@ -161,11 +173,11 @@ test("back and forward move between views, and out of the app to home", async ({
   const user = newUser();
   await signUp(page, user);
   await expect(page).toHaveURL("/");
-  await openFromHome(page, "Shows");
+  await openFromHome(page, "Movies & TV Shows");
   await expect(page).toHaveURL("/shows");
   await expect(viewHeading(page)).toHaveText("Library");
 
-  await tab(page, "Shows", "Discover").click();
+  await tab(page, "Movies & TV Shows", "Discover").click();
   await expect(viewHeading(page)).toHaveText("Discover");
   await followAccountMenu(page, "Account");
   await expect(page).toHaveURL("/account");
@@ -175,7 +187,7 @@ test("back and forward move between views, and out of the app to home", async ({
   await expect(page).toHaveURL("/");
   await page.goBack();
   await expect(viewHeading(page)).toHaveText("Discover");
-  await expect(tab(page, "Shows", "Discover")).toHaveAttribute("aria-current", "page");
+  await expect(tab(page, "Movies & TV Shows", "Discover")).toHaveAttribute("aria-current", "page");
   await expect(page).toHaveURL("/shows/discover");
   await page.goBack();
   await expect(viewHeading(page)).toHaveText("Library");
@@ -226,8 +238,8 @@ test("a reload keeps the view (it's in the URL), and back still works after it",
 
 test("back pressed while the page is still loading still goes to the previous view", async ({ page }) => {
   await openApp(page, "/shows");
-  await tab(page, "Shows", "Discover").click();
-  await tab(page, "Shows", "Library").click();
+  await tab(page, "Movies & TV Shows", "Discover").click();
+  await tab(page, "Movies & TV Shows", "Library").click();
   await expect(viewHeading(page)).toHaveText("Library");
 
   // Holds the scripts, so back is pressed before the app can listen for it.
@@ -245,7 +257,7 @@ test("back pressed while the page is still loading still goes to the previous vi
   releaseScripts();
 
   await expect(viewHeading(page)).toHaveText("Discover");
-  await expect(tab(page, "Shows", "Discover")).toHaveAttribute("aria-current", "page");
+  await expect(tab(page, "Movies & TV Shows", "Discover")).toHaveAttribute("aria-current", "page");
   await page.goBack();
   await expect(viewHeading(page)).toHaveText("Library");
 });
@@ -299,7 +311,7 @@ test("Planner, its apps and settings offer a group until there is one; leaving i
 test("theme changes show on pages reached with the back button, and keep the view history", async ({ page }) => {
   await openApp(page, "/shows");
   const shell = page.locator("[data-theme]");
-  await tab(page, "Shows", "Discover").click();
+  await tab(page, "Movies & TV Shows", "Discover").click();
   await chooseTheme(page, "Dark");
   await expect(shell).toHaveAttribute("data-theme", "graphite");
 
@@ -426,9 +438,12 @@ test.describe("on a phone", () => {
         expect(box.height).toBeGreaterThanOrEqual(44);
       }
       // The view's end isn't under them.
-      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-      const main = (await page.getByRole("main").boundingBox())!;
-      expect(main.y + main.height).toBeLessThanOrEqual(bar.y + bar.height + 1);
+      await expect(async () => {
+        // Again if what loads meanwhile (posters) makes the page longer.
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        const main = (await page.getByRole("main").boundingBox())!;
+        expect(main.y + main.height).toBeLessThanOrEqual(bar.y + bar.height + 1);
+      }).toPass({ timeout: 10_000 });
       const next = app.views[1] ?? app.views[0];
       await tab(page, app.name, next).click();
       await expect(viewHeading(page)).toHaveText(next);

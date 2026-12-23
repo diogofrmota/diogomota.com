@@ -1,16 +1,21 @@
 import type { Metadata } from "next";
-import { appNames } from "./apps";
 
 export const siteUrl = new URL("https://diogomota.com");
 export const siteName = "diogo mota";
+/** The front page's title, in a tab and in search results: who, and what is here. */
+export const siteTitle = "Diogo Mota: couple's planner, trackers and fitness log";
 /** What the site is, in a line: the front page's headline. */
-export const siteTagline = "Small apps to share with friends";
+export const siteTagline = "A planner for couples, trackers and a fitness log";
 /** The front page's introduction, under the headline. */
-export const siteLead = "Shared calendar, Fitness app and Shows Tracker!";
-/** What the site is, with its apps (home, the web app manifest, and every page without its own description). */
-export const siteDescription = `${siteTagline}: ${appNames}.`;
+export const siteLead =
+  "Share a calendar, tasks and recipes with your partner. Keep track of the movies, TV shows and books you love. Log your workouts, just for you.";
+/** What the site is, and whose (home, the web app manifest, and every page without its own description). */
+export const siteDescription =
+  "Share a calendar, tasks and recipes with your partner, track movies, TV shows and books, and log your workouts. By Diogo Mota, DevOps engineer in Lisbon.";
 /** Who runs it: /about. */
-export const aboutDescription = "Diogo Mota, DevOps engineer based in Lisbon, Portugal.";
+export const aboutTitle = "Diogo Mota, DevOps engineer in Lisbon";
+export const aboutDescription =
+  "Diogo Mota is a DevOps engineer based in Lisbon, Portugal. About him, the small apps he builds and runs on diogomota.com, and how to get in touch.";
 
 /**
  * Where /about's Get in touch form and /report-bug send their messages:

@@ -24,7 +24,7 @@ export async function GET(request: Request) {
       const headers = new Headers(response.headers);
       headers.set(
         "location",
-        new URL(await grantSessionTransition(`${destination.pathname}${destination.search}`, true), origin).href,
+        new URL(await grantSessionTransition(`${destination.pathname}${destination.search}`), origin).href,
       );
       return new Response(response.body, { status: response.status, headers });
     }

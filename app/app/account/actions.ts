@@ -3,9 +3,10 @@
 import { APIError } from "better-auth";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
+import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { auth, getSession } from "@/auth";
-import { checkPassword } from "@/lib/accounts";
+import { checkPassword, endOtherSessions } from "@/lib/accounts";
 import { deleteAccountData } from "@/lib/account-deletion";
 import { noticingFailure } from "@/lib/auth-emails";
 import { grantSessionTransition } from "@/lib/session-transition";
@@ -21,7 +22,8 @@ import {
 } from "@/lib/account-rules";
 import type { FormState } from "@/lib/form-state";
 import { homeWithNext } from "@/lib/next-path";
-import { passwordCheckLimit, verifyEmailLimit } from "@/lib/rate-limit";
+import { tellPasswordChanged } from "@/lib/password-change";
+import { changeEmailLimit, passwordCheckLimit, verifyEmailLimit } from "@/lib/rate-limit";
 import { isTheme } from "@/lib/themes";
 import { findUserById, updateName, updateThemePreference, updateUsername } from "@/lib/users";
 
@@ -88,6 +90,10 @@ export async function changeEmail(_previous: FormState, formData: FormData): Pro
   if (current?.email.toLowerCase() === email.toLowerCase()) {
     return { fieldErrors: { email: "That is already your email." }, values };
   }
+  // The link goes to whatever address was typed: not a way to send strangers emails.
+  if (!changeEmailLimit(user.id, email)) {
+    return { error: "Too many links were asked for. Try again later.", values };
+  }
 
   try {
     const requestHeaders = await headers();
@@ -127,14 +133,15 @@ export async function changePassword(_previous: FormState, formData: FormData): 
   }
 
   const requestHeaders = await headers();
-  await auth.api.changePassword({
-    body: { currentPassword, newPassword, revokeOtherSessions: true },
-    headers: requestHeaders,
-  });
-  // Every other device is logged out; this one too, by choice. Logging
-  // in with the new password comes back here.
-  await auth.api.signOut({ headers: requestHeaders }).catch(() => {});
-  redirect(await grantSessionTransition(`/login?${new URLSearchParams({ password: "changed", next: "/account" })}`));
+  const current = await auth.api.getSession({ headers: requestHeaders, query: { disableRefresh: true } });
+  if (!current) redirect(homeWithNext("/account"));
+  await auth.api.changePassword({ body: { currentPassword, newPassword }, headers: requestHeaders });
+  // Not Better Auth's revokeOtherSessions, which ends this session too, for a new one.
+  await endOtherSessions(userId, current.session.token);
+  const user = await findUserById(userId);
+  // Only to a confirmed address: another could be a stranger's.
+  if (user?.emailVerified) after(() => tellPasswordChanged(user.email, user.name ?? user.username));
+  return { success: "Password changed. Your other devices were logged out." };
 }
 
 export async function saveTheme(_previous: FormState, formData: FormData): Promise<FormState> {
@@ -180,7 +187,7 @@ export async function deleteAccount(_previous: FormState, formData: FormData): P
   await deleteAccountData(userId);
   await auth.api.signOut({ headers: await headers() }).catch(() => {});
   revalidatePath("/", "layout");
-  redirect(await grantSessionTransition("/?account=deleted"));
+  redirect(await grantSessionTransition("/?account=deleted", userId));
 }
 
 // Called once the profile picture has changed (set or removed) through
@@ -192,7 +199,10 @@ export async function avatarChanged(): Promise<void> {
   revalidatePath("/", "layout");
 }
 
-export async function logOut(): Promise<void> {
+// Changes made offline that the server doesn't have yet stay on the device, and
+// go out at the next login there, unless the user said to delete them (LogOut).
+export async function logOut(formData?: FormData): Promise<void> {
+  const session = formData?.get("unsent") === "delete" ? await getSession() : null;
   await auth.api.signOut({ headers: await headers() }).catch(() => {});
-  redirect(await grantSessionTransition("/"));
+  redirect(await grantSessionTransition("/", session?.user.id ?? null));
 }

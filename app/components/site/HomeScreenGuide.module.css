@@ -1,11 +1,44 @@
-/* The front page's Add to Home Screen (HomeScreenGuide): a card that
+/* Add to Home Screen (HomeScreenGuide): iPhone | Android, then a card that
    shows one step at a time, swiped (or scrolled) sideways from one to the
    next, each snapping into place; ‹, the dots and › under it. A step is a
-   drawing of an iPhone at that step, then its words: one over the other on a
+   drawing of the phone at that step, then its words: one over the other on a
    phone, side by side from 48rem. */
 .guide {
   display: grid;
   gap: var(--space-4);
+}
+
+/* Whose steps: two halves, the one on filled in. */
+.platforms {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  justify-self: center;
+  width: min(20rem, 100%);
+  padding: 0.25rem;
+  border-radius: var(--radius-full);
+  background: var(--border);
+}
+
+.platforms button {
+  min-height: var(--control-height);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.platforms button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--accent);
+  box-shadow: var(--shadow-sm);
+}
+
+.platforms button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .track {
@@ -268,6 +301,64 @@
   flex: 1;
   place-items: center;
   font-weight: var(--weight-medium);
+}
+
+/* Chrome's bar, on Android: along the top, ⋮ on the right, its menu under it. */
+.chromeBar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.8em 0.9em 0.4em;
+}
+
+.chromeMore {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.4em;
+  height: 2.4em;
+  border-radius: 50%;
+}
+
+.chromeMore svg {
+  width: 1.5em;
+  height: 1.5em;
+  transform: rotate(90deg);
+}
+
+.menu.chromeMenu {
+  top: 3.6em;
+  bottom: auto;
+  width: 72%;
+}
+
+.installDialog {
+  position: absolute;
+  top: 50%;
+  right: 1.2em;
+  left: 1.2em;
+  z-index: 1;
+  display: grid;
+  gap: 1.2em;
+  padding: 1.6em;
+  border-radius: 1.8em;
+  background: var(--surface);
+  box-shadow: 0 8px 24px oklch(0 0 0 / 0.25);
+  transform: translateY(-50%);
+}
+
+.installActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 1.2em;
+  color: var(--accent);
+  font-weight: var(--weight-bold);
+}
+
+.installActions span {
+  padding: 0.3em 0.6em;
+  border-radius: 999px;
 }
 
 /* Over the page while a menu or the share sheet is open. */

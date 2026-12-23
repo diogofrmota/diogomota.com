@@ -51,7 +51,7 @@ const dayColumns = `date::text AS date, steps, water_ml AS "waterMl", weight_kg:
 
 /** Everything the app shows (GET /api/fitness), in the order of FitnessData. */
 export async function readFitness(userId: string): Promise<FitnessData> {
-  const [routines, workouts, runs, supplements, days, goals] = await Promise.all([
+  const [routines, workouts, runs, supplements, days, goals, healthConsent] = await Promise.all([
     query<Routine>(`SELECT ${routineColumns} FROM fitness_routines WHERE user_id = $1 ORDER BY created_at, id`, [
       userId,
     ]),
@@ -68,6 +68,7 @@ export async function readFitness(userId: string): Promise<FitnessData> {
     ),
     query<Day>(`SELECT ${dayColumns} FROM fitness_days WHERE user_id = $1 ORDER BY date`, [userId]),
     readGoals(userId),
+    query<{ allowed: boolean }>(`SELECT health_consent_at IS NOT NULL AS allowed FROM users WHERE id = $1`, [userId]),
   ]);
   return {
     routines: routines.rows,
@@ -76,6 +77,7 @@ export async function readFitness(userId: string): Promise<FitnessData> {
     supplements: supplements.rows,
     days: days.rows,
     goals,
+    healthConsent: healthConsent.rows[0]?.allowed ?? false,
   };
 }
 
@@ -217,6 +219,38 @@ export function deleteRun(userId: string, id: string): Promise<null> {
   return deleteOwned(runs, userId, id);
 }
 
+// --- Health data -------------------------------------------------------------------
+
+/**
+ * The user's row, locked, so one change at a time per user; with `health`, a 403
+ * unless they allowed their body weight and supplements to be kept.
+ */
+async function lockUser(db: PoolClient, userId: string, health: boolean): Promise<void> {
+  const { rows } = await db.query<{ allowed: boolean }>(
+    "SELECT health_consent_at IS NOT NULL AS allowed FROM users WHERE id = $1 FOR UPDATE",
+    [userId],
+  );
+  if (health && !rows[0]?.allowed)
+    throw new HttpError("Allow body weight and supplements to be kept first, on Today.", 403);
+}
+
+/** Records that the user allows their body weight and supplements to be kept, or no longer does, which deletes them. */
+export async function setHealthConsent(userId: string, allowed: boolean): Promise<{ allowed: boolean }> {
+  return transaction(async (db) => {
+    await lockUser(db, userId, false);
+    if (allowed) {
+      await db.query("UPDATE users SET health_consent_at = coalesce(health_consent_at, now()) WHERE id = $1", [userId]);
+      return { allowed };
+    }
+    await db.query("UPDATE users SET health_consent_at = NULL WHERE id = $1", [userId]);
+    await db.query("DELETE FROM fitness_supplements WHERE user_id = $1", [userId]);
+    // A day with nothing else logged has no row.
+    await db.query("DELETE FROM fitness_days WHERE user_id = $1 AND steps IS NULL AND water_ml = 0", [userId]);
+    await db.query("UPDATE fitness_days SET weight_kg = NULL, supplements_taken = '{}' WHERE user_id = $1", [userId]);
+    return { allowed };
+  });
+}
+
 // --- Supplements -------------------------------------------------------------------
 
 /** Adds a supplement, up to fitnessLimits.supplements; one sent twice is answered as it is. */
@@ -224,7 +258,7 @@ export async function createSupplement(userId: string, input: z.output<typeof su
   const id = input.id ?? randomUUID();
   return transaction(async (db) => {
     // One request at a time per user, so the limit holds.
-    await db.query("SELECT id FROM users WHERE id = $1 FOR UPDATE", [userId]);
+    await lockUser(db, userId, true);
     const { rows: counted } = await db.query<{ count: number }>(
       "SELECT count(*)::int AS count FROM fitness_supplements WHERE user_id = $1 AND id <> $2",
       [userId, id],
@@ -267,7 +301,7 @@ export async function updateDay(userId: string, date: string, patch: z.output<ty
   if (!isDate(date)) throw new HttpError("Enter a date as dd/mm/yyyy.", 404);
   return transaction(async (db) => {
     // One change at a time per user, so two changes to a day don't undo each other.
-    await db.query("SELECT id FROM users WHERE id = $1 FOR UPDATE", [userId]);
+    await lockUser(db, userId, patch.weightKg != null || !!patch.taken?.length);
     const day = { ...(await readDay(db, userId, date)) };
     if (patch.steps !== undefined) day.steps = patch.steps;
     if (patch.waterMl !== undefined) day.waterMl = patch.waterMl;

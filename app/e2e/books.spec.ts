@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { checkView } from "./checks";
 import { expect, newUser, signUp, test } from "./fixtures";
+import { exportedData } from "./export";
 import { card, loadSections, section } from "./shows";
 
 // Books, which looks and works as Shows does: Library's shelves (Currently
@@ -187,7 +188,7 @@ test("a book added yourself: its pages from quick actions, finished, removed and
   await panel.getByRole("button", { name: "Close", exact: true }).click();
   await expect(card(finished, "A reading journey")).toBeVisible();
   // Each change was shown at once, and the server has them all, in order.
-  const exported = async () => (await page.request.get("/api/account/export")).json();
+  const exported = () => exportedData(page.request);
   await expect
     .poll(async () => (await exported()).books)
     .toEqual([

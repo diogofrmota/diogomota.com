@@ -108,6 +108,24 @@ export async function followBenfica(
   return { ...result, ...(await readBenficaImport(db, space)) };
 }
 
+/**
+ * Moves a group's events into another, and the calendars it follows: a game both
+ * have stays once. In the caller's transaction, after both spaces' rows are locked.
+ */
+export async function moveGroupEvents(db: PoolClient, from: string, to: string): Promise<void> {
+  await db.query(
+    `DELETE FROM events mine USING events theirs
+     WHERE mine.space_id = $1 AND theirs.space_id = $2 AND mine.source_id = theirs.source_id`,
+    [from, to],
+  );
+  await db.query("UPDATE events SET space_id = $2 WHERE space_id = $1", [from, to]);
+  await db.query(
+    `UPDATE calendar_imports mine SET space_id = $2 WHERE space_id = $1
+       AND NOT EXISTS (SELECT 1 FROM calendar_imports theirs WHERE theirs.space_id = $2 AND theirs.source = mine.source)`,
+    [from, to],
+  );
+}
+
 /** Stops following Benfica's games: the games to come go from the calendar; the ones played stay. */
 export async function unfollowBenfica(db: PoolClient, space: Space): Promise<{ removed: number }> {
   await lockImports(db, space.id);

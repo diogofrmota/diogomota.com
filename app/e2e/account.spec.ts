@@ -3,6 +3,7 @@ import sharp from "sharp";
 import { initials } from "../lib/names";
 import { rgb } from "./checks";
 import { withDatabase } from "./db";
+import { readZip } from "./zip";
 import {
   accountButton,
   accountSetting,
@@ -67,7 +68,7 @@ test("Account settings on / opens the settings: only ‹ Home in the top bar, a 
   // The picture (the name's initials, without one), in the middle of the column, over the rows.
   const picture = profilePicture(page);
   await expect(picture).toContainText(initials(user.username, user.name));
-  const list = main.getByRole("list");
+  const list = main.getByRole("list").first();
   const [pictureBox, listBox] = [(await picture.boundingBox())!, (await list.boundingBox())!];
   expect(Math.abs(pictureBox.x + pictureBox.width / 2 - (listBox.x + listBox.width / 2))).toBeLessThanOrEqual(1);
   expect(pictureBox.y + pictureBox.height).toBeLessThan(listBox.y);
@@ -82,13 +83,18 @@ test("Account settings on / opens the settings: only ‹ Home in the top bar, a 
   ]);
   // Nothing else to open on the page: no dropdowns.
   await expect(main.locator("details")).toHaveCount(0);
-  // Log out on its own under the rows, as wide as they are, with its icon, in the accent; no About or Privacy under it.
+  // Log out on its own under the rows, as wide as they are, with its icon, in the accent; no About or Privacy by it.
   const update = accountSetting(page, "Password");
   const logOutButton = main.getByRole("button", { name: "Log out", exact: true });
   const logOutBox = (await logOutButton.boundingBox())!;
   expect(logOutBox.y).toBeGreaterThan(listBox.y + listBox.height);
   expect(Math.abs(logOutBox.width - listBox.width)).toBeLessThanOrEqual(1);
   await expect(logOutButton.locator("svg")).toHaveCount(1);
+  // Between them, the way to the Add to Home Screen guide and Report a bug, which Home's footer has too.
+  const help = main.getByRole("list", { name: "Help" }).getByRole("link");
+  await expect(help).toHaveText(["Add to Home Screen", "Report a bug"]);
+  await expect(help.first()).toHaveAttribute("href", "/home-screen");
+  await expect(help.last()).toHaveAttribute("href", "/report-bug");
   const accent = await page
     .locator("[data-theme]")
     .evaluate((shell) => getComputedStyle(shell).getPropertyValue("--accent"));
@@ -100,7 +106,7 @@ test("Account settings on / opens the settings: only ‹ Home in the top bar, a 
   const data = await openSetting(page, "Data / Privacy page");
   await expect(data.getByRole("listitem")).toHaveText([
     /^Privacy page.*What’s kept, and why/,
-    /^Download my data.*All of it, as a file/,
+    /^Download my data.*All of it, photos too/,
     /^Delete my account/,
   ]);
   await expect(data.getByRole("link", { name: /^Privacy page/ })).toHaveAttribute("href", "/privacy");
@@ -356,7 +362,7 @@ test("Email changes with the current password, once the link sent to the new one
   await expect(page).toHaveURL("/");
 });
 
-test("change password, which logs out every device", async ({ page, browser }) => {
+test("change password, which logs out every other device and stays logged in here", async ({ page, browser }) => {
   const user = newUser();
   await signUp(page, user);
   await expect(page).toHaveURL("/");
@@ -389,12 +395,17 @@ test("change password, which logs out every device", async ({ page, browser }) =
   await expect(form.getByText("Use at least 10 characters.")).toBeVisible();
 
   await submit(user.password, newPassword, newPassword);
-  await expect(page).toHaveURL("/login?password=changed&next=%2Faccount");
-  await expect(page.getByRole("main")).toContainText("Your password was changed. Log in with the new one.");
+  await expect(form).toBeHidden();
+  await expect(notice(page, "Password changed. Your other devices were logged out.")).toBeVisible();
+  await page.reload();
+  await expect(page).toHaveURL("/account");
+  // The email was never confirmed, so it could be someone else's: it isn't told (integration/accounts.test.ts).
+  expect(await emailsTo(page.request, user.email, "Your diogomota.com password was changed")).toEqual([]);
   await other.goto("/calendar");
   await expect(other).toHaveURL("/?next=%2Fcalendar");
   await otherDevice.close();
 
+  await logOut(page, user.username);
   await logIn(page, user.username, user.password);
   await expect(formAlert(page)).toHaveText("Wrong username/email or password.");
   // Back to account settings.
@@ -534,6 +545,70 @@ test("a profile picture, chosen or dropped, is adjusted, made small and shows in
   await expect(accountButton(page, user.username)).toContainText(initials(user.username, user.name));
 });
 
+test("Back closes a popup and stays on Account, with what was typed still there when it opens again", async ({
+  page,
+}) => {
+  await signUp(page, newUser());
+  await expect(page).toHaveURL("/");
+  await page.getByRole("main").getByRole("link", { name: "Account settings", exact: true }).click();
+  await expect(page).toHaveURL("/account");
+
+  const name = await openSetting(page, "Name");
+  await expect(page).toHaveURL("/account?p=name");
+  await name.getByLabel("Name", { exact: true }).fill("Half typed");
+  await page.goBack();
+  await expect(name).toBeHidden();
+  await expect(page).toHaveURL("/account");
+  await openSetting(page, "Name");
+  await expect(name.getByLabel("Name", { exact: true })).toHaveValue("Half typed");
+  // A password isn't kept.
+  await page.keyboard.press("Escape");
+  const email = await openSetting(page, "Email");
+  await email.getByLabel("Email", { exact: true }).fill("half@typed");
+  await email.getByLabel("Current password").fill("secret");
+  await page.goBack();
+  await expect(email).toBeHidden();
+  await openSetting(page, "Email");
+  await expect(email.getByLabel("Email", { exact: true })).toHaveValue("half@typed");
+  await expect(email.getByLabel("Current password")).toHaveValue("");
+  // Closed another way, Back doesn't open it again: it leaves the page.
+  await page.keyboard.press("Escape");
+  await expect(email).toBeHidden();
+  await expect(page).toHaveURL("/account");
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+});
+
+test("the link to a new email, opened where nobody is logged in, says what it did over Log in", async ({
+  page,
+  browser,
+}) => {
+  const user = newUser();
+  await signUp(page, user);
+  await expect(page).toHaveURL("/");
+  await page.goto("/account");
+  const form = await openSetting(page, "Email");
+  const email = `${newUser().username}@example.test`;
+  await form.getByLabel("Email", { exact: true }).fill(email);
+  await form.getByLabel("Current password").fill(user.password);
+  await form.getByRole("button", { name: "Save email" }).click();
+  await expect(form).toBeHidden();
+  await expect.poll(async () => (await emailsTo(page.request, email, confirmSubject)).length).toBe(1);
+  const [{ text }] = await emailsTo(page.request, email, confirmSubject);
+  const link = new URL(text.match(/^https?:\/\/\S+\/api\/auth\/verify-email\?\S+$/m)![0]);
+
+  const elsewhere = await browser.newContext();
+  const other = await elsewhere.newPage();
+  await other.goto(`${link.pathname}${link.search}`);
+  await expect(other).toHaveURL(/\/login\?/);
+  await expect(other.getByRole("main")).toContainText("Your email is changed.");
+  // One that doesn't work says so too.
+  await other.goto("/api/auth/verify-email?token=not-a-token&callbackURL=%2Faccount%3Femail%3Dchanged");
+  await expect(other).toHaveURL(/\/login\?/);
+  await expect(other.getByRole("main")).toContainText("expired or was already used");
+  await elsewhere.close();
+});
+
 test("an email not confirmed yet says so, and the link can be sent again", async ({ page }) => {
   const user = newUser();
   await signUp(page, user);
@@ -568,11 +643,14 @@ test("Download my data has the account, library and group; Delete my account tak
   const downloading = page.waitForEvent("download");
   await options.getByRole("link", { name: /^Download my data/ }).click();
   const file = await downloading;
-  expect(file.suggestedFilename()).toMatch(/^diogomota-data-\d{4}-\d{2}-\d{2}\.json$/);
-  const data = JSON.parse(await (await import("node:fs/promises")).readFile((await file.path())!, "utf8"));
+  expect(file.suggestedFilename()).toMatch(/^diogomota-data-\d{4}-\d{2}-\d{2}\.zip$/);
+  const files = readZip(await (await import("node:fs/promises")).readFile((await file.path())!));
+  expect([...files.keys()]).toEqual(["data.json"]);
+  const data = JSON.parse(files.get("data.json")!.toString("utf8"));
   expect(data.account).toMatchObject({ username: user.username, email: user.email, name: user.name });
   expect(data.planner.members).toEqual([{ username: user.username, name: user.name, role: "owner" }]);
   expect(data.shows.library).toEqual([]);
+  expect(data.devicesLoggedIn).toHaveLength(1);
   expect(JSON.stringify(data)).not.toContain("password");
 
   // Deleting: from Data / Privacy page, whose popup gives way to Delete my account's; Close goes back to the row.

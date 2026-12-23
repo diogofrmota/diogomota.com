@@ -76,6 +76,7 @@ test("the site's pages @smoke", async ({ page }) => {
     ["/about", "about"],
     ["/privacy", "privacy"],
     ["/report-bug", "report a bug"],
+    ["/home-screen", "add to home screen"],
     ["/login", "login"],
     ["/signup", "sign up"],
     ["/forgot-password", "forgot password"],
@@ -91,8 +92,8 @@ test("the site's pages @smoke", async ({ page }) => {
   await checkView(page, "error page");
 
   await page.goto("/");
-  await page.getByRole("main").getByRole("link", { name: "Shows", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Log in to open Shows" })).toBeVisible();
+  await page.getByRole("main").getByRole("link", { name: "Movies & TV Shows", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Log in to open Movies & TV Shows" })).toBeVisible();
   await checkView(page, "login prompt");
   await page.keyboard.press("Escape");
   // The website's menu: Apps on a wide screen, the menu on a phone.
@@ -494,6 +495,13 @@ test("Fitness: every view and dialog, each closed with Back @smoke", async ({ pa
   await checkView(page, "log a run with errors");
   await page.goBack();
   await expect(newRun).toBeHidden();
+  // Asked first (Today above was seen without them).
+  await page.getByRole("button", { name: "Allow", exact: true }).click();
+  await page.getByRole("button", { name: "Health data", exact: true }).click();
+  const health = page.getByRole("dialog", { name: "Health data" });
+  await checkView(page, "health data");
+  await page.goBack();
+  await expect(health).toBeHidden();
   await page.getByRole("button", { name: "Add supplements" }).click();
   const supplements = page.getByRole("dialog", { name: "Supplements" });
   await checkView(page, "supplements, none");

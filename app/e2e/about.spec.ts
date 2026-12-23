@@ -29,7 +29,7 @@ test("about is in the website's look and the system font, with nothing from othe
   await expect(site).toContainText("I make them for my friends and family");
   await expect(site).not.toContainText("Diogo makes");
   await expect(site).toContainText(
-    "Planner, a calendar, task lists and recipes for two, Trackers, a watchlist and a bookshelf with your friends, and Fitness, a workout and health tracker.",
+    "Planner, a calendar, task lists and recipes for two, Trackers, a watchlist and a bookshelf, and Fitness, a workout and health tracker.",
   );
   await expect(site.getByRole("link", { name: "Planner", exact: true })).toHaveAttribute("href", "/#planner");
   await expect(site.getByRole("link", { name: "Trackers", exact: true })).toHaveAttribute("href", "/#trackers");
@@ -39,18 +39,18 @@ test("about is in the website's look and the system font, with nothing from othe
   // The header, with About marked, and the footer.
   const nav = page.getByRole("banner").getByRole("navigation", { name: "Site" });
   await expect(nav.getByRole("link", { name: "About" })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("contentinfo").getByRole("link")).toHaveCount(0);
+  await expect(page.getByRole("contentinfo").getByRole("link")).toHaveText(["Privacy", "Report a bug"]);
   await expect(page.getByRole("contentinfo")).toContainText(`\u00a9 ${new Date().getFullYear()} Diogo Mota`);
 
   // A title, the intro as its description, and its own preview image.
-  await expect(page).toHaveTitle("about · diogo mota");
+  await expect(page).toHaveTitle("Diogo Mota, DevOps engineer in Lisbon");
   // Not only in <head>: a page rendered on request streams its metadata into the body (Next.js).
   const meta = (attribute: string, value: string) => page.locator(`meta[${attribute}="${value}"]`);
   await expect(meta("name", "description")).toHaveAttribute(
     "content",
-    "Diogo Mota, DevOps engineer based in Lisbon, Portugal.",
+    /^Diogo Mota is a DevOps engineer based in Lisbon, Portugal\./,
   );
-  await expect(meta("property", "og:title")).toHaveAttribute("content", "diogo mota");
+  await expect(meta("property", "og:title")).toHaveAttribute("content", "Diogo Mota, DevOps engineer in Lisbon");
   await expect(meta("property", "og:description")).toHaveAttribute("content", /Lisbon, Portugal/);
   await expect(meta("property", "og:url")).toHaveAttribute("content", "https://diogomota.com/about");
   await expect(meta("property", "og:type")).toHaveAttribute("content", "website");

@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import sharp from "sharp";
-import { expect, test, newUser, signUp, accountSetting } from "./fixtures";
+import { withDatabase } from "./db";
+import { expect, test, newUser, signUp, logIn, accountSetting } from "./fixtures";
 import { userId } from "./shows";
 import { isolatedNginx, photoMultipart } from "./nginx";
 import { seedLargeDataset } from "./large-dataset";
@@ -185,7 +186,7 @@ test("multi-year data measurements and quota failure keep pending operations rec
     .toBe(true);
 });
 
-test("successful password logout clears other tabs and private documents; failed validation preserves queues @smoke", async ({
+test("logging out clears other tabs and private documents; changing the password, or failing to, clears nothing @smoke", async ({
   page,
   context,
 }) => {
@@ -216,7 +217,12 @@ test("successful password logout clears other tabs and private documents; failed
   await form.getByLabel("New password", { exact: true }).fill("new correct horse password");
   await form.getByLabel("Confirm new password").fill("new correct horse password");
   await form.getByRole("button", { name: "Change password" }).click();
-  await expect(page).toHaveURL(/\/login\?password=changed/);
+  // This device stays logged in, with what it kept.
+  await expect(form).toBeHidden();
+  await expect(page.getByRole("main").getByRole("status").filter({ hasText: "Password changed." })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("diogomota-cache:recovery-sentinel"))).toBe("pending-work");
+  await page.getByRole("main").getByRole("button", { name: "Log out", exact: true }).click();
+  await expect(page).toHaveURL("/");
   await expect(other).toHaveURL("/login");
   expect(await page.evaluate(() => Object.keys(localStorage).some((key) => key.startsWith("diogomota-cache:")))).toBe(
     false,
@@ -234,6 +240,84 @@ test("successful password logout clears other tabs and private documents; failed
   await page.reload();
   await expect(page.getByText("PRIVATE_A_SHOULD_DISAPPEAR")).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Books", exact: true })).toBeVisible();
+});
+
+test("a device logged out from another one forgets what it kept, once it reaches the site @smoke", async ({
+  page,
+  context,
+}) => {
+  const user = newUser();
+  await signUp(page, user, "/signup?next=/books");
+  await expect(page).toHaveURL("/books");
+  await page.request.post("/api/books", { data: { title: "KEPT_ON_THE_LOST_PHONE" } });
+  await controlled(page, "/books");
+  await expect(page.getByText("KEPT_ON_THE_LOST_PHONE")).toBeVisible();
+  const kept = () =>
+    page.evaluate(async () => ({
+      page: !!(await caches.match(`${location.origin}/books`)),
+      views: Object.keys(localStorage).filter((key) => key.startsWith("diogomota-cache:")).length,
+      databases: await new Promise<number>((resolve, reject) => {
+        // Every entry of every database of the site's.
+        void indexedDB.databases().then(async (all) => {
+          let entries = 0;
+          for (const { name } of all) {
+            const db = await new Promise<IDBDatabase>((opened, failed) => {
+              const request = indexedDB.open(name!);
+              request.onsuccess = () => opened(request.result);
+              request.onerror = () => failed(request.error);
+            });
+            for (const store of db.objectStoreNames)
+              entries += await new Promise<number>((counted, failed) => {
+                const request = db.transaction(store).objectStore(store).count();
+                request.onsuccess = () => counted(request.result);
+                request.onerror = () => failed(request.error);
+              });
+            db.close();
+          }
+          resolve(entries);
+        }, reject);
+      }),
+    }));
+  expect((await kept()).page).toBe(true);
+  await expect.poll(async () => (await kept()).databases).toBeGreaterThan(0);
+
+  await page.goto("about:blank");
+  // What changing the password on another device does to this one's login.
+  await withDatabase((db) =>
+    db.query("DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE username = $1)", [user.username]),
+  );
+  await page.goto("/books");
+  await expect(page).toHaveURL("/?next=%2Fbooks");
+  await expect.poll(kept).toEqual({ page: false, views: 0, databases: 0 });
+  await context.setOffline(true);
+  await page.goto("/books").catch(() => {});
+  await expect(page.getByText("KEPT_ON_THE_LOST_PHONE")).toHaveCount(0);
+  await context.setOffline(false);
+});
+
+test("an app open when its device is logged out from another one goes to log in, and forgets what it kept @smoke", async ({
+  page,
+}) => {
+  const user = newUser();
+  await signUp(page, user, "/signup?next=/books");
+  await expect(page).toHaveURL("/books");
+  await page.request.post("/api/books", { data: { title: "KEPT_ON_THE_LOST_PHONE" } });
+  await controlled(page, "/books");
+  await expect(page.getByText("KEPT_ON_THE_LOST_PHONE")).toBeVisible();
+  await withDatabase((db) =>
+    db.query("DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE username = $1)", [user.username]),
+  );
+  // The server hears of this device again with the book's page or, at the latest, a change to its shelf.
+  await page.getByText("KEPT_ON_THE_LOST_PHONE").click();
+  await page
+    .getByRole("group", { name: "Shelf" })
+    .locator('button[aria-pressed="false"]')
+    .first()
+    .click({ timeout: 5000 })
+    .catch(() => {});
+  await expect(page).toHaveURL(/\/login\?/);
+  await expect(page.getByLabel("Username or email")).toBeVisible();
+  await expect.poll(() => page.evaluate(async () => !!(await caches.match(`${location.origin}/books`)))).toBe(false);
 });
 
 test("production nginx and Next accept bounded photos; reject oversized, chunked and malformed bodies @smoke", async ({
@@ -551,4 +635,77 @@ test("a page kept for an account isn't shown once the account is cleared while t
   network.release();
   await opening;
   await expect(page).toHaveURL("/?next=%2Ffitness");
+});
+
+test("an app opened by tapping it on home, and never loaded by its address, opens offline @smoke", async ({
+  page,
+  context,
+}) => {
+  await signUp(page, newUser());
+  await expect(page).toHaveURL("/");
+  await controlled(page, "/");
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: /^Fitness(,|$)/ })
+    .click();
+  await expect(page).toHaveURL("/fitness");
+  const water = page.getByRole("button", { name: "250 ml", exact: true });
+  await expect(water).toBeVisible();
+  await expect.poll(() => page.evaluate(async () => !!(await caches.match(location.origin + "/fitness")))).toBe(true);
+  // Its scripts are kept along with it: the page works, not only shows.
+  await page.waitForLoadState("networkidle");
+  await context.setOffline(true);
+  await page.goto("/fitness");
+  await expect(water).toBeVisible();
+  await water.click();
+  await expect(page.locator('data[value="250"]')).toBeVisible();
+});
+
+test("Log out says which changes aren't saved yet, and keeps them for the next login or deletes them", async ({
+  page,
+  context,
+}) => {
+  const user = newUser();
+  await signUp(page, user, "/signup?next=/fitness");
+  await expect(page).toHaveURL("/fitness");
+  const waiting = () =>
+    page.evaluate(() =>
+      Object.keys(localStorage)
+        .filter((key) => key.endsWith(":pending"))
+        .reduce((all, key) => all + JSON.parse(localStorage.getItem(key)!).mutations.length, 0),
+    );
+  // The server can't be reached for changes, only for pages.
+  const unreachable = async () => {
+    await context.route("**/api/fitness/days/**", (route) => route.abort("internetdisconnected"));
+    await page.goto("/fitness");
+    await page.getByRole("button", { name: "250 ml", exact: true }).click();
+    await expect.poll(waiting).toBe(1);
+    await page.goto("/account");
+    await page.getByRole("button", { name: "Log out", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Changes not saved yet" });
+    await expect(dialog).toContainText("1 change in Fitness is only on this device.");
+    return dialog;
+  };
+  const water = async () =>
+    (await (await page.request.get("/api/fitness")).json()).data.days.reduce(
+      (all: number, day: { waterMl: number }) => all + day.waterMl,
+      0,
+    );
+
+  await (await unreachable()).getByRole("button", { name: "Log out and keep" }).click();
+  await expect(page).toHaveURL("/");
+  expect(await waiting()).toBe(1);
+  await context.unroute("**/api/fitness/days/**");
+  await logIn(page, user.username, user.password, "/login?next=/fitness");
+  await expect(page).toHaveURL("/fitness");
+  await expect.poll(water).toBe(250);
+  await expect.poll(waiting).toBe(0);
+
+  await (await unreachable()).getByRole("button", { name: "Log out and delete" }).click();
+  await expect(page).toHaveURL("/");
+  expect(await waiting()).toBe(0);
+  await context.unroute("**/api/fitness/days/**");
+  await logIn(page, user.username, user.password, "/login?next=/fitness");
+  await expect(page.getByRole("button", { name: "250 ml", exact: true })).toBeVisible();
+  expect(await water()).toBe(250);
 });

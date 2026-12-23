@@ -1,6 +1,6 @@
 "use client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState, type CSSProperties } from "react";
+import { useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { ActivityFeed } from "@/components/common/ActivityFeed";
 import { Avatar } from "@/components/common/Avatar";
@@ -16,6 +16,7 @@ import type { ActivityItem } from "@/lib/activity-types";
 import type { BenficaImport, BenficaSync } from "@/lib/football-types";
 import { groupSize, type Space } from "@/lib/space-types";
 import { CouplesWelcome } from "./CouplesWelcome";
+import { InviteCodeField } from "./InviteCodeField";
 import { CopyButton, InviteLink } from "./InviteLink";
 import { setupShared, sharedKeys, sharedRequest, spaceQuery } from "./shared-data";
 import styles from "./Spaces.module.css";
@@ -248,6 +249,49 @@ function ImportCalendarsCard({ undo }: { undo: ReturnType<typeof useUndo> }) {
   );
 }
 
+/**
+ * Alone in the group: joining the partner's instead, when they made one too.
+ * What is in this one comes along (lib/spaces.ts, joinSpace).
+ */
+function JoinCard({ onJoined }: { onJoined: (space: Space) => void }) {
+  const client = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function join(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const code = new FormData(event.currentTarget).get("code");
+    setBusy(true);
+    setError("");
+    try {
+      const joined = await sharedRequest<Space>("/spaces/join", { method: "POST", body: { code } });
+      client.setQueryData(spaceQuery.queryKey, joined);
+      void client.invalidateQueries();
+      onJoined(joined);
+    } catch (error) {
+      setError((error as Error).message);
+      setBusy(false);
+    }
+  }
+  return (
+    <section className={ui.card} aria-labelledby="join-heading">
+      <h2 id="join-heading" className={ui.cardHeading}>
+        Join your partner&rsquo;s group
+      </h2>
+      <p className={ui.muted}>
+        Did your partner make a group too? Join it with the code from their invite: your events, tasks and recipes come
+        with you, and this group closes.
+      </p>
+      <form onSubmit={join}>
+        <InviteCodeField disabled={busy} />
+        <Button type="submit" busy={busy}>
+          Join group
+        </Button>
+      </form>
+      {error && <Notice error>{error}</Notice>}
+    </section>
+  );
+}
+
 function SpaceCards({
   space,
   userId,
@@ -308,6 +352,7 @@ function SpaceCards({
             people: once both are in, there is no one else to invite. */}
         {space.members.length < groupSize && <InviteLink space={space} />}
       </section>
+      {last && <JoinCard onJoined={onChange} />}
       <ImportCalendarsCard undo={undo} />
       <CalendarFeedCard />
       <ActivityCard />
@@ -352,7 +397,7 @@ function Settings({ userId, initialSpace }: { userId: string; initialSpace: Spac
       {/* Who sees Planner: its two people only. */}
       <p className={styles.privateNote}>
         <LockIcon />
-        Private group, data stored is encrypted.
+        Private group: only its two members see what&rsquo;s in it.
       </p>
       <div className={ui.stack}>
         {checked.isError && <Alert onRetry={() => void checked.refetch()}>{checked.error.message}</Alert>}

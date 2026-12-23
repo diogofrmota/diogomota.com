@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type MouseEvent, type PointerEvent 
 import { HeartIcon, MoreIcon } from "@/components/common/icons";
 import {
   formatEpisode,
+  newEpisodes,
   nextEpisode,
   progressOf,
   statusNames,
@@ -23,8 +24,32 @@ const longPressMs = 500;
 export const collapsedCount = (columns: number) => (!columns ? 12 : columns * (columns <= 4 ? 3 : 2));
 
 // Holding a finger (or pen) still on a card for half a second, or a right click,
-// calls onLongPress instead of the browser's own menu; the click that may follow
-// the long press is swallowed. Moving the finger (a scroll) cancels it.
+// calls onLongPress instead of the browser's own menu. Moving the finger (a
+// scroll) cancels it. What opens is under the finger, so everything lifting it
+// would press, there or on the card, is swallowed (ignoreLift).
+/** Swallows the click of the press going on, wherever it lands: until the next press, or just after it ends. */
+function ignoreLift() {
+  const click = (e: globalThis.MouseEvent) => {
+    // The keyboard's and a screen reader's clicks have no press to be the end of.
+    if (e.detail === 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  // The click comes right after the lift; a slow one, well within this.
+  const lifted = () => setTimeout(stop, 500);
+  const options = { capture: true };
+  function stop() {
+    window.removeEventListener("click", click, options);
+    window.removeEventListener("pointerdown", stop, options);
+    window.removeEventListener("pointerup", lifted, options);
+    window.removeEventListener("pointercancel", lifted, options);
+  }
+  window.addEventListener("click", click, options);
+  window.addEventListener("pointerdown", stop, options);
+  window.addEventListener("pointerup", lifted, options);
+  window.addEventListener("pointercancel", lifted, options);
+}
+
 export function useLongPress(onLongPress: (x: number, y: number) => void) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const start = useRef<{ x: number; y: number } | null>(null);
@@ -37,6 +62,7 @@ export function useLongPress(onLongPress: (x: number, y: number) => void) {
   function fire(x: number, y: number) {
     cancel();
     fired.current = true;
+    ignoreLift();
     navigator.vibrate?.(10);
     onLongPress(x, y);
   }
@@ -59,23 +85,20 @@ export function useLongPress(onLongPress: (x: number, y: number) => void) {
       e.preventDefault();
       if (!fired.current) fire(e.clientX, e.clientY);
     },
-    onClickCapture(e: MouseEvent) {
-      if (fired.current) {
-        fired.current = false;
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    },
   };
 }
 
 /** A title in the user's library, or in a friend's, with its seasons for the progress line. */
 type CardItem = TitleSummary & Pick<TitleLengths, "episodesPerSeason"> & { library: SharedEntry };
 
-/** "Watching, season 2 episode 5" and "S2 E5" (or "Next: S1 E1", not started) for a TV show being watched. */
-function libraryFacts(item: CardItem) {
+/**
+ * "Watching, season 2 episode 5" and "S2 E5" (or "Next: S1 E1", not started) for a TV show being
+ * watched; "Season 3 is out" for the user's own completed one (not a friend's) with new episodes.
+ */
+function libraryFacts(item: CardItem, own: boolean) {
   const { status } = item.library;
   const progress = item.type === "tv" && status === "watching" ? progressOf(item.library) : undefined;
+  const out = own ? newEpisodes(item)?.label : undefined;
   const first = item.episodesPerSeason?.length ? nextEpisode(item.episodesPerSeason, null) : null;
   return {
     meta:
@@ -85,11 +108,12 @@ function libraryFacts(item: CardItem) {
           : first
             ? `Next: ${formatEpisode(first)}`
             : "Not started"
-        : null,
+        : (out ?? null),
     label: [
       item.title,
       item.year,
       statusNames[status],
+      out,
       progress !== undefined && (progress ? `season ${progress.season} episode ${progress.episode}` : "not started"),
       item.library.isFavourite && "favourite",
     ]
@@ -120,7 +144,7 @@ function LibraryCard({
   const openTitle = useOpenTitle();
   const openActions = useOpenActions();
   const longPress = useLongPress((x, y) => openActions(item, { left: x, right: x, top: y, bottom: y }));
-  const facts = libraryFacts(item);
+  const facts = libraryFacts(item, !readOnly);
   const { status, isFavourite } = item.library;
   return (
     <div className={styles.libraryCard}>

@@ -14,8 +14,8 @@ import {
 } from "./fixtures";
 
 const wrongCredentials = "Wrong username/email or password.";
-const signUpConflict =
-  "Couldn't sign up with that username and email. Try another username, or log in if you already have an account.";
+const usernameTaken = "That username is taken. Try another one.";
+const emailTaken = "An account already uses that email. Log in, or reset its password.";
 const next = (path: string) => new URLSearchParams({ next: path }).toString();
 
 test("sign up logs the new user in, home, whose icons go straight into the apps; /login and /signup then go on @smoke", async ({
@@ -28,11 +28,11 @@ test("sign up logs the new user in, home, whose icons go straight into the apps;
   await expect(page).toHaveURL("/");
   await expect(accountButton(page, user.username)).toBeVisible();
   // Logged in, no front page (the website's): the profile and the apps, with no header or tab bar.
-  await expect(page.getByRole("region", { name: "Small apps to share with friends" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: siteTagline })).toHaveCount(0);
   await expect(page.getByRole("banner")).toHaveCount(0);
   await expect(page.getByRole("navigation")).toHaveCount(0);
 
-  await openFromHome(page, "Shows");
+  await openFromHome(page, "Movies & TV Shows");
   await expect(page).toHaveURL("/shows");
   await expect(homeLink(page)).toBeVisible();
   // With a session the spaces endpoint returns the user's current group.
@@ -45,7 +45,7 @@ test("sign up logs the new user in, home, whose icons go straight into the apps;
   await expect(page).toHaveURL("/shows");
 });
 
-test("sign up explains what is wrong with each field, and a taken username or email gets one message that doesn't say which", async ({
+test("sign up explains what is wrong with each field, and which of the username and the email is taken, keeping what was typed", async ({
   page,
 }) => {
   await signUp(page, { username: "ab", email: "not-an-email", password: "short" });
@@ -55,10 +55,10 @@ test("sign up explains what is wrong with each field, and a taken username or em
   await expect(page.getByText("Enter a valid email, like name@example.com.")).toBeVisible();
   await expect(page.getByText("Use at least 10 characters.")).toBeVisible();
   await expect(page.getByLabel("Username")).toHaveAttribute("aria-invalid", "true");
-  // What was typed stays, except the password.
+  // What was typed stays, the password too.
   await expect(page.getByLabel("Username")).toHaveValue("ab");
   await expect(page.getByLabel("Email")).toHaveValue("not-an-email");
-  await expect(page.getByLabel("Password")).toHaveValue("");
+  await expect(page.getByLabel("Password")).toHaveValue("short");
 
   const user = newUser();
   await signUp(page, user);
@@ -66,9 +66,42 @@ test("sign up explains what is wrong with each field, and a taken username or em
   await logOut(page, user.username);
   const other = newUser();
   await signUp(page, { ...other, username: user.username });
-  await expect(formAlert(page)).toHaveText(signUpConflict);
+  await expect(page.getByText(usernameTaken)).toBeVisible();
+  await expect(page.getByText(emailTaken)).toHaveCount(0);
+  await expect(page.getByLabel("Username")).toHaveAttribute("aria-invalid", "true");
   await signUp(page, { ...other, email: user.email.toUpperCase() });
-  await expect(formAlert(page)).toHaveText(signUpConflict);
+  await expect(page.getByText(emailTaken)).toBeVisible();
+  await expect(page.getByText(usernameTaken)).toHaveCount(0);
+  // Only that to change, and it's sent.
+  await expect(page.getByLabel("Password")).toHaveValue(other.password);
+  await page.getByLabel("Email").fill(other.email);
+  await page.getByRole("button", { name: "Sign up" }).click();
+  await expect(page).toHaveURL("/");
+});
+
+test("the page between logging in and the next one says when it can't clear the device, with a way on", async ({
+  page,
+}) => {
+  const user = newUser();
+  await signUp(page, user);
+  await expect(page).toHaveURL("/");
+  await logOut(page, user.username);
+  // A browser that keeps nothing: the first step of clearing the device fails.
+  await page.addInitScript(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key === "diogomota-session-transition") throw new Error("No storage");
+      return set.call(this, key, value);
+    };
+  });
+  await logIn(page, user.username, user.password);
+  await expect(page).toHaveURL(/\/session-transition/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Couldn’t clear this device");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(formAlert(page)).toBeVisible();
+  await page.getByRole("link", { name: "Go on anyway" }).click();
+  await expect(page).toHaveURL("/");
+  await expect(accountButton(page, user.username)).toBeVisible();
 });
 
 test("log out from Account; log in with the username or the email, in any case, never sent off the site; a wrong password and an unknown account get the same message @smoke", async ({
@@ -144,10 +177,10 @@ test("logged out, the apps and Account send home, with the app's login prompt, a
 
   // An app's view: home, with that app's login prompt open.
   for (const [path, app] of [
-    ["/shows/discover", "Shows"],
+    ["/shows/discover", "Movies & TV Shows"],
     ["/fitness/progress", "Fitness"],
     ["/recipes", "Recipes"],
-    ["/movies/discover", "Shows"],
+    ["/movies/discover", "Movies & TV Shows"],
   ]) {
     await page.goto(path);
     await expect(page).toHaveURL(`/?${next(path)}`);
@@ -155,7 +188,7 @@ test("logged out, the apps and Account send home, with the app's login prompt, a
   }
 
   await page.goto("/shows");
-  const prompt = page.getByRole("dialog", { name: "Log in to open Shows" });
+  const prompt = page.getByRole("dialog", { name: "Log in to open Movies & TV Shows" });
   await expect(prompt).toBeVisible();
   await prompt.getByRole("link", { name: "Log in" }).click();
   await expect(page).toHaveURL(`/login?${next("/shows")}`);
@@ -241,10 +274,16 @@ test("sign-up, password reset requests and login are each rate limited per clien
   await signUp(page, user);
   await expect(page).toHaveURL("/");
   await logOut(page, user.username);
-  // Attempts that pass validation count, even when the username is taken.
-  for (let i = 0; i < 4; i++) {
+  // Finding a free username doesn't count, only the accounts made: five an hour.
+  for (let i = 0; i < 6; i++) {
     await signUp(page, { ...newUser(), username: user.username });
-    await expect(formAlert(page)).toHaveText(signUpConflict);
+    await expect(page.getByText(usernameTaken)).toBeVisible();
+  }
+  for (let i = 0; i < 4; i++) {
+    const another = newUser();
+    await signUp(page, another);
+    await expect(page).toHaveURL("/");
+    await logOut(page, another.username);
   }
   await signUp(page, newUser());
   await expect(formAlert(page)).toHaveText("Too many sign-ups from your network. Try again in an hour.");
@@ -267,4 +306,35 @@ test("sign-up, password reset requests and login are each rate limited per clien
   }
   await logIn(page, "e2e_nobody", "not the password");
   await expect(formAlert(page)).toHaveText("Too many login attempts. Wait 15 minutes and try again.");
+});
+
+test("a form that can't reach the site says so and keeps what was typed", async ({ page }) => {
+  await page.goto("/signup");
+  await page.getByLabel("Name", { exact: true }).fill("Ana Test");
+  await page.getByLabel("Username").fill("ana_test");
+  await page.getByLabel("Email").fill("ana@example.test");
+  await page.getByLabel("Password").fill("correct horse battery");
+  // As while a deploy restarts the app: only nginx answers.
+  await page.route("**/signup", (route) =>
+    route.request().method() === "POST" ? route.fulfill({ status: 502, body: "Bad Gateway" }) : route.fallback(),
+  );
+  await page.getByRole("button", { name: "Sign up" }).click();
+  await expect(formAlert(page)).toHaveText("Couldn't reach the site, so this wasn't sent. Try again in a moment.");
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Ana Test");
+  await expect(page.getByLabel("Username")).toHaveValue("ana_test");
+  await expect(page.getByLabel("Email")).toHaveValue("ana@example.test");
+
+  // An action the server doesn't know, as from a page older than the site.
+  await page.unroute("**/signup");
+  await page.route("**/signup", (route) =>
+    route.request().method() === "POST"
+      ? route.fallback({ headers: { ...route.request().headers(), "next-action": "0".repeat(42) } })
+      : route.fallback(),
+  );
+  await page.getByLabel("Password").fill("correct horse battery");
+  await page.getByRole("button", { name: "Sign up" }).click();
+  await expect(formAlert(page)).toHaveText(
+    "The site was updated since you opened this page. Copy what you typed, load the page again and send it.",
+  );
+  await expect(page.getByLabel("Email")).toHaveValue("ana@example.test");
 });

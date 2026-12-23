@@ -1421,3 +1421,10 @@
     scale: none;
   }
 }
+
+/* The way to stop keeping body weight and supplements, out of the way under Today's cards. */
+.healthData {
+  display: flex;
+  justify-content: center;
+  margin: var(--space-4) 0 0;
+}

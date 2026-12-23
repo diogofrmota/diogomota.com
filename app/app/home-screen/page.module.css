@@ -1,0 +1,20 @@
+/* /home-screen: a heading, a line and the guide, in the apps' frame (logged in)
+   or the website's (.inSite: logged out). */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 48rem;
+  margin-inline: auto;
+}
+
+.inSite {
+  width: min(48rem, var(--site-width));
+  margin-top: var(--space-8);
+}
+
+.page > p {
+  margin: 0;
+}

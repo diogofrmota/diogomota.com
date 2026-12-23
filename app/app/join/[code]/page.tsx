@@ -67,11 +67,20 @@ export default async function JoinPage({ params }: PageProps<"/join/[code]">) {
   }
 
   const current = await readSpace(session.user.id);
-  if (current) {
+  if (current?.id === preview.spaceId) {
+    return (
+      <AuthPage
+        title="This invite is yours to send"
+        intro="It's to the group you're in. Send the link to your partner, and they join from it."
+        action={{ href: "/planner/settings", label: "Open group settings" }}
+      />
+    );
+  }
+  if (current && current.members.length > 1) {
     return (
       <AuthPage
         title={title}
-        intro="You're already in a group, and you can be in one at a time. To join this one, leave yours first in the group's settings."
+        intro="You're already in a group with your partner, and you can be in one at a time. To join this one, leave yours first in the group's settings."
         action={{ href: "/planner/settings", label: "Open group settings" }}
       />
     );
@@ -79,7 +88,11 @@ export default async function JoinPage({ params }: PageProps<"/join/[code]">) {
   return (
     <AuthPage
       title={title}
-      intro={intro}
+      intro={
+        current
+          ? "You have a group of your own. Its events, tasks and recipes come with you into this one, for the two of you, and it closes."
+          : intro
+      }
       form={<JoinForm code={code} label={from ? `Join ${from}'s group` : "Join the group"} />}
     />
   );

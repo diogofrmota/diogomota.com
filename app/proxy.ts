@@ -1,7 +1,8 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "@/auth";
-import { homeWithNext } from "@/lib/next-path";
+import { emailLinkResult } from "@/lib/email-link";
+import { authHref, homeWithNext } from "@/lib/next-path";
 import { photoMaxBytes, photoTooBig } from "@/lib/recipe-types";
 
 // Keeps logged-out users out of the apps and account settings: pages redirect
@@ -30,6 +31,15 @@ export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   if (pathname.startsWith("/api/")) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  // An emailed link opened logged out: what it did is said over Log in, which goes on to Account.
+  if (pathname === "/account" && emailLinkResult(request.nextUrl.searchParams)) {
+    const login = new URL(authHref("/login", "/account"), request.nextUrl);
+    for (const key of ["email", "error"]) {
+      const value = request.nextUrl.searchParams.get(key);
+      if (value) login.searchParams.set(key, value);
+    }
+    return NextResponse.redirect(login);
   }
   return NextResponse.redirect(new URL(homeWithNext(`${pathname}${search}`), request.nextUrl));
 }

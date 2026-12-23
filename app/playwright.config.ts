@@ -66,6 +66,10 @@ export default defineConfig({
     { name: "desktop", testMatch: "views.spec.ts", use: desktop },
     { name: "mobile", testMatch: "views.spec.ts", use: phone },
     { name: "desktop", testIgnore: "views.spec.ts", use: desktop },
+    // Not tests: the front page's pictures of the apps (npm run screenshots).
+    ...(process.env.E2E_SCREENSHOTS === "1"
+      ? [{ name: "screenshots", testMatch: "screenshots.ts", use: { ...desktop, serviceWorkers: "block" as const } }]
+      : []),
   ],
   globalTeardown: "./e2e/global-teardown.ts",
   // scripts/run-e2e.mjs provisions its own fresh database and media root.

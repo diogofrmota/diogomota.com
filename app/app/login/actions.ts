@@ -4,10 +4,11 @@ import { APIError } from "better-auth";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { loginKey } from "@/lib/accounts";
 import type { FormState } from "@/lib/form-state";
 import { safeNextPath } from "@/lib/next-path";
 import { grantSessionTransition } from "@/lib/session-transition";
-import { clientIp, loginLimit } from "@/lib/rate-limit";
+import { clientNetwork, loginAccountLimit, loginLimit } from "@/lib/rate-limit";
 
 // Logs in with a username or an email (in any case), and the password. With
 // Remember me (`remember`, on to start with) the session lasts 30 days (auth.ts);
@@ -24,9 +25,11 @@ export async function logIn(_previous: FormState, formData: FormData): Promise<F
   }
 
   const requestHeaders = await headers();
-  if (!loginLimit(clientIp(requestHeaders))) {
-    return { error: "Too many login attempts. Wait 15 minutes and try again.", values };
-  }
+  const tooMany = { error: "Too many login attempts. Wait 15 minutes and try again.", values };
+  if (!loginLimit(clientNetwork(requestHeaders))) return tooMany;
+  // Counted before the password is checked, so many tries at once don't get past it.
+  const account = await loginKey(name);
+  if (!loginAccountLimit(account)) return tooMany;
   try {
     // Usernames can't contain "@", so one never matches a username and another account's email.
     if (name.includes("@"))
@@ -37,5 +40,6 @@ export async function logIn(_previous: FormState, formData: FormData): Promise<F
     if (error instanceof APIError) return { error: "Wrong username/email or password.", values };
     throw error;
   }
-  redirect(await grantSessionTransition(safeNextPath(formData.get("next")) ?? "/", true));
+  loginAccountLimit.forget(account);
+  redirect(await grantSessionTransition(safeNextPath(formData.get("next")) ?? "/"));
 }

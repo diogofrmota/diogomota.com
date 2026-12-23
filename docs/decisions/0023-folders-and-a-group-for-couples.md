@@ -40,3 +40,5 @@ A group is two people because For Couples is for a couple; up to ten was never u
   - The previous release reads and writes recipes by `user_id`, so its new rows have no group until their user's next request in one adopts them.
   - Rolled back to, it shows each person only the recipes they added, and allows ten in a group again.
 - **Later, a contract migration:** recipes and lines left with neither a group nor a user (an account deleted by a release before this one) can be deleted, and `user_id` or `space_id` made required.
+
+**Update, 2026-12-23:** someone alone in a group can join their partner's, and what is in theirs moves with them. Two people who each pressed Create a group had no way together except deleting one, with everything in it. A group of two still has to be left first.

@@ -98,7 +98,7 @@ export function InviteLink({ space, label = "Share invite link" }: { space: Spac
               <span className={styles.codeGroup}>{invite.code.slice(0, 4)}</span>
               <span className={styles.codeGroup}>{invite.code.slice(4)}</span>
             </strong>
-            , in Join with a code. Works once, until{" "}
+            , in Join your partner&rsquo;s group. Works once, until{" "}
             <time dateTime={invite.expiresAt}>{dateTimeLabel(invite.expiresAt)}</time>.
           </p>
         </div>

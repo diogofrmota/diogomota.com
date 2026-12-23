@@ -1,4 +1,6 @@
 import type { APIRequestContext, Page } from "@playwright/test";
+import { withDatabase } from "./db";
+import { exportedData } from "./export";
 import { expect, newUser, signUp, test } from "./fixtures";
 import { otherPerson } from "./shows";
 
@@ -19,6 +21,11 @@ const daysAgo = (n: number) =>
 async function openFitness(page: Page, path = "/fitness") {
   await signUp(page, newUser(), `/signup?next=${encodeURIComponent(path)}`);
   await expect(page).toHaveURL(path);
+}
+
+/** Allows body weight and supplements to be kept, as Today's Allow does. */
+async function allowHealthData(request: APIRequestContext) {
+  expect((await request.patch("/api/fitness/health-consent", { data: { allowed: true } })).status()).toBe(200);
 }
 
 async function post(request: APIRequestContext, path: string, data: object) {
@@ -202,6 +209,17 @@ test("Today: water, steps, body weight and supplements, day by day; home counts 
 }) => {
   await openFitness(page);
   await expect(page.getByRole("heading", { level: 2, name: "Today" })).toBeVisible();
+  // Body weight and supplements are asked about first: they can say something about their health.
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { level: 3 })).toHaveText([
+    "Body weight and supplements",
+    "Training",
+    "Water",
+    "Steps",
+  ]);
+  const allowed = changeSent(page, "PATCH", /^\/api\/fitness\/health-consent$/);
+  await page.getByRole("button", { name: "Allow", exact: true }).click();
+  expect((await allowed).status()).toBe(200);
   // Body weight, supplements, training, water, steps.
   await expect(page.getByRole("main").getByRole("heading", { level: 3 })).toHaveText([
     "Body weight",
@@ -391,6 +409,9 @@ test("the API: only your own data, and what it refuses @smoke", async ({ page, b
   });
   const workout = await post(page.request, "/workouts", { date: daysAgo(0), name: "Legs", routineId: routine.id });
   const run = await post(page.request, "/runs", { date: daysAgo(1), distanceM: 5000, durationS: 1500 });
+  // Nothing about their health is kept before they allow it.
+  expect((await page.request.post("/api/fitness/supplements", { data: { name: "Creatine" } })).status()).toBe(403);
+  await allowHealthData(page.request);
   const supplement = await post(page.request, "/supplements", { name: "Creatine" });
 
   // Sent twice (a change that waited offline), a new workout is answered with what is there.
@@ -401,7 +422,7 @@ test("the API: only your own data, and what it refuses @smoke", async ({ page, b
   expect((await again.json()).data).toMatchObject({ id: workout.id, name: "Legs", routineId: routine.id });
 
   // Download my data has it all.
-  const exported = await (await page.request.get("/api/account/export")).json();
+  const exported = await exportedData(page.request);
   expect(exported.fitness).toMatchObject({
     routines: [expect.objectContaining({ name: "Legs" })],
     workouts: [expect.objectContaining({ id: workout.id })],
@@ -485,4 +506,40 @@ test("the API: only your own data, and what it refuses @smoke", async ({ page, b
   });
   expect(crossSite.status()).toBe(403);
   expect((await request.get("/api/fitness")).status()).toBe(401);
+});
+
+test("body weight and supplements: hidden until allowed, for who logged them before too; taking it back deletes them", async ({
+  page,
+}) => {
+  await openFitness(page);
+  await allowHealthData(page.request);
+  const { id } = await post(page.request, "/supplements", { name: "Creatine" });
+  const today = `/api/fitness/days/${daysAgo(0)}`;
+  expect((await page.request.patch(today, { data: { weightKg: 70, waterMl: 500 } })).ok()).toBe(true);
+  // As it is for those who logged them before anything was asked.
+  await withDatabase((db) =>
+    db.query(
+      "UPDATE users SET health_consent_at = NULL WHERE id = (SELECT user_id FROM fitness_supplements WHERE id = $1)",
+      [id],
+    ),
+  );
+  await page.reload();
+  const card = page.getByRole("region", { name: "Body weight and supplements" });
+  await expect(card).toContainText("You logged some before this was asked.");
+  await expect(page.getByRole("checkbox", { name: "Creatine" })).toHaveCount(0);
+  await card.getByRole("button", { name: "Allow", exact: true }).click();
+  await expect(page.getByRole("checkbox", { name: "Creatine" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Health data", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Health data" });
+  const stopped = changeSent(page, "PATCH", /^\/api\/fitness\/health-consent$/);
+  await dialog.getByRole("button", { name: "Stop and delete them" }).click();
+  expect((await stopped).status()).toBe(200);
+  await expect(dialog).toBeHidden();
+  await expect(card).toBeVisible();
+  await expect(card).not.toContainText("You logged some before");
+  await expect(page.getByRole("region", { name: "Water" })).toContainText("500 of 2,000 ml");
+  const data = await serverData(page);
+  expect(data).toMatchObject({ healthConsent: false, supplements: [] });
+  expect(data.days).toEqual([expect.objectContaining({ waterMl: 500, weightKg: null, taken: [] })]);
 });

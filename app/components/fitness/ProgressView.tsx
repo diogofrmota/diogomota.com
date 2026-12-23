@@ -293,7 +293,7 @@ export function ProgressView() {
           <div className={styles.cards}>
             <Records data={data} />
             <Strength data={data} />
-            <Weight data={data} />
+            {data.healthConsent && <Weight data={data} />}
             <Daily data={data} kind="steps" />
             <Daily data={data} kind="water" />
           </div>

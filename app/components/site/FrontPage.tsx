@@ -12,8 +12,8 @@ const steps = [
   ["Sign up", "Your name, a username, your email and a password."],
   ["Pick an app", "Every app is there from the start, on your phone or your computer."],
   [
-    "Invite your friends",
-    "Invite your partner to your group in Planner, or add friends in Shows or Books to share what you read and watch.",
+    "Share what you want",
+    "Invite your partner to your group in Planner, or add friends in Trackers to see what they watch and read. Fitness is only yours.",
   ],
 ] as const;
 
@@ -21,7 +21,7 @@ const steps = [
  * The front page (home, logged out; docs/decisions/0016), in the website's
  * frame (SiteFrame): what the site is, Sign up and Login; then the apps in
  * three groups (AppSections: Planner, Trackers, Fitness), How it works,
- * Add to Home Screen (HomeScreenGuide, step by step on an iPhone), and
+ * Add to Home Screen (HomeScreenGuide, step by step on an iPhone or Android), and
  * Sign up once more. `next` (from a protected page) makes Log in and Sign up
  * return there, and opens the prompt of the app it is in.
  */
@@ -79,15 +79,13 @@ export function FrontPage({ next, deleted }: { next: string | null; deleted: boo
         <h2 id="home-screen-title" className={styles.heading}>
           Add to Home Screen
         </h2>
-        <p className={styles.sectionLead}>
-          On an iPhone, in Safari: then it opens from your Home Screen like an app of its own.
-        </p>
+        <p className={styles.sectionLead}>Then it opens from your Home Screen like an app of its own, full screen.</p>
         <HomeScreenGuide />
       </section>
 
       <section className={`${styles.section} ${styles.band}`} aria-labelledby="band-title">
         <div>
-          <h2 id="band-title">Try it now and join the community</h2>
+          <h2 id="band-title">Ready to try it?</h2>
           <p>It takes a minute to sign up.</p>
         </div>
         <Link href={authHref("/signup", next)} className={`${ui.button} ${styles.big} ${styles.bandButton}`}>

@@ -30,6 +30,8 @@ export type Invite = { code: string; expiresAt: string };
 
 /** An invite link's page, before joining (lib/spaces.ts, previewInvite). */
 export type InvitePreview = {
+  /** The group it is to. */
+  spaceId: string;
   /** Who made it, or null for an older invite or a deleted account. */
   from: { name: string | null; username: string } | null;
   /** How many people the group has now. */

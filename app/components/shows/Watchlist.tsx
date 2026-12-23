@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { useAppView } from "@/hooks/useAppView";
-import { statusNames, type LibraryItem, type LibraryStatus, type MediaType } from "@/lib/show-types";
+import { newEpisodes, statusNames, type LibraryItem, type LibraryStatus, type MediaType } from "@/lib/show-types";
 import { useShowsType } from "./shows-data";
 import { ChangeError, useLibrary } from "./library";
 import { LibrarySection } from "./LibraryGrid";
@@ -77,7 +77,8 @@ function Welcome({ onSetUp }: { onSetUp: () => void }) {
 }
 
 /**
- * Library, the user's library: Watching, Planned and Completed, of the
+ * Library, the user's library: first the completed TV shows with new episodes
+ * since, if any, then Watching, Planned and Completed, of the
  * tab's TV shows or movies (Watching, for movies, only with one being watched). A library that is empty when the app opens gets the guide
  * (Onboarding) instead.
  */
@@ -105,6 +106,8 @@ export function Watchlist() {
     };
   }, []);
   const ofType = items?.filter((item) => item.type === type) ?? null;
+  // Completed, and then more came out: said at the top, not left among the finished ones.
+  const withNew = ofType?.filter((item) => newEpisodes(item));
   return (
     <div className={styles.view}>
       {/* The Library tab shows which view this is. */}
@@ -119,8 +122,18 @@ export function Watchlist() {
         <Welcome onSetUp={() => setGuide(true)} />
       ) : (
         <>
+          {!!withNew?.length && (
+            <LibrarySection
+              heading="New episodes"
+              label="TV shows with new episodes"
+              loadingLabel=""
+              items={withNew}
+              empty={null}
+              statusBadges={false}
+            />
+          )}
           {sectionOrder.map((status) => {
-            const items = ofType && ofType.filter((item) => item.library.status === status);
+            const items = ofType && ofType.filter((item) => item.library.status === status && !withNew?.includes(item));
             // A movie is usually watched in one go: Movies has no Watching
             // section unless one is being watched (the status is still there).
             if (type === "movie" && status === "watching" && !items?.length) return null;

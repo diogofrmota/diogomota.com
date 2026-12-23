@@ -1,9 +1,9 @@
 "use client";
 
-import { useActionState } from "react";
 import { resendVerification } from "@/app/account/actions";
 import { PendingOverlay } from "@/components/common/Spinner";
 import ui from "@/components/common/ui.module.css";
+import { useFormAction } from "@/hooks/useFormAction";
 import styles from "./VerifyNote.module.css";
 
 /**
@@ -12,13 +12,13 @@ import styles from "./VerifyNote.module.css";
  * resendVerification) and then says so, rather than going to Account.
  */
 export function VerifyNote({ email }: { email: string }) {
-  const [state, action, pending] = useActionState(resendVerification, {});
+  const [state, action, pending] = useFormAction(resendVerification);
   const sent = !!state.success;
   return (
     <form action={action} className={styles.note}>
       <p>
-        Confirm your email (<strong>{email}</strong>) with the link we sent, so you can reset your password if you
-        forget it.
+        Confirm your email (<strong>{email}</strong>) with the link we sent, so we know it&rsquo;s yours: password
+        resets and warnings about your account go to it.
       </p>
       <button type="submit" className={ui.button} disabled={pending || sent} aria-busy={pending || undefined}>
         {sent ? "Sent" : "Send it again"}

@@ -5,16 +5,16 @@ import { Avatar } from "@/components/common/Avatar";
 import { ContactForm } from "@/components/site/ContactForm";
 import { SiteFrame } from "@/components/site/SiteFrame";
 import { homeApps } from "@/lib/apps";
-import { aboutDescription, baseOpenGraph, contactEmail, siteName } from "@/lib/site";
+import { aboutDescription, aboutTitle, baseOpenGraph, contactEmail } from "@/lib/site";
 import { defaultTheme } from "@/lib/themes";
 import { sendContactMessage } from "./actions";
 import styles from "./page.module.css";
 
 export const metadata: Metadata = {
-  title: "about",
+  title: { absolute: aboutTitle },
   description: aboutDescription,
   alternates: { canonical: "/about" },
-  openGraph: { ...baseOpenGraph, title: siteName, description: aboutDescription, url: "/about" },
+  openGraph: { ...baseOpenGraph, title: aboutTitle, description: aboutDescription, url: "/about" },
 };
 
 // Who runs the site, in the website's frame (SiteFrame, docs/decisions/0016),
@@ -38,7 +38,7 @@ export default async function About() {
         <section className={styles.card} aria-labelledby="about-site">
           <h2 id="about-site">This site</h2>
           <p>
-            diogomota.com is where I build small apps for the things we share with the people close to us:{" "}
+            diogomota.com is where I build small apps for everyday things:{" "}
             {homeApps.map((app, i) => (
               <span key={app.id}>
                 {i > 0 && (i === homeApps.length - 1 ? ", and " : ", ")}

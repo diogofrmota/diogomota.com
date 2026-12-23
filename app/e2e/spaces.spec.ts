@@ -294,3 +294,34 @@ test("an invite link shows who sent it, and joins once logged in (never by itsel
     await context.close();
   }
 });
+
+test("two people who each made a group: one joins the other's, and brings what is in theirs", async ({
+  page,
+  browser,
+}) => {
+  await register(page);
+  const space = await create(page);
+  const code = await generate(page, space.id);
+  // Your own invite is for your partner.
+  await page.goto(`/join/${code}`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("This invite is yours to send");
+  const context = await browser.newContext(contextOptions());
+  const other = await context.newPage();
+  try {
+    await register(other);
+    await create(other);
+    expect((await other.request.post("/api/recipes", { data: { title: "Arroz doce" } })).status()).toBe(201);
+    await settings(other);
+    const card = other.getByRole("region", { name: "Join your partner’s group" });
+    await expect(card).toContainText("your events, tasks and recipes come with you");
+    await join(other, code);
+    await expect(other.getByRole("region", { name: "Members" }).getByRole("listitem")).toHaveCount(2);
+    await expect(card).toHaveCount(0);
+    expect((await (await other.request.get(base)).json()).data.id).toBe(space.id);
+    // For both of them now.
+    await page.goto("/recipes");
+    await expect(page.getByText("Arroz doce")).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});

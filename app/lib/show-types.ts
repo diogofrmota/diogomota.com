@@ -38,13 +38,18 @@ export type LibraryEntry = {
   currentSeason: number | null;
   currentEpisode: number | null;
   isFavourite: boolean;
+  /**
+   * A completed TV show: the episodes it had before more came out, which are the
+   * ones watched. Null (or missing, in a copy kept from before it was here): all of them.
+   */
+  completedEpisodes?: number | null;
 };
 
 /** A library entry without its id, as a friend sees it. */
 export type SharedEntry = Omit<LibraryEntry, "id">;
 
 /** What a library entry's PATCH can change. Progress is both fields or neither. */
-export type LibraryChange = Partial<SharedEntry>;
+export type LibraryChange = Partial<Omit<SharedEntry, "completedEpisodes">>;
 
 /** How long a title is, from the shows table (the TMDB cache). */
 export type TitleLengths = {
@@ -186,27 +191,65 @@ const sum = (counts: readonly number[]) => counts.reduce((total, count) => total
 
 /** What the stats need of a title in a library. */
 type StatsItem = Pick<TitleSummary, "type"> &
-  TitleLengths & { library: Pick<LibraryEntry, "status" | "currentSeason" | "currentEpisode"> };
+  TitleLengths & {
+    library: Pick<LibraryEntry, "status" | "currentSeason" | "currentEpisode" | "completedEpisodes">;
+  };
+
+/** New episodes of a completed TV show: how many, the first of them, the last one watched, and it in words. */
+export type NewEpisodes = { count: number; next: Episode; watched: Episode | null; label: string };
+
+/** What came out of a TV show since it was marked completed, or null. */
+export function newEpisodes(item: Pick<StatsItem, "type" | "episodesPerSeason" | "library">): NewEpisodes | null {
+  const { status, completedEpisodes } = item.library;
+  const seasons = item.episodesPerSeason ?? [];
+  if (item.type !== "tv" || status !== "completed" || completedEpisodes == null) return null;
+  const count = sum(seasons) - completedEpisodes;
+  if (count <= 0) return null;
+  // The last one watched: that many episodes in.
+  let watched: Episode | null = null;
+  let left = completedEpisodes;
+  for (let i = 0; i < seasons.length && left > 0; left -= seasons[i], i++)
+    if (seasons[i]) watched = { season: i + 1, episode: Math.min(left, seasons[i]) };
+  const next = nextEpisode(seasons, watched)!;
+  return {
+    count,
+    next,
+    watched,
+    label: next.episode === 1 ? `Season ${next.season} is out` : `${count} new episode${count === 1 ? "" : "s"}`,
+  };
+}
+
+/**
+ * What choosing a status changes. A completed show with new episodes goes back
+ * to Watching at the last one watched, so the next is the first new one.
+ */
+export function statusChange(
+  item: Pick<StatsItem, "type" | "episodesPerSeason" | "library">,
+  status: LibraryStatus,
+): LibraryChange {
+  const watched = status === "watching" ? newEpisodes(item)?.watched : null;
+  return watched ? { status, currentSeason: watched.season, currentEpisode: watched.episode } : { status };
+}
 
 /**
  * The episodes of a TV show in the library that count as watched: every
- * episode of a completed show, up to the progress of one being watched (the
+ * episode of a completed show (but for those that came out since), up to the progress of one being watched (the
  * last episode watched included), none of a planned one.
  */
 export function episodesWatched(item: Pick<StatsItem, "episodesPerSeason" | "library">): number {
   const seasons = item.episodesPerSeason ?? [];
-  if (item.library.status === "completed") return sum(seasons);
+  if (item.library.status === "completed") return Math.min(sum(seasons), item.library.completedEpisodes ?? Infinity);
   const progress = item.library.status === "watching" ? progressOf(item.library) : null;
   return progress ? sum(seasons.slice(0, progress.season - 1)) + progress.episode : 0;
 }
 
 /**
  * How much of a title in the library has been watched, 0 to 1: all of a
- * completed one, the share of a TV show's episodes watched while watching it
+ * completed one without new episodes, the share of a TV show's episodes watched while watching it
  * (0 without its seasons), none of a movie being watched or a planned title.
  */
 export function shareWatched(item: Pick<StatsItem, "type" | "episodesPerSeason" | "library">): number {
-  if (item.library.status === "completed") return 1;
+  if (item.library.status === "completed" && !newEpisodes(item)) return 1;
   const total = sum(item.episodesPerSeason ?? []);
   return item.type === "tv" && total ? Math.min(1, episodesWatched(item) / total) : 0;
 }

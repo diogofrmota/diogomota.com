@@ -1,12 +1,12 @@
 "use client";
 
-import { useActionState } from "react";
 import { logIn } from "@/app/login/actions";
 import { Field, FormMessage, SubmitButton } from "@/components/site/Form";
 import formStyles from "@/components/site/Form.module.css";
+import { useFormAction } from "@/hooks/useFormAction";
 
 export function LoginForm({ next }: { next: string | null }) {
-  const [state, action, pending] = useActionState(logIn, {});
+  const [state, action, pending] = useFormAction(logIn);
 
   return (
     <form action={action} noValidate className={formStyles.form}>

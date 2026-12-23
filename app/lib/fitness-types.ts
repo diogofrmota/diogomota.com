@@ -75,6 +75,8 @@ export type FitnessData = {
   runs: Run[];
   /** Oldest first. */
   supplements: Supplement[];
+  /** Whether the user allowed their body weight and supplements to be kept (health data). */
+  healthConsent: boolean;
   /** Oldest first; only the days something was logged. */
   days: Day[];
   goals: Goals;
@@ -268,6 +270,13 @@ export function average(values: readonly (number | null)[]): number | null {
   const present = values.filter((value): value is number => value !== null);
   return present.length ? present.reduce((sum, value) => sum + value, 0) / present.length : null;
 }
+
+/** A day without what is health data: its body weight and the supplements taken. */
+export const withoutHealthData = (day: Day): Day => ({ ...day, weightKg: null, taken: [] });
+
+/** Whether any body weight or supplement is kept. */
+export const hasHealthData = (data: Pick<FitnessData, "supplements" | "days">): boolean =>
+  data.supplements.length > 0 || data.days.some((day) => day.weightKg !== null || day.taken.length > 0);
 
 /** The body weights logged, oldest first, from `since` (a date) on. */
 export function weightSeries(days: readonly Day[], since = "0000-00-00"): { date: string; value: number }[] {
@@ -649,6 +658,7 @@ export function sortFitness(data: FitnessData): FitnessData {
     runs: [...data.runs].sort(newestFirst),
     supplements: [...data.supplements].sort(oldestMade),
     days: [...data.days].sort((a, b) => a.date.localeCompare(b.date)),
+    healthConsent: data.healthConsent,
     goals: data.goals,
   };
 }

@@ -1,10 +1,11 @@
 "use client";
-import { useId, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useState, useSyncExternalStore, type FormEvent } from "react";
 import { Spinner } from "@/components/common/Spinner";
 import { Alert, Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { AppPreview } from "@/components/site/AppPreview";
 import type { Space } from "@/lib/space-types";
+import { InviteCodeField } from "./InviteCodeField";
 import { sharedRequest } from "./shared-data";
 import styles from "./Spaces.module.css";
 
@@ -34,7 +35,6 @@ export function CouplesWelcome({
     () => true,
     () => false,
   );
-  const id = useId();
   async function submit(event: FormEvent<HTMLFormElement>, join: boolean) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
@@ -72,22 +72,7 @@ export function CouplesWelcome({
         </form>
         <form className={ui.card} onSubmit={(event) => submit(event, true)}>
           <h2 className={ui.cardHeading}>Join your partner&rsquo;s group</h2>
-          <div className={ui.field}>
-            <label htmlFor={`${id}-code`}>Invite code</label>
-            <input
-              id={`${id}-code`}
-              name="code"
-              className={ui.input}
-              required
-              // Room for the whole invite link pasted in: the server reads the code out of it (inviteCodeOf).
-              maxLength={300}
-              autoCapitalize="characters"
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="8-character code, or the link"
-              disabled={working}
-            />
-          </div>
+          <InviteCodeField disabled={working} />
           <Button variant="primary" type="submit" disabled={disabled}>
             Join group
           </Button>

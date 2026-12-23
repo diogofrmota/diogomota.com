@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/auth";
 import { AppFrame } from "@/components/common/AppShell";
+import { OfflineSupport } from "@/components/common/OfflineSupport";
 import { CouplesSettingsPage } from "@/components/shared/CouplesSettings";
 import { appViewport, plannerBack } from "@/lib/apps";
 import { readSpace } from "@/lib/spaces";
@@ -29,6 +30,7 @@ export default async function PlannerSettingsPage() {
       avatarUrl={user.avatarUrl}
       back={plannerBack}
     >
+      <OfflineSupport />
       <CouplesSettingsPage userId={user.id} initialSpace={space} version={process.env.APP_VERSION ?? "dev"} />
     </AppFrame>
   );

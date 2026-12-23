@@ -41,8 +41,11 @@ export async function recordActivity<Kind extends ActivityKind>(
     "INSERT INTO activity (user_id, space_id, show_id, kind, data, book_id) VALUES ($1, $2, $3, $4, $5, $6)",
     [userId, spaceId ?? null, showId ?? null, kind, stored, bookId ?? null],
   );
-  // Now and then, what is older than keepFor goes.
-  if (Math.random() < 0.02) await client.query(`DELETE FROM activity WHERE created_at < now() - interval '${keepFor}'`);
+}
+
+/** Deletes what is older than keepFor: every hour, with the logins that ended (lib/expired-logins.ts). */
+export async function deleteOldActivity(): Promise<void> {
+  await getPool().query(`DELETE FROM activity WHERE created_at < now() - interval '${keepFor}'`);
 }
 
 /** Forgets the activity about one thing, e.g. a task added and then deleted within a moment. */

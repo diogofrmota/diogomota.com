@@ -243,6 +243,22 @@ export function parseQuickAdd(text: string, context: QuickAddContext): QuickAdd 
   }
 
   // Days.
+  // Counted from another day, before that day alone: "the day after tomorrow", "the day before friday",
+  // "a week from today".
+  const anchor = String.raw`(today|tomorrow|tmrw|tmr|(?:on |this |(?:next ))?${weekday})`;
+  find(
+    "date",
+    word(String.raw`(?:on )?(?:(?:the )?day (after|before)|(?:a|one) week (?:from|after)) ${anchor}${partOfDay}`),
+    (m) => {
+      const day = m[3]
+        ? nextWeekday(today, m[3], m[2].startsWith("next "))
+        : m[2] === "today"
+          ? today
+          : datePlus(today, 1);
+      const date = datePlus(day, m[1] === "after" ? 1 : m[1] === "before" ? -1 : 7);
+      return date >= today && setDate(date);
+    },
+  );
   find("date", word(String.raw`(?:today|tonight|tomorrow|tmrw|tmr)${partOfDay}`), (m) =>
     setDate(/^to(?:day|night)/.test(m[0]) ? today : datePlus(today, 1)),
   );
@@ -271,12 +287,17 @@ export function parseQuickAdd(text: string, context: QuickAddContext): QuickAdd 
   find("date", word(String.raw`on the ${ordinal}${counted}`), (m) => setDate(nextMonthDay(today, Number(m[1]))));
 
   // Times: a range, then one time, then how long.
-  const at = String.raw`(\d{1,2})(?:[:h](\d{2}))?\s?(am|pm|h)?`;
+  // Minutes after a colon, an h or a dot (7.30pm), am and pm with dots or without. Not a part of a
+  // longer number ("at 7.305"), nor an amount ("at 12.50 €", "sold at 1.50 euros").
+  const at = String.raw`(?<!\d[.,:])(\d{1,2})(?:([:h.])(\d{2}))?(?:\s?(am|pm|a\.m\.?|p\.m\.?|h))?(?![.,:]?\d|\s?(?:[€$£%]|(?:euros?|eur|dollars?|pounds?)(?!\p{L})))`;
+  const suffixOf = (said: string | undefined) => said?.replace(/\./g, "");
   find("time", word(String.raw`(?:(at|from) )?${at}\s?(?:-|–|to|until|till)\s?${at}`), (m) => {
     if (result.time) return false;
-    const [, prefix, h1, m1, s1, h2, m2, s2] = m;
-    // Bare numbers ("8-10") need a word, a colon or a suffix to be times.
-    if (!prefix && !m1 && !m2 && !s1 && !s2) return false;
+    const [, prefix, h1, mark1, m1, said1, h2, mark2, m2, said2] = m;
+    const s1 = suffixOf(said1),
+      s2 = suffixOf(said2);
+    // Bare numbers ("8-10", "1.10-2.30") need a word, a colon or a suffix to be times.
+    if (!prefix && !/[:h]/.test(`${mark1 ?? ""}${mark2 ?? ""}`) && !s1 && !s2) return false;
     const endHour = hour24(Number(h2), s2);
     let startHour = hour24(Number(h1), s1);
     // "8-10pm" is 20:00 to 22:00; "11-1pm" is 11:00 to 13:00.
@@ -309,9 +330,10 @@ export function parseQuickAdd(text: string, context: QuickAddContext): QuickAdd 
   );
   find("time", word(String.raw`(at )?${at}`), (m) => {
     if (result.time) return false;
-    const [, prefix, h, min, suffix] = m;
-    // "8" alone is a number; "at 8", "8pm", "8:30" and "20h" are times.
-    if (!prefix && !min && !suffix) return false;
+    const [, prefix, h, mark, min, said] = m;
+    const suffix = suffixOf(said);
+    // "8" and "12.50" alone are numbers; "at 8", "8pm", "7.30pm", "8:30" and "20h" are times.
+    if (!prefix && !/[:h]/.test(mark ?? "") && !suffix) return false;
     const time = clock(hour24(Number(h), suffix === "h" ? undefined : suffix), Number(min ?? 0));
     if (!time || ((suffix === "am" || suffix === "pm") && Number(h) > 12)) return false;
     result.time = time;
