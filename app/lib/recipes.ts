@@ -2,78 +2,84 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { z } from "zod";
-import { query } from "./db";
+import { recordActivity } from "./activity";
+import { cleanupMediaJobs } from "../scripts/media-cleanup.mjs";
+import { getPool, query } from "./db";
 import { HttpError } from "./http";
-import { lockShopping } from "./recipe-groups";
+import { conflictText, mergeRecipe } from "./recipe-merge";
 import { removePhotoFiles, savePhotoFiles, type ProcessedPhoto } from "./recipe-photos";
-import { recipeLimits, type Recipe, type ShoppingItem } from "./recipe-types";
-import { isUuid, type recipeCreate, type recipePatch, type shoppingAdd, type shoppingPatch } from "./schemas";
-import { inSpace } from "./spaces";
+import { binDays, recipeLimits, type BinnedRecipe, type Recipe } from "./recipe-types";
+import { isUuid, type recipeCreate, type recipePatch } from "./schemas";
+import { idOf, inGroup, type Who } from "./groups";
 
 // The Recipes app's data: the recipes of the user's group (Planner,
-// docs/decisions/0023), their photos and one shopping list, which both of its
-// people see and change. Every query is by the group, inside its locks
+// docs/decisions/0023), and their photos, which all of its people see
+// and change. Every query is by the group, inside its locks
 // (inGroup), and another group's recipe answers 404 as one that doesn't exist;
 // without a group, Recipes answers 403, as Calendar and Tasks do. user_id is
-// who added a recipe or a line. Clients may choose the ids of what they create
-// (recipeCreate, shoppingAdd), so they can keep working with it before the
+// who added a recipe. Clients may choose the ids of what they create
+// (recipeCreate), so they can keep working with it before the
 // response arrives, offline too; creating it again with the same id (a change
 // sent twice) answers with what is there.
+//
+// A deleted one is in the group's bin (deleted_at) for binDays, its photos with
+// it: to everything but the bin it doesn't exist.
 
 const recipeColumns = `r.id, r.title, r.servings, r.ingredients, r.steps, r.notes, r.source_url AS "sourceUrl",
-  r.tags, r.is_favourite AS "isFavourite", r.created_at AS "createdAt", r.updated_at AS "updatedAt",
+  r.tags, r.created_at AS "createdAt", r.updated_at AS "updatedAt",
   coalesce((SELECT json_agg(json_build_object('id', p.id, 'width', p.width, 'height', p.height)
              ORDER BY p.position, p.created_at)
            FROM recipe_photos p WHERE p.recipe_id = r.id), '[]'::json) AS photos`;
 
 const notFound = () => new HttpError("Recipe not found.", 404);
 
-/**
- * Runs `fn` with the user's group, its rows share-locked for the transaction
- * (lib/spaces.ts, inSpace). Without a group: 403.
- */
-function inGroup<T>(userId: string, fn: (db: PoolClient, spaceId: string) => Promise<T>): Promise<T> {
-  return inSpace(userId, (db, space) => fn(db, space.id));
-}
-
 /** The group's recipes, the newest first. */
-export function listRecipes(userId: string): Promise<Recipe[]> {
-  return inGroup(userId, async (db, spaceId) => {
+export function listRecipes(who: Who): Promise<Recipe[]> {
+  return inGroup(who, async (db, { id: groupId }) => {
     const { rows } = await db.query<Recipe>(
-      `SELECT ${recipeColumns} FROM recipes r WHERE r.space_id = $1 ORDER BY r.created_at DESC, r.id`,
-      [spaceId],
+      `SELECT ${recipeColumns} FROM recipes r WHERE r.space_id = $1 AND r.deleted_at IS NULL ORDER BY r.created_at DESC, r.id`,
+      [groupId],
     );
     return rows;
   });
 }
 
 /** One of the group's recipes, in the caller's transaction; 404 for any other id. */
-async function readIn(db: PoolClient, spaceId: string, id: string): Promise<Recipe> {
+async function readIn(db: PoolClient, groupId: string, id: string): Promise<Recipe> {
   if (!isUuid(id)) throw notFound();
   const { rows } = await db.query<Recipe>(
-    `SELECT ${recipeColumns} FROM recipes r WHERE r.id = $1 AND r.space_id = $2`,
-    [id, spaceId],
+    `SELECT ${recipeColumns} FROM recipes r WHERE r.id = $1 AND r.space_id = $2 AND r.deleted_at IS NULL`,
+    [id, groupId],
   );
   if (!rows[0]) throw notFound();
   return rows[0];
 }
 
 /** One of the group's recipes; 404 for any other id. */
-export async function readRecipe(userId: string, id: string): Promise<Recipe> {
+export async function readRecipe(who: Who, id: string): Promise<Recipe> {
   if (!isUuid(id)) throw notFound();
-  return inGroup(userId, (db, spaceId) => readIn(db, spaceId, id));
+  return inGroup(who, (db, { id: groupId }) => readIn(db, groupId, id));
 }
 
-export async function createRecipe(userId: string, input: z.output<typeof recipeCreate>): Promise<Recipe> {
+/**
+ * Until the end of the transaction, no one else in the group adds a recipe or a
+ * photo: so two at once can't both take the last place. Not the group's row, which
+ * is locked for sharing by now (lib/groups.ts, Locking).
+ */
+const lockRoom = (db: PoolClient, groupId: string) =>
+  db.query("SELECT pg_advisory_xact_lock(hashtextextended('recipes:' || $1, 0))", [groupId]);
+
+export async function createRecipe(who: Who, input: z.output<typeof recipeCreate>): Promise<Recipe> {
   const id = input.id ?? randomUUID();
-  return inGroup(userId, async (db, spaceId) => {
-    await db.query(
-      `INSERT INTO recipes (id, user_id, space_id, title, servings, ingredients, steps, notes, source_url, tags, is_favourite)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (id) DO NOTHING`,
+  return inGroup(who, async (db, { id: groupId }) => {
+    await lockRoom(db, groupId);
+    const { rowCount } = await db.query(
+      `INSERT INTO recipes (id, user_id, space_id, title, servings, ingredients, steps, notes, source_url, tags)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (id) DO NOTHING`,
       [
         id,
-        userId,
-        spaceId,
+        idOf(who),
+        groupId,
         input.title,
         input.servings,
         input.ingredients,
@@ -81,17 +87,36 @@ export async function createRecipe(userId: string, input: z.output<typeof recipe
         input.notes,
         input.sourceUrl,
         input.tags,
-        input.isFavourite,
       ],
     );
+    if (rowCount) {
+      const { rows } = await db.query<{ count: number }>(
+        "SELECT count(*)::int AS count FROM recipes WHERE space_id = $1",
+        [groupId],
+      );
+      // The one just added goes with the refusal.
+      if (rows[0].count > recipeLimits.groupRecipes)
+        throw new HttpError(
+          `Your group has ${recipeLimits.groupRecipes.toLocaleString("en")} recipes, the most it can keep. Delete some for good, from the bin, to add more.`,
+          409,
+        );
+      await recordActivity(db, {
+        userId: idOf(who),
+        groupId,
+        kind: "recipe-added",
+        key: `recipe:${id}`,
+        data: { title: input.title },
+      });
+    }
     // Already there (sent twice): answered with what is there. Another group's id: refused.
-    return readIn(db, spaceId, id).catch((error) => {
+    return readIn(db, groupId, id).catch((error) => {
       throw error instanceof HttpError ? new HttpError("Could not save the recipe. Try again.", 409) : error;
     });
   });
 }
 
-const patchColumns: Record<keyof z.output<typeof recipePatch>, string> = {
+type Patch = z.output<typeof recipePatch>;
+const patchColumns: Record<Exclude<keyof Patch, "was">, string> = {
   title: "title",
   servings: "servings",
   ingredients: "ingredients",
@@ -99,86 +124,186 @@ const patchColumns: Record<keyof z.output<typeof recipePatch>, string> = {
   notes: "notes",
   sourceUrl: "source_url",
   tags: "tags",
-  isFavourite: "is_favourite",
 };
 
-/** Changes the fields given; its updated_at too, but not for a favourite alone. */
-export async function updateRecipe(userId: string, id: string, patch: z.output<typeof recipePatch>): Promise<Recipe> {
+/**
+ * Changes the fields given, and its updated_at. What someone else changed since the
+ * change was made (`was`) is kept beside it; when both can't be, nothing is changed (409).
+ */
+export async function updateRecipe(who: Who, id: string, { was = {}, ...patch }: Patch): Promise<Recipe> {
   if (!isUuid(id)) throw notFound();
-  const fields = Object.entries(patch).filter(([, value]) => value !== undefined) as [
-    keyof typeof patchColumns,
-    unknown,
-  ][];
-  return inGroup(userId, async (db, spaceId) => {
+  return inGroup(who, async (db, { id: groupId }) => {
+    // Locked before it is read, so two changes at once are made one on the other.
+    const { rows } = await db.query<{ binned: boolean }>(
+      "SELECT deleted_at IS NOT NULL AS binned FROM recipes WHERE id = $1 AND space_id = $2 FOR UPDATE",
+      [id, groupId],
+    );
+    if (rows[0]?.binned)
+      throw new HttpError("This recipe has been deleted. Restore it from the bin to change it.", 404);
+    const now = await readIn(db, groupId, id);
+    const { fields: merged, conflicts } = mergeRecipe(now, was, patch);
+    if (conflicts.length) throw new HttpError(conflictText(conflicts), 409);
+    if ((merged.ingredients?.length ?? 0) > recipeLimits.ingredients)
+      throw new HttpError(`A recipe can have up to ${recipeLimits.ingredients} ingredients.`, 409);
+    if ((merged.steps?.length ?? 0) > recipeLimits.steps)
+      throw new HttpError(`A recipe can have up to ${recipeLimits.steps} steps.`, 409);
+    if ((merged.tags?.length ?? 0) > recipeLimits.tags)
+      throw new HttpError(`A recipe can have up to ${recipeLimits.tags} tags.`, 409);
+    if ((merged.notes?.length ?? 0) > recipeLimits.notes)
+      throw new HttpError("Notes must be at most 10,000 characters.", 409);
+    const fields = Object.entries(merged) as [keyof typeof patchColumns, unknown][];
     if (fields.length) {
       const sets = fields.map(([key], i) => `${patchColumns[key]} = $${i + 3}`);
-      if (fields.some(([key]) => key !== "isFavourite")) sets.push("updated_at = now()");
+      sets.push("updated_at = now()");
       const { rowCount } = await db.query(`UPDATE recipes SET ${sets.join(", ")} WHERE id = $1 AND space_id = $2`, [
         id,
-        spaceId,
+        groupId,
         ...fields.map(([, value]) => value),
       ]);
       if (!rowCount) throw notFound();
     }
-    return readIn(db, spaceId, id);
+    const recipe = await readIn(db, groupId, id);
+    if (fields.length)
+      await recordActivity(db, {
+        userId: idOf(who),
+        groupId,
+        kind: "recipe-changed",
+        key: `recipe:${id}`,
+        data: { title: recipe.title },
+      });
+    return recipe;
   });
 }
 
-/** Deletes a recipe, its photos (rows and files) with it. Its shopping list lines stay, from no recipe. */
-export async function deleteRecipe(userId: string, id: string): Promise<null> {
+/** Deletes a recipe: into the bin, for binDays. */
+export async function deleteRecipe(who: Who, id: string): Promise<null> {
   if (!isUuid(id)) throw notFound();
-  const photos = await inGroup(userId, async (db, spaceId) => {
-    const { rows } = await db.query<{ id: string }>(
-      `SELECT p.id FROM recipe_photos p JOIN recipes r ON r.id = p.recipe_id WHERE r.id = $1 AND r.space_id = $2`,
-      [id, spaceId],
+  return inGroup(who, async (db, { id: groupId }) => {
+    const { rows } = await db.query<{ title: string }>(
+      `UPDATE recipes SET deleted_at = now() WHERE id = $1 AND space_id = $2 AND deleted_at IS NULL RETURNING title`,
+      [id, groupId],
     );
-    const deleted = await db.query("DELETE FROM recipes WHERE id = $1 AND space_id = $2", [id, spaceId]);
-    if (!deleted.rowCount) throw notFound();
-    return rows.map((row) => row.id);
+    if (!rows[0]) throw notFound();
+    await recordActivity(db, {
+      userId: idOf(who),
+      groupId,
+      kind: "recipe-deleted",
+      key: `recipe:${id}`,
+      data: { title: rows[0].title },
+    });
+    return null;
   });
-  await removePhotoFiles(photos);
+}
+
+// --- The bin ----------------------------------------------------------------------
+
+/** The group's deleted recipes that can still be put back, the last deleted first. */
+export function listBin(who: Who): Promise<BinnedRecipe[]> {
+  return inGroup(who, async (db, { id: groupId }) => {
+    const { rows } = await db.query<BinnedRecipe>(
+      `SELECT r.id, r.title, r.deleted_at AS "deletedAt",
+         (SELECT count(*) FROM recipe_photos p WHERE p.recipe_id = r.id)::int AS photos
+       FROM recipes r WHERE r.space_id = $1 AND r.deleted_at > now() - make_interval(days => $2)
+       ORDER BY r.deleted_at DESC, r.id`,
+      [groupId, binDays],
+    );
+    return rows;
+  });
+}
+
+/** Puts a recipe back from the bin; one that isn't in it is answered as it is. */
+export async function restoreRecipe(who: Who, id: string): Promise<Recipe> {
+  if (!isUuid(id)) throw notFound();
+  return inGroup(who, async (db, { id: groupId }) => {
+    const { rowCount } = await db.query(
+      "UPDATE recipes SET deleted_at = NULL WHERE id = $1 AND space_id = $2 AND deleted_at IS NOT NULL",
+      [id, groupId],
+    );
+    const recipe = await readIn(db, groupId, id);
+    if (rowCount)
+      await recordActivity(db, {
+        userId: idOf(who),
+        groupId,
+        kind: "recipe-restored",
+        key: `recipe:${id}`,
+        data: { title: recipe.title },
+      });
+    return recipe;
+  });
+}
+
+// Deletes recipes for good, in one statement: their photos' rows go with them, and
+// the files are queued for scripts/media-cleanup.mjs, as a deleted group's are
+// (lib/recipe-groups.ts). `which` is a constant, never user input.
+const deleteForGood = (
+  which: string,
+) => `WITH gone AS (DELETE FROM recipes WHERE deleted_at IS NOT NULL AND ${which} RETURNING id),
+     jobs AS (INSERT INTO media_cleanup_jobs (user_id, photo_ids)
+       SELECT NULL, array_agg(p.id) FROM recipe_photos p JOIN gone ON gone.id = p.recipe_id HAVING count(*) > 0)
+   SELECT count(*)::int AS gone FROM gone`;
+const cleanUp = () =>
+  cleanupMediaJobs(getPool()).catch(() => console.error("Media cleanup deferred; retry pending jobs."));
+
+/** Deletes a recipe of the bin for good, now. One that isn't there is a 404. */
+export async function deleteFromBin(who: Who, id: string): Promise<null> {
+  if (!isUuid(id)) throw notFound();
+  await inGroup(who, async (db, { id: groupId }) => {
+    const { rows } = await db.query<{ gone: number }>(deleteForGood("id = $1 AND space_id = $2"), [id, groupId]);
+    if (!rows[0].gone) throw notFound();
+  });
+  await cleanUp();
   return null;
+}
+
+/** Deletes for good what has been in a bin for binDays: every hour (lib/expired-logins.ts). Returns how many went. */
+export async function emptyOldBins(): Promise<number> {
+  const { rows } = await query<{ gone: number }>(deleteForGood("deleted_at <= now() - make_interval(days => $1)"), [
+    binDays,
+  ]);
+  if (rows[0].gone) await cleanUp();
+  return rows[0].gone;
 }
 
 // --- Photos ---------------------------------------------------------------------
 
-async function photoCount(userId: string, recipeId: string): Promise<number> {
-  if (!isUuid(recipeId)) throw notFound();
-  return inGroup(userId, async (db, spaceId) => {
-    const { rows } = await db.query<{ count: number }>(
-      `SELECT (SELECT count(*) FROM recipe_photos WHERE recipe_id = r.id)::int AS count
-       FROM recipes r WHERE r.id = $1 AND r.space_id = $2`,
-      [recipeId, spaceId],
+/** Refuses a photo there is no room for: the recipe isn't the group's, or it or the group has all it can. */
+async function photoRoom(db: PoolClient, groupId: string, recipeId: string): Promise<void> {
+  const { rows } = await db.query<{ count: number; group: number }>(
+    `SELECT (SELECT count(*) FROM recipe_photos WHERE recipe_id = r.id)::int AS count,
+       (SELECT count(*) FROM recipe_photos p JOIN recipes g ON g.id = p.recipe_id WHERE g.space_id = r.space_id)::int AS group
+     FROM recipes r WHERE r.id = $1 AND r.space_id = $2 AND r.deleted_at IS NULL`,
+    [recipeId, groupId],
+  );
+  if (!rows[0]) throw notFound();
+  if (rows[0].count >= recipeLimits.photos)
+    throw new HttpError(`A recipe can have up to ${recipeLimits.photos} photos.`, 409);
+  if (rows[0].group >= recipeLimits.groupPhotos)
+    throw new HttpError(
+      `Your group has ${recipeLimits.groupPhotos.toLocaleString("en")} photos in its recipes, the most it can keep. Remove some, or delete recipes for good from the bin, to add more.`,
+      409,
     );
-    if (!rows[0]) throw notFound();
-    return rows[0].count;
-  });
 }
 
-const tooManyPhotos = () => new HttpError(`A recipe can have up to ${recipeLimits.photos} photos.`, 409);
-
-/** Refuses before the work of making a photo small: the recipe isn't the group's, or it has all its photos. */
-export async function checkPhotoRoom(userId: string, recipeId: string): Promise<void> {
-  if ((await photoCount(userId, recipeId)) >= recipeLimits.photos) throw tooManyPhotos();
+/** Refuses before the work of making a photo small (addPhoto looks again). */
+export async function checkPhotoRoom(who: Who, recipeId: string): Promise<void> {
+  if (!isUuid(recipeId)) throw notFound();
+  await inGroup(who, (db, { id: groupId }) => photoRoom(db, groupId, recipeId));
 }
 
 /** Adds a processed photo to the end of a recipe's photos (the cover, for its first), and returns the recipe. */
-export async function addPhoto(userId: string, recipeId: string, photo: ProcessedPhoto): Promise<Recipe> {
+export async function addPhoto(who: Who, recipeId: string, photo: ProcessedPhoto): Promise<Recipe> {
   const id = randomUUID();
   await savePhotoFiles(id, photo);
   try {
-    return await inGroup(userId, async (db, spaceId) => {
-      // Locked, so two uploads at once can't both take the last place.
-      const recipe = await db.query("SELECT id FROM recipes WHERE id = $1 AND space_id = $2 FOR UPDATE", [
-        recipeId,
-        spaceId,
-      ]);
-      if (!recipe.rows[0]) throw notFound();
-      const { rows } = await db.query<{ count: number; next: number }>(
-        "SELECT count(*)::int AS count, coalesce(max(position) + 1, 0) AS next FROM recipe_photos WHERE recipe_id = $1",
+    return await inGroup(who, async (db, { id: groupId }) => {
+      // One at a time in the group, and the recipe can't be deleted meanwhile.
+      await lockRoom(db, groupId);
+      await db.query("SELECT 1 FROM recipes WHERE id = $1 AND space_id = $2 FOR UPDATE", [recipeId, groupId]);
+      await photoRoom(db, groupId, recipeId);
+      const { rows } = await db.query<{ next: number }>(
+        "SELECT coalesce(max(position) + 1, 0) AS next FROM recipe_photos WHERE recipe_id = $1",
         [recipeId],
       );
-      if (rows[0].count >= recipeLimits.photos) throw tooManyPhotos();
       await db.query("INSERT INTO recipe_photos (id, recipe_id, position, width, height) VALUES ($1, $2, $3, $4, $5)", [
         id,
         recipeId,
@@ -186,7 +311,7 @@ export async function addPhoto(userId: string, recipeId: string, photo: Processe
         photo.width,
         photo.height,
       ]);
-      return readIn(db, spaceId, recipeId);
+      return readIn(db, groupId, recipeId);
     });
   } catch (error) {
     await removePhotoFiles([id]);
@@ -196,148 +321,63 @@ export async function addPhoto(userId: string, recipeId: string, photo: Processe
 
 const photoNotFound = () => new HttpError("Photo not found.", 404);
 
-/** Whether a photo is on one of the recipes of the user's group: only its two people see it. */
+/** Whether a photo is on a recipe of one of the user's groups: only its people see it. */
 export async function canSeePhoto(userId: string, photoId: string): Promise<boolean> {
   if (!isUuid(photoId)) return false;
   const { rows } = await query(
-    `SELECT 1 FROM recipe_photos p JOIN recipes r ON r.id = p.recipe_id JOIN users u ON u.space_id = r.space_id
-     WHERE p.id = $1 AND u.id = $2`,
+    `SELECT 1 FROM recipe_photos p JOIN recipes r ON r.id = p.recipe_id JOIN space_members m ON m.space_id = r.space_id
+     WHERE p.id = $1 AND m.user_id = $2 AND r.deleted_at IS NULL`,
     [photoId, userId],
   );
   return rows.length > 0;
 }
 
 /** Deletes a photo of one of the group's recipes, and its files once that is done; returns the recipe. */
-export async function removePhoto(userId: string, photoId: string): Promise<Recipe> {
+export async function removePhoto(who: Who, photoId: string): Promise<Recipe> {
   if (!isUuid(photoId)) throw photoNotFound();
-  const recipe = await inGroup(userId, async (db, spaceId) => {
+  const recipe = await inGroup(who, async (db, { id: groupId }) => {
     const { rows } = await db.query<{ recipeId: string }>(
       `DELETE FROM recipe_photos p USING recipes r
-       WHERE p.id = $1 AND r.id = p.recipe_id AND r.space_id = $2 RETURNING p.recipe_id AS "recipeId"`,
-      [photoId, spaceId],
+       WHERE p.id = $1 AND r.id = p.recipe_id AND r.space_id = $2 AND r.deleted_at IS NULL RETURNING p.recipe_id AS "recipeId"`,
+      [photoId, groupId],
     );
     if (!rows[0]) throw photoNotFound();
-    return readIn(db, spaceId, rows[0].recipeId);
+    return readIn(db, groupId, rows[0].recipeId);
   });
   await removePhotoFiles([photoId]);
   return recipe;
 }
 
 /** Makes a photo its recipe's cover (the first); returns the recipe. */
-export async function makeCover(userId: string, photoId: string): Promise<Recipe> {
+export async function makeCover(who: Who, photoId: string): Promise<Recipe> {
   if (!isUuid(photoId)) throw photoNotFound();
-  return inGroup(userId, async (db, spaceId) => {
+  return inGroup(who, async (db, { id: groupId }) => {
     const { rows } = await db.query<{ recipeId: string }>(
       `UPDATE recipe_photos p
        SET position = (SELECT min(position) - 1 FROM recipe_photos WHERE recipe_id = p.recipe_id)
        FROM recipes r
-       WHERE p.id = $1 AND r.id = p.recipe_id AND r.space_id = $2 RETURNING p.recipe_id AS "recipeId"`,
-      [photoId, spaceId],
+       WHERE p.id = $1 AND r.id = p.recipe_id AND r.space_id = $2 AND r.deleted_at IS NULL RETURNING p.recipe_id AS "recipeId"`,
+      [photoId, groupId],
     );
     if (!rows[0]) throw photoNotFound();
-    return readIn(db, spaceId, rows[0].recipeId);
-  });
-}
-
-// --- Shopping list -------------------------------------------------------------
-
-const itemColumns = `id, text, recipe_id AS "recipeId", is_checked AS "isChecked"`;
-
-/** The group's shopping list, in the order it was added. */
-export async function listShopping(userId: string): Promise<ShoppingItem[]> {
-  return inGroup(userId, async (db, spaceId) => {
-    const { rows } = await db.query<ShoppingItem>(
-      `SELECT ${itemColumns} FROM shopping_items WHERE space_id = $1 ORDER BY position, id`,
-      [spaceId],
-    );
-    return rows;
+    return readIn(db, groupId, rows[0].recipeId);
   });
 }
 
 /**
- * Adds lines to the end of the group's list, in their order, and returns them.
- * A line whose id is already the group's (sent twice) is answered as it is; a
- * recipe that isn't the group's (or is gone) is left off the line.
- */
-export async function addShopping(userId: string, input: z.output<typeof shoppingAdd>): Promise<ShoppingItem[]> {
-  const items = input.items.map((item) => ({ ...item, id: item.id ?? randomUUID() }));
-  return inGroup(userId, async (db, spaceId) => {
-    // One request at a time per group, so positions and the limit hold.
-    await lockShopping(db, spaceId);
-    const { rows: counted } = await db.query<{ count: number }>(
-      "SELECT count(*)::int AS count FROM shopping_items WHERE space_id = $1 AND NOT (id = ANY($2::uuid[]))",
-      [spaceId, items.map((item) => item.id)],
-    );
-    if (counted[0].count + items.length > recipeLimits.shoppingItems)
-      throw new HttpError(
-        `The shopping list can have up to ${recipeLimits.shoppingItems} items. Clear the ticked ones first.`,
-        409,
-      );
-    await db.query(
-      `INSERT INTO shopping_items (id, user_id, space_id, text, recipe_id, position)
-       SELECT i.id, $1, $2, i.text, (SELECT r.id FROM recipes r WHERE r.id = i.recipe_id AND r.space_id = $2),
-         (SELECT coalesce(max(position), -1) FROM shopping_items WHERE space_id = $2) + i.n
-       FROM unnest($3::uuid[], $4::text[], $5::uuid[]) WITH ORDINALITY AS i(id, text, recipe_id, n)
-       ON CONFLICT (id) DO NOTHING`,
-      [
-        userId,
-        spaceId,
-        items.map((item) => item.id),
-        items.map((item) => item.text),
-        items.map((item) => item.recipeId),
-      ],
-    );
-    const { rows } = await db.query<ShoppingItem>(
-      `SELECT ${itemColumns} FROM shopping_items WHERE space_id = $1 AND id = ANY($2::uuid[]) ORDER BY position, id`,
-      [spaceId, items.map((item) => item.id)],
-    );
-    if (rows.length < items.length) throw new HttpError("Could not add to the list. Try again.", 409);
-    return rows;
-  });
-}
-
-export async function updateShopping(
-  userId: string,
-  id: string,
-  patch: z.output<typeof shoppingPatch>,
-): Promise<ShoppingItem> {
-  if (!isUuid(id)) throw new HttpError("Item not found.", 404);
-  return inGroup(userId, async (db, spaceId) => {
-    const { rows } = await db.query<ShoppingItem>(
-      `UPDATE shopping_items SET text = coalesce($3, text), is_checked = coalesce($4, is_checked)
-       WHERE id = $1 AND space_id = $2 RETURNING ${itemColumns}`,
-      [id, spaceId, patch.text ?? null, patch.isChecked ?? null],
-    );
-    if (!rows[0]) throw new HttpError("Item not found.", 404);
-    return rows[0];
-  });
-}
-
-/** Takes these lines off the group's list; ones already gone are no matter (sent twice). */
-export async function removeShopping(userId: string, ids: readonly string[]): Promise<null> {
-  return inGroup(userId, async (db, spaceId) => {
-    await db.query("DELETE FROM shopping_items WHERE space_id = $1 AND id = ANY($2::uuid[])", [spaceId, ids]);
-    return null;
-  });
-}
-
-/**
- * The recipes and shopping list of a user's data export, in the caller's
- * transaction: their group's, or without one, the ones they kept on their own.
+ * The recipes of a user's data export, in the caller's
+ * transaction: their group's, or without one, the ones they kept on their own. With
+ * what is in the bin (deletedAt), which is kept too.
  */
 export async function exportRecipes(
   db: PoolClient,
   userId: string,
-  spaceId: string | null,
-): Promise<{ recipes: Recipe[]; shopping: ShoppingItem[] }> {
-  const [where, value] = spaceId ? ["space_id = $1", spaceId] : ["user_id = $1 AND space_id IS NULL", userId];
-  const recipes = await db.query<Recipe>(
-    `SELECT ${recipeColumns} FROM recipes r WHERE r.${where} ORDER BY r.created_at DESC, r.id`,
+  groupId: string | null,
+): Promise<(Recipe & { deletedAt: Date | null })[]> {
+  const [where, value] = groupId ? ["space_id = $1", groupId] : ["user_id = $1 AND space_id IS NULL", userId];
+  const { rows } = await db.query<Recipe & { deletedAt: Date | null }>(
+    `SELECT ${recipeColumns}, r.deleted_at AS "deletedAt" FROM recipes r WHERE r.${where} ORDER BY r.created_at DESC, r.id`,
     [value],
   );
-  const shopping = await db.query<ShoppingItem>(
-    `SELECT ${itemColumns} FROM shopping_items WHERE ${where} ORDER BY position, id`,
-    [value],
-  );
-  return { recipes: recipes.rows, shopping: shopping.rows };
+  return rows;
 }

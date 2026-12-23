@@ -14,7 +14,7 @@ import {
   stepsOf,
   type Recipe,
 } from "@/lib/recipe-types";
-import { recipeCreate, recipePatch, shoppingAdd, shoppingRemove } from "@/lib/schemas";
+import { recipeCreate, recipePatch } from "@/lib/schemas";
 
 const recipe = (fields: Partial<Recipe>): Recipe => ({
   id: "00000000-0000-4000-8000-000000000001",
@@ -25,7 +25,6 @@ const recipe = (fields: Partial<Recipe>): Recipe => ({
   notes: "",
   sourceUrl: null,
   tags: [],
-  isFavourite: false,
   photos: [],
   createdAt: "2026-11-16T10:00:00.000Z",
   updatedAt: "2026-11-16T10:00:00.000Z",
@@ -171,8 +170,13 @@ test("recipes sort by newest first, or A to Z", () => {
 });
 
 describe("the recipes API's schemas", () => {
-  test("a new recipe needs only a title; lines are tidied and empty ones left out", () => {
-    const parsed = recipeCreate.parse({ title: " Pancakes ", ingredients: [" 2 eggs ", "", "  "], tags: ["a", "A"] });
+  test("a new recipe needs a title and its servings; lines are tidied and empty ones left out", () => {
+    const parsed = recipeCreate.parse({
+      title: " Pancakes ",
+      servings: 4,
+      ingredients: [" 2 eggs ", "", "  "],
+      tags: ["a", "A"],
+    });
     expect(parsed).toMatchObject({
       title: "Pancakes",
       servings: 4,
@@ -181,8 +185,13 @@ describe("the recipes API's schemas", () => {
       notes: "",
       sourceUrl: null,
       tags: ["a"],
-      isFavourite: false,
     });
+  });
+
+  test("how many it serves is asked for, never guessed", () => {
+    expect(recipeCreate.safeParse({ title: "Pancakes" }).error?.issues[0]?.message).toBe(
+      "Enter how many it serves, from 1 to 100.",
+    );
   });
 
   test("each field's limits answer with what to fix", () => {
@@ -197,11 +206,5 @@ describe("the recipes API's schemas", () => {
     expect(error({ ingredients: ["x".repeat(301)] })).toBe("Keep each ingredient to 300 characters.");
     expect(recipePatch.parse({ sourceUrl: "example.com/r" })).toEqual({ sourceUrl: "https://example.com/r" });
     expect(recipePatch.parse({ sourceUrl: null })).toEqual({ sourceUrl: null });
-  });
-
-  test("the shopping list takes lines with their recipe, and ids to remove", () => {
-    expect(shoppingAdd.parse({ items: [{ text: " milk " }] })).toEqual({ items: [{ text: "milk", recipeId: null }] });
-    expect(shoppingAdd.safeParse({ items: [] }).error?.issues[0]?.message).toBe("Add at least one item.");
-    expect(shoppingRemove.safeParse({ ids: ["nope"] }).success).toBe(false);
   });
 });

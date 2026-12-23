@@ -13,22 +13,29 @@ import {
   normalizeTag,
   normalizeTags,
   recipeLimits,
+  sourceHost,
   type Recipe,
+  type RecipeChange,
+  type RecipeFields,
 } from "@/lib/recipe-types";
 import {
   changedFields,
   dropDraft,
+  fieldNames,
   fieldsOf,
   keepDraft,
   readDraft,
   readFields,
+  wasOf,
   type RecipeDraftFields,
 } from "@/lib/recipe-draft";
+import { conflictText, mergeRecipe } from "@/lib/recipe-merge";
+import { ImportLink } from "./ImportLink";
 import { useRecipes } from "./recipes-data";
 import { Sheet } from "./Sheet";
 import styles from "./Recipes.module.css";
 
-type Field = "title" | "servings" | "ingredients" | "steps" | "source" | "tags";
+type Field = "title" | "servings" | "ingredients" | "steps" | "source" | "tags" | "notes";
 
 /**
  * Tags: the recipe's, each with × to take it off; a field to type a new one
@@ -138,7 +145,32 @@ function useFieldError(errors: Partial<Record<Field, string>>, field: Field) {
   };
 }
 
+/**
+ * Under a field two people changed in ways that can't both be kept: what the
+ * recipe says now, to bring into what is typed over it, or not.
+ */
+function Theirs({
+  recipe,
+  field,
+  clashes,
+}: {
+  recipe?: Recipe;
+  field: Field;
+  clashes: readonly (keyof RecipeFields)[];
+}) {
+  if (!recipe || !clashes.includes(fieldNames[field])) return null;
+  const now = fieldsOf(recipe)[field];
+  return (
+    <span className={styles.theirs}>
+      <strong>The recipe says now:</strong>
+      <span>{(Array.isArray(now) ? now.join(", ") : now) || "Nothing"}</span>
+    </span>
+  );
+}
+
 const noSubscription = () => () => {};
+/** The form as a link filled it in, and where from. */
+type Filled = { fields: RecipeDraftFields; from: string; servings: boolean };
 
 /**
  * A recipe's form: New recipe (panel "new"), or Edit recipe (edit:<id>) over its
@@ -157,6 +189,7 @@ export function RecipeForm({ id, userId }: { id?: string; userId: string }) {
     () => false,
   );
   const [attempt, setAttempt] = useState(0);
+  const [filled, setFilled] = useState<Filled | null>(null);
   const missing = id && !recipe;
   return (
     <Sheet
@@ -171,7 +204,11 @@ export function RecipeForm({ id, userId }: { id?: string; userId: string }) {
           userId={userId}
           inBrowser={inBrowser}
           restarted={attempt > 0}
-          onRestart={() => setAttempt((n) => n + 1)}
+          filled={filled}
+          onRestart={(next) => {
+            setFilled(next ?? null);
+            setAttempt((n) => n + 1);
+          }}
         />
       ) : recipes || loadError ? (
         <p className={ui.muted}>{loadError || "It may have been deleted, on this device or another."}</p>
@@ -183,9 +220,10 @@ export function RecipeForm({ id, userId }: { id?: string; userId: string }) {
 }
 
 /**
- * The form itself. Title, Ingredients and Method (one a line), Tags, Source link and
- * Notes; Edit also has Serves (a new recipe serves the default, its page
- * scales it). Save checks them as the API does, saves (at once on screen, and
+ * The form itself. Title, Serves, Ingredients and Method (one a line), Tags, Source
+ * link and Notes; a new one can be filled in from a link. Someone else changing the
+ * same recipe loses nothing, nor do they: what both changed is put together, and
+ * where it can't be, Save shows what the recipe says now first. Save checks them as the API does, saves (at once on screen, and
  * when there's a connection on the server), and closes: a new recipe's page
  * then opens, where its photos are added.
  */
@@ -194,14 +232,17 @@ function Fields({
   userId,
   inBrowser,
   restarted,
+  filled,
   onRestart,
 }: {
   recipe?: Recipe;
   userId: string;
   inBrowser: boolean;
-  /** Shown again by Start again, whose button had the focus. */
+  /** Shown again by Start again or Import, whose button had the focus. */
   restarted: boolean;
-  onRestart: () => void;
+  /** What an import filled it in with. */
+  filled: Filled | null;
+  onRestart: (filled?: Filled) => void;
 }) {
   const { recipes, create, update } = useRecipes();
   const { closePanel } = useAppView();
@@ -209,10 +250,15 @@ function Fields({
   // The recipe as it was when the form opened, and the draft over it, if there is one.
   const [base] = useState(() => fieldsOf(recipe));
   const [draft] = useState(() => (inBrowser ? readDraft(userId, recipe?.id, base) : null));
-  const start = draft?.fields ?? base;
+  const start = filled?.fields ?? draft?.fields ?? base;
   const [tags, setTags] = useState<string[]>(start.tags);
   const [tagText, setTagText] = useState(start.tagText);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
+  // The fields someone else changed too, in a way that can't be kept beside what is typed here, and what
+  // the recipe said in them as that was shown: saved again, what is typed is meant.
+  const [clashes, setClashes] = useState<readonly (keyof RecipeFields)[]>(draft?.conflicts ?? []);
+  const [seen, setSeen] = useState<RecipeChange>({});
+  const [clashed, setClashed] = useState("");
   const [saved, setSaved] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const known = allTags(recipes ?? []);
@@ -225,7 +271,7 @@ function Fields({
       const text = (name: string) => String(data.get(name) ?? "").replace(/\r\n/g, "\n");
       return {
         title: text("title"),
-        servings: data.has("servings") ? text("servings") : base.servings,
+        servings: text("servings"),
         ingredients: text("ingredients"),
         steps: text("steps"),
         source: text("source"),
@@ -234,7 +280,7 @@ function Fields({
         tagText,
       };
     },
-    [base, tags, tagText],
+    [tags, tagText],
   );
   const keep = useCallback(() => {
     if (form.current) keepDraft(userId, recipeId, typed(form.current), base);
@@ -244,7 +290,7 @@ function Fields({
     if (inBrowser) keep();
   }, [inBrowser, keep]);
   useEffect(() => {
-    if (restarted) form.current?.querySelector<HTMLElement>("input")?.focus();
+    if (restarted) form.current?.querySelector<HTMLElement>("[name=title]")?.focus();
   }, [restarted]);
 
   const title = useFieldError(errors, "title");
@@ -284,10 +330,20 @@ function Fields({
 
     if (recipe) {
       const changed = changedFields(now, base);
-      if (Object.keys(changed).length) update(recipe.id, changed);
+      const was = wasOf(changed, { ...readFields(base), ...seen });
+      const { conflicts } = mergeRecipe(recipe, was, changed);
+      if (conflicts.length) {
+        const shown = wasOf(Object.fromEntries(conflicts.map((name) => [name, null])), readFields(fieldsOf(recipe)));
+        setSeen({ ...seen, ...shown });
+        setClashes([...new Set([...clashes, ...conflicts])]);
+        setClashed(conflictText(conflicts));
+        requestAnimationFrame(() => form.current?.querySelector<HTMLElement>("[role=alert]")?.scrollIntoView());
+        return;
+      }
+      if (Object.keys(changed).length) update(recipe.id, changed, was);
     } else {
       const newId = crypto.randomUUID();
-      create({ ...fields, isFavourite: false, id: newId, createdAt: new Date().toISOString() });
+      create({ ...fields, id: newId, createdAt: new Date().toISOString() });
       openAfterClose(`recipe:${newId}`);
     }
     dropDraft(userId, recipe?.id);
@@ -301,7 +357,39 @@ function Fields({
     !!recipe && !saved && JSON.stringify(fieldsOf(recipe)) !== JSON.stringify(base) && !draft?.changedSince;
   return (
     <form ref={form} className={styles.form} onSubmit={save} onInput={keep} noValidate>
-      {draft && (
+      {!recipe && (
+        <ImportLink
+          typed={() => {
+            const now = form.current && typed(form.current);
+            const untyped = filled?.fields ?? base;
+            return !!now && Object.keys(changedFields(now, untyped)).length > 0;
+          }}
+          onImported={(found) =>
+            onRestart({
+              fields: fieldsOf({ ...found, servings: found.servings ?? undefined }),
+              from: sourceHost(found.sourceUrl ?? ""),
+              servings: found.servings !== null,
+            })
+          }
+        />
+      )}
+      {filled && (
+        <p className={styles.draft} role="status">
+          Filled in from {filled.from}. Check it, then save.
+          {!filled.servings && " The page doesn’t say how many it serves: enter that too."}{" "}
+          <button
+            type="button"
+            className={styles.inlineLink}
+            onClick={() => {
+              dropDraft(userId);
+              onRestart();
+            }}
+          >
+            Start again
+          </button>
+        </p>
+      )}
+      {draft && !filled && (
         <p className={styles.draft} role="status">
           {draft.changedSince
             ? "Your draft from before. The recipe has changed since: check it before you save."
@@ -320,11 +408,17 @@ function Fields({
       )}
       {changedMeanwhile && (
         <p className={styles.draft} role="status">
-          The recipe has just been changed on another device. Save changes only what you&rsquo;ve changed here.
+          The recipe has just been changed on another device. Save keeps that, and adds what you&rsquo;ve changed here.
         </p>
       )}
       {failed && <Alert>Check the fields marked below.</Alert>}
-      <div className={recipe ? styles.titleRow : undefined}>
+      {clashed && (
+        <Alert>
+          {clashed} What it says now is below each. Bring in what you need, then save again: what is in the form is
+          kept.
+        </Alert>
+      )}
+      <div className={styles.titleRow}>
         <label>
           Title
           <input
@@ -337,24 +431,24 @@ function Fields({
             {...title.props}
           />
           {title.error}
+          <Theirs recipe={recipe} field="title" clashes={clashes} />
         </label>
-        {recipe && (
-          <label className={styles.serves}>
-            Serves
-            <input
-              name="servings"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={recipeLimits.servings}
-              step={1}
-              required
-              defaultValue={start.servings}
-              {...servings.props}
-            />
-            {servings.error}
-          </label>
-        )}
+        <label className={styles.serves}>
+          Serves
+          <input
+            name="servings"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={recipeLimits.servings}
+            step={1}
+            required
+            defaultValue={start.servings}
+            {...servings.props}
+          />
+          {servings.error}
+          <Theirs recipe={recipe} field="servings" clashes={clashes} />
+        </label>
       </div>
       <label>
         Ingredients
@@ -369,6 +463,7 @@ function Fields({
           {...ingredients.props}
         />
         {ingredients.error}
+        <Theirs recipe={recipe} field="ingredients" clashes={clashes} />
       </label>
       <label>
         Method
@@ -381,6 +476,7 @@ function Fields({
           {...steps.props}
         />
         {steps.error}
+        <Theirs recipe={recipe} field="steps" clashes={clashes} />
       </label>
       <TagPicker tags={tags} known={known} text={tagText} error={errors.tags} onText={setTagText} onChange={setTags} />
       <label>
@@ -398,10 +494,12 @@ function Fields({
           {...source.props}
         />
         {source.error}
+        <Theirs recipe={recipe} field="source" clashes={clashes} />
       </label>
       <label>
         Notes
         <textarea name="notes" rows={3} maxLength={recipeLimits.notes} defaultValue={start.notes} />
+        <Theirs recipe={recipe} field="notes" clashes={clashes} />
       </label>
       {/* No Cancel: the × at the top closes it without saving. */}
       <div className={ui.actions}>

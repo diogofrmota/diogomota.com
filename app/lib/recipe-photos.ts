@@ -5,6 +5,7 @@ import path from "node:path";
 import sharp from "sharp";
 import { recipePhotoDir as photoDir } from "../scripts/media-cleanup.mjs";
 import { HttpError } from "./http";
+import { heicPhoto } from "./recipe-types";
 import { isUuid } from "./schemas";
 import { maxImagePixels } from "./upload-body";
 
@@ -37,7 +38,7 @@ const unreadable = "That file isn't a photo that can be read. Try a JPEG, PNG or
 
 /** Makes the two copies of a photo that are kept. Throws a 400 HttpError for anything that isn't one sharp reads. */
 export async function processPhoto(input: Buffer): Promise<ProcessedPhoto> {
-  let size: { width?: number; height?: number };
+  let size: { width?: number; height?: number; format?: string };
   try {
     size = await sharp(input).metadata();
   } catch {
@@ -59,7 +60,8 @@ export async function processPhoto(input: Buffer): Promise<ProcessedPhoto> {
     ]);
     return { large: large.data, thumb: small, width: large.info.width, height: large.info.height };
   } catch {
-    throw new HttpError(unreadable);
+    // sharp knows what an iPhone's is, but not how to open it.
+    throw new HttpError(size.format === "heif" ? heicPhoto : unreadable);
   }
 }
 

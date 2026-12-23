@@ -20,7 +20,6 @@ export type Recipe = {
   sourceUrl: string | null;
   /** As typed, without duplicates (in any case). */
   tags: string[];
-  isFavourite: boolean;
   /** The first is the cover. */
   photos: RecipePhoto[];
   createdAt: string;
@@ -30,12 +29,9 @@ export type Recipe = {
 /** What a recipe's form sets, and what a change to a recipe may change. */
 export type RecipeFields = Pick<
   Recipe,
-  "title" | "servings" | "ingredients" | "steps" | "notes" | "sourceUrl" | "tags" | "isFavourite"
+  "title" | "servings" | "ingredients" | "steps" | "notes" | "sourceUrl" | "tags"
 >;
 export type RecipeChange = Partial<RecipeFields>;
-
-/** A line of the shopping list; `recipeId` is the recipe it was taken from, if any. */
-export type ShoppingItem = { id: string; text: string; recipeId: string | null; isChecked: boolean };
 
 // The limits the API checks (lib/schemas.ts) and the forms say.
 export const recipeLimits = {
@@ -50,17 +46,27 @@ export const recipeLimits = {
   tags: 20,
   tag: 30,
   photos: 10,
-  shoppingText: 300,
-  shoppingItems: 500,
+  /** In a whole group, its bin counted: both are kept on the server's own disk. */
+  groupRecipes: 2000,
+  groupPhotos: 1000,
 } as const;
+
+/** How long a deleted recipe stays in the bin. */
+export const binDays = 30;
+/** A recipe in the bin, as its list shows it. */
+export type BinnedRecipe = { id: string; title: string; photos: number; deletedAt: string };
+
+/** What an import from a link found: a recipe's fields, but for how many it serves when the page doesn't say. */
+export type ImportedRecipe = Omit<RecipeFields, "servings"> & { servings: number | null };
 
 /** The largest photo file accepted, before lib/recipe-photos.ts makes it smaller: as a profile picture's. nginx lets 21 MB through. */
 export const photoMaxBytes = 20 * 1024 * 1024;
 /** The answer to a larger one: from proxy.ts, before it is read, or from its route once read (chunked, without a length). */
 export const photoTooBig = `That photo is over ${photoMaxBytes / 1024 / 1024} MB. Try a smaller one.`;
 
-/** The servings a new recipe starts with. */
-export const defaultServings = 4;
+/** An iPhone's photo that can't be read here: what to do about it. */
+export const heicPhoto =
+  "This is an iPhone photo (HEIC), which can't be opened here. Add it from the iPhone itself, or save it as a JPEG first.";
 
 // --- Reading what was typed --------------------------------------------------
 

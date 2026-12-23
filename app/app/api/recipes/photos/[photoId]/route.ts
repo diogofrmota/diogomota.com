@@ -23,6 +23,6 @@ export const GET = apiRoute({ label: "Loading a recipe photo" }, async ({ user, 
 });
 
 // DELETE: takes the photo off its recipe, and deletes its files; answers with the recipe.
-export const DELETE = apiRoute({ label: "Deleting a recipe photo", limit: recipesRequestLimit }, ({ user, params }) =>
-  removePhoto(user.id, params.photoId),
+export const DELETE = apiRoute({ label: "Deleting a recipe photo", limit: recipesRequestLimit }, ({ who, params }) =>
+  removePhoto(who, params.photoId),
 );

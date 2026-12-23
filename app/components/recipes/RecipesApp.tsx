@@ -7,16 +7,20 @@ import { OpenAfterCloseProvider, useOpenQueuedPanel } from "@/components/common/
 import { QueryProvider } from "@/components/common/QueryProvider";
 import { UndoToast } from "@/components/common/Undo";
 import { useAppView } from "@/hooks/useAppView";
-import { GroupSettingsLink, sharedNav } from "@/components/shared/SharedNav";
+import { plannerVersion, useDeviceRenewal } from "@/components/planner/PlannerData";
+import { PlannerLinks, PlannerTitle, plannerNav } from "@/components/planner/PlannerNav";
 import type { AppViewState } from "@/lib/app-views";
+import type { GroupSummary } from "@/lib/group-types";
 import type { Theme } from "@/lib/themes";
-import { photoUndoId, RecipeDialog } from "./RecipeDialog";
+import { RecipeBin } from "./RecipeBin";
+import { photoUndoId, RecipeDialog, tasksUndoId } from "./RecipeDialog";
 import { RecipeForm } from "./RecipeForm";
 import { RecipeList } from "./RecipeList";
 import { RecipesProvider, setupRecipes, useRecipes } from "./recipes-data";
 
 // The panels, in the URL (hooks/useAppView.ts): a recipe's page
-// (recipe:<id>), its form over it (edit:<id>), and a new recipe's form (new).
+// (recipe:<id>), its form over it (edit:<id>), sending its ingredients to a task
+// list (shop:<id>, by the recipe's page), a new recipe's form (new) and the bin (bin).
 // A new recipe's page opens once its form has closed (useOpenAfterClose).
 
 function Panels({ userId }: { userId: string }) {
@@ -26,14 +30,16 @@ function Panels({ userId }: { userId: string }) {
   const recipe = panels.find((panel) => panel.startsWith("recipe:"))?.slice(7);
   const top = panels.at(-1);
   const edit = top?.startsWith("edit:") ? top.slice(5) : null;
-  // A photo's Undo is in its recipe's page while that is open (behind the modal, the page's can't be reached).
-  const photoUndoInPage = !!recipe && !!undo.pending?.id?.startsWith(photoUndoId(""));
+  // These have their Undo in the recipe's page while that is open (behind the modal, the page's can't be reached).
+  const undoInPage =
+    !!recipe && [photoUndoId(""), tasksUndoId("")].some((start) => undo.pending?.id?.startsWith(start));
   return (
     <>
-      {recipe && <RecipeDialog key={`recipe:${recipe}`} id={recipe} />}
+      {recipe && <RecipeDialog key={`recipe:${recipe}`} id={recipe} userId={userId} />}
+      {top === "bin" && <RecipeBin />}
       {top === "new" && <RecipeForm key="new" userId={userId} />}
       {edit && <RecipeForm key={`edit:${edit}`} id={edit} userId={userId} />}
-      {!photoUndoInPage && <UndoToast undo={undo} />}
+      {!undoInPage && <UndoToast undo={undo} />}
     </>
   );
 }
@@ -44,20 +50,34 @@ export function RecipesApp({
   user,
   theme,
   initial,
+  groupId,
+  groups,
+  unseen,
   tasksDue,
   version,
 }: {
   user: { id: string; username: string; name: string | null; avatarUrl: string | null };
   theme: Theme;
   initial: AppViewState;
+  /** The group whose recipes these are, all of the user's, and how many of the others' changes they haven't seen. */
+  groupId: string;
+  groups: readonly GroupSummary[];
+  unseen: number;
   /** For the Tasks tab, as the page was rendered (lib/badges.ts). */
   tasksDue: number;
   version: string;
 }) {
   const tabs = useMemo(() => [{ id: "recipes", label: "Recipes", icon: <BookIcon />, view: <RecipeList /> }], []);
-  const setup = useCallback((client: QueryClient) => setupRecipes(client, user.id), [user.id]);
+  const setup = useCallback((client: QueryClient) => setupRecipes(client, user.id, groupId), [user.id, groupId]);
+  useDeviceRenewal();
   return (
-    <QueryProvider app="recipes" userId={user.id} version={version} setup={setup} theme={theme}>
+    <QueryProvider
+      app="recipes"
+      userId={user.id}
+      version={plannerVersion(version, groupId)}
+      setup={setup}
+      theme={theme}
+    >
       <RecipesProvider>
         <OpenAfterCloseProvider>
           <AppShell
@@ -68,9 +88,9 @@ export function RecipesApp({
             userName={user.name}
             avatarUrl={user.avatarUrl}
             theme={theme}
-            title="Planner"
-            beside={<GroupSettingsLink />}
-            siblings={sharedNav("recipes", tasksDue)}
+            title={<PlannerTitle groups={groups} groupId={groupId} userId={user.id} />}
+            beside={<PlannerLinks unseen={unseen} />}
+            siblings={plannerNav("recipes", tasksDue)}
             tabs={tabs}
           >
             <Panels userId={user.id} />

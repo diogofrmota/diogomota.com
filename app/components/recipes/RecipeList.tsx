@@ -1,7 +1,7 @@
 "use client";
 import Image from "next/image";
 import { useState } from "react";
-import { BookIcon, ChevronDownIcon, PlusIcon, SearchIcon } from "@/components/common/icons";
+import { BookIcon, ChevronDownIcon, PlusIcon, SearchIcon, TrashIcon } from "@/components/common/icons";
 import { stagger, useSettled } from "@/components/common/motion";
 import { Alert, Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
@@ -98,7 +98,7 @@ function Welcome() {
 
 /**
  * Recipes, the app's one page: a search (title, tags, ingredients and notes),
- * a sort, the tags as chips to pick one, and the recipes' cards. A recipe
+ * a sort, the tags as chips to pick one, the recipes' cards, and the bin. A recipe
  * opens its page (recipe:<id>); New recipe its form.
  */
 export function RecipeList() {
@@ -200,6 +200,12 @@ export function RecipeList() {
             </p>
           )}
         </>
+      )}
+      {shown && (
+        <Button variant="quiet" className={styles.openBin} onClick={() => openPanel("bin")}>
+          <TrashIcon />
+          Bin
+        </Button>
       )}
     </div>
   );

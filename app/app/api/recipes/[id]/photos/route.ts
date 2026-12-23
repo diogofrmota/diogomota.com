@@ -1,4 +1,5 @@
 import { getSession } from "@/auth";
+import { groupHeader } from "@/lib/api-request";
 import { fromThisSite, HttpError } from "@/lib/http";
 import { recipePhotoUploadLimit } from "@/lib/rate-limit";
 import { processPhoto } from "@/lib/recipe-photos";
@@ -24,7 +25,8 @@ export async function POST(request: Request, { params }: RouteContext<"/api/reci
 
   try {
     const { id } = await params;
-    await checkPhotoRoom(session.user.id, id);
+    const who = { id: session.user.id, group: request.headers.get(groupHeader) };
+    await checkPhotoRoom(who, id);
     let photo: FormDataEntryValue | null;
     try {
       // The form around the file adds a little to its size. Counted as it is
@@ -37,7 +39,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/reci
     if (!(photo instanceof File) || photo.size === 0) return fail("Choose a photo.", 400);
     if (photo.size > photoMaxBytes) return fail(photoTooBig, 413);
     const processed = await processPhoto(Buffer.from(await photo.arrayBuffer()));
-    return Response.json({ data: await addPhoto(session.user.id, id, processed) }, { status: 201, headers });
+    return Response.json({ data: await addPhoto(who, id, processed) }, { status: 201, headers });
   } catch (error) {
     if (error instanceof HttpError) return fail(error.message, error.status);
     console.error("Recipe photo upload failed", error);

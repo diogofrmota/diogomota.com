@@ -1,13 +1,24 @@
 "use client";
 import Image from "next/image";
+import Link from "next/link";
 import { useId, useRef, useState } from "react";
-import { ExternalIcon, MinusIcon, PencilIcon, PhotoIcon, PlusIcon, TrashIcon } from "@/components/common/icons";
+import {
+  ExternalIcon,
+  MinusIcon,
+  PencilIcon,
+  PhotoIcon,
+  PlusIcon,
+  TasksIcon,
+  TrashIcon,
+} from "@/components/common/icons";
 import { InlineSpinner, Spinner } from "@/components/common/Spinner";
 import { Alert, Button, SrOnly } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { useAppView } from "@/hooks/useAppView";
 import { useWakeLock } from "@/hooks/useWakeLock";
 import {
+  binDays,
+  countOf,
   isHeading,
   photoSrc,
   recipeLimits,
@@ -16,17 +27,40 @@ import {
   sourceHost,
   type Recipe,
 } from "@/lib/recipe-types";
+import { AddToTasks, type SentToTasks } from "./AddToTasks";
 import { useRecipes } from "./recipes-data";
 import { Sheet } from "./Sheet";
+import { useCooking } from "./useCooking";
 import styles from "./Recipes.module.css";
 
 /** What a photo waiting for its Undo is called, among the ids hidden meanwhile (RecipesApp keeps its message in here). */
 export const photoUndoId = (photoId: string) => `photo:${photoId}`;
+/** The same for the ingredients just sent to a task list. */
+export const tasksUndoId = (recipeId: string) => `tasks:${recipeId}`;
+
+/** The cover, across the top: low enough on a phone that the ingredients are in sight under it. */
+function Cover({ recipe }: { recipe: Recipe }) {
+  const { hidden } = useRecipes();
+  const cover = recipe.photos.find((photo) => !hidden.has(photoUndoId(photo.id)));
+  if (!cover) return null;
+  return (
+    <a href={photoSrc(cover)} target="_blank" rel="noopener noreferrer" className={styles.topCover}>
+      <Image
+        src={photoSrc(cover)}
+        alt={`Photo of ${recipe.title}`}
+        fill
+        sizes="(min-width: 48rem) 56rem, 100vw"
+        unoptimized
+        loading="eager"
+      />
+      <SrOnly> (full size, opens in a new tab)</SrOnly>
+    </a>
+  );
+}
 
 /**
- * A recipe's photos: the one picked, large (the cover to start with), with
- * Make cover and Remove over it, and all of them as thumbnails under it to pick
- * one, then Add photo. Without any, a place to drop or choose one. Photos need
+ * A recipe's photos, after everything that is cooked from: thumbnails, then Add a
+ * photo. One picked shows large, with Make cover and Remove under it. Photos need
  * the connection, and the recipe saved on the server first. A photo removed
  * waits for its Undo, which is here (the dialog is modal: the page's Undo
  * message behind it can't be reached until it closes).
@@ -40,13 +74,15 @@ function Photos({ recipe }: { recipe: Recipe }) {
   const [error, setError] = useState("");
   const [dragging, setDragging] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const picked = photos.find((photo) => photo.id === pickedId) ?? photos[0];
+  const heading = useId();
+  const picked = photos.find((photo) => photo.id === pickedId);
   const saved = isSaved(recipe.id);
   const room = recipeLimits.photos - photos.length - uploading;
 
   async function upload(files: File[]) {
     setError("");
     if (!saved) return;
+    // Some systems give no type for an iPhone's photo (HEIC): tried, and said why if it can't be opened.
     const chosen = files.filter((file) => !file.type || file.type.startsWith("image/"));
     const images = chosen.slice(0, Math.max(0, room));
     if (!images.length) {
@@ -107,7 +143,7 @@ function Photos({ recipe }: { recipe: Recipe }) {
   );
   const failed = error && <Alert onDismiss={() => setError("")}>{error}</Alert>;
   const removed = removing && (
-    <div role="status" className={styles.photoRemoved}>
+    <div role="status" className={styles.photoRemoved} {...undo.hold}>
       Photo removed.
       <Button variant="quiet" onClick={undo.undo}>
         Undo
@@ -117,7 +153,8 @@ function Photos({ recipe }: { recipe: Recipe }) {
 
   if (!photos.length && !uploading)
     return (
-      <div className={styles.photos}>
+      <section className={styles.photos} aria-labelledby={heading}>
+        <h3 id={heading}>Photos</h3>
         {choose}
         <button
           type="button"
@@ -134,50 +171,18 @@ function Photos({ recipe }: { recipe: Recipe }) {
         {removed}
         {notSaved}
         {failed}
-      </div>
+      </section>
     );
 
   return (
-    <div className={styles.photos} data-dragging={dragging || undefined} {...dropHandlers}>
+    <section
+      className={styles.photos}
+      aria-labelledby={heading}
+      data-dragging={dragging || undefined}
+      {...dropHandlers}
+    >
+      <h3 id={heading}>Photos</h3>
       {choose}
-      {picked ? (
-        <figure className={styles.photo}>
-          <a href={photoSrc(picked)} target="_blank" rel="noopener noreferrer" className={styles.photoLink}>
-            <Image
-              src={photoSrc(picked)}
-              alt={`Photo of ${recipe.title}`}
-              fill
-              sizes="(min-width: 48rem) 56rem, 100vw"
-              unoptimized
-              loading="eager"
-            />
-            <SrOnly> (full size, opens in a new tab)</SrOnly>
-          </a>
-          <figcaption className={styles.photoActions}>
-            {picked !== photos[0] && (
-              <button type="button" onClick={() => makeCover(picked.id).catch((err: Error) => setError(err.message))}>
-                Make cover
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setPickedId(null);
-                undo.schedule({
-                  label: "Removed a photo",
-                  id: photoUndoId(picked.id),
-                  commit: () => removePhoto(picked.id),
-                });
-              }}
-            >
-              <TrashIcon />
-              Remove photo
-            </button>
-          </figcaption>
-        </figure>
-      ) : (
-        <div className={`${styles.photo} ${styles.skeleton}`} />
-      )}
       <ul className={styles.thumbs} aria-label="Photos" data-scrolls-sideways>
         {photos.map((photo, i) => (
           <li key={photo.id}>
@@ -185,7 +190,7 @@ function Photos({ recipe }: { recipe: Recipe }) {
               type="button"
               aria-pressed={photo === picked}
               aria-label={`Photo ${i + 1}${i === 0 ? " (cover)" : ""}`}
-              onClick={() => setPickedId(photo.id)}
+              onClick={() => setPickedId(photo === picked ? null : photo.id)}
             >
               <Image src={photoSrc(photo, "thumb")} alt="" fill sizes="5rem" unoptimized loading="eager" />
             </button>
@@ -213,10 +218,46 @@ function Photos({ recipe }: { recipe: Recipe }) {
           </li>
         )}
       </ul>
+      {picked && (
+        <figure className={styles.picked}>
+          <a href={photoSrc(picked)} target="_blank" rel="noopener noreferrer" className={styles.photo}>
+            <Image
+              src={photoSrc(picked)}
+              alt={`Photo ${photos.indexOf(picked) + 1} of ${recipe.title}`}
+              fill
+              sizes="(min-width: 48rem) 56rem, 100vw"
+              unoptimized
+              loading="eager"
+            />
+            <SrOnly> (full size, opens in a new tab)</SrOnly>
+          </a>
+          <figcaption className={ui.actions}>
+            {picked !== photos[0] && (
+              <Button onClick={() => makeCover(picked.id).catch((err: Error) => setError(err.message))}>
+                Make cover
+              </Button>
+            )}
+            <Button
+              variant="remove"
+              onClick={() => {
+                setPickedId(null);
+                undo.schedule({
+                  label: "Removed a photo",
+                  id: photoUndoId(picked.id),
+                  commit: () => removePhoto(picked.id),
+                });
+              }}
+            >
+              <TrashIcon />
+              Remove photo
+            </Button>
+          </figcaption>
+        </figure>
+      )}
       {removed}
       {notSaved}
       {failed}
-    </div>
+    </section>
   );
 }
 
@@ -247,10 +288,23 @@ function Servings({ value, written, onChange }: { value: number; written: number
   );
 }
 
-/** The ingredients, scaled to the servings chosen; headings ("For the sauce:") as headings. */
-function Ingredients({ recipe }: { recipe: Recipe }) {
-  const [chosen, setChosen] = useState<number | null>(null);
-  const servings = chosen ?? recipe.servings;
+/**
+ * The ingredients, scaled to the servings chosen, each to tick off as it goes in;
+ * headings ("For the sauce:") as headings. Both are kept on this device (useCooking).
+ * Then Add to a task list, and what came of it.
+ */
+function Ingredients({
+  recipe,
+  cooking,
+  sent,
+}: {
+  recipe: Recipe;
+  cooking: ReturnType<typeof useCooking>;
+  sent: SentToTasks | null;
+}) {
+  const { undo } = useRecipes();
+  const { openPanel } = useAppView();
+  const { servings, setServings } = cooking;
   const factor = servingsFactor(recipe, servings);
   const lines = recipe.ingredients.map((line) => ({
     heading: isHeading(line),
@@ -262,7 +316,7 @@ function Ingredients({ recipe }: { recipe: Recipe }) {
     <section className={styles.ingredients} aria-labelledby={heading}>
       <div className={styles.sectionHeader}>
         <h3 id={heading}>Ingredients</h3>
-        <Servings value={servings} written={recipe.servings} onChange={setChosen} />
+        <Servings value={servings} written={recipe.servings} onChange={setServings} />
       </div>
       {!lines.length ? (
         <p className={ui.muted}>No ingredients yet. Edit the recipe to add them.</p>
@@ -274,57 +328,135 @@ function Ingredients({ recipe }: { recipe: Recipe }) {
                 {text.slice(0, -1)}
               </li>
             ) : (
-              <li key={i}>{text}</li>
+              <li key={i}>
+                <label className={styles.tickLine}>
+                  <input
+                    type="checkbox"
+                    checked={cooking.isDone(i)}
+                    onChange={(e) => cooking.tick(i, e.target.checked)}
+                  />
+                  <span>{text}</span>
+                </label>
+              </li>
             ),
           )}
         </ul>
+      )}
+      {lines.some((line) => !line.heading) && (
+        <div className={ui.actions}>
+          <Button onClick={() => openPanel(`shop:${recipe.id}`)}>
+            <TasksIcon />
+            Add to a task list
+          </Button>
+          {cooking.anyDone && (
+            <Button variant="quiet" onClick={cooking.untickAll}>
+              Untick all
+            </Button>
+          )}
+        </div>
+      )}
+      {sent && (
+        <div role="status" className={styles.sent} {...undo.hold}>
+          <span>
+            Added {countOf(sent.ids.length, "ingredient")} to{" "}
+            <Link href="/tasks" className={styles.inlineLink}>
+              {sent.list.name}
+            </Link>
+            .
+          </span>
+          {undo.pending?.id === tasksUndoId(recipe.id) && (
+            <Button variant="quiet" onClick={undo.undo}>
+              Undo
+            </Button>
+          )}
+        </div>
       )}
     </section>
   );
 }
 
 /**
- * A recipe's page (panel recipe:<id>): its photos, title, where it's from, its
- * tags and Edit; the ingredients (scaled to the servings chosen) beside the
- * method; notes; and Delete recipe, which closes it with Undo.
+ * A recipe's page (panel recipe:<id>): its cover, title, where it's from and Edit;
+ * the ingredients (scaled to the servings chosen) beside the method; notes, tags
+ * and photos; and Delete recipe, which closes it with Undo.
  */
-export function RecipeDialog({ id }: { id: string }) {
-  const { find, recipes, loadError, error, remove, undo, hidden } = useRecipes();
-  const { closePanel, openPanel } = useAppView();
+export function RecipeDialog({ id, userId }: { id: string; userId: string }) {
+  const { find, recipes, loadError, error, hidden } = useRecipes();
+  const { closePanel } = useAppView();
   // Read while cooking, with nobody touching the screen.
   useWakeLock();
   const recipe = hidden.has(id) ? undefined : find(id);
-
-  if (!recipe)
-    return (
-      <Sheet title={recipes || loadError ? "Recipe not found" : "Recipe"} onClose={closePanel}>
-        {recipes || loadError ? (
-          // A new one the server refused: why, here too (the page's message is behind this).
-          <p className={ui.muted}>{loadError || error || "It may have been deleted, on this device or another."}</p>
-        ) : (
-          <Spinner label="Loading the recipe…" />
-        )}
-      </Sheet>
-    );
-
-  const steps = recipe.steps;
+  if (recipe) return <RecipePage recipe={recipe} userId={userId} />;
   return (
-    <Sheet title={recipe.title} onClose={closePanel} wide>
-      <Photos recipe={recipe} />
-      <div className={styles.recipeTop}>
-        <p className={styles.recipeMeta}>
-          <span>Serves {recipe.servings}</span>
-          {recipe.sourceUrl && (
-            <span>
-              From{" "}
-              <a href={recipe.sourceUrl} target="_blank" rel="noopener noreferrer" className={styles.source}>
-                {sourceHost(recipe.sourceUrl)}
-                <ExternalIcon />
-                <SrOnly> (opens in a new tab)</SrOnly>
-              </a>
-            </span>
-          )}
+    <Sheet title={recipes || loadError ? "Recipe not found" : "Recipe"} onClose={closePanel}>
+      {recipes || loadError ? (
+        // A new one the server refused: why, here too (the page's message is behind this).
+        <p className={ui.muted}>
+          {loadError || error || "It may have been deleted, on this device or another. The bin has it for a while."}
         </p>
+      ) : (
+        <Spinner label="Loading the recipe…" />
+      )}
+    </Sheet>
+  );
+}
+
+function RecipePage({ recipe, userId }: { recipe: Recipe; userId: string }) {
+  const { remove, undo, error, dismissError, removeTasks } = useRecipes();
+  const { panels, closePanel, openPanel } = useAppView();
+  const cooking = useCooking(userId, recipe);
+  const [sent, setSent] = useState<SentToTasks | null>(null);
+  const { id, steps } = recipe;
+  return (
+    <>
+      <Sheet title={recipe.title} onClose={closePanel} wide>
+        {/* Why a change was refused: the page's message is behind this. */}
+        {error && (
+          <Alert className={styles.pageError} onDismiss={dismissError}>
+            {error}
+          </Alert>
+        )}
+        <Cover recipe={recipe} />
+        <div className={styles.recipeTop}>
+          <p className={styles.recipeMeta}>
+            <span>Serves {recipe.servings}</span>
+            {recipe.sourceUrl && (
+              <span>
+                From{" "}
+                <a href={recipe.sourceUrl} target="_blank" rel="noopener noreferrer" className={styles.source}>
+                  {sourceHost(recipe.sourceUrl)}
+                  <ExternalIcon />
+                  <SrOnly> (opens in a new tab)</SrOnly>
+                </a>
+              </span>
+            )}
+          </p>
+          <Button onClick={() => openPanel(`edit:${id}`)}>
+            <PencilIcon />
+            Edit
+          </Button>
+        </div>
+        <div className={styles.columns}>
+          <Ingredients recipe={recipe} cooking={cooking} sent={sent} />
+          <section className={styles.method} aria-labelledby={`${id}-method`}>
+            <h3 id={`${id}-method`}>Method</h3>
+            {steps.length ? (
+              <ol className={styles.steps}>
+                {steps.map((step, i) => (
+                  <li key={i}>{step}</li>
+                ))}
+              </ol>
+            ) : (
+              <p className={ui.muted}>No steps yet. Edit the recipe to add them.</p>
+            )}
+          </section>
+        </div>
+        {recipe.notes && (
+          <section className={styles.notes} aria-labelledby={`${id}-notes`}>
+            <h3 id={`${id}-notes`}>Notes</h3>
+            <p>{recipe.notes}</p>
+          </section>
+        )}
         {recipe.tags.length > 0 && (
           <ul className={styles.tags} aria-label="Tags">
             {recipe.tags.map((tag) => (
@@ -332,47 +464,40 @@ export function RecipeDialog({ id }: { id: string }) {
             ))}
           </ul>
         )}
-        <div className={ui.actions}>
-          <Button onClick={() => openPanel(`edit:${recipe.id}`)}>
-            <PencilIcon />
-            Edit
+        <Photos recipe={recipe} />
+        <div className={styles.deleteRow}>
+          <Button
+            variant="remove"
+            onClick={() => {
+              closePanel();
+              undo.schedule({ label: `Deleted “${recipe.title}”`, id, commit: () => remove(id) });
+            }}
+          >
+            <TrashIcon />
+            Delete recipe
           </Button>
+          <p className={ui.muted}>It stays in the bin for {binDays} days.</p>
         </div>
-      </div>
-      <div className={styles.columns}>
-        {/* Edited to serve another number, its scaling starts again. */}
-        <Ingredients key={recipe.servings} recipe={recipe} />
-        <section className={styles.method} aria-labelledby={`${id}-method`}>
-          <h3 id={`${id}-method`}>Method</h3>
-          {steps.length ? (
-            <ol className={styles.steps}>
-              {steps.map((step, i) => (
-                <li key={i}>{step}</li>
-              ))}
-            </ol>
-          ) : (
-            <p className={ui.muted}>No steps yet. Edit the recipe to add them.</p>
-          )}
-        </section>
-      </div>
-      {recipe.notes && (
-        <section className={styles.notes} aria-labelledby={`${id}-notes`}>
-          <h3 id={`${id}-notes`}>Notes</h3>
-          <p>{recipe.notes}</p>
-        </section>
-      )}
-      <div className={styles.deleteRow}>
-        <Button
-          variant="remove"
-          onClick={() => {
-            closePanel();
-            undo.schedule({ label: `Deleted “${recipe.title}”`, id: recipe.id, commit: () => remove(recipe.id) });
+      </Sheet>
+      {panels.at(-1) === `shop:${id}` && (
+        <AddToTasks
+          recipe={recipe}
+          cooking={cooking}
+          onSent={(next) => {
+            setSent(next);
+            // Sent already: its Undo takes them off again.
+            undo.schedule({
+              label: `Added ${countOf(next.ids.length, "ingredient")} to ${next.list.name}`,
+              id: tasksUndoId(id),
+              commit: () => {},
+              onUndo: () => {
+                removeTasks(next.list, next.ids);
+                setSent(null);
+              },
+            });
           }}
-        >
-          <TrashIcon />
-          Delete recipe
-        </Button>
-      </div>
-    </Sheet>
+        />
+      )}
+    </>
   );
 }
