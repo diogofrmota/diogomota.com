@@ -1,0 +1,197 @@
+.mini {
+  display: grid;
+  gap: var(--space-2);
+}
+.miniHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.miniHead h3 {
+  flex: 1;
+  margin: 0;
+  padding-left: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+.mini .miniHead button {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  min-height: 0;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+}
+.miniHead svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.miniGrid {
+  display: grid;
+  row-gap: 2px;
+}
+.miniRow {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.miniWeekday {
+  padding-bottom: 2px;
+  color: var(--muted);
+  font-size: var(--text-2xs);
+  text-align: center;
+}
+/* A day: its number, today's on a disc in the accent, and under it a dot of
+   each calendar with events that day. The days showing are on a band. */
+.mini .miniDay {
+  display: grid;
+  width: 100%;
+  justify-items: center;
+  align-content: center;
+  gap: 1px;
+  min-height: 0;
+  height: 2.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.miniDay > :first-child {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+}
+.mini .miniDay[data-outside] {
+  color: var(--muted);
+}
+.mini .miniDay[data-shown] {
+  background: var(--accent-soft);
+}
+.miniDay[data-today] > :first-child {
+  background: var(--accent);
+  color: var(--surface);
+  font-weight: var(--weight-bold);
+}
+.miniDots {
+  display: flex;
+  gap: 2px;
+  height: 4px;
+}
+.miniDots i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+}
+@media (hover: hover) {
+  .mini .miniDay:hover {
+    background: none;
+  }
+  .mini .miniDay[data-shown]:hover {
+    background: var(--accent-soft);
+  }
+  .mini .miniDay:hover > :first-child {
+    background: var(--hover);
+  }
+  .mini .miniDay[data-today]:hover > :first-child {
+    background: var(--accent);
+  }
+  .mini .miniHead button:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+}
+/* The calendars: each its box in its color, its name, a tap on either hides or shows it. */
+.layers {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.layers legend {
+  margin-bottom: var(--space-2);
+  padding: 0 0 0 var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+.layer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.25rem;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.layer input {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  accent-color: var(--layer-color);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .layer:hover {
+    background: var(--hover);
+  }
+}
+.layersHeading {
+  margin: var(--space-3) 0 var(--space-1);
+  padding-left: var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+.followLink {
+  display: flex;
+  align-items: center;
+  min-height: 2.25rem;
+  margin-top: var(--space-2);
+  padding: 0 var(--space-2);
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+.sideSheet {
+  display: grid;
+  gap: var(--space-6);
+  margin-top: var(--space-4);
+}
+.sideSheet .miniDay,
+.sideSheet .miniHead button,
+.sideSheet .layer,
+.sideSheet .followLink {
+  min-height: 44px;
+}
+.sideSheet .mini .miniDay {
+  height: 2.75rem;
+}
+.sideSheet .mini .miniHead button {
+  width: 44px;
+  height: 44px;
+}
+.sideSheet .followLink {
+  border: 0;
+  background: none;
+}
+/* Events in calendars hidden on this device, said where they would be. */
+.hiddenNote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-2) 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}

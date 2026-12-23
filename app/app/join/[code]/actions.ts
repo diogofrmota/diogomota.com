@@ -6,9 +6,9 @@ import { getSession } from "@/auth";
 import type { FormState } from "@/lib/form-state";
 import { HttpError } from "@/lib/http";
 import { homeWithNext } from "@/lib/next-path";
-import { spaceJoinLimit } from "@/lib/rate-limit";
+import { groupJoinLimit } from "@/lib/rate-limit";
 import { joinInput } from "@/lib/schemas";
-import { joinSpace } from "@/lib/spaces";
+import { joinGroup } from "@/lib/groups";
 
 /**
  * Joins the group of an invite link's code, then opens Planner, on Calendar
@@ -16,13 +16,13 @@ import { joinSpace } from "@/lib/spaces";
  * Back doesn't land on it.
  */
 export async function joinWithLink(_previous: FormState, formData: FormData): Promise<FormState> {
-  const parsed = joinInput.safeParse({ code: formData.get("code") });
+  const parsed = joinInput.safeParse({ code: formData.get("code"), bring: formData.get("bring") === "on" });
   if (!parsed.success) return { error: "This invite link isn't right. Ask for a new one." };
   const session = await getSession();
   if (!session) redirect(homeWithNext(`/join/${parsed.data.code}`));
-  if (!spaceJoinLimit(session.user.id)) return { error: "Too many attempts. Try again in 15 minutes." };
+  if (!groupJoinLimit(session.user.id)) return { error: "Too many attempts. Try again in 15 minutes." };
   try {
-    await joinSpace(session.user.id, parsed.data.code);
+    await joinGroup(session.user.id, parsed.data.code, { bring: parsed.data.bring });
   } catch (error) {
     if (error instanceof HttpError) return { error: error.message };
     throw error;

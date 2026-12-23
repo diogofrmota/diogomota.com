@@ -3,7 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, newUser, signUp, test } from "./fixtures";
 import { withDatabase } from "./db";
 import { datePlus, localParts } from "../lib/calendar";
-import type { Space } from "../lib/space-types";
+import type { Group } from "../lib/group-types";
 import type { Task, TaskList } from "../lib/task-types";
 
 const base = "/api/planner/tasks";
@@ -11,9 +11,8 @@ const contextOptions = () => ({ extraHTTPHeaders: { "X-Forwarded-For": `10.${[..
 
 async function setup(page: Page) {
   await signUp(page, newUser(), "/signup?next=/calendar");
-  await page.getByRole("button", { name: "Create a group" }).click();
   await expect(page.getByRole("heading", { name: "Calendar", exact: true })).toBeVisible();
-  return (await (await page.request.get("/api/planner/spaces")).json()).data as Space;
+  return (await (await page.request.get("/api/planner/spaces")).json()).data as Group;
 }
 /** Tasks (/tasks), its own app in Planner since docs/decisions/0023. */
 async function openTasks(page: Page) {
@@ -30,8 +29,9 @@ async function createFirstList(page: Page, name: string) {
 function saved(page: Page, path: RegExp, method = "POST") {
   return page.waitForResponse((r) => r.request().method() === method && path.test(new URL(r.url()).pathname) && r.ok());
 }
+// From the last to the first, as each new one goes on top: they end up in the order given.
 async function addTasks(page: Page, ...titles: string[]) {
-  for (const title of titles) {
+  for (const title of titles.toReversed()) {
     const created = saved(page, /\/lists\/[^/]+\/tasks$/);
     await page.getByLabel("Write a task").fill(title);
     await page.getByLabel("Write a task").press("Enter");
@@ -133,25 +133,33 @@ test("lists: empty state, create, rename, reorder with the keyboard and delete, 
   await moved;
   await expect.poll(names).toEqual(["Groceries", "House", "Trip planning"]);
 
-  // Deleting a list: its row says so, with Undo, for a few seconds (no "are you sure?").
+  // Deleting a list: gone at once, on the server too, and its row says so, with Undo (no "are you sure?").
+  let deleted = saved(page, /\/lists\/[^/]+$/, "DELETE");
   await dialog.getByRole("button", { name: "Delete House" }).click();
   const deletedRow = dialog.getByRole("status").filter({ hasText: "Deleted “House”" });
   await expect(deletedRow).toBeVisible();
-  await deletedRow.getByRole("button", { name: "Undo" }).click();
+  await deleted;
+  // Its bin took the focus with it: the next Tab goes to Undo, and Ctrl+Z does it too.
+  await page.keyboard.press("Tab");
+  await expect(deletedRow.getByRole("button", { name: "Undo" })).toBeFocused();
+  const restored = saved(page, /\/lists\/[^/]+\/restore$/);
+  await page.keyboard.press("Control+z");
+  await restored;
   await expect(dialog.getByLabel("Name of list House")).toBeVisible();
-  const deleted = saved(page, /\/lists\/[^/]+$/, "DELETE");
+  await expect.poll(names).toEqual(["Groceries", "House", "Trip planning"]);
+  deleted = saved(page, /\/lists\/[^/]+$/, "DELETE");
   await dialog.getByRole("button", { name: "Delete House" }).click();
   await expect(dialog.getByRole("status").filter({ hasText: "Deleted “House”" })).toBeVisible();
   await deleted;
   await dialog.getByRole("button", { name: "Done", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(chips(page).getByRole("button")).toHaveText(["Groceries", "Trip planning", "New list"]);
+  await expect(chips(page).getByRole("button")).toHaveText(["All lists", "Groceries", "Trip planning", "New list"]);
 
   // The open list is remembered on this device.
   await chips(page).getByRole("button", { name: "Trip planning" }).click();
   await page.reload();
   await openTasks(page);
-  await expect(chips(page).getByRole("button")).toHaveText(["Groceries", "Trip planning", "New list"]);
+  await expect(chips(page).getByRole("button")).toHaveText(["All lists", "Groceries", "Trip planning", "New list"]);
   await expect(chips(page).getByRole("button", { name: "Trip planning" })).toHaveAttribute("aria-pressed", "true");
   expect((await readLists(page)).map((l) => l.name)).toEqual(["Groceries", "Trip planning"]);
 
@@ -168,24 +176,24 @@ test("tasks: add, reorder with mouse and keyboard (persists after reload), compl
   browser,
   isMobile,
 }) => {
-  // Two sign-ups, two reloads and the 5 s undo window, twice: ~45 s on its own,
+  // Two sign-ups, two reloads and the 10 s undo window, twice: ~55 s on its own,
   // over the 60 s limit when the other workers keep the dev server busy.
   test.slow();
-  const space = await setup(page);
+  const group = await setup(page);
   const friend = newUser();
   const context = await browser.newContext(contextOptions());
   try {
     const other = await context.newPage();
     await signUp(other, friend, "/signup?next=/calendar");
-    await expect(other.getByRole("heading", { name: "Planner", exact: true })).toBeVisible();
-    const code = (await (await page.request.post(`/api/planner/spaces/${space.id}/invites`, { data: {} })).json()).data
+    await expect(other.getByRole("heading", { name: "Calendar", exact: true })).toBeVisible();
+    const code = (await (await page.request.post(`/api/planner/spaces/${group.id}/invites`, { data: {} })).json()).data
       .code;
     expect((await other.request.post("/api/planner/spaces/join", { data: { code } })).ok()).toBe(true);
   } finally {
     await context.close();
   }
   await page.reload();
-  const members: Space["members"] = (await (await page.request.get("/api/planner/spaces")).json()).data.members;
+  const members: Group["members"] = (await (await page.request.get("/api/planner/spaces")).json()).data.members;
   const member = members.find((m) => m.username === friend.username)!;
   await openTasks(page);
   await createFirstList(page, "House");
@@ -269,7 +277,7 @@ test("tasks: add, reorder with mouse and keyboard (persists after reload), compl
   // Who it's for on the left, when it's due on the right; Save and Delete (its × closes it).
   const assigneePicker = dialog.getByRole("group", { name: "Who?" });
   const assigneeBox = (await assigneePicker.boundingBox())!;
-  const dueBox = (await dialog.getByLabel("Due date").boundingBox())!;
+  const dueBox = (await dialog.getByLabel("Due date", { exact: true }).boundingBox())!;
   expect(assigneeBox.y).toBeLessThan(dueBox.y);
   await expect(dialog.getByRole("button", { name: /^(Save|Cancel|Delete)/ })).toHaveText(["Save", "Delete"]);
   // Each member's picture (or initial), by their name, then All, for nobody in particular: the one
@@ -280,7 +288,9 @@ test("tasks: add, reorder with mouse and keyboard (persists after reload), compl
   await expect(assigneePicker.getByRole("checkbox", { name: "All", exact: true })).toHaveCount(0);
   await assigneePicker.getByRole("checkbox", { name: friend.name, exact: true }).check();
   // Typed day first: dd/mm/yyyy.
-  await dialog.getByLabel("Due date").fill(`${tomorrow.slice(8, 10)}/${tomorrow.slice(5, 7)}/${tomorrow.slice(0, 4)}`);
+  await dialog
+    .getByLabel("Due date", { exact: true })
+    .fill(`${tomorrow.slice(8, 10)}/${tomorrow.slice(5, 7)}/${tomorrow.slice(0, 4)}`);
   await dialog.getByLabel("Notes").fill("Two litres, semi-skimmed");
   changed = saved(page, /\/tasks\/[^/]+$/, "PATCH");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
@@ -312,7 +322,7 @@ test("tasks: add, reorder with mouse and keyboard (persists after reload), compl
     .getByRole("button", { name: /^Buy milk/ })
     .click();
   await expect(assigneePicker.getByRole("checkbox", { name: friend.name, exact: true })).toBeChecked();
-  await expect(dialog.getByLabel("Due date")).toHaveValue(
+  await expect(dialog.getByLabel("Due date", { exact: true })).toHaveValue(
     `${tomorrow.slice(8, 10)}/${tomorrow.slice(5, 7)}/${tomorrow.slice(0, 4)}`,
   );
   await assigneePicker.getByRole("checkbox", { name: friend.name, exact: true }).uncheck();
@@ -496,7 +506,7 @@ test.describe("on a phone", () => {
   });
 
   test("swiped right, a task is due tomorrow or goes to the other one, each with undo", async ({ page, browser }) => {
-    const space = await setup(page);
+    const group = await setup(page);
     await openTasks(page);
     await createFirstList(page, "Groceries");
     await addTasks(page, "Apples");
@@ -531,17 +541,17 @@ test.describe("on a phone", () => {
     expect((await readLists(page))[0].tasks[0].dueDate).toBeNull();
 
     // In a group of two: To the other one, by their first name.
-    const code = (await (await page.request.post(`/api/planner/spaces/${space.id}/invites`, { data: {} })).json()).data
+    const code = (await (await page.request.post(`/api/planner/spaces/${group.id}/invites`, { data: {} })).json()).data
       .code;
     const context = await browser.newContext(contextOptions());
     const other = await context.newPage();
     const partner = newUser();
     await signUp(other, partner, "/signup?next=/calendar");
-    await expect(other.getByRole("button", { name: "Create a group" })).toBeVisible();
+    await expect(other.getByRole("heading", { name: "Calendar", exact: true })).toBeVisible();
     expect((await other.request.post("/api/planner/spaces/join", { data: { code } })).ok()).toBe(true);
     await context.close();
-    const joined: Space = (await (await page.request.get("/api/planner/spaces")).json()).data;
-    const partnerId = joined.members.find((m) => m.id !== space.ownerId)!.id;
+    const joined: Group = (await (await page.request.get("/api/planner/spaces")).json()).data;
+    const partnerId = joined.members.find((m) => m.id !== group.ownerId)!.id;
     await page.reload();
     await openTasks(page);
     await touchDrag(page, { x: 150, y }, { x: 330, y });
@@ -595,7 +605,7 @@ test("changes are optimistic, refusals undo them, and transport failures retry w
   await page.route(`**${base}/lists/*/tasks`, (route) => route.abort());
   await page.getByLabel("Write a task").fill("Ghost task");
   await page.getByLabel("Write a task").press("Enter");
-  await expect.poll(() => todoTitles(page)).toEqual(["Call the plumber", "Pay rent", "Ghost task"]);
+  await expect.poll(() => todoTitles(page)).toEqual(["Ghost task", "Call the plumber", "Pay rent"]);
   expect((await readLists(page))[0].tasks.some((task) => task.title === "Ghost task")).toBe(false);
   await expect(alert).toHaveCount(0);
   await page.unrouteAll();
@@ -605,7 +615,7 @@ test("changes are optimistic, refusals undo them, and transport failures retry w
   await expect(alert).toHaveCount(0);
   await page.reload();
   await openTasks(page);
-  await expect.poll(() => todoTitles(page)).toEqual(["Call the plumber", "Pay rent", "Ghost task"]);
+  await expect.poll(() => todoTitles(page)).toEqual(["Ghost task", "Call the plumber", "Pay rent"]);
 });
 
 test("the tasks API is scoped to the caller's current group and validates what it saves @smoke", async ({
@@ -613,13 +623,13 @@ test("the tasks API is scoped to the caller's current group and validates what i
   browser,
   request,
 }) => {
-  const space = await setup(page);
+  const group = await setup(page);
   const created = await page.request.post(`${base}/lists`, { data: { name: "  Private  " } });
   expect(created.status()).toBe(201);
   const list: TaskList = (await created.json()).data;
   expect(list).toMatchObject({ name: "Private", tasks: [] });
   const taskResponse = await page.request.post(`${base}/lists/${list.id}/tasks`, {
-    data: { title: "Secret", notes: "Hidden", dueDate: "2026-12-24", assigneeId: space.ownerId },
+    data: { title: "Secret", notes: "Hidden", dueDate: "2026-12-24", assigneeId: group.ownerId },
   });
   expect(taskResponse.status()).toBe(201);
   const task: Task = (await taskResponse.json()).data;
@@ -628,7 +638,7 @@ test("the tasks API is scoped to the caller's current group and validates what i
     title: "Secret",
     notes: "Hidden",
     dueDate: "2026-12-24",
-    assigneeId: space.ownerId,
+    assigneeId: group.ownerId,
     isComplete: false,
   });
   const second: TaskList = (await (await page.request.post(`${base}/lists`, { data: { name: "Other" } })).json()).data;
@@ -640,7 +650,7 @@ test("the tasks API is scoped to the caller's current group and validates what i
   const context = await browser.newContext(contextOptions());
   try {
     const other = await context.newPage();
-    const otherSpace = await setup(other);
+    const otherGroup = await setup(other);
     expect((await (await other.request.get(base)).json()).data).toEqual([]);
     const attempts = [
       other.request.patch(`${base}/${task.id}`, { data: { title: "Mine" } }),
@@ -660,24 +670,24 @@ test("the tasks API is scoped to the caller's current group and validates what i
     expect(
       (
         await other.request.post(`${base}/lists/${own.id}/tasks`, {
-          data: { title: "Theirs", assigneeId: space.ownerId },
+          data: { title: "Theirs", assigneeId: group.ownerId },
         })
       ).status(),
     ).toBe(400);
     expect((await readLists(page)).find((l) => l.id === list.id)!.tasks).toEqual([task]);
-    await other.request.post(`/api/planner/spaces/${otherSpace.id}/leave`, { data: {} });
+    await other.request.post(`/api/planner/spaces/${otherGroup.id}/leave`, { data: {} });
     expect((await other.request.get(base)).status()).toBe(403);
 
     // A member who joins can work on the tasks; leaving drops their assignments.
-    const code = (await (await page.request.post(`/api/planner/spaces/${space.id}/invites`, { data: {} })).json()).data
+    const code = (await (await page.request.post(`/api/planner/spaces/${group.id}/invites`, { data: {} })).json()).data
       .code;
     await other.request.post("/api/planner/spaces/join", { data: { code } });
-    const joined: Space = (await (await other.request.get("/api/planner/spaces")).json()).data;
-    const memberId = joined.members.find((m) => m.id !== space.ownerId)!.id;
+    const joined: Group = (await (await other.request.get("/api/planner/spaces")).json()).data;
+    const memberId = joined.members.find((m) => m.id !== group.ownerId)!.id;
     expect(
       (await other.request.patch(`${base}/${task.id}`, { data: { assigneeId: memberId, isComplete: true } })).status(),
     ).toBe(200);
-    await other.request.post(`/api/planner/spaces/${space.id}/leave`, { data: {} });
+    await other.request.post(`/api/planner/spaces/${group.id}/leave`, { data: {} });
     expect((await other.request.get(base)).status()).toBe(403);
     expect((await readLists(page)).find((l) => l.id === list.id)!.tasks[0]).toMatchObject({
       assigneeId: null,
@@ -703,7 +713,7 @@ test("the tasks API is scoped to the caller's current group and validates what i
     expect((await page.request.fetch(url, { method, data })).status(), `${method} ${url} ${JSON.stringify(data)}`).toBe(
       400,
     );
-  // Positions are only within a list (or the space's lists).
+  // Positions are only within a list (or the group's lists).
   expect((await page.request.post(`${base}/${task.id}/move`, { data: { beforeId: elsewhere.id } })).status()).toBe(409);
   expect((await page.request.post(`${base}/lists/${list.id}/move`, { data: { beforeId: task.id } })).status()).toBe(
     409,
@@ -731,11 +741,11 @@ test("the tasks API is scoped to the caller's current group and validates what i
   expect((await readLists(page)).map((l) => l.name)).toEqual(["Other"]);
 });
 
-test("only the lists to pick from, no Today; due dates stand out, and quick dates and List move a task", async ({
+test("the lists to pick from, after All lists; due dates stand out, and quick dates and List move a task", async ({
   page,
 }) => {
-  const space = await setup(page);
-  const me = space.members[0].id;
+  const group = await setup(page);
+  const me = group.members[0].id;
   const today = localParts(new Date()).date;
   const create = async (path: string, data: object) => {
     const response = await page.request.post(`${base}${path}`, { data });
@@ -751,8 +761,13 @@ test("only the lists to pick from, no Today; due dates stand out, and quick date
   await create(`/lists/${shop.id}/tasks`, { title: "Eggs" });
   await openTasks(page);
 
-  // The lists, then New list: no Today chip; the first list opens.
-  await expect(chips(page).getByRole("button")).toHaveText(["Home 2 due or overdue", "Groceries 1 due", "New list"]);
+  // All lists, the lists, then New list: no Today chip; the first list opens.
+  await expect(chips(page).getByRole("button")).toHaveText([
+    "All lists 3 due or overdue",
+    "Home 2 due or overdue",
+    "Groceries 1 due",
+    "New list",
+  ]);
   await expect(chips(page).getByRole("button", { name: /^Home/ })).toHaveAttribute("aria-pressed", "true");
   // Due today in the accent, Overdue in red.
   const accent = await page
@@ -800,8 +815,8 @@ test("only the lists to pick from, no Today; due dates stand out, and quick date
 test("the board: every list a column, a card moved to a place in another list (kept), and filters", async ({
   page,
 }) => {
-  const space = await setup(page);
-  const me = space.members[0].id;
+  const group = await setup(page);
+  const me = group.members[0].id;
   const today = localParts(new Date()).date;
   const create = async (path: string, data: object) => {
     const response = await page.request.post(`${base}${path}`, { data });
@@ -910,21 +925,28 @@ test("quick add: a task's day, repeat, people and list read from its words, with
   const read = page.getByRole("list", { name: "Read from your words" });
 
   // As it's typed: each thing the words say, but a time, which a task doesn't have.
-  await input.fill("Pay rent at 9am every month on the 1st for me #home");
+  await input.fill("Pay rent at 9am every month on the 1st @me #home");
   await expect(read.getByRole("listitem")).toHaveText([/^Every month · Due /, "For you", "In Home"]);
   // × keeps the words in the title.
-  await read.getByRole("button", { name: "Keep “for me” in the title" }).click();
+  await read.getByRole("button", { name: "Keep “@me” in the title" }).click();
   await expect(read.getByRole("listitem")).toHaveText([/^Every month · Due /, "In Home"]);
   const added = saved(page, /\/lists\/[^/]+\/tasks$/);
   await input.press("Enter");
   await added;
-  // Into Home, which opens to show it.
-  await expect(chips(page).getByRole("button", { name: "Home", exact: true })).toHaveAttribute("aria-pressed", "true");
+  // Into Home, and it says so: Groceries stays open for the next one, until Home is asked for.
+  const chip = (name: string) => chips(page).getByRole("button", { name, exact: true });
+  await expect(chip("Groceries")).toHaveAttribute("aria-pressed", "true");
+  const went = page.getByRole("status").filter({ hasText: "Added “Pay rent at 9am @me” to Home" });
+  await expect(went).toBeVisible();
+  await went.getByRole("button", { name: "Home", exact: true }).click();
+  await expect(chip("Home")).toHaveAttribute("aria-pressed", "true");
+  await expect(chip("Home")).toBeFocused();
+  await expect(went).toHaveCount(0);
   await expect(input).toHaveValue("");
   await expect(read).toHaveCount(0);
-  expect(await todoTitles(page)).toEqual(["Pay rent at 9am for me"]);
+  expect(await todoTitles(page)).toEqual(["Pay rent at 9am @me"]);
   const rent = (await readLists(page)).find((list) => list.id === home.id)!.tasks[0];
-  expect(rent).toMatchObject({ title: "Pay rent at 9am for me", repeat: "monthly", assigneeIds: [] });
+  expect(rent).toMatchObject({ title: "Pay rent at 9am @me", repeat: "monthly", assigneeIds: [] });
   expect(rent.dueDate!.endsWith("-01") && rent.dueDate! >= today).toBe(true);
 
   // A # that names no list offers them; picking one writes it.
@@ -984,10 +1006,10 @@ test("a lost answer is asked for again and nothing is made twice; Clear done tak
   await expect
     .poll(async () => (await readLists(page))[0].tasks.map((task) => [task.title, task.isComplete]))
     .toEqual([
+      ["Coffee", false],
       ["By milk", false],
       ["Eggs", true],
       ["Bread", false],
-      ["Coffee", false],
     ]);
 
   // The other one changes the notes while the dialog is open: a new title leaves them.
@@ -999,7 +1021,7 @@ test("a lost answer is asked for again and nothing is made twice; Clear done tak
   await page.request.patch(`${base}/${id("By milk")}`, { data: { notes: "Two litres" } });
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect
-    .poll(async () => (await readLists(page))[0].tasks[0])
+    .poll(async () => (await readLists(page))[0].tasks[1])
     .toMatchObject({ title: "Buy milk", notes: "Two litres" });
 
   // Done is only made once open. A task ticked off after Clear done was pressed stays.
@@ -1016,5 +1038,119 @@ test("a lost answer is asked for again and nothing is made twice; Clear done tak
   await page.request.patch(`${base}/${id("Bread")}`, { data: { isComplete: true } });
   await page.mouse.move(0, 0);
   await saved(page, /\/tasks\/clear$/);
-  expect((await readLists(page))[0].tasks.map((task) => task.title)).toEqual(["Buy milk", "Bread", "Coffee"]);
+  expect((await readLists(page))[0].tasks.map((task) => task.title)).toEqual(["Coffee", "Buy milk", "Bread"]);
+});
+
+test("All lists: what is due in every list and a search of them all; a done task says when", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await setup(page);
+  const today = localParts(new Date()).date;
+  const create = async (path: string, data: object) => {
+    const response = await page.request.post(`${base}${path}`, { data });
+    expect(response.status(), await response.text()).toBe(201);
+    return (await response.json()).data;
+  };
+  const home = await create("/lists", { name: "Home" });
+  const shop = await create("/lists", { name: "Groceries" });
+  await create(`/lists/${home.id}/tasks`, { title: "Paint", dueDate: datePlus(today, 9) });
+  await create(`/lists/${home.id}/tasks`, { title: "Fix the shelf", dueDate: datePlus(today, -2) });
+  await create(`/lists/${shop.id}/tasks`, { title: "Olive oil", dueDate: today });
+  await create(`/lists/${shop.id}/tasks`, { title: "Eggs", notes: "Free-range" });
+  await openTasks(page);
+
+  await chips(page)
+    .getByRole("button", { name: /^All lists/ })
+    .click();
+  const titles = (name: string) =>
+    page
+      .getByRole("list", { name, exact: true })
+      .getByRole("checkbox")
+      .evaluateAll((boxes) => boxes.map((box) => box.getAttribute("aria-label")));
+  // Calendar kept the tasks as they were half way through being made: those show until the new ones load.
+  await expect.poll(() => titles("Overdue")).toEqual(["Fix the shelf"]);
+  await expect.poll(() => titles("Today")).toEqual(["Olive oil"]);
+  await expect.poll(() => titles("Upcoming")).toEqual(["Paint"]);
+  await expect(row(page, "Olive oil")).toContainText("Groceries");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(
+    true,
+  );
+
+  // Ticked off here, it says so once found again.
+  await page.getByRole("checkbox", { name: "Olive oil" }).click();
+  await expect(page.getByRole("list", { name: "Today", exact: true })).toHaveCount(0);
+  await page.getByLabel("Search all lists").fill("oil");
+  await expect(row(page, "Olive oil")).toContainText("Done today");
+  await page.getByLabel("Search all lists").fill("FREE-RÁNGE");
+  await expect.poll(() => titles("Found")).toEqual(["Eggs"]);
+  await page.getByLabel("Search all lists").fill("nothing like it");
+  await expect(page.getByText("No tasks found.")).toBeVisible();
+
+  // It opens again where it was left.
+  await page.reload();
+  await openTasks(page);
+  await expect(page.getByRole("heading", { name: "All lists" })).toBeVisible();
+});
+
+test("a deleted list stays deleted with the page closed right after, and Undo outlives its dialog", async ({
+  page,
+}) => {
+  await setup(page);
+  await openTasks(page);
+  await createFirstList(page, "House");
+  await addTasks(page, "Eggs");
+  const remove = async () => {
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByRole("dialog", { name: "Lists" }).getByRole("button", { name: "Delete House" }).click();
+  };
+  await remove();
+  await page.getByRole("dialog", { name: "Lists" }).getByRole("button", { name: "Done", exact: true }).click();
+  await page
+    .getByRole("status")
+    .filter({ hasText: "Deleted “House” and its 1 task" })
+    .getByRole("button", { name: "Undo" })
+    .click();
+  await expect.poll(async () => (await readLists(page)).map((list) => list.tasks.length)).toEqual([1]);
+  await expect.poll(() => todoTitles(page)).toEqual(["Eggs"]);
+  await remove();
+  await page.goto("/calendar");
+  await expect.poll(() => readLists(page)).toEqual([]);
+  await openTasks(page);
+  await expect(page.getByRole("heading", { name: "Start your first list" })).toBeVisible();
+});
+
+test("repeats of every so many and on chosen days, from words and the form, which keeps a draft; links to tap", async ({
+  page,
+}) => {
+  await setup(page);
+  await openTasks(page);
+  await createFirstList(page, "House");
+  await addTasks(page, "Gym every mon and thu", "Bins every 2 weeks", "See www.example.com/a");
+  await expect(row(page, "Gym")).toContainText("Every Mon and Thu");
+  await expect(row(page, "Bins")).toContainText("Every 2 weeks");
+
+  // The link is beside the text, and the text still opens the task.
+  const link = row(page, "See www.example.com/a").getByRole("link");
+  await expect(link).toHaveAttribute("href", "https://www.example.com/a");
+  await row(page, "Bins").getByRole("button", { name: /^Bins/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit task" });
+  await expect(dialog.getByLabel("Repeat?")).toHaveValue("fortnightly");
+  await dialog.getByLabel("Repeat?").selectOption("custom");
+  await dialog.getByLabel("Every how many").fill("3");
+  await dialog.getByRole("button", { name: "Friday" }).click();
+  await dialog.getByLabel("Notes").fill("The green one");
+
+  // Escape, then a reload: what was typed is still there.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await page.reload();
+  await openTasks(page);
+  await row(page, "Bins").getByRole("button", { name: /^Bins/ }).click();
+  await expect(dialog.getByText("What you typed before and didn’t save.")).toBeVisible();
+  await expect(dialog.getByLabel("Notes")).toHaveValue("The green one");
+  const changed = saved(page, /\/tasks\/[^/]+$/, "PATCH");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await changed;
+  await expect(row(page, "Bins")).toContainText(/Every 3 weeks/);
+  await row(page, "Bins").getByRole("button", { name: /^Bins/ }).click();
+  await expect(dialog.getByText("What you typed before")).toHaveCount(0);
 });

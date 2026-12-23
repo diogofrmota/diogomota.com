@@ -1,7 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
   allDayInstants,
-  calendarIcs,
   dateTimeLabel,
   eventDates,
   eventFor,
@@ -11,6 +10,7 @@ import {
   localInstants,
   type CalendarEvent,
 } from "@/lib/calendar";
+import { calendarIcs, titleFor } from "@/lib/calendar-file";
 
 const event = (fields: Partial<CalendarEvent>): CalendarEvent => ({
   id: "id",
@@ -73,12 +73,42 @@ describe("iCalendar", () => {
     const ics = calendarIcs(
       [event({ allDay: true, startsAt: "2026-07-09T23:00:00.000Z", endsAt: "2026-07-11T23:00:00.000Z" })],
       new Map(),
-      { name: "Shared calendar", refreshHours: 3 },
+      { feed: { name: "Shared calendar", refreshHours: 3 } },
     );
     expect(ics).toContain("DTSTART;VALUE=DATE:20260710\r\n");
     expect(ics).toContain("DTEND;VALUE=DATE:20260712\r\n");
     expect(ics).toContain("X-WR-CALNAME:Shared calendar\r\n");
     expect(ics).toContain("REFRESH-INTERVAL;VALUE=DURATION:PT3H\r\n");
+  });
+
+  test("in someone's own calendar app, other people's events start with whose they are", () => {
+    const names = new Map([
+      ["me", "Diogo Mota"],
+      ["a", "Ana Silva"],
+      ["b", "Rui"],
+      ["c", "Rui Costa"],
+      ["d", "Eva"],
+    ]);
+    const title = (fields: Partial<CalendarEvent>) => titleFor(event(fields), names, "me");
+    const of = (...assigneeIds: string[]) => title({ isGroup: false, assigneeIds });
+    expect(title({})).toBe("Dinner");
+    expect(of("me", "a")).toBe("Dinner");
+    expect(of("a")).toBe("Ana: Dinner");
+    // Two with the same first name: all of it.
+    expect(of("a", "c")).toBe("Ana & Rui Costa: Dinner");
+    expect(of("a", "b", "d")).toBe("Ana +2: Dinner");
+    expect(of("gone")).toBe("Dinner");
+    expect(title({ sourceId: "benfica:1" })).toBe("Dinner");
+
+    const ics = (viewerId?: string) =>
+      calendarIcs([event({ isGroup: false, assigneeIds: ["a", "d"] })], names, { viewerId });
+    expect(ics("me")).toContain(
+      "SUMMARY:Ana & Eva: Dinner\r\nDESCRIPTION:For: Ana Silva and Eva\r\nCATEGORIES:Ana Silva and Eva\r\nTRANSP:TRANSPARENT\r\n",
+    );
+    expect(ics("a")).toContain("SUMMARY:Dinner\r\n");
+    expect(ics("a")).toContain("TRANSP:OPAQUE\r\n");
+    // One event's own file is for anyone.
+    expect(ics()).toContain("SUMMARY:Dinner\r\nDESCRIPTION:For: Ana Silva and Eva\r\nEND:VEVENT");
   });
 
   test("who an event is for, by name", () => {
@@ -161,5 +191,7 @@ describe("a week's hours", () => {
     expect(followedCalendar({ sourceId: "benfica:123" })?.name).toBe("Benfica games");
     expect(followedCalendar({ sourceId: null })).toBeNull();
     expect(followedCalendar({})).toBeNull();
+    const calendar = { id: "1", kind: "link" as const, name: "Work", color: "#7766CC" };
+    expect(followedCalendar({ sourceId: "1:x", calendar })).toBe(calendar);
   });
 });

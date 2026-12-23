@@ -1,0 +1,74 @@
+/* Inviting your partner, over the calendar of a group of one (it goes once
+   someone joins, or with its ×). The × has a cell of its own, in the top
+   right corner, so nothing goes under it: on a phone the words beside it,
+   the share button (and the link, once made) under them. Inset as the toolbar
+   is, so the toolbar under it doesn't move. */
+.invitePrompt {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "text close"
+    "share share";
+  align-items: start;
+  gap: var(--space-3) var(--space-2);
+  margin: 0 max(var(--space-2), env(safe-area-inset-right)) var(--space-4)
+    max(var(--space-2), env(safe-area-inset-left));
+  padding: var(--space-4);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-lg);
+  background: var(--accent-soft);
+}
+.inviteText {
+  grid-area: text;
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.inviteShare {
+  grid-area: share;
+  min-width: 0;
+}
+.invitePrompt .inviteText h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+.invitePrompt p {
+  margin: 0;
+}
+.invitePrompt > .close,
+.invitePrompt > .close:hover {
+  grid-area: close;
+  display: inline-grid;
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  margin: calc(var(--space-2) * -1) calc(var(--space-2) * -1) 0 0;
+  padding: 0;
+  border-color: transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+}
+.close svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+
+/* On a wide screen, inviting a partner is one row over the calendar: the words,
+   the share button, then the ×, so the grid keeps its room. */
+@media (min-width: 48rem) {
+  .invitePrompt {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "text share close";
+    align-items: center;
+    gap: var(--space-4);
+    padding-block: var(--space-3);
+  }
+  .invitePrompt > .close,
+  .invitePrompt > .close:hover {
+    margin: 0 calc(var(--space-2) * -1) 0 0;
+  }
+  .invitePrompt .inviteText h2 {
+    font-size: var(--text-md);
+  }
+}

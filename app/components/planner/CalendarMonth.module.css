@@ -1,0 +1,251 @@
+@media (hover: hover) {
+  /* A day can be tapped to add an event there. */
+  .cell:hover {
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
+  }
+  .outside:hover {
+    background: color-mix(in srgb, var(--accent) 6%, var(--hover));
+  }
+}
+.month {
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: auto repeat(6, minmax(0, 1fr));
+}
+/* A week, for screen readers and the keyboard (useDayGrid.ts): its days are the month's own cells. */
+.row {
+  display: contents;
+}
+.weekday {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface);
+  padding: 0.4rem 0.25rem;
+  text-align: center;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  border-bottom: 1px solid var(--border);
+}
+.cell {
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  padding: 0.2rem;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+.outside {
+  background: var(--hover);
+}
+.month .dayNumber {
+  display: block;
+  border: 0;
+  background: transparent;
+  padding: 0.25rem;
+  width: 44px;
+  margin: 0 auto 0.25rem;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  border-radius: 50%;
+}
+.month .today {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: var(--weight-bold);
+}
+/* A day of the month shows two events at most; past them, "+1 more" (and so
+   on), small and quiet, which opens the day. */
+.month .more {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  height: 14px;
+  padding: 0 0.35rem;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--muted);
+  font-size: 0.625rem;
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 14px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (hover: hover) {
+  .month .more:hover {
+    background: none;
+    color: var(--text);
+    text-decoration: underline;
+  }
+}
+/* With a mouse, a month's events are slim, so a day has room for two of them
+   and "+1 more" under its number (2px, its number 24px and 2px, two events
+   22px and 2px, 14px, 2px, and the 1px line under the day: 93px). Where the six
+   weeks don't have that much room each, the month scrolls as a whole, not each day. */
+@media (min-width: 48rem) {
+  .month {
+    grid-template-rows: auto repeat(6, minmax(calc(6.5rem + 1px), 1fr));
+  }
+  .month .cell {
+    padding: 2px;
+  }
+  .month .dayNumber {
+    min-height: 24px;
+    height: 24px;
+    width: 24px;
+    margin-bottom: 2px;
+    padding: 0;
+  }
+}
+@media (max-width: 47.99rem) {
+  .cell {
+    padding: 1px;
+  }
+  /* A day of the month: its number (a 22px circle), then two events of 22px
+     and "+1 more", tight, so they fit the day (1px and 1px, 22px and 2px, two
+     events 22px and 2px, 14px, and the 1px line under the day: 89px); the month
+     scrolls as a whole where they don't. The whole day is there to tap, too. */
+  .month {
+    grid-template-rows: auto repeat(6, minmax(calc(7.25rem + 1px), 1fr));
+  }
+  .month .dayNumber {
+    width: 1.375rem;
+    height: 1.375rem;
+    min-height: 0;
+    margin: 0 auto 2px;
+    padding: 0;
+    font-size: var(--text-xs);
+  }
+  .month .more {
+    padding-inline: 0.15rem;
+    font-size: 0.5625rem;
+  }
+  .weekday {
+    font-size: var(--text-xs);
+  }
+}
+.month .cell {
+  padding-inline: 0;
+}
+
+/* A wide month (CalendarMonth.tsx, layoutWeek): each event a one-line bar of one
+   height, in its lane, so the days line up; one of several days goes across
+   them (--span: the cells it covers, with the 1px line between each), over the
+   days after its first, whose lane is kept empty for it. */
+@media (min-width: 48rem) {
+  .month .cell {
+    overflow: visible;
+  }
+  .lane {
+    display: block;
+    height: 1.375rem;
+    margin-bottom: 2px;
+  }
+}
+/* A phone's month: compact weeks, each day its number and its first two
+   events, each a short bar of its color with its title (.bars), the picked day
+   ringed in the accent; its events are listed under the month (.dayList). */
+.month.phoneMonth {
+  height: auto;
+  grid-template-rows: auto repeat(6, 4.375rem);
+}
+.phoneMonth .cell {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  justify-items: center;
+  align-content: start;
+  gap: 2px;
+  padding: 2px 0 0;
+  overflow: hidden;
+}
+.phoneMonth .cell[data-picked] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.month.phoneMonth .dayNumber {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
+  font-size: var(--text-xs);
+}
+.bars {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  padding-inline: 2px;
+}
+/* An event: its member's color down its side and in its fill, as in the agenda;
+   its title on one line, fading out at the end where it doesn't fit. */
+.bar {
+  display: block;
+  min-width: 0;
+  height: 0.875rem;
+  padding: 0 1px 0 2px;
+  border-left: 2px solid var(--event-color);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--event-color) 22%, var(--surface));
+  color: var(--text);
+}
+.bar[data-split] {
+  border-image: linear-gradient(var(--event-color) 50%, var(--event-color-2) 50%) 1;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--event-color) 22%, var(--surface)),
+    color-mix(in srgb, var(--event-color-2) 22%, var(--surface))
+  );
+}
+.barTitle {
+  display: block;
+  overflow: hidden;
+  font-size: 0.625rem;
+  font-weight: var(--weight-semibold);
+  line-height: 0.875rem;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  mask-image: linear-gradient(90deg, #000 calc(100% - 0.625rem), transparent);
+}
+.barsMore {
+  color: var(--muted);
+  font-size: 0.5625rem;
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+  text-align: center;
+}
+.dayList {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-4) max(var(--space-4), env(safe-area-inset-right)) 0
+    max(var(--space-4), env(safe-area-inset-left));
+}
+.dayList h3 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+.dayList ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dayList li {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+}
+.dayList p {
+  margin: 0;
+}
+@media (max-width: 47.99rem) {
+  .dayList {
+    padding-bottom: 4.5rem;
+  }
+}

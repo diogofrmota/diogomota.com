@@ -1,0 +1,432 @@
+.form fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  gap: 1rem;
+}
+.form label {
+  display: grid;
+  gap: 0.35rem;
+  font-size: var(--text-sm);
+  min-width: 0;
+}
+.form input,
+.form select,
+.form textarea {
+  font: inherit;
+  font-size: var(--text-md);
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.6rem 0.75rem;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.form textarea {
+  resize: vertical;
+}
+/* A select's own arrow, inset from the right edge (EventDialog's Select). */
+.select {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.form .select select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2.75rem;
+  cursor: pointer;
+}
+.select svg {
+  position: absolute;
+  top: 50%;
+  right: 0.9rem;
+  width: 1.125rem;
+  height: 1.125rem;
+  color: var(--muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+/* When: All day, Starts and Ends, in one card with lines between. */
+.when {
+  display: grid;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+}
+.when > * + * {
+  border-top: 1px solid var(--border);
+}
+.form .switchRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 52px;
+  padding: 0.25rem 0.9rem;
+  font-size: var(--text-md);
+  cursor: pointer;
+}
+/* The chips sit .375rem in from the card's edge: their corners are the card's less that. */
+.whenRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  min-height: 52px;
+  padding: 0.375rem 0.375rem 0.375rem 0.9rem;
+}
+.whenLabel {
+  font-size: var(--text-md);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  margin-left: auto;
+}
+/* A switch, from a checkbox: the knob slides over when it's on, easing in and
+   out (a move; no bounce), and the accent fills the track from under it, a
+   circle that grows from where the knob was (a mask: clip-path) as it goes.
+   Pressed, the knob stretches 12% towards where it will go (the wind-up), and
+   lets go as it moves, so it's stretched at the start of the move (squash and
+   stretch). Its own scale, so it adds to its slide. */
+.form .switch {
+  position: relative;
+  flex: none;
+  width: 3rem;
+  height: 1.75rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xl);
+  background: var(--border);
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  /* The track itself doesn't give when pressed: the knob does. */
+  scale: none;
+}
+.switch::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--accent);
+  clip-path: circle(0 at 0.875rem 50%);
+  transition: clip-path var(--duration-move) var(--ease-in-out);
+}
+.switch:checked::before {
+  clip-path: circle(150% at 2.125rem 50%);
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 0.1875rem;
+  left: 0.1875rem;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: var(--radius-full);
+  background: #fff;
+  box-shadow: 0 1px 3px #0005;
+  transform-origin: left center;
+  transition:
+    translate var(--duration-move) var(--ease-in-out),
+    scale var(--duration-fast) var(--ease-out);
+}
+.switch:checked::after {
+  translate: 1.25rem 0;
+  transform-origin: right center;
+}
+.form .switch:active::after {
+  scale: var(--stretch) 1;
+}
+.form .switch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* A date or a time, typed (EventDialog's MaskedField): its digits in the middle
+   of a tinted box, the blanks and separators in place. Its corners: the card's
+   less the .375rem around it. Wrong once left: a red ring. */
+.form .masked {
+  width: auto;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: calc(var(--radius-lg) - 0.375rem);
+  box-shadow: inset 0 0 0 1px var(--border);
+  background: var(--hover);
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  transition: background-color 0.15s;
+}
+.form .time {
+  width: calc(5ch + 1.5rem);
+}
+.form .masked::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.form .masked:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.form .masked[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 2px var(--danger);
+}
+@media (hover: hover) {
+  .form .masked:hover {
+    background: color-mix(in srgb, var(--hover) 90%, var(--text));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .switch::before,
+  .switch::after,
+  .form .masked {
+    transition: none;
+  }
+  .form .switch:active::after {
+    scale: none;
+  }
+}
+.whenDetails {
+  display: grid;
+  gap: 0.5rem;
+}
+.details .whenDetails p {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.whenDetails svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--muted);
+}
+.details {
+  display: grid;
+  gap: 1rem;
+}
+.details p {
+  margin: 0;
+}
+.details a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: var(--text-sm);
+}
+.details a svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+/* Add to my calendar (one event): a button in the apps' style that opens its
+   two choices under it, Google Calendar and a file for the others. */
+.addTo {
+  justify-self: start;
+}
+.addTo > summary {
+  list-style: none;
+}
+.addTo > summary::-webkit-details-marker {
+  display: none;
+}
+.addTo > summary svg {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.addTo > summary svg:last-child {
+  color: var(--muted);
+  transition: rotate var(--duration-fast) var(--ease-out);
+}
+.addTo[open] > summary svg:last-child {
+  rotate: 180deg;
+}
+.addTo ul {
+  display: grid;
+  margin: var(--space-2) 0 0;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  list-style: none;
+}
+.details .addTo a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text);
+  font-size: var(--text-md);
+  text-decoration: none;
+}
+.details .addTo a svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--muted);
+}
+@media (hover: hover) {
+  .details .addTo a:hover {
+    background: var(--hover);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .addTo > summary svg:last-child {
+    transition: none;
+  }
+}
+/* Who the event is for: their color, in the place of the icons under it. */
+.assigneeDot {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.assigneeDot::before {
+  content: "";
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: var(--event-color);
+}
+.assigneeDot[data-split]::before {
+  background: linear-gradient(90deg, var(--event-color) 50%, var(--event-color-2) 50%);
+}
+/* The time zone, the last row of the When card. */
+.form .zoneRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 52px;
+  padding: 0.375rem 0.375rem 0.375rem 0.9rem;
+  font-size: var(--text-md);
+}
+.zoneRow .select {
+  flex: 0 1 13rem;
+}
+/* Which of a repeating event's dates a change is for. */
+.form .scopes {
+  display: grid;
+  gap: 0;
+}
+.scopes legend {
+  padding: 0;
+  font-size: var(--text-sm);
+}
+.form .scopes label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  font-size: var(--text-md);
+  cursor: pointer;
+}
+.form .scopes input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+/* A repeat that isn't one of the usual ones: every how many, and for weeks on which days. */
+.customRepeat {
+  display: grid;
+  gap: 0.75rem;
+}
+.everySo {
+  display: grid;
+  grid-template-columns: auto 5rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+}
+.weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+.form .weekdays button {
+  min-width: 0;
+  padding: 0;
+  font-size: var(--text-sm);
+}
+.form .weekdays button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
+}
+/* What is said of a draft, with the way to start over. */
+.draft {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.form .draft {
+  margin-bottom: 0.75rem;
+}
+.draft .inlineLink,
+.draft .inlineLink:hover {
+  padding: 0 var(--space-1);
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+}
+.inLisbon {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+/* A place, a link and notes: as written, however long a word. */
+.written {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.details .whenDetails .notes {
+  align-items: flex-start;
+}
+/* A link among the words of a note, not one of the dialog's buttons. */
+.details .whenDetails a {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--accent);
+  font-size: inherit;
+  text-decoration: underline;
+}
+.details .whenDetails p > a {
+  display: inline-flex;
+  min-height: 44px;
+}
+.details .toTask {
+  color: var(--text);
+  font-size: inherit;
+  text-decoration: none;
+}

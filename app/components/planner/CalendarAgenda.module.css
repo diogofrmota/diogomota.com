@@ -1,0 +1,150 @@
+/* The agenda (the default on a phone): the coming days that have something
+   planned, each its name, then its events with their times (CalendarEvent.module.css). */
+.agenda {
+  display: grid;
+  gap: var(--space-5);
+  justify-items: start;
+}
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+/* Its rows come in one after another, 30ms apart (--delay, CalendarAgenda.tsx), the
+   first time they show; each row as a whole, its time with its event. */
+.agendaDay li {
+  animation: row-in var(--duration) var(--ease-out) backwards;
+  animation-delay: var(--delay, 0ms);
+}
+@media (prefers-reduced-motion: reduce) {
+  .agendaDay li {
+    animation: none;
+  }
+}
+.agendaDay {
+  width: 100%;
+}
+.agendaDay h3 {
+  margin: 0 0 var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+.agendaDay h3.today {
+  color: var(--accent);
+  font-weight: var(--weight-bold);
+}
+.agendaDay ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.agendaDay li {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+}
+@media (max-width: 47.99rem) {
+  .agendaDay li {
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+  }
+}
+.agenda .showMore {
+  justify-self: center;
+}
+
+/* A phone's agenda: the week's days over it, staying under the top bar as the
+   agenda scrolls; the day it starts on a pill in the accent, today's number in
+   the accent, and under each a dot of each calendar with events that day. */
+.strip {
+  position: sticky;
+  z-index: 4;
+  top: var(--top-bar-height, 0px);
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin: 0 max(var(--space-2), env(safe-area-inset-right)) var(--space-3)
+    max(var(--space-2), env(safe-area-inset-left));
+  padding-block: var(--space-1);
+  background: var(--bg);
+  touch-action: pan-y;
+}
+.strip .stripDay {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: var(--space-1) 0;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: none;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.stripNumber {
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+.stripDay[data-today] .stripNumber {
+  color: var(--accent);
+}
+.strip .stripDay[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--surface);
+}
+.stripDay[aria-pressed="true"] .stripNumber {
+  color: var(--surface);
+}
+.stripDay[aria-pressed="true"] .stripDots i {
+  box-shadow: 0 0 0 1px var(--surface);
+}
+.stripDay .stripDots {
+  min-height: 4px;
+}
+/* Now, in today's events: a line in the danger red, a dot at its start. */
+.agendaDay .nowRow {
+  position: relative;
+  display: block;
+  height: 2px;
+  margin: 2px 0;
+  background: var(--danger);
+  animation: none;
+}
+.nowRow::before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+/* "in 2h", "Now": under the time of what is next today, or on now. */
+.soon {
+  display: block;
+  width: fit-content;
+  margin-top: 2px;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  line-height: 1.125rem;
+}
+.soon[data-now] {
+  background: var(--danger);
+  color: var(--surface);
+}
+/* Room under the last of the agenda's events (and Show more) for quick add's button. */
+@media (max-width: 47.99rem) {
+  .agenda {
+    padding-bottom: 4.5rem;
+  }
+}

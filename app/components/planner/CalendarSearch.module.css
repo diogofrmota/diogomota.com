@@ -1,0 +1,42 @@
+.search {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+.search input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+}
+.search h3 {
+  margin: 0 0 var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+.search ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.search li button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.search li span {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}

@@ -1,8 +1,8 @@
-import { spaceActivity } from "@/lib/activity";
+import { groupActivity } from "@/lib/activity";
 import { apiRoute } from "@/lib/http";
-import { inSpace } from "@/lib/spaces";
+import { inGroup } from "@/lib/groups";
 
-// GET /api/planner/activity: what the space's members did lately (lib/activity.ts), newest first.
-export const GET = apiRoute({ label: "Reading the space's activity" }, ({ user }) =>
-  inSpace(user.id, (db, space) => spaceActivity(db, space.id)),
+// GET /api/planner/activity: what the group's members did lately (lib/activity.ts), newest first.
+export const GET = apiRoute({ label: "Reading the group's activity" }, ({ who }) =>
+  inGroup(who, (db, group) => groupActivity(db, group.id)),
 );

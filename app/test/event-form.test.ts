@@ -1,0 +1,75 @@
+import { expect, test } from "vitest";
+import { agendaByDay } from "@/components/planner/CalendarAgenda";
+import { eventOf, fieldsOf, isFormFields, movedTo, newFields, startingAt } from "@/components/planner/event-form";
+import { taskEvents } from "@/components/planner/calendar-tasks";
+import { localInstants, type CalendarEvent } from "@/lib/calendar";
+import type { Group } from "@/lib/group-types";
+import type { Task } from "@/lib/task-types";
+
+const group = { members: [{ id: "ana" }, { id: "rui" }] } as Group;
+const empty = { ...newFields("2027-01-04", undefined, "ana"), title: "Class" };
+const saved = (fields: typeof empty) => {
+  const read = eventOf(fields);
+  if ("error" in read) throw new Error(read.error);
+  return read.event;
+};
+
+test("the form's fields and an event are each other's, with a time zone and a repeat", () => {
+  const fields = {
+    ...empty,
+    timeZone: "America/New_York",
+    repeat: { every: 2, unit: "week" as const, weekdays: [1], monthDay: null, until: "2027-06-28" },
+    place: "Pier 3",
+    link: "https://example.com/tickets",
+    notes: "Bring the tickets",
+  };
+  const event = saved(fields);
+  expect(event).toMatchObject({ startsAt: "2027-01-04T14:00:00.000Z", timeZone: "America/New_York" });
+  expect(fieldsOf({ ...event, id: "a" } as CalendarEvent, group)).toEqual(fields);
+  expect(isFormFields(JSON.parse(JSON.stringify(fields)))).toBe(true);
+  // From an older release, or not a draft at all.
+  expect([null, {}, { ...fields, place: undefined }].some(isFormFields)).toBe(false);
+});
+
+test("the second 01:30 of the night the clocks go back stays the second one", () => {
+  const [, second] = localInstants("2026-10-25", "01:30");
+  const event = { ...saved(empty), id: "a", startsAt: second, endsAt: "2026-10-25T03:00:00.000Z" } as CalendarEvent;
+  expect(saved(fieldsOf(event, group)).startsAt).toBe(second);
+});
+
+test("moving the start keeps the length, and the day a repeat is on", () => {
+  expect(startingAt(empty, "16:45").endTime).toBe("17:45");
+  const weekly = { every: 1, unit: "week" as const, weekdays: [1, 4], monthDay: null, until: null };
+  const moved = movedTo({ ...empty, endDate: "2027-01-05", repeat: weekly }, "2027-01-12");
+  expect(moved).toMatchObject({ startDate: "2027-01-12", endDate: "2027-01-13" });
+  expect(moved.repeat!.weekdays).toEqual([2, 4]);
+});
+
+test("what can't be saved says why", () => {
+  const error = (change: object) => (eventOf({ ...empty, ...change }) as { error?: string }).error;
+  expect(error({ endTime: "08:00" })).toContain("after start time");
+  expect(error({ startDate: "2026-03-29", endDate: "2026-03-29", startTime: "01:30" })).toContain("does not exist");
+  expect(error({ who: [] })).toContain("who it's for");
+  expect(error({ link: "javascript:alert(1)" })).toContain("isn't a website's");
+  expect(error({ link: "example.com" })).toBeUndefined();
+});
+
+test("tasks to do are on the day they are due; the agenda has none past the events it has loaded", () => {
+  const task = (id: string, dueDate: string | null, isComplete = false) =>
+    ({ id, title: id, dueDate, isComplete, assigneeIds: [], repeat: null }) as unknown as Task;
+  const tasks = taskEvents([
+    {
+      id: "l",
+      name: "House",
+      tasks: [
+        task("late", "2027-03-20"),
+        task("rent", "2027-03-02"),
+        task("none", null),
+        task("done", "2027-03-02", true),
+      ],
+    },
+  ]);
+  expect(tasks.map(({ id }) => id)).toEqual(["task:rent", "task:late"]);
+  expect(agendaByDay(tasks, "2027-03-01", "2027-03-10").map(([day]) => day)).toEqual(["2027-03-02"]);
+  expect(agendaByDay(tasks, "2027-03-01", null).map(([day]) => day)).toEqual(["2027-03-02", "2027-03-20"]);
+});

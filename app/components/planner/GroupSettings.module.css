@@ -1,0 +1,251 @@
+/* The group’s own parts (Planner). Headings, cards, fields and buttons
+   are the apps’ common ones (components/common/ui.module.css). */
+/* A form's fields and its button, one under the other. */
+.stack {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* The user's groups, each with Open at the end of its row. */
+.groups {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.groups li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: calc(var(--control-height) + var(--space-3));
+}
+.groups li + li {
+  border-top: 1px solid var(--border);
+}
+/* New group, and Join with a code: a button that opens its form under it. */
+.more summary {
+  list-style: none;
+}
+.more summary::-webkit-details-marker {
+  display: none;
+}
+.more[open] summary {
+  margin-bottom: var(--space-3);
+}
+
+.members {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.members li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+}
+.members li + li {
+  border-top: 1px solid var(--border);
+}
+/* A member's picture or initial, ringed in their color (the one their events have). */
+.memberAvatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--member-color) 22%, var(--surface));
+  color: var(--text);
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+  text-box: trim-both cap alphabetic;
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--member-color);
+  margin: 4px;
+}
+.memberName {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* The owner's mark, at the end of their row. */
+.role {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.invite {
+  display: grid;
+  gap: 0.75rem;
+}
+/* The one place for a monospace font: a code to read out or type, character by character. */
+.invite .code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--text-lg);
+  letter-spacing: 0.2em;
+}
+
+/* Inviting someone (InviteLink): the share button, then the link and the code. */
+.inviteLink {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  min-width: 0;
+}
+.inviteLink > * {
+  max-width: 100%;
+}
+/* The link, once made, as wide as there is room: its field and Copy. */
+.inviteLink > .invite {
+  justify-self: stretch;
+}
+.code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.08em;
+}
+/* Its eight characters in two groups of four, easier to hold in mind while
+   typing them (Miller's law): a gap only, the code itself unbroken, so it
+   copies whole. Any spaces typed are read away (lib/schemas.ts, inviteCodeOf). */
+.codeGroup + .codeGroup {
+  margin-left: 0.5em;
+}
+
+/* Shown, the link is unveiled: the blurred dots over it (a copy, .veil) are
+   wiped away from left to right by a mask, the sharp link under them as they
+   go, old and new at once (InviteLink's sibling, CalendarFeedCard). */
+.veil {
+  position: absolute;
+  inset: 1px;
+  display: flex;
+  align-items: center;
+  padding: 0 calc(var(--space-3) - 1px);
+  overflow: hidden;
+  border-radius: calc(var(--radius-md) - 1px);
+  background: var(--bg);
+  color: transparent;
+  font-size: var(--text-md);
+  text-shadow: 0 0 0.5rem var(--text);
+  white-space: nowrap;
+  pointer-events: none;
+  mask-image: linear-gradient(90deg, transparent 40%, #000 60%);
+  mask-size: 250% 100%;
+  mask-position: 0 0;
+  animation: unveil 0.36s var(--ease-in-out) backwards;
+}
+@keyframes unveil {
+  from {
+    mask-position: 100% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .veil {
+    display: none;
+  }
+}
+
+/* The calendar link (Settings), hidden until Show: its text blurred (only the
+   text: the field's edge stays sharp), and the whole field the Show button,
+   its pill in the middle. Once shown, both go and the link is there to select. */
+.secret {
+  position: relative;
+}
+.secret .hidden {
+  color: transparent;
+  text-shadow: 0 0 0.5rem var(--text);
+  user-select: none;
+  pointer-events: none;
+}
+.secret .show {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  z-index: 0;
+}
+.secret .show::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  width: 5rem;
+  height: 2rem;
+  margin: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+@media (hover: hover) {
+  .secret .show:hover::before {
+    border-color: var(--muted);
+  }
+}
+
+/* A link's field with Copy on its right, as an icon (the calendar link, an
+   invite link): the field takes the room, Copy is square. Two classes, to win
+   over the common button's padding whatever the order. */
+.linkRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.linkRow > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.copy.copy {
+  flex: none;
+  width: var(--control-height);
+  padding: 0;
+}
+
+/* Leaving the group: a button of its own, in the middle under the cards, in
+   the danger color. It asks first, with what leaving takes away. */
+.leave {
+  display: grid;
+  gap: var(--space-3);
+  padding-bottom: 3.5rem;
+}
+.leaving {
+  display: grid;
+  gap: var(--space-3);
+}
+.leaving h2:focus {
+  outline: none;
+}
+.leave .leaveButton {
+  justify-self: center;
+  padding-inline: var(--space-5);
+  border-color: color-mix(in oklch, var(--danger) 45%, var(--border));
+  color: var(--danger);
+  font-weight: var(--weight-semibold);
+}
+
+/* Under Group settings' heading: a lock, and who sees what is in Planner. */
+.privateNote {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: calc(var(--space-2) * -1) 0 var(--space-5);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.privateNote svg {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}

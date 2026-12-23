@@ -1,0 +1,102 @@
+/* A calendar followed: its button green, with a tick. Doubled, to win over the
+   common button's own hover. */
+.follow.follow[aria-pressed="true"] {
+  border-color: var(--success);
+  background: color-mix(in oklch, var(--success) 14%, var(--surface));
+  color: var(--success);
+  font-weight: var(--weight-semibold);
+}
+@media (hover: hover) {
+  .follow.follow[aria-pressed="true"]:hover {
+    background: color-mix(in oklch, var(--success) 22%, var(--surface));
+  }
+}
+
+/* The ones followed by their link: each its color, name and site, then its buttons. */
+.links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.links li {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+}
+.links li + li {
+  border-top: 1px solid var(--border);
+}
+.about {
+  display: flex;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.about > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.about p {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.dot {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-top: 0.25rem;
+  border-radius: 50%;
+}
+.about .problem {
+  color: var(--danger);
+}
+
+.form {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* The colors to choose from, each a disc, big enough for a finger; the one chosen has a ring. */
+.colors {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: var(--text-sm);
+}
+.colors > div {
+  display: flex;
+  flex-wrap: wrap;
+}
+.colors label {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  cursor: pointer;
+}
+.colors input {
+  appearance: none;
+  width: 1.625rem;
+  height: 1.625rem;
+  min-height: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--swatch);
+  cursor: pointer;
+}
+.colors input:checked {
+  box-shadow:
+    0 0 0 3px var(--surface),
+    0 0 0 5px var(--text);
+}
+.colors input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 6px;
+}
+@media (forced-colors: active) {
+  .colors input {
+    forced-color-adjust: none;
+  }
+}

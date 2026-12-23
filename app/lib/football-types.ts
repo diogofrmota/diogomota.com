@@ -20,7 +20,14 @@ export const footballResponse = z.object({
  * football-data.org, which stays the same when the game moves to another day or
  * hour, so its event moves with it.
  */
-export type BenficaMatch = { id: number; kickoff: string; homeTeam: string; awayTeam: string };
+export type BenficaMatch = {
+  id: number;
+  kickoff: string;
+  homeTeam: string;
+  awayTeam: string;
+  /** How sure the hour is, until it is confirmed: "unknown", only the day is known (kickoff is midnight). */
+  time?: "likely" | "unknown";
+};
 export type BenficaSchedule = { matches: BenficaMatch[]; updatedAt: string };
 
 /** Whether a group follows Benfica's games (GET /api/planner/import/benfica), and when they were last checked. */
@@ -42,6 +49,10 @@ export function upcomingBenficaMatches(response: z.infer<typeof footballResponse
       kickoff: match.utcDate,
       homeTeam: match.homeTeam.shortName || match.homeTeam.name || "Opponent to be confirmed",
       awayTeam: match.awayTeam.shortName || match.awayTeam.name || "Opponent to be confirmed",
+      // TIMED: day and hour are final. SCHEDULED: only announced, at midnight UTC while there is no hour.
+      ...(match.status !== "TIMED" && {
+        time: /T00:00(:00)?(\.0+)?Z$/.test(match.utcDate) ? ("unknown" as const) : ("likely" as const),
+      }),
     }))
     .sort((a, b) => Date.parse(a.kickoff) - Date.parse(b.kickoff));
 }

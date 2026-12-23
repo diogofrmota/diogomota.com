@@ -1,5 +1,5 @@
 import { apiRoute } from "@/lib/http";
-import { createInvite } from "@/lib/spaces";
+import { createInvite } from "@/lib/groups";
 
 // POST /api/planner/spaces/{id}/invites {}: a new single-use invite code, valid for
 // 24 hours ({code, expiresAt}). Any member can make one.

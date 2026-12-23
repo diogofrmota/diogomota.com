@@ -1,7 +1,7 @@
 import { datePlus } from "./calendar";
 import { foldText } from "./quick-add";
 
-/** How often a repeating task comes back (018_repeating_tasks.sql). */
+/** How often a repeating task comes back (018_repeating_tasks.sql): with a RepeatRule, the unit of it. */
 export const repeats = ["daily", "weekly", "monthly", "yearly"] as const;
 export type Repeat = (typeof repeats)[number];
 export const repeatNames: Record<Repeat, string> = {
@@ -10,6 +10,33 @@ export const repeatNames: Record<Repeat, string> = {
   monthly: "Every month",
   yearly: "Every year",
 };
+/** More than every one of `repeat` (042): every so many of them, and with "weekly" on which days (0 is Sunday). */
+export type RepeatRule = {
+  every: number;
+  /** In the week's order, from Monday. Empty: the day of its due date. */
+  weekdays: number[];
+};
+/** The most weeks (or days, months, years) between two. */
+export const everyMax = 99;
+export const workdays = [1, 2, 3, 4, 5];
+/** The week's days from Monday, 0 being Sunday. */
+export const weekFromMonday = [1, 2, 3, 4, 5, 6, 0];
+const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+export const weekdayName = (day: number) => dayNames[day];
+const unitNames: Record<Repeat, string> = { daily: "days", weekly: "weeks", monthly: "months", yearly: "years" };
+
+/** "Every week", "Every 2 weeks", "On weekdays", "Every Mon and Thu", "Every 2 weeks on Mon and Thu". */
+export function repeatText(repeat: Repeat, rule?: RepeatRule | null): string {
+  if (!rule) return repeatNames[repeat];
+  const { every, weekdays } = rule;
+  const often = every > 1 ? `Every ${every} ${unitNames[repeat]}` : repeatNames[repeat];
+  if (repeat !== "weekly" || !weekdays.length) return often;
+  const isWorkdays = weekdays.join() === workdays.join();
+  if (isWorkdays && every === 1) return "On weekdays";
+  const names = weekdays.map((day) => (weekdays.length > 1 ? dayNames[day].slice(0, 3) : dayNames[day]));
+  const days = isWorkdays ? "weekdays" : [names.slice(0, -1).join(", "), names.at(-1)].filter(Boolean).join(" and ");
+  return every > 1 ? `${often} on ${days}` : `Every ${days}`;
+}
 
 export type Task = {
   id: string;
@@ -30,13 +57,24 @@ export type Task = {
    * (035_task_repeat_day.sql). Null, or not sent, from before it was kept.
    */
   repeatDay?: number | null;
+  /** How it repeats, when that is more than `repeat` says. Null, or not sent: just `repeat`. */
+  repeatRule?: RepeatRule | null;
+  /** This occurrence alone was moved to dueDate: the day it was due on, which the next ones go by. */
+  movedFrom?: string | null;
+  /** When it was ticked off, a UTC instant. Null, or not sent: to do, or done before this was kept. */
+  completedAt?: string | null;
 };
 /** Tasks in position order, done ones included (the view splits them off). */
 export type TaskList = { id: string; name: string; tasks: Task[] };
 export type TaskFields = Partial<
-  Pick<Task, "title" | "notes" | "dueDate" | "assigneeId" | "assigneeIds" | "isComplete" | "repeat">
+  Pick<Task, "title" | "notes" | "dueDate" | "assigneeId" | "assigneeIds" | "isComplete" | "repeat" | "repeatRule">
 > & {
+  /** With isComplete: the due date it was ticked off for, so a tick sent twice counts once. */
   expectedDueDate?: string | null;
+  /** With isComplete: when it was ticked, a UTC instant, which may be days before it is sent. */
+  tickedAt?: string;
+  /** With dueDate: only this occurrence goes to it, and the next ones go by this day (Task.movedFrom). */
+  movedFrom?: string | null;
   /** Only Undo says it, putting back a task's due date: otherwise it follows from the date. */
   repeatDay?: number | null;
 };
@@ -54,40 +92,75 @@ export function repeatDayOf(repeat: Repeat | null, dueDate: string | null, had?:
   return keptDay(had, dueDate) ?? dayOf(dueDate);
 }
 
-function addPeriod(date: string, repeat: Repeat, day: number): string {
-  const value = new Date(`${date}T12:00:00Z`);
-  if (repeat === "daily") value.setUTCDate(value.getUTCDate() + 1);
-  else if (repeat === "weekly") value.setUTCDate(value.getUTCDate() + 7);
-  else {
-    // That day of the next month or year, or its last day when that one is shorter (31 Jan, 28 Feb, 31 Mar).
-    value.setUTCDate(1);
-    if (repeat === "monthly") value.setUTCMonth(value.getUTCMonth() + 1);
-    else value.setUTCFullYear(value.getUTCFullYear() + 1);
-    const last = new Date(Date.UTC(value.getUTCFullYear(), value.getUTCMonth() + 1, 0)).getUTCDate();
-    value.setUTCDate(Math.min(day, last));
-  }
-  return value.toISOString().slice(0, 10);
-}
+const dayMs = 86_400_000;
+const numberOf = (date: string) => Date.parse(`${date}T00:00:00Z`) / dayMs;
+const dateOf = (number: number) => new Date(number * dayMs).toISOString().slice(0, 10);
+/** 0 is Sunday. */
+const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
+const fromMonday = (day: number) => (day + 6) % 7;
 
 /**
- * When a repeating task is due next, once it is ticked off on `today`: a period
- * after its due date (after today, without one), skipping the periods already
- * past, so bins due on Monday and done late on Tuesday are due next Monday.
+ * A rule as it is kept: its days in order, none but for weeks, and null when it
+ * says no more than `repeat` does for a task due on `date` (every Monday, due on a Monday).
+ */
+export function ruleOf(
+  repeat: Repeat | null,
+  rule: RepeatRule | null | undefined,
+  date: string | null,
+): RepeatRule | null {
+  if (!repeat || !rule) return null;
+  let weekdays = repeat === "weekly" ? [...new Set(rule.weekdays)].sort((a, b) => fromMonday(a) - fromMonday(b)) : [];
+  if (weekdays.length === 1 && date && weekdayOf(date) === weekdays[0]) weekdays = [];
+  return rule.every > 1 || weekdays.length ? { every: rule.every, weekdays } : null;
+}
+
+/** What the next due date follows from. */
+type Repeating = Pick<Task, "dueDate" | "repeatRule" | "movedFrom" | "repeatDay"> & { repeat: Repeat };
+
+/**
+ * When a repeating task is due next, once it is ticked off on `today`: the first
+ * of its days after both today and its due date, counting from the day it was due
+ * (from today, without one), so bins due on Monday and done late on Tuesday are
+ * due next Monday. So are they when that Monday's were moved to Tuesday (movedFrom).
  * `repeatDay` is the task's: rent on the 31st, due on 28 February, is next due on 31 March.
  */
-export function nextDue(repeat: Repeat, dueDate: string | null, today: string, repeatDay?: number | null): string {
-  const day = keptDay(repeatDay, dueDate) ?? dayOf(dueDate ?? today);
-  let next = addPeriod(dueDate ?? today, repeat, day);
-  while (next <= today) next = addPeriod(next, repeat, day);
-  return next;
+export function nextDue({ repeat, repeatRule, dueDate, movedFrom, repeatDay }: Repeating, today: string): string {
+  const from = movedFrom ?? dueDate ?? today;
+  const after = dueDate && dueDate > today ? dueDate : today;
+  const { every, weekdays } = repeatRule ?? { every: 1, weekdays: [] };
+  if (repeat === "daily" || (repeat === "weekly" && !weekdays.length)) {
+    const step = every * (repeat === "daily" ? 1 : 7);
+    const start = numberOf(from);
+    return dateOf(start + step * Math.max(1, Math.floor((numberOf(after) - start) / step) + 1));
+  }
+  if (repeat === "weekly") {
+    // Its weeks are every so many from the one it was due in; the days are in each.
+    const step = every * 7;
+    const past = Math.max(numberOf(after), numberOf(from));
+    const monday = numberOf(from) - fromMonday(weekdayOf(from));
+    const week = monday + step * Math.floor((past - monday) / step);
+    const days = weekdays.map(fromMonday).sort((a, b) => a - b);
+    const next = [week, week + step].flatMap((start) => days.map((day) => start + day)).find((day) => day > past);
+    return dateOf(next!);
+  }
+  // That day of the month or year, or its last day when that one is shorter (31 Jan, 28 Feb, 31 Mar).
+  const day = keptDay(repeatDay, from) ?? dayOf(from);
+  const step = every * (repeat === "monthly" ? 1 : 12);
+  for (let months = step; ; months += step) {
+    const first = new Date(Date.UTC(Number(from.slice(0, 4)), Number(from.slice(5, 7)) - 1 + months, 1));
+    const month = first.toISOString().slice(0, 8);
+    const next = `${month}${String(Math.min(day, lastDayOf(`${month}01`))).padStart(2, "0")}`;
+    if (next > after) return next;
+  }
 }
 
 /**
- * A task with `fields` changed, on `today`: ticking off a repeating task moves its
- * due date on and leaves it to do. Used by the API and by the optimistic update.
+ * A task with `fields` changed, on `today` (for a tick, the day it was ticked): ticking
+ * off a repeating task moves its due date on and leaves it to do. Used by the API
+ * and by the optimistic update.
  */
 export function applyTaskFields(task: Task, fields: TaskFields, today: string): Task {
-  const { expectedDueDate, ...changes } = fields;
+  const { expectedDueDate, tickedAt, ...changes } = fields;
   if (fields.isComplete && task.repeat && expectedDueDate !== undefined && expectedDueDate !== task.dueDate)
     return task;
   const next = { ...task, ...changes };
@@ -97,19 +170,33 @@ export function applyTaskFields(task: Task, fields: TaskFields, today: string): 
   } else if (fields.assigneeId !== undefined) {
     next.assigneeIds = fields.assigneeId ? [fields.assigneeId] : [];
   }
-  if (fields.repeatDay === undefined && (fields.dueDate !== undefined || fields.repeat !== undefined))
-    next.repeatDay = repeatDayOf(next.repeat, next.dueDate, task.repeatDay);
+  // One of the four alone, from an older release: just that.
+  if (fields.repeat !== undefined && fields.repeatRule === undefined) next.repeatRule = null;
+  // A new due date is the whole series', unless it says it is this one's.
+  if (fields.dueDate !== undefined && fields.movedFrom === undefined) next.movedFrom = null;
+  if (next.movedFrom && (!next.repeat || !next.dueDate || next.movedFrom === next.dueDate)) next.movedFrom = null;
+  const series = next.movedFrom ?? next.dueDate;
+  if (fields.dueDate !== undefined || fields.repeat !== undefined || fields.repeatRule !== undefined) {
+    next.repeatRule = ruleOf(next.repeat, next.repeatRule, series);
+    if (fields.repeatDay === undefined) next.repeatDay = repeatDayOf(next.repeat, series, task.repeatDay);
+  }
   if (next.repeat && next.isComplete && !task.isComplete) {
     return {
       ...next,
       isComplete: false,
-      dueDate: nextDue(next.repeat, next.dueDate, today, next.repeatDay),
+      dueDate: nextDue({ ...next, repeat: next.repeat }, today),
+      movedFrom: null,
       // The day it was due on (today's, without a due date), for a task from before it was kept too.
-      repeatDay: repeatDayOf(next.repeat, next.dueDate ?? today, next.repeatDay),
+      repeatDay: repeatDayOf(next.repeat, series ?? today, next.repeatDay),
     };
   }
+  if (next.isComplete !== task.isComplete) next.completedAt = next.isComplete ? (tickedAt ?? null) : null;
   return next;
 }
+
+/** Done tasks as they are shown: the last ticked off first, then those done before that was kept, in their order. */
+export const newestDone = (tasks: readonly Task[]): Task[] =>
+  tasks.filter((task) => task.isComplete).sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? ""));
 
 // Moves `id` to just before `beforeId`, or to the end when it is null. Used by
 // the API and by the optimistic update, so both agree on the new order. Null
@@ -141,7 +228,22 @@ export function dueTasks(tasks: readonly Task[], userId: string, today: string) 
   return { count: due.length, overdue: due.some((task) => task.dueDate! < today) };
 }
 
-// --- The board's filters (components/shared/TaskBoard.tsx) ---------------------
+/**
+ * What is due in all the lists, by when, the soonest first (Tasks' All lists): what
+ * is overdue, due today and due later. Everyone's, unlike dueTasks.
+ */
+export function dueSections(tasks: readonly Task[], today: string) {
+  const due = tasks
+    .filter((task) => !task.isComplete && task.dueDate)
+    .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!));
+  return [
+    { name: "Overdue", tasks: due.filter((task) => task.dueDate! < today) },
+    { name: "Today", tasks: due.filter((task) => task.dueDate === today) },
+    { name: "Upcoming", tasks: due.filter((task) => task.dueDate! > today) },
+  ].filter((section) => section.tasks.length);
+}
+
+// --- The board's filters (components/planner/TaskBoard.tsx) ---------------------
 
 export type TaskFilters = {
   search: string;

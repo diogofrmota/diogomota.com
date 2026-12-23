@@ -1,0 +1,285 @@
+/* The calendar's frame: its columns, the box its views scroll in and how one
+   takes another's place. Each view, the toolbar, the events and the dialogs have
+   their own file. A rule here that sets how every button looks (.calendar button)
+   gives way to theirs, which name what they are in (.toolbar .arrow). */
+.calendar {
+  max-width: none;
+  margin: auto;
+  height: var(--app-view-height);
+  display: flex;
+  flex-direction: column;
+}
+.calendar > *,
+.main > * {
+  flex-shrink: 0;
+}
+/* The calendar's own column (toolbar, grid): of the calendar itself, but on a
+   computer, where it is beside the small month and the calendars (.side). */
+.main {
+  display: contents;
+}
+.calendar h2 {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  margin: 0;
+}
+.calendar button {
+  min-height: 44px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: var(--radius-md);
+  padding: 0.5rem 0.85rem;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .calendar button:hover {
+    background: var(--hover);
+  }
+}
+/* Another period loading: a note over the grid's top, taking no room, and
+   shown only once it has taken a moment, so a quick one doesn't flash it. */
+.loadingPeriod {
+  position: relative;
+  z-index: 2;
+  height: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  pointer-events: none;
+  animation: loadingPeriod 0s 400ms both;
+}
+.loadingPeriod > p {
+  margin: 2.5rem 0 0;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+@keyframes loadingPeriod {
+  from {
+    visibility: hidden;
+  }
+}
+.missing {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  color: var(--muted);
+  text-align: center;
+}
+/* Fit all six weeks below the controls; only busy days scroll.
+   Keep dates usable on unusually short screens, where page scrolling is needed. */
+.scroller {
+  position: relative;
+  flex: 1;
+  min-height: 20rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: auto;
+}
+/* Another period or view: the new grid slides in from the side of its dates,
+   or fades in, easing out; the old one, a copy over it (Calendar.tsx, leaveGrid),
+   slides out the other way meanwhile, 20% quicker: the two overlap rather than
+   one replacing the other. */
+.scroller > [data-slide] {
+  animation: grid-from-end var(--duration-move) var(--ease-out) backwards;
+}
+.scroller > [data-slide="back"] {
+  animation-name: grid-from-start;
+}
+.scroller > [data-slide="fade"] {
+  animation-name: grid-fade;
+  animation-duration: var(--duration);
+}
+/* The grid going: over the new one, taking no taps. */
+.scroller > [data-slide][data-leaving] {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  animation: grid-to-start calc(var(--duration-move) * var(--exit)) var(--ease-out) forwards;
+}
+.scroller > [data-slide][data-leaving="back"] {
+  animation-name: grid-to-end;
+}
+.scroller > [data-slide][data-leaving="fade"] {
+  animation-name: grid-fade-out;
+  animation-duration: calc(var(--duration) * var(--exit));
+}
+@keyframes grid-to-start {
+  to {
+    opacity: 0;
+    transform: translateX(-1.5rem);
+  }
+}
+@keyframes grid-to-end {
+  to {
+    opacity: 0;
+    transform: translateX(1.5rem);
+  }
+}
+@keyframes grid-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes grid-from-end {
+  from {
+    opacity: 0;
+    transform: translateX(1.5rem);
+  }
+}
+@keyframes grid-from-start {
+  from {
+    opacity: 0;
+    transform: translateX(-1.5rem);
+  }
+}
+@keyframes grid-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scroller > [data-slide] {
+    animation: none;
+  }
+}
+@media (max-width: 47.99rem) and (max-height: 50rem) {
+  .calendar {
+    margin-block: -0.75rem;
+    height: calc(var(--app-view-height) + 1.5rem);
+  }
+}
+
+/* The agenda scrolls as a whole, in the page, rather than in a box of its own. */
+.agendaScroller {
+  flex: none;
+  min-height: 0;
+  border: 0;
+  overflow: visible;
+}
+.agendaScroller > [data-slide] {
+  animation: grid-fade var(--duration) var(--ease-out) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .agendaScroller > [data-slide] {
+    animation: none;
+  }
+}
+
+/* A swipe left or right on a phone moves the calendar; up and down still scroll it. */
+@media (max-width: 47.99rem) {
+  .scroller {
+    touch-action: pan-y;
+  }
+}
+
+/* The agenda: its days in a centered column with the page's margins (at most
+   43rem wide), under the same toolbar as the month's: the toolbar has the
+   whole width in both views, so ‹ ›, Month | Agenda and Add event stay where
+   they are whichever is showing. As long as its events: the page scrolls,
+   Show more at the end. */
+.calendar.agendaView {
+  --agenda-margin: max(1rem, (100% - 43rem) / 2);
+
+  height: auto;
+  min-height: var(--app-view-height);
+}
+@media (min-width: 48rem) {
+  .calendar.agendaView {
+    --agenda-margin: max(2.5rem, (100% - 43rem) / 2);
+  }
+}
+.agendaView .main > :is(.agendaScroller, [role="alert"], p[role="status"]) {
+  margin-inline: max(var(--agenda-margin), env(safe-area-inset-left))
+    max(var(--agenda-margin), env(safe-area-inset-right));
+}
+/* The page's scrollbar keeps its room while Planner is open: the agenda
+   scrolls with the page and the month doesn't, and the toolbar would move by
+   half the scrollbar's width between them (where scrollbars take room). */
+:global(html):has(.calendar) {
+  scrollbar-gutter: stable;
+}
+.scroller {
+  border-inline: 0;
+  border-radius: 0;
+}
+
+/* A phone's month (CalendarMonth.module.css) scrolls with the page, the picked
+   day's events under it. */
+.calendar.phoneMonthView {
+  height: auto;
+}
+.phoneMonthView .scroller {
+  flex: none;
+  min-height: 0;
+  overflow: visible;
+}
+
+/* A computer's sidebar: the small month and the calendars, beside the toolbar
+   and the grid (which keep the rest of the width); in the agenda, which
+   scrolls with the page, it stays in view. */
+@media (min-width: 64rem) {
+  .calendar:has(> .side) {
+    flex-direction: row;
+    align-items: stretch;
+  }
+  .calendar:has(> .side) > .main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .side {
+    display: grid;
+    order: -1;
+    flex: none;
+    align-content: start;
+    gap: var(--space-6);
+    width: 15rem;
+    padding: var(--space-2) var(--space-2) var(--space-4) max(var(--space-4), env(safe-area-inset-left));
+    overflow-y: auto;
+  }
+  .agendaView > .side {
+    position: sticky;
+    top: 0;
+    align-self: flex-start;
+    max-height: var(--app-view-height);
+  }
+}
+/* Quick add, on a phone: a round button in the accent, over the bottom right,
+   above the tabs (and the Undo message, while it shows). */
+.calendar .fab {
+  position: fixed;
+  z-index: 15;
+  right: max(var(--space-4), env(safe-area-inset-right));
+  bottom: calc(var(--bottom-bar, 0px) + env(safe-area-inset-bottom) + var(--space-4));
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--surface);
+  box-shadow: var(--shadow-lg);
+  transition: translate var(--duration-move) var(--ease-out);
+}
+.fab svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.calendar .fab[data-lifted] {
+  translate: 0 -4.5rem;
+}
+@media (hover: hover) {
+  .calendar .fab:hover {
+    background: color-mix(in srgb, var(--accent) 88%, var(--text));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .calendar .fab {
+    transition: none;
+  }
+}

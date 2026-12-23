@@ -1,4 +1,18 @@
+import { wallIn } from "./time-zones";
+
 export const calendarZone = "Europe/Lisbon";
+/** How an event repeats (lib/event-repeats.ts), for ever or up to a day. */
+export type EventRepeat = {
+  /** Every so many units: 2 is every other. */
+  every: number;
+  unit: "day" | "week" | "month" | "year";
+  /** With week: the days of it, 0 is Sunday. */
+  weekdays: number[];
+  /** With month and year: the day of the month, 31 also when a shorter one has it on its last. */
+  monthDay: number | null;
+  /** Its last day at most, 2027-06-26; null: for ever. */
+  until: string | null;
+};
 export type CalendarEvent = {
   id: string;
   title: string;
@@ -15,19 +29,77 @@ export type CalendarEvent = {
    * null for the group's own. Missing from copies this browser kept from before it was sent.
    */
   sourceId?: string | null;
+  /**
+   * The calendar it came from, for one followed by its link or the holidays (lib/followed-calendars.ts):
+   * it can only be read here. Null or missing for any other.
+   */
+  calendar?: FollowedCalendar | null;
+  // Missing, as calendar is, from copies kept and changes queued before events had them (040_repeating_events.sql).
+  /** Where it is, a link (http or https), and notes: "" or null for none. */
+  place?: string;
+  link?: string | null;
+  notes?: string;
+  /** The zone its hours are in, when that isn't Lisbon. */
+  timeZone?: string | null;
+  repeat?: EventRepeat | null;
+  /** For one date of a repeating event: which event and which of its days. */
+  series?: EventSeries | null;
+  /** A task due that day, among the events (components/planner/calendar-tasks.ts): never the server's. */
+  task?: { id: string; list: string; repeats: boolean };
 };
+export type EventSeries = {
+  id: string;
+  /** The day it is by the rule: one changed on its own may be on another now. */
+  day: string;
+  /** Changed on its own: it no longer follows the others. */
+  changed?: boolean;
+  /** Of one that wasn't: the repeating event's first date, and its days deleted or changed on their own. */
+  startsAt?: string;
+  endsAt?: string;
+  skips?: string[];
+};
+/** An event as the form has it. */
+export type EventFields = Omit<CalendarEvent, "id" | "sourceId" | "calendar" | "series" | "task">;
+/** The zone an event's hours are in. */
+export const zoneOf = (event: Pick<CalendarEvent, "allDay" | "timeZone">) =>
+  (!event.allDay && event.timeZone) || calendarZone;
 
 /** The start of a Benfica game's sourceId: "benfica:" and its id at football-data.org. */
 export const benficaPrefix = "benfica:";
-/** The calendars a group can follow (decision 0026): their events' sourceId prefix, name and color. */
-export const followedCalendars = [
-  { id: "benfica", prefix: benficaPrefix, name: "Benfica games", color: "#CC3311" },
-] as const;
-export type FollowedCalendar = (typeof followedCalendars)[number];
+/** A calendar a group follows (decision 0026), as its events show it: its name and color. */
+export type FollowedCalendar = { id: string; kind: "benfica" | "holidays" | "link"; name: string; color: string };
+export const benficaCalendar: FollowedCalendar = {
+  id: "benfica",
+  kind: "benfica",
+  name: "Benfica games",
+  color: "#CC3311",
+};
 /** The followed calendar an event came from, or null for the group's own. */
-export function followedCalendar(event: Pick<CalendarEvent, "sourceId">): FollowedCalendar | null {
-  return followedCalendars.find((calendar) => event.sourceId?.startsWith(calendar.prefix)) ?? null;
+export function followedCalendar(event: Pick<CalendarEvent, "sourceId" | "calendar">): FollowedCalendar | null {
+  return event.calendar ?? (event.sourceId?.startsWith(benficaPrefix) ? benficaCalendar : null);
 }
+
+/** One followed by its link, or the holidays, in the group's settings. Its link stays on the server: only its site is sent. */
+export type FollowedCalendarInfo = FollowedCalendar & {
+  site: string | null;
+  /** Who added it, while they are in the group. */
+  addedBy: string | null;
+  /** When its events were last brought in step. */
+  syncedAt: string | null;
+  /** What went wrong the last time it was checked. */
+  problem: string | null;
+};
+/** Their colors, always with a name: other than the members' (group-types.ts), seen on light and dark. */
+export const calendarColors = [
+  { hex: "#7766CC", name: "Violet" },
+  { hex: "#2D9C6F", name: "Jade" },
+  { hex: "#C9762B", name: "Amber" },
+  { hex: "#3A8FB7", name: "Sea" },
+  { hex: "#C2558F", name: "Pink" },
+  { hex: "#8A9A2E", name: "Olive" },
+  { hex: "#A0694B", name: "Brown" },
+  { hex: "#7D8794", name: "Slate" },
+] as const;
 
 const formatter = new Intl.DateTimeFormat("en-GB", {
   timeZone: calendarZone,
@@ -38,28 +110,33 @@ const formatter = new Intl.DateTimeFormat("en-GB", {
   minute: "2-digit",
   hourCycle: "h23",
 });
-export function localParts(instant: string | Date) {
+/** The day and the time on the clock at an instant, in Lisbon or another zone. */
+export function localParts(instant: string | Date, zone: string = calendarZone) {
+  if (zone !== calendarZone) {
+    const wall = new Date(wallIn(zone, new Date(instant).getTime())).toISOString();
+    return { date: wall.slice(0, 10), time: wall.slice(11, 16) };
+  }
   const parts = Object.fromEntries(formatter.formatToParts(new Date(instant)).map((p) => [p.type, p.value]));
   return { date: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour}:${parts.minute}` };
 }
 
 // Derive the possible offsets on either side of a transition, then round-trip
 // each candidate. Never silently shift a nonexistent spring-forward time.
-export function localInstants(date: string, time: string): string[] {
+export function localInstants(date: string, time: string, zone: string = calendarZone): string[] {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return [];
   const wall = Date.parse(`${date}T${time}:00Z`);
   if (!Number.isFinite(wall) || new Date(wall).toISOString().slice(0, 16) !== `${date}T${time}`) return [];
   const offsets = new Set(
     [-86400000, 0, 86400000].map((delta) => {
       const probe = new Date(wall + delta);
-      const local = localParts(probe);
+      const local = localParts(probe, zone);
       return Date.parse(`${local.date}T${local.time}:00Z`) - probe.getTime();
     }),
   );
   return [...offsets]
     .map((offset) => new Date(wall - offset).toISOString())
     .filter((instant) => {
-      const local = localParts(instant);
+      const local = localParts(instant, zone);
       return local.date === date && local.time === time;
     })
     .sort();
@@ -74,6 +151,17 @@ export function allDayInstants(startDate: string, endDate: string): { startsAt: 
   const [endsAt] = localInstants(datePlus(endDate, 1), "00:00");
   return startsAt && endsAt ? { startsAt, endsAt } : null;
 }
+/** A zone as people call it, by its city: "New York". */
+export const zoneCity = (zone: string) => zone.split("/").at(-1)!.replaceAll("_", " ");
+/** When an event with a zone of its own is there, when its clock says something other than Lisbon's; else null. */
+export function timesThere(event: Pick<CalendarEvent, "startsAt" | "endsAt" | "allDay" | "timeZone">) {
+  const zone = zoneOf(event);
+  if (zone === calendarZone) return null;
+  const [start, end] = [localParts(event.startsAt, zone), localParts(event.endsAt, zone)];
+  const here = localParts(event.startsAt);
+  if (start.date === here.date && start.time === here.time) return null;
+  return { city: zoneCity(zone), start, end };
+}
 /** The local days an event is on: its first, and its last (an end at midnight belongs to the day before). */
 export function eventDates(event: Pick<CalendarEvent, "startsAt" | "endsAt">) {
   return { start: localParts(event.startsAt), end: localParts(new Date(Date.parse(event.endsAt) - 1)) };
@@ -86,16 +174,6 @@ export function datePlus(date: string, days: number) {
 export function dateLabel(date: string, options: Intl.DateTimeFormatOptions) {
   return new Intl.DateTimeFormat("en-GB", { ...options, timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`));
 }
-export function utcStamp(instant: string) {
-  return new Date(instant)
-    .toISOString()
-    .replace(/[-:]/g, "")
-    .replace(/\.\d{3}/, "");
-}
-/** An all-day event's first day and the day after its last, as iCalendar and Google write dates: 20260710. */
-function dateStamps(event: Pick<CalendarEvent, "startsAt" | "endsAt">) {
-  return [event.startsAt, event.endsAt].map((instant) => localParts(instant).date.replace(/-/g, ""));
-}
 /** Who an event is for, in words: "Whole group", or the names of its members ("Ana and João"). */
 export function eventFor(event: Pick<CalendarEvent, "isGroup" | "assigneeIds">, names: Map<string, string>): string {
   if (event.isGroup) return "Whole group";
@@ -105,23 +183,36 @@ export function eventFor(event: Pick<CalendarEvent, "isGroup" | "assigneeIds">, 
 
 // --- An event changed by two people -------------------------------------------
 
-/** What of an event is changed as one: its title, when it is, and who it's for. */
-export const eventPartNames = ["title", "time", "people"] as const;
+/** What of an event is changed as one, as it is called when two people did. */
+export const eventPartNames = ["title", "time", "time zone", "repeat", "people", "place", "link", "notes"] as const;
 export type EventPart = (typeof eventPartNames)[number];
-type EventParts = Pick<CalendarEvent, "title" | "startsAt" | "endsAt" | "allDay" | "isGroup" | "assigneeIds">;
 
 /** An event's parts, each to compare with another's; the whole group is every one of its `members`. */
-export function eventParts(event: EventParts, members: readonly string[]): Record<EventPart, string> {
+export function eventParts(event: EventFields, members: readonly string[]): Record<EventPart, string> {
   return {
     title: event.title.trim(),
     time: [Date.parse(event.startsAt), Date.parse(event.endsAt), event.allDay].join(),
     people: [...new Set(event.isGroup ? members : event.assigneeIds)].sort().join(),
+    "time zone": (!event.allDay && event.timeZone) || "",
+    repeat: event.repeat
+      ? [
+          event.repeat.every,
+          event.repeat.unit,
+          [...event.repeat.weekdays].sort().join("+"),
+          event.repeat.monthDay,
+          event.repeat.until,
+        ].join()
+      : "",
+    place: event.place?.trim() ?? "",
+    link: event.link ?? "",
+    notes: event.notes?.trim() ?? "",
   };
 }
 
 /** `event` with the parts of `other` that `take` says. */
-export function withParts(event: EventParts, other: EventParts, take: (part: EventPart) => boolean): EventParts {
-  const [title, time, people] = eventPartNames.map((part) => (take(part) ? other : event));
+export function withParts(event: EventFields, other: EventFields, take: (part: EventPart) => boolean): EventFields {
+  const from = (part: EventPart) => (take(part) ? other : event);
+  const [title, time, people] = [from("title"), from("time"), from("people")];
   return {
     title: title.title,
     startsAt: time.startsAt,
@@ -129,83 +220,18 @@ export function withParts(event: EventParts, other: EventParts, take: (part: Eve
     allDay: time.allDay,
     isGroup: people.isGroup,
     assigneeIds: people.assigneeIds,
+    // Not said by a page from an older release: as they are.
+    place: from("place").place ?? event.place,
+    link: from("link").link === undefined ? event.link : from("link").link,
+    notes: from("notes").notes ?? event.notes,
+    timeZone: from("time zone").timeZone === undefined ? event.timeZone : from("time zone").timeZone,
+    repeat: from("repeat").repeat === undefined ? event.repeat : from("repeat").repeat,
   };
 }
 
-export function googleCalendarLink(event: CalendarEvent, forWhom: string) {
-  const dates = event.allDay ? dateStamps(event).join("/") : `${utcStamp(event.startsAt)}/${utcStamp(event.endsAt)}`;
-  return `https://calendar.google.com/calendar/render?${new URLSearchParams({
-    action: "TEMPLATE",
-    text: event.title,
-    dates,
-    details: `For: ${forWhom}`,
-    ctz: calendarZone,
-  })}`;
-}
-function escapeText(value: string) {
-  return value
-    .replace(/\\/g, "\\\\")
-    .replace(/\r\n|\r|\n/g, "\\n")
-    .replace(/[,;]/g, "\\$&");
-}
-// RFC 5545: fold at 75 octets, without splitting a UTF-8 character.
-function fold(line: string) {
-  let output = "",
-    bytes = 0;
-  for (const char of line) {
-    const size = new TextEncoder().encode(char).length;
-    if (bytes + size > 75) {
-      output += "\r\n ";
-      bytes = 1;
-    }
-    output += char;
-    bytes += size;
-  }
-  return output;
-}
-
-/**
- * An iCalendar file (RFC 5545) of these events: one event's download, or a
- * calendar app's subscription (`name` and `refresh`: app/api/calendar/[token]).
- * `names` says who each event is for (its description).
- */
-export function calendarIcs(
-  events: CalendarEvent[],
-  names: Map<string, string>,
-  feed?: { name: string; refreshHours: number },
-) {
-  const stamp = utcStamp(new Date().toISOString());
-  return [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//diogomota.com//Planner//EN",
-    "CALSCALE:GREGORIAN",
-    ...(feed
-      ? [
-          "METHOD:PUBLISH",
-          `X-WR-CALNAME:${escapeText(feed.name)}`,
-          `X-WR-TIMEZONE:${calendarZone}`,
-          `REFRESH-INTERVAL;VALUE=DURATION:PT${feed.refreshHours}H`,
-          `X-PUBLISHED-TTL:PT${feed.refreshHours}H`,
-        ]
-      : []),
-    ...events.flatMap((event) => [
-      "BEGIN:VEVENT",
-      `UID:${event.id}@diogomota.com`,
-      `DTSTAMP:${stamp}`,
-      ...(event.allDay
-        ? dateStamps(event).map((date, i) => `${i ? "DTEND" : "DTSTART"};VALUE=DATE:${date}`)
-        : [`DTSTART:${utcStamp(event.startsAt)}`, `DTEND:${utcStamp(event.endsAt)}`]),
-      `SUMMARY:${escapeText(event.title)}`,
-      `DESCRIPTION:${escapeText(`For: ${eventFor(event, names)}`)}`,
-      "END:VEVENT",
-    ]),
-    "END:VCALENDAR",
-    "",
-  ]
-    .map(fold)
-    .join("\r\n");
-}
+/** Whether an event is for someone: theirs, the whole group's, or nobody's in particular. */
+export const isFor = (event: Pick<CalendarEvent, "isGroup" | "assigneeIds">, userId: string) =>
+  event.isGroup || !event.assigneeIds.length || event.assigneeIds.includes(userId);
 
 const dateTimeFormatter = new Intl.DateTimeFormat("en-GB", {
   timeZone: calendarZone,
@@ -247,6 +273,8 @@ export function layoutWeek(week: readonly string[], events: CalendarEvent[]): We
         Number(b.long) - Number(a.long) ||
         a.col - b.col ||
         b.span - a.span ||
+        // A day's tasks after its events, which have the room first.
+        Number(!!a.event.task) - Number(!!b.event.task) ||
         Number(b.event.allDay) - Number(a.event.allDay) ||
         a.event.startsAt.localeCompare(b.event.startsAt),
     );

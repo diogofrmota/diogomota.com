@@ -1,0 +1,155 @@
+/* A date typed or picked (DateField.tsx): the digits, the weekday and the calendar's
+   button in one tinted box. The doubled classes give way to nothing around them:
+   the dialogs it is in set how every input and button of theirs looks. */
+.field {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--control-border);
+  background: var(--hover);
+}
+.field.field .typed.typed {
+  width: calc(10ch + 1.25rem);
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 0 0 0.75rem;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  box-shadow: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+.field .typed::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.field.field .typed.typed:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.field.field .typed.typed[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 2px var(--danger);
+}
+.weekday {
+  min-width: 2.25rem;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.field.field .open.open {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.open svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+@media (hover: hover) {
+  .field.field .open.open:hover {
+    color: var(--text);
+  }
+}
+
+.picker {
+  margin: auto;
+  width: min(21.5rem, calc(100% - 1rem));
+  max-height: calc(100dvh - 1rem);
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+}
+.picker::backdrop {
+  background: #0008;
+}
+.body {
+  padding: 0.5rem;
+}
+.head,
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.head h3 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+.row {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.row > [role="columnheader"] {
+  padding: 0.25rem 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+.picker.picker .body button {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.picker.picker .head button {
+  width: 44px;
+}
+.picker.picker .foot button {
+  padding: 0 0.875rem;
+  color: var(--accent);
+  font-weight: var(--weight-medium);
+}
+.picker.picker .row button {
+  width: 100%;
+}
+.picker.picker .row button[data-outside] {
+  color: var(--muted);
+}
+.picker.picker .row button[data-today] {
+  color: var(--accent);
+  font-weight: var(--weight-bold);
+}
+.picker.picker .row button[data-picked] {
+  background: var(--accent);
+  color: var(--surface);
+}
+.picker.picker .body button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .picker.picker .body button:not([data-picked]):hover {
+    background: var(--hover);
+  }
+}
+.head svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}

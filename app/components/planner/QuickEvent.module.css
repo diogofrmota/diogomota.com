@@ -1,0 +1,137 @@
+/* Quick add's sheet: the line written, then what was read from it (the
+   title, its day, time and people, and the words it came from, each with a
+   × to keep them in the title), whether they're free then, and the buttons. */
+.quick {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+.quickField input {
+  width: 100%;
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+}
+.quickHint,
+.quickTitle,
+.quickFree {
+  margin: 0;
+}
+.quickHint {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.quickTitle {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+.quickChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.quickChips li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 2rem;
+  padding: 0 var(--space-3);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+.quickChips svg {
+  width: 1rem;
+  height: 1rem;
+}
+/* The people an @ being typed could be. */
+.quickPeople {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.quick .quickPeople button {
+  border-style: dashed;
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+.quickWords {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.quickWords p {
+  margin: 0;
+}
+.quickWords ul {
+  display: contents;
+  list-style: none;
+}
+.quickWords li {
+  display: inline-flex;
+  align-items: center;
+}
+.quickWords mark {
+  padding: 0 0.3rem;
+  border-radius: var(--radius-xs);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.quick .quickWords button,
+.quick .quickWords button:hover {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  margin-left: -0.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+.quickWords svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.quickFree {
+  color: var(--success);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+.quickFree[data-clash] {
+  color: var(--danger);
+}
+.quickFree[data-all-day] {
+  color: var(--text);
+}
+.quickActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.quick .quickLink,
+.quick .quickLink:hover {
+  padding: 0 var(--space-1);
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+}

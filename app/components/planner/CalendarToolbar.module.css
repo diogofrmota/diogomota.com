@@ -1,0 +1,231 @@
+.toolbar {
+  margin-bottom: 0.75rem;
+}
+/* ‹ and ›: chevrons big enough to see at a glance. */
+.toolbar .arrow {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  padding: 0;
+  border-radius: 50%;
+}
+.arrow svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+/* Add event: the plus and the label on one line, the plus taking some of the
+   room on its side so the button looks even. */
+.toolbar .add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding-left: 0.7rem;
+}
+.add svg {
+  flex: none;
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+@media (max-width: 25rem) {
+  .toolbar .add {
+    min-width: 44px;
+    padding-inline: 0;
+  }
+}
+@media (max-width: 47.99rem) and (max-height: 50rem) {
+  .toolbar {
+    gap: 0.25rem 0.5rem;
+    margin-bottom: 0.5rem;
+  }
+}
+
+/* The toolbar, one row, all of it together in the middle: the month between
+   ‹ and ›, Today, then Month | Agenda, Search and Add event. A phone has no
+   room for them all: Month | Agenda and Search go under, in the middle too. Over the
+   month, which has the whole width, it is inset a little from the screen's
+   edges; the agenda has margins of its own. */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding-inline: max(var(--space-2), env(safe-area-inset-left)) max(var(--space-2), env(safe-area-inset-right));
+}
+.period {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.toolbar .period h2 {
+  padding-inline: var(--space-1);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.shortPeriod {
+  display: none;
+}
+/* ‹ and ›: only their chevrons, close to the month they change. */
+.toolbar .arrow {
+  border-color: transparent;
+  background: transparent;
+}
+.toolbarEnd {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+/* Month | Agenda: both always there, the one showing raised and in the accent
+   (as Shows' TV Shows | Movies), each a whole 44px to tap. Its corners: its
+   buttons' (--radius-md), plus the 3px around them. The raised thumb is one
+   object (a SegmentThumb, CalendarToolbar.tsx) that slides from one to the other,
+   stretching on the way, as the labels' colors cross over. */
+.viewSwitch {
+  /* Its own stacking context: the thumb (z-index -1) goes over its background
+     and under both labels, whichever button it is in. */
+  isolation: isolate;
+  display: flex;
+  border-radius: calc(var(--radius-md) + 3px);
+  background: var(--hover);
+}
+.toolbar .viewSwitch button {
+  position: relative;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: calc(var(--radius-md) + 3px);
+  background: none;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  transition:
+    color var(--duration-move) var(--ease-in-out),
+    scale var(--duration-fast) var(--ease-out);
+}
+.toolbar .viewSwitch .thumb {
+  inset: 3px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.toolbar .viewSwitch button[aria-pressed="true"] {
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
+}
+@media (hover: hover) {
+  .toolbar .viewSwitch button:hover {
+    background: none;
+    color: var(--text);
+  }
+  .toolbar .viewSwitch button[aria-pressed="true"]:hover {
+    color: var(--accent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toolbar .viewSwitch button {
+    transition: none;
+  }
+}
+/* Each label over a hidden bold copy, as wide as the wider of the two: the
+   switch keeps its width whichever is showing. */
+.switchLabel {
+  display: inline-grid;
+}
+.switchLabel > * {
+  grid-area: 1 / 1;
+}
+.switchLabel > :last-child {
+  font-weight: var(--weight-semibold);
+  visibility: hidden;
+}
+.toolbar .add {
+  width: 44px;
+  padding: 0;
+}
+/* A phone adds with the round + in reach of a thumb (Calendar.module.css, .fab) alone. */
+@media (max-width: 47.99rem) {
+  .toolbar .add {
+    display: none;
+  }
+}
+@media (min-width: 48rem) {
+  .toolbar {
+    padding-inline: var(--space-4);
+  }
+}
+/* A phone: the month short ("Nov 2026"; the long one stays its name), and the
+   switch smaller, with Search in a second row. */
+@media (max-width: 30rem) {
+  .longPeriod {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .shortPeriod {
+    display: inline;
+  }
+  .toolbar .period h2 {
+    font-size: var(--text-md);
+  }
+  .toolbar,
+  .toolbarEnd {
+    gap: 0.375rem;
+  }
+  .toolbar .viewSwitch button {
+    padding-inline: var(--space-2);
+    font-size: var(--text-xs);
+  }
+}
+@media (max-width: 30rem) {
+  .toolbarEnd {
+    flex-basis: 100%;
+    justify-content: center;
+  }
+}
+@media (max-width: 25rem) {
+  .toolbar,
+  .toolbarEnd {
+    gap: var(--space-1);
+  }
+  .toolbar .period h2 {
+    padding-inline: 2px;
+  }
+  .toolbar .viewSwitch button {
+    padding-inline: var(--space-1);
+  }
+}
+/* Today: back to the month, the week or the day with today, quietly beside the period. */
+.toolbar .todayButton {
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+.toolbar .searchButton {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  padding: 0;
+}
+.searchButton svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+/* Without the sidebar: the period's name opens them, in a sheet, with room for a finger. */
+.toolbar .periodButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0 var(--space-1);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.periodButton svg {
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted);
+}
