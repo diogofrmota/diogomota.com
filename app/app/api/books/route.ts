@@ -1,10 +1,10 @@
 import { apiRoute } from "@/lib/http";
-import { listBooks, saveBook } from "@/lib/books";
+import { createBook, listBooks } from "@/lib/books";
 import { booksRequestLimit } from "@/lib/rate-limit";
-import { bookInput } from "@/lib/schemas";
+import { bookCreate } from "@/lib/schemas";
 
 export const GET = apiRoute({ label: "Loading books", limit: booksRequestLimit }, ({ user }) => listBooks(user.id));
 export const POST = apiRoute(
-  { label: "Adding a book", body: bookInput, status: 201, limit: booksRequestLimit },
-  ({ user, body }) => saveBook(user.id, body),
+  { label: "Adding a book", body: bookCreate, status: 201, limit: booksRequestLimit },
+  ({ user, body }) => createBook(user.id, body),
 );

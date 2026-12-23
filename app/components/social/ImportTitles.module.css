@@ -1,0 +1,70 @@
+/* Import from Letterboxd or TV Time (ImportTitles.tsx). */
+.heading {
+  margin: 0;
+}
+.heading:focus {
+  outline: none;
+}
+.titles,
+.missing {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.titles li + li {
+  border-top: 1px solid var(--border);
+}
+.titles label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: var(--space-2) 0;
+  cursor: pointer;
+}
+.titles input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0 0 0 2px;
+  accent-color: var(--accent);
+}
+.titles label > span {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.titles label > span > span {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.missing {
+  display: grid;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+.summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+.doing {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+}
+.progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+/* In reach under a long list. */
+.actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-3) 0 calc(var(--space-3) + env(safe-area-inset-bottom));
+  background: var(--bg);
+}

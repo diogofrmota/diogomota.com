@@ -68,6 +68,38 @@
   font-size: var(--text-2xl);
   font-weight: 600;
 }
+/* Your friends and what they did, side by side where there is room. */
+.people {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-8);
+  align-items: start;
+}
+/* Friends centres itself, and has a margin over it, on a page of its own. */
+.people.people > div {
+  max-width: none;
+  margin: 0;
+}
+.people.people > div > section {
+  margin-top: 0;
+}
+.people.people h2 {
+  font-size: var(--text-xl);
+}
+@media (min-width: 56rem) {
+  .people {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.import {
+  margin: 0;
+  text-align: center;
+}
+.import a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
 .nothing {
   margin: 0;
   color: var(--muted);
@@ -151,6 +183,32 @@
   font-size: var(--text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.frame {
+  position: relative;
+}
+/* The thumb given, and hidden from friends, over the cover's corner. */
+.card .marks {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  display: flex;
+  gap: var(--space-1);
+  overflow: visible;
+}
+.card .mark {
+  display: grid;
+  place-items: center;
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--accent);
+  box-shadow: var(--shadow-sm);
+}
+.mark svg {
+  width: 0.9rem;
+  height: 0.9rem;
 }
 .cover {
   width: 100%;

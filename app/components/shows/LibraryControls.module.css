@@ -1,0 +1,46 @@
+/* What only Shows' controls have: Favourite, Next episode and the offers. The rest
+   is Books' too (components/trackers/Controls.module.css). */
+
+/* Made a favourite: the empty heart crossfades into the full one (IconSwap),
+   and a ring spreads from the button (LibraryControls.tsx, successPulse). */
+.favourite.favourite {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.favourite svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.favourite.favourite[aria-pressed="true"] {
+  border-color: var(--danger);
+  color: var(--danger);
+  font-weight: var(--weight-semibold);
+}
+.nextEpisode.nextEpisode {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  font-size: var(--text-md);
+}
+.nextEpisode span {
+  font-weight: var(--weight-medium);
+}
+.offer {
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-lg);
+  background: var(--accent-soft);
+}
+.offer p {
+  margin: 0 0 0.65rem;
+}
+/* In Next episode's place while it is still to air: when it does. */
+.airing {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-lg);
+  background: var(--accent-soft);
+  font-weight: var(--weight-semibold);
+}

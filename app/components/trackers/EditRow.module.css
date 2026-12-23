@@ -1,0 +1,63 @@
+/* A line of facts in a panel that can be set right: what it is and Change, and
+   its field under it (EditRow.tsx). */
+.fact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.factLabel {
+  margin-right: 0.5rem;
+  color: var(--muted);
+}
+.fact.fact button {
+  margin-right: -0.5rem;
+  padding-inline: 0.5rem;
+}
+.form {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  margin-top: 0.25rem;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+/* 16px text, so iOS doesn't zoom in. */
+.row input {
+  width: 7rem;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.6rem 0.75rem;
+  font: inherit;
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.row input[type="date"] {
+  width: auto;
+  flex: 0 1 12rem;
+}
+.row [aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.row > button {
+  margin-left: auto;
+}
+.note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.error {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--text-sm);
+}

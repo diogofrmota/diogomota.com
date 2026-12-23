@@ -1,7 +1,7 @@
 "use client";
 import { useId } from "react";
 import type { Episode } from "@/lib/show-types";
-import styles from "./Shows.module.css";
+import controlStyles from "@/components/trackers/Controls.module.css";
 
 /**
  * A TV show's progress as two selects: the season (Not started first) and the
@@ -70,7 +70,7 @@ export function EpisodePicker({
       </>
     );
   return (
-    <div className={styles.pickers}>
+    <div className={controlStyles.pickers}>
       <span>
         <label htmlFor={seasonId}>Season</label>
         {season}

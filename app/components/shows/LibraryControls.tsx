@@ -5,26 +5,33 @@ import { IconSwap, reducedMotion, SegmentThumb, successPulse } from "@/component
 import { Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import {
+  airsWhen,
   formatEpisode,
   isLastEpisode,
   libraryStatuses,
   newEpisodes,
-  nextEpisode,
   progressOf,
   statusChange,
   statusNames,
+  today,
+  upNext,
   type Episode,
   type LibraryItem,
   type LibraryStatus,
+  type UpNext,
 } from "@/lib/show-types";
 import { statusIcons } from "./AddToLibrary";
 import { EpisodePicker } from "./EpisodePicker";
 import { ChangeError, useLibrary } from "./library";
-import styles from "./Shows.module.css";
+import controlStyles from "@/components/trackers/Controls.module.css";
+import { FinishDate } from "@/components/trackers/EditRow";
+import viewStyles from "@/components/trackers/View.module.css";
+import styles from "./LibraryControls.module.css";
 
 // Each status's own little moment, on its icon, as the title moves to it:
 // Planned's bookmark drops in and settles; Watching's play button spins up
-// and nudges forward; Completed's tick pops in with a twist.
+// and nudges forward; Completed's tick pops in with a twist; Stopped's square
+// just settles, without a fuss.
 const iconMoves: Record<LibraryStatus, { keyframes: Keyframe[]; duration: number }> = {
   planned: {
     keyframes: [
@@ -53,11 +60,18 @@ const iconMoves: Record<LibraryStatus, { keyframes: Keyframe[]; duration: number
     ],
     duration: 600,
   },
+  stopped: {
+    keyframes: [
+      { transform: "scale(1.2)", opacity: 0 },
+      { transform: "none", opacity: 1 },
+    ],
+    duration: 260,
+  },
 };
 
 /**
  * A title moved to `status`: its button says so, with the status's own move on
- * its icon, a ring in the status's colour (--pulse, Shows.module.css), and,
+ * its icon, a ring in the status's colour (--pulse, Controls.module.css), and,
  * for Completed, a small bounce of the whole button. Nothing with reduced motion.
  */
 export function celebrateStatus(button: HTMLElement | null, status: LibraryStatus) {
@@ -70,7 +84,7 @@ export function celebrateStatus(button: HTMLElement | null, status: LibraryStatu
 }
 
 /**
- * Planned | Watching | Completed, the current one pressed; with each one's icon
+ * Planned | Watching | Completed | Stopped, the current one pressed; with each one's icon
  * in the detail panel. Its thumb is one object that slides to the status
  * chosen (a SegmentThumb, its layoutId this picker's own), in that status's
  * colour; the status chosen plays its own move (celebrateStatus), and so does
@@ -96,7 +110,7 @@ export function StatusPicker({
     celebrateStatus(group.current?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? null, status);
   }, [status]);
   return (
-    <div ref={group} className={styles.statusPicker} role="group" aria-label="Status">
+    <div ref={group} className={controlStyles.statusPicker} role="group" aria-label="Status">
       {libraryStatuses.map((s) => {
         const Icon = statusIcons[s];
         return (
@@ -113,7 +127,7 @@ export function StatusPicker({
           >
             {icons && <Icon />}
             {statusNames[s]}
-            {s === status && <SegmentThumb layoutId={layoutId} className={styles.thumb} />}
+            {s === status && <SegmentThumb layoutId={layoutId} className={controlStyles.thumb} />}
           </button>
         );
       })}
@@ -123,51 +137,65 @@ export function StatusPicker({
 
 const sum = (counts: readonly number[]) => counts.reduce((total, count) => total + count, 0);
 
+/** An episode that is still to air, and when: "S2 E6 airs on Friday 8 January." */
+export function airingText({ episode, airDate }: UpNext): string {
+  return airDate
+    ? `${formatEpisode(episode)} airs ${airsWhen(airDate)}.`
+    : `${formatEpisode(episode)} is still to air. No date yet.`;
+}
+
 // A TV show's progress: the last episode watched, how far through the show
 // that is (a bar, and the episodes in words), Next episode (what's done most
-// often, so first), and a season and an episode picker to set it to any
-// episode. Reaching the last episode offers to mark the show completed.
+// often, so first; one still to air says when it does instead), and a season
+// and an episode picker to set it to any episode. Reaching the last episode,
+// with no more announced, offers to mark the show completed.
 function Progress({ item, seasons }: { item: LibraryItem; seasons: readonly number[] }) {
   const { change } = useLibrary();
   const id = useId();
   const offerId = useId();
   const [notYet, setNotYet] = useState(false);
   const progress = progressOf(item.library);
-  const next = nextEpisode(seasons, progress);
-  const set = (episode: Episode | null) => {
+  const next = upNext(item, progress);
+  // Only Next episode says when it was watched: the pickers can be catching up on what was seen long ago.
+  const set = (episode: Episode | null, watchedOn?: string) => {
     setNotYet(false);
-    change(item, { currentSeason: episode?.season ?? null, currentEpisode: episode?.episode ?? null });
+    change(item, {
+      currentSeason: episode?.season ?? null,
+      currentEpisode: episode?.episode ?? null,
+      ...(watchedOn && { watchedOn }),
+    });
   };
   if (!seasons.length) return <p className={ui.muted}>TMDB lists no episodes of this show yet.</p>;
 
   const total = sum(seasons);
   const watched = progress ? Math.min(total, sum(seasons.slice(0, progress.season - 1)) + progress.episode) : 0;
   return (
-    <div className={styles.progress} role="group" aria-labelledby={id}>
-      <div className={styles.progressHeader}>
-        <span id={id} className={styles.label}>
+    <div className={controlStyles.progress} role="group" aria-labelledby={id}>
+      <div className={controlStyles.progressHeader}>
+        <span id={id} className={controlStyles.label}>
           Progress
         </span>
-        <span className={styles.progressValue}>{progress ? formatEpisode(progress) : "Not started"}</span>
+        <span className={controlStyles.progressValue}>{progress ? formatEpisode(progress) : "Not started"}</span>
       </div>
-      <div className={styles.progressTrack} aria-hidden="true">
+      <div className={controlStyles.progressTrack} aria-hidden="true">
         <span style={{ "--share": total ? watched / total : 0 } as React.CSSProperties} />
       </div>
-      <p className={styles.progressNote}>
+      <p className={controlStyles.progressNote}>
         {watched} of {total} episodes watched
       </p>
-      {next && (
-        <Button variant="primary" className={styles.nextEpisode} onClick={() => set(next)}>
-          Next episode <span>{formatEpisode(next)}</span>
+      {next?.ready && (
+        <Button variant="primary" className={styles.nextEpisode} onClick={() => set(next.episode, today())}>
+          Next episode <span>{formatEpisode(next.episode)}</span>
         </Button>
       )}
-      <EpisodePicker seasons={seasons} progress={progress} onChange={set} />
-      {progress && isLastEpisode(seasons, progress) && !notYet && (
+      {next && !next.ready && <p className={styles.airing}>{airingText(next)}</p>}
+      <EpisodePicker seasons={seasons} progress={progress} onChange={(episode) => set(episode)} />
+      {progress && !next && isLastEpisode(seasons, progress) && !notYet && (
         <div className={styles.offer} role="group" aria-labelledby={offerId}>
           <p id={offerId} role="status">
             That&rsquo;s the last episode. Mark {item.title} as completed?
           </p>
-          <div className={styles.offerButtons}>
+          <div className={viewStyles.offerButtons}>
             <Button variant="primary" onClick={() => change(item, { status: "completed" })}>
               Mark as completed
             </Button>
@@ -183,10 +211,10 @@ function Progress({ item, seasons }: { item: LibraryItem; seasons: readonly numb
 
 /**
  * The detail panel's controls for a title in the library, under its poster and
- * facts: the status (Planned | Watching | Completed, one over the other beside
+ * facts: the status (Planned | Watching | Completed | Stopped, one over the other beside
  * the overview, in a row on a phone), then Favourite and Remove side by side,
- * half each. Remove takes it out at once: the panel then says so, with Undo,
- * which adds it back as it was (TitleDialog's `onRemoved`). That adding it
+ * half each. Remove takes it out at once: the panel then says so, with Undo
+ * (TitleDialog's `onRemoved`). That adding it
  * worked is said to screen readers; on screen, the status shows it, with its
  * move when `celebrate` (just added).
  */
@@ -202,18 +230,18 @@ export function StatusControls({
   const { change, remove } = useLibrary();
   const entry = item.library;
   return (
-    <section className={styles.libraryStatus} aria-label="Your library">
+    <section className={controlStyles.libraryStatus} aria-label="Your library">
       <p role="status" className={ui.srOnly}>
         In your library
       </p>
-      <ChangeError className={styles.changeError} />
+      <ChangeError className={controlStyles.changeError} />
       <StatusPicker
         icons
         celebrate={celebrate}
         status={entry.status}
         onChange={(status) => change(item, statusChange(item, status))}
       />
-      <div className={styles.libraryActions}>
+      <div className={controlStyles.libraryActions}>
         <button
           type="button"
           className={styles.favourite}
@@ -231,7 +259,7 @@ export function StatusControls({
         </button>
         <button
           type="button"
-          className={styles.removeButton}
+          className={controlStyles.removeButton}
           onClick={() => {
             remove(item);
             onRemoved(entry);
@@ -261,7 +289,7 @@ export function NewEpisodesOffer({ item }: { item: LibraryItem }) {
         {out.label}
         {out.watched && `. You watched up to ${formatEpisode(out.watched)}`}.
       </p>
-      <div className={styles.offerButtons}>
+      <div className={viewStyles.offerButtons}>
         <Button variant="primary" onClick={() => change(item, statusChange(item, "watching"))}>
           Watch it
         </Button>
@@ -273,17 +301,25 @@ export function NewEpisodesOffer({ item }: { item: LibraryItem }) {
   );
 }
 
-/** A TV show being watched: its progress, in a panel of its own beside the status; one with new episodes: those. */
+/**
+ * A TV show being watched: its progress, in a panel of its own beside the status; one with new
+ * episodes: those. Anything else completed: the day it was finished.
+ */
 export function LibraryProgress({ item, seasons }: { item: LibraryItem; seasons: readonly number[] }) {
+  const { change } = useLibrary();
   if (newEpisodes(item))
     return (
-      <div className={styles.library}>
+      <div className={controlStyles.library}>
         <NewEpisodesOffer item={item} />
       </div>
     );
+  if (item.library.status === "completed")
+    return (
+      <FinishDate date={item.library.finishedOn ?? null} onChange={(finishedOn) => change(item, { finishedOn })} />
+    );
   if (item.type !== "tv" || item.library.status !== "watching") return null;
   return (
-    <div className={styles.library}>
+    <div className={controlStyles.library}>
       <Progress item={item} seasons={seasons} />
     </div>
   );

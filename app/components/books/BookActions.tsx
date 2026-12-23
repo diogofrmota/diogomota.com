@@ -6,18 +6,19 @@ import { Spinner } from "@/components/common/Spinner";
 import { Alert } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { placement } from "@/components/shows/QuickActions";
-import shows from "@/components/shows/Shows.module.css";
+import controlStyles from "@/components/trackers/Controls.module.css";
+import dialogStyles from "@/components/trackers/Dialog.module.css";
 import { useAppView } from "@/hooks/useAppView";
 import { actionsAnchor } from "./BookCards";
-import { PagesForm } from "./BookDialog";
+import { MovedNotice, ProgressForm } from "./BookProgress";
 import { ChangeError, useShelves } from "./books-data";
 import { ShelfPicker } from "./BookParts";
 import styles from "./Books.module.css";
 
 /**
  * A book's quick actions (panel "actions:<id>"), from its card's ⋯, a long
- * press or a right click, or a catalogue card's tick: its shelf, and the pages
- * read of one being read. Beside where it was opened on a wide screen, as
+ * press or a right click, or a catalogue card's tick: its shelf, and how far
+ * one being read is. Beside where it was opened on a wide screen, as
  * Shows' quick actions.
  */
 export function BookActions({ id }: { id: string }) {
@@ -29,7 +30,7 @@ export function BookActions({ id }: { id: string }) {
   const [style] = useState(() => placement(anchor));
   return (
     <Dialog
-      className={`${shows.dialog} ${shows.menuDialog} ${styles.menu} ${style ? shows.anchored : ""}`}
+      className={`${dialogStyles.dialog} ${dialogStyles.menuDialog} ${styles.menu} ${style ? dialogStyles.anchored : ""}`}
       style={style}
       kind="menu"
       origin={
@@ -43,18 +44,19 @@ export function BookActions({ id }: { id: string }) {
       aria-labelledby={headingId}
       onClose={closePanel}
     >
-      <div className={shows.dialogBody}>
-        <div className={shows.dialogHeader}>
+      <div className={dialogStyles.dialogBody}>
+        <div className={dialogStyles.dialogHeader}>
           <h2 id={headingId}>{book?.title ?? (books ? "Not on your shelves" : "Quick actions")}</h2>
-          <button type="button" className={shows.close} aria-label="Close" onClick={closePanel}>
+          <button type="button" className={dialogStyles.close} aria-label="Close" onClick={closePanel}>
             <CloseIcon />
           </button>
         </div>
-        <ChangeError className={shows.changeError} />
+        <ChangeError className={controlStyles.changeError} />
         {book ? (
           <>
             <ShelfPicker shelf={book.shelf} onChange={(shelf) => change(book, { shelf })} />
-            {book.shelf === "currently-reading" && <PagesForm key={book.pagesRead} book={book} />}
+            <MovedNotice book={book} />
+            {book.shelf === "currently-reading" && <ProgressForm book={book} />}
           </>
         ) : books ? (
           <p className={ui.muted}>This book isn&rsquo;t on your shelves anymore.</p>

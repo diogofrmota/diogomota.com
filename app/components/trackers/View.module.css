@@ -1,0 +1,173 @@
+/* What Shows and Books (Trackers) both use is in this folder, a file per part:
+   the views (here), their cards (Cards), the + and chooser on a poster
+   (Chooser), the dialogs (Dialog), a title's or book's panel (TitlePage), its
+   status or shelf and progress (Controls) and where the data is from
+   (Attribution). What only one of them uses is beside its component. The
+   buttons, cards and messages have the apps' common look
+   (components/common/ui.module.css).
+
+   A rule that has to win over another file's, or over .view's and .dialog's
+   for every button in them, repeats its class (.card.card): the files' order
+   in the page is not to be relied on.
+
+   This file: a view's column, its buttons, search field, sections and messages. */
+
+.view {
+  max-width: 72rem;
+  margin: auto;
+}
+
+.view button {
+  min-height: 44px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: var(--radius-md);
+  padding: 0.5rem 0.85rem;
+  cursor: pointer;
+}
+.view button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+@media (hover: hover) {
+  .view button:hover {
+    background: var(--hover);
+  }
+}
+/* Discover's top: the search field and the TV Shows | Movies switch, centered;
+   the Watchlist's switch too. */
+.discoverTop {
+  display: grid;
+  justify-items: center;
+}
+/* Discover's search field (SearchField), typed into where it is. */
+.searchField {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  max-width: 40rem;
+  margin: 0 0 var(--space-5);
+}
+.searchField svg {
+  position: absolute;
+  left: var(--space-5);
+  flex-shrink: 0;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: var(--muted);
+  pointer-events: none;
+}
+.searchField input {
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0 var(--space-5) 0 calc(var(--space-5) + var(--icon-md) + var(--space-3));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-md);
+}
+.searchField input::placeholder {
+  color: var(--muted);
+}
+@media (hover: hover) {
+  .searchField input:hover {
+    border-color: var(--muted);
+  }
+}
+.searchField input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.section {
+  margin-top: 2rem;
+}
+.section h2 {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  margin: 0 0 0.85rem;
+}
+.empty {
+  margin: 0;
+  padding: 1rem;
+  border-radius: var(--radius-lg);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.section .sectionNote {
+  margin: -0.5rem 0 0.85rem;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+/* Show all / Show fewer, centered under its grid. */
+.view .more {
+  display: block;
+  margin: 1rem auto 0;
+  font-variant-numeric: tabular-nums;
+}
+.viewError {
+  margin-bottom: 1rem;
+}
+
+.section .sectionHeader {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0 0 0.85rem;
+}
+.section .sectionHeader h2 {
+  margin: 0;
+}
+.count {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.view .inlineLink {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font-weight: var(--weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+@media (hover: hover) {
+  .view .inlineLink:hover {
+    background: none;
+    text-decoration-thickness: 2px;
+  }
+}
+.welcome {
+  max-width: 36rem;
+  padding: 1.75rem 1.5rem;
+  border-radius: var(--radius-xl);
+  background: var(--accent-soft);
+}
+.welcome h2 {
+  margin: 0 0 0.5rem;
+  font-size: var(--text-xl);
+  color: var(--accent);
+}
+.welcome p {
+  margin: 0 0 1.25rem;
+  line-height: 1.6;
+}
+.hint {
+  margin: 0;
+  color: var(--muted);
+}
+.results {
+  min-height: 12rem;
+}
+.offerButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

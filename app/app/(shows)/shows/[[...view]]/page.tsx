@@ -36,6 +36,7 @@ export default async function ShowsPage({ params, searchParams }: PageProps<"/sh
       theme={user.themePreference}
       initial={initial}
       friendRequests={requests}
+      version={process.env.APP_VERSION ?? "dev"}
     />
   );
 }

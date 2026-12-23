@@ -42,7 +42,8 @@ export function useSendFriends() {
       const { queryKey } = friendsQuery;
       const sent = queue.then(async () => {
         try {
-          const next = await socialRequest<FriendsState>(path, { method, body });
+          // keepalive: a friend removed as the page is left, their Undo gone with it, is still removed.
+          const next = await socialRequest<FriendsState>(path, { method, body, keepalive: true });
           // One still loading could be from before the change.
           await client.cancelQueries({ queryKey });
           client.setQueryData(queryKey, next);

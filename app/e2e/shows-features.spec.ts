@@ -1,6 +1,19 @@
 import type { Page } from "@playwright/test";
+import { withDatabase } from "./db";
 import { expect, test } from "./fixtures";
-import { card, mockBase, openShows, otherPerson, section, tab, typeSwitch, userId } from "./shows";
+import {
+  card,
+  grid,
+  libraryRows,
+  mockBase,
+  openShows,
+  otherPerson,
+  section,
+  tab,
+  typeSwitch,
+  userId,
+  wholeCard,
+} from "./shows";
 
 // Shows' newer features: genres and More like this on a title, the friends who
 // have it, what you both planned, your friends'
@@ -133,19 +146,20 @@ test("a title's panel: its genres, the friends who have it, More like this and T
     const more = panel.getByRole("region", { name: "More like this" });
     await expect(more.getByRole("listitem").first()).toBeVisible();
     // TMDB's logo and notice.
-    await expect(panel.getByRole("link", { name: "TMDB" })).toHaveAttribute("href", "https://www.themoviedb.org/");
+    await expect(panel.getByRole("link", { name: "TMDB", exact: true })).toHaveAttribute(
+      "href",
+      "https://www.themoviedb.org/",
+    );
     await expect(panel).toContainText("This product uses the TMDB API but is not endorsed or certified by TMDB.");
 
-    // Recommended to Ana (through the API: the panel has no button for it): it
-    // shows in her Discover, from me, until she adds it.
-    const anaId = await userId(ana.user.username);
-    expect(
-      (
-        await page.request.post("/api/shows/recommendations", {
-          data: { friendId: anaId, type: harbor.type, tmdbId: harbor.tmdbId },
-        })
-      ).ok(),
-    ).toBe(true);
+    // Recommended to Ana, with a note: it shows in her Discover, from me, until she adds it.
+    await panel.getByRole("button", { name: "Recommend", exact: true }).click();
+    await panel.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(panel.getByRole("alert")).toHaveText("Choose who to send it to.");
+    await panel.getByRole("checkbox", { name: ana.user.name }).check();
+    await panel.getByRole("textbox", { name: "Note (optional)" }).fill("Watch it with the lights off");
+    await panel.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(panel.getByText(`Sent to ${ana.user.name}.`)).toBeVisible();
 
     await add(page, orchard, "watching");
     await ana.page.request.delete(`/api/shows/library/tv/${harbor.tmdbId}`);
@@ -160,11 +174,73 @@ test("a title's panel: its genres, the friends who have it, More like this and T
     await expect(activity).toContainText(`${me.name} started watching The Quiet Orchard`);
     // Recommended to her: "to you", in her own feed.
     await expect(activity).toContainText(`${me.name} recommended Harbor Lights to you`);
+    await expect(activity).toContainText("“Watch it with the lights off”");
     await activity.getByRole("button", { name: "The Quiet Orchard" }).click();
     await expect(ana.page.getByRole("dialog", { name: "The Quiet Orchard" })).toBeVisible();
   } finally {
     await ana.context.close();
   }
+});
+
+test("a thumb is shown to friends, and a title hidden from them isn't", async ({ page, browser }) => {
+  const me = await openShows(page);
+  const ana = await otherPerson(browser);
+  try {
+    await befriend(page, ana);
+    const meId = await userId(me.username);
+    expect((await ana.page.request.post(`/api/social/friends/${meId}/accept`, { data: {} })).ok()).toBe(true);
+    await add(page, harbor, "watching");
+    await page.goto(`/shows?p=title:tv:${harbor.tmdbId}`);
+    const panel = page.getByRole("dialog", { name: "Harbor Lights" });
+    const liked = panel.getByRole("button", { name: "I liked it" });
+    await liked.click();
+    await expect(liked).toHaveAttribute("aria-pressed", "true");
+    const seen = async () =>
+      (await (await ana.page.request.get(`/api/social/profiles/${meId}`)).json()).data.shows.items.map(
+        (item: { library: { thumb: number | null } }) => item.library.thumb,
+      );
+    await expect.poll(seen).toEqual([1]);
+    await ana.page.goto(`/shows/discover?p=title:tv:${harbor.tmdbId}`);
+    await expect(ana.page.getByRole("region", { name: "Friends", exact: true })).toContainText("Watching, liked it");
+
+    await panel.getByRole("button", { name: "Hide from friends" }).click();
+    await expect.poll(seen).toEqual([]);
+    await ana.page.goto("/shows/profile");
+    await expect(section(ana.page, "Friends’ activity")).toContainText("Nothing yet.");
+    // On your own profile it stays, marked.
+    await page.goto("/shows/profile");
+    await expect(section(page, "Watching & reading")).toContainText("Hidden from friends");
+  } finally {
+    await ana.context.close();
+  }
+});
+
+test("a Letterboxd file is looked up, chosen from and added once, leaving what is there as it is", async ({ page }) => {
+  await openShows(page);
+  await page.goto("/shows/profile");
+  await page.getByRole("link", { name: /Letterboxd/ }).click();
+  await expect(page).toHaveURL("/shows/import");
+  const file = {
+    name: "watched.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "Date,Name,Year,Letterboxd URI\n2021-03-01,Paper Moons,1994,https://boxd.it/1\n2021-03-02,Zzyzx Nowhere,1901,https://boxd.it/2\n",
+    ),
+  };
+  const choose = page.getByLabel("Choose the zip file, or the CSV files in it");
+  await choose.setInputFiles({ name: "notes.csv", mimeType: "text/csv", buffer: Buffer.from("a,b\n1,2\n") });
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("No movies or TV shows found in it.");
+  await choose.setInputFiles(file);
+  await expect(page.getByRole("region", { name: "Found (1)" })).toContainText("Paper Moons (1994)");
+  await page.getByText("Not found (1)").click();
+  await expect(page.getByText("Zzyzx Nowhere (1901)")).toBeVisible();
+  await page.getByRole("button", { name: "Add 1 title" }).click();
+  await expect(page.getByText("Added 1 title to your library.")).toBeVisible();
+
+  await page.goto("/shows/import");
+  await choose.setInputFiles(file);
+  await expect(page.getByText("1 title already in your library, left as they are.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Nothing chosen" })).toBeDisabled();
 });
 
 test("a friend's profile has what you both want to watch", async ({ page, browser }) => {
@@ -194,6 +270,12 @@ test("Movies and TV Shows are Trackers' tabs, in the URL, and Discover loads its
   // With a title, so the Library shows its sections (and not the guide).
   await add(page, harbor, "watching");
   await tab(page, "Discover").click();
+  await typeSwitch(page, "Movies").click();
+  await expect(page).toHaveURL("/movies/discover");
+  // The tab bar's views are the app's: Books opens on Discover too, and so back.
+  const books = page.getByRole("navigation", { name: "Trackers" }).getByRole("link", { name: "Books", exact: true });
+  await books.click();
+  await expect(page).toHaveURL("/books/discover");
   await typeSwitch(page, "Movies").click();
   await expect(page).toHaveURL("/movies/discover");
   await page.reload();
@@ -238,12 +320,152 @@ test("each status has its own colour, and adding, starting and finishing a title
   const colours = new Set<string>();
   colours.add(await status.getByRole("button", { name: "Planned" }).evaluate((b) => getComputedStyle(b).color));
 
-  // Watching, then Completed: each with its own move and colour.
-  for (const name of ["Watching", "Completed"]) {
+  // Watching, Completed, then Stopped: each with its own move and colour.
+  for (const name of ["Watching", "Completed", "Stopped"]) {
     await status.getByRole("button", { name }).click();
     await expect(status.getByRole("button", { name })).toHaveAttribute("aria-pressed", "true");
     await expect.poll(() => moving(name)).toBe(true);
     colours.add(await status.getByRole("button", { name }).evaluate((b) => getComputedStyle(b).color));
   }
-  expect(colours.size).toBe(3);
+  expect(colours.size).toBe(4);
+});
+
+test("a card's tick marks the next episode watched, with Undo; after the last, the show itself", async ({ page }) => {
+  const user = await openShows(page);
+  await add(page, harbor, "watching");
+  await page.reload();
+  const watching = section(page, "Watching");
+  const harborCard = wholeCard(card(watching, "Harbor Lights"));
+  const tick = (what: string) => harborCard.getByRole("button", { name: `Mark ${what} as watched`, exact: true });
+  const progress = async () => {
+    const [{ current_season, current_episode }] = await libraryRows(user.username);
+    return [current_season, current_episode];
+  };
+  const box = (await tick("S1 E1 of Harbor Lights").boundingBox())!;
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  await tick("S1 E1 of Harbor Lights").click();
+  await expect(harborCard).toContainText("2021 · S1 E1");
+  await expect(tick("S1 E2 of Harbor Lights")).toBeVisible();
+  await expect.poll(progress).toEqual([1, 1]);
+  // The day it was watched is kept, and Undo takes it all back.
+  const days = async () =>
+    (
+      await withDatabase((client) =>
+        client.query(
+          `SELECT w.season, w.episode FROM episode_watches w JOIN user_shows us ON us.id = w.user_show_id
+           JOIN users u ON u.id = us.user_id WHERE u.username = $1`,
+          [user.username],
+        ),
+      )
+    ).rows;
+  await expect.poll(days).toEqual([{ season: 1, episode: 1 }]);
+  const toast = page.getByRole("status").filter({ hasText: "Watched S1 E1 of “Harbor Lights”" });
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(tick("S1 E1 of Harbor Lights")).toBeVisible();
+  await expect.poll(progress).toEqual([null, null]);
+  await expect.poll(days).toEqual([]);
+
+  // After the last episode: the show.
+  await page.request.patch(`/api/shows/library/tv/${harbor.tmdbId}`, { data: { currentSeason: 2, currentEpisode: 8 } });
+  await page.reload();
+  await harborCard.getByRole("button", { name: "Mark Harbor Lights as completed" }).click();
+  await expect(card(section(page, "Completed"), "Harbor Lights")).toBeVisible();
+  await expect.poll(async () => (await libraryRows(user.username))[0].status).toBe("completed");
+  // Its finish date is today's, and can be cleared.
+  await card(section(page, "Completed"), "Harbor Lights").click();
+  const panel = page.getByRole("dialog", { name: "Harbor Lights" });
+  await panel.getByRole("button", { name: "Change the finish date" }).click();
+  await panel.getByLabel("Finish date", { exact: true }).fill("");
+  await panel.getByRole("button", { name: "Save" }).click();
+  await expect(panel).toContainText("Finish date Not known");
+});
+
+test("a show on air says when its next episode is, rather than offering it", async ({ page }) => {
+  await openShows(page);
+  // Weekly Signal: season 2's sixth episode airs in three days (lib/tmdb-mock.ts).
+  const signal: Title = { type: "tv", tmdbId: mockBase + 1302 };
+  await add(page, signal, "watching");
+  await page.request.patch(`/api/shows/library/tv/${signal.tmdbId}`, { data: { currentSeason: 2, currentEpisode: 4 } });
+  await page.reload();
+  const signalCard = wholeCard(card(section(page, "Watching"), "Weekly Signal"));
+  await signalCard.getByRole("button", { name: "Mark S2 E5 of Weekly Signal as watched" }).click();
+  await expect(signalCard).toContainText(/2025 · S2 E5 · next \d+ \w+/);
+  await expect(signalCard.getByRole("button", { name: /^Mark / })).toHaveCount(0);
+  await card(section(page, "Watching"), "Weekly Signal").click();
+  const progress = page.getByRole("dialog", { name: "Weekly Signal" }).getByRole("group", { name: "Progress" });
+  await expect(progress).toContainText(/S2 E6 airs on \w+day \d+ \w+/);
+  await expect(progress.getByRole("button", { name: /^Next episode/ })).toHaveCount(0);
+});
+
+test("a stopped title has its own section, last, and a search and a sort find their way in the library", async ({
+  page,
+}) => {
+  await openShows(page);
+  await add(page, harbor, "watching");
+  await add(page, orchard, "watching");
+  await page.reload();
+  const main = page.getByRole("main");
+  await expect(section(page, "Stopped")).toHaveCount(0);
+  await card(section(page, "Watching"), "Harbor Lights").click();
+  const panel = page.getByRole("dialog", { name: "Harbor Lights" });
+  await panel.getByRole("group", { name: "Status", exact: true }).getByRole("button", { name: "Stopped" }).click();
+  await page.keyboard.press("Escape");
+  await expect(card(grid(section(page, "Stopped"), "Stopped TV shows"), "Harbor Lights")).toBeVisible();
+  await expect(main.getByRole("heading", { level: 2 })).toHaveText(["Watching", "Planned", "Completed", "Stopped"]);
+
+  // Searched, only the sections with a match.
+  const search = main.getByRole("searchbox", { name: "Search your TV shows" });
+  await search.fill("hârbor");
+  await expect(main.getByRole("heading", { level: 2 })).toHaveText(["Stopped"]);
+  await search.fill("nothing like it");
+  await expect(main.getByRole("status").filter({ hasText: "None of your TV shows match" })).toBeVisible();
+  await search.fill("");
+  await add(page, { type: "tv", tmdbId: mockBase + 2 }, "watching");
+  await page.reload();
+  const watching = grid(section(page, "Watching"), "Watching TV shows").getByRole("listitem");
+  await expect(watching).toHaveText([/Top Rated Series 2/, /The Quiet Orchard/]);
+  await main.getByRole("combobox", { name: "Sort by" }).selectOption({ label: "Title" });
+  await expect(watching).toHaveText([/The Quiet Orchard/, /Top Rated Series 2/]);
+});
+
+test("a title says where to watch it in Portugal", async ({ page }) => {
+  await openShows(page);
+  await page.goto(`/shows/discover?p=title:tv:${harbor.tmdbId}`);
+  const places = page.getByRole("dialog", { name: "Harbor Lights" }).getByRole("region", {
+    name: "Where to watch in Portugal",
+  });
+  await expect(places.getByRole("list", { name: "Stream" }).getByRole("listitem")).toHaveText([
+    "Streamly",
+    "Canal Mock",
+  ]);
+  await expect(places.getByRole("list", { name: "Rent or buy" }).getByRole("listitem")).toHaveText(["Rentals"]);
+  await expect(places).toContainText("From JustWatch.");
+  await page.goto(`/movies/discover?p=title:movie:${mockBase + 201}`);
+  await expect(page.getByRole("dialog", { name: "Paper Moons" })).toContainText(
+    "Not on any service in Portugal right now.",
+  );
+});
+
+test("the guide starts with movies from Movies, and a removed title's Undo is still there once its panel closes", async ({
+  page,
+}) => {
+  await openShows(page);
+  await page.goto("/movies");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("region", { name: "Which movies do you like?" })).toContainText("Step 1 of 3");
+  await main.getByRole("button", { name: "Next" }).click();
+  await expect(main.getByRole("region", { name: "And which TV shows?" })).toBeVisible();
+
+  await add(page, harbor, "planned");
+  await page.goto(`/shows?p=title:tv:${harbor.tmdbId}`);
+  const panel = page.getByRole("dialog", { name: "Harbor Lights" });
+  await panel.getByRole("button", { name: "Remove from library" }).click();
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expect(panel).toBeHidden();
+  await page
+    .getByRole("status")
+    .filter({ hasText: "Removed “Harbor Lights”" })
+    .getByRole("button", { name: "Undo" })
+    .click();
+  await expect(card(section(page, "Planned"), "Harbor Lights")).toBeVisible();
 });

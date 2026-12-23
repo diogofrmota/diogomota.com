@@ -6,13 +6,14 @@ import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 
 import { statusNames, titleKey, tmdbImageUrl, type TitleSummary } from "@/lib/show-types";
 import { AddMark, ProgressLine, StatusBadge, StatusChooser, useTitleStatus } from "./AddToLibrary";
 import { useOpenActions } from "./QuickActions";
-import styles from "./Shows.module.css";
+import cardStyles from "@/components/trackers/Cards.module.css";
+import chooserStyles from "@/components/trackers/Chooser.module.css";
 
 // Posters come straight from TMDB's image server, which has them in fixed sizes:
 // each width in next/image's srcset gets the closest one.
 const tmdbLoader: ImageLoader = ({ src, width }) => tmdbImageUrl(src, width);
 
-// Without a poster, the title in its place. Drawn by CSS (Shows.module.css,
+// Without a poster, the title in its place. Drawn by CSS (Cards.module.css,
 // .noPoster) rather than as text: in a card it would be the button's visible text
 // twice over, which its label (the title once, then the facts) doesn't match.
 // Not draggable, so dragging a row (TitleRow) scrolls it instead.
@@ -20,7 +21,7 @@ export function Poster({ title, sizes, className = "" }: { title: TitleSummary; 
   if (!title.posterPath)
     return (
       <span
-        className={`${styles.poster} ${styles.noPoster} ${className}`}
+        className={`${cardStyles.poster} ${cardStyles.noPoster} ${className}`}
         data-title={title.title}
         aria-hidden="true"
       />
@@ -34,7 +35,7 @@ export function Poster({ title, sizes, className = "" }: { title: TitleSummary; 
       height={513}
       sizes={sizes}
       draggable={false}
-      className={`${styles.poster} ${className}`}
+      className={`${cardStyles.poster} ${className}`}
     />
   );
 }
@@ -58,7 +59,7 @@ export function titleFacts(title: TitleSummary, withType = false) {
 export const cardSizes = "(min-width: 48rem) 160px, 34vw";
 
 // A card's button is its poster and title; the facts under them are outside it
-// but covered by it, so a tap there opens the card too (Shows.module.css). Its
+// but covered by it, so a tap there opens the card too (Cards.module.css). Its
 // label says the facts in words, and what a control shows has to be in its
 // label, in order, for speech input (WCAG 2.5.3).
 //
@@ -86,10 +87,10 @@ function TitleCard({
   const { item } = status;
   const shownStatus = item?.library.status;
   return (
-    <li className={styles.cardItem} style={{ "--i": index } as React.CSSProperties}>
+    <li className={cardStyles.cardItem} style={{ "--i": index } as React.CSSProperties}>
       <button
         type="button"
-        className={styles.card}
+        className={cardStyles.card}
         aria-label={shownStatus ? `${facts.label}, ${statusNames[shownStatus]}` : facts.label}
         onClick={() => {
           if (choosing) setChoosing(false);
@@ -97,17 +98,18 @@ function TitleCard({
         }}
       >
         <Poster title={title} sizes={cardSizes} />
-        <span className={styles.cardTitle}>{title.title}</span>
+        <span className={cardStyles.cardTitle}>{title.title}</span>
       </button>
       {status.error ? (
-        <span role="alert" className={styles.cardError}>
+        <span role="alert" className={cardStyles.cardError}>
           {status.error}
         </span>
       ) : (
-        <span className={styles.cardMeta}>{facts.text}</span>
+        <span className={cardStyles.cardMeta}>{facts.text}</span>
       )}
-      {title.note && <span className={styles.cardNote}>{title.note}</span>}
-      <span className={styles.posterSpot}>
+      {title.note && <span className={cardStyles.cardNote}>{title.note}</span>}
+      {title.message && <span className={cardStyles.cardNote}>{title.message}</span>}
+      <span className={chooserStyles.posterSpot}>
         {item && !choosing && <ProgressLine item={item} />}
         {shownStatus && shownStatus !== "planned" && !choosing && <StatusBadge status={shownStatus} />}
         {choosing ? (
@@ -122,7 +124,7 @@ function TitleCard({
           <button
             ref={addButton}
             type="button"
-            className={styles.addButton}
+            className={chooserStyles.addButton}
             aria-busy={status.busy || undefined}
             aria-label={item ? `Quick actions for ${title.title}` : `Add ${title.title} to your library`}
             aria-haspopup={item ? "dialog" : undefined}
@@ -154,7 +156,7 @@ export function TitleGrid({
   onOpen: (title: TitleSummary) => void;
 }) {
   return (
-    <ul className={styles.grid} aria-label={label}>
+    <ul className={cardStyles.grid} aria-label={label}>
       {titles.map((title, i) => (
         <TitleCard key={titleKey(title)} title={title} withType={withType} onOpen={onOpen} index={i} />
       ))}
@@ -226,9 +228,9 @@ export function TitleRow({
 }) {
   const drag = useDragScroll();
   return (
-    <div className={styles.row}>
+    <div className={cardStyles.row}>
       {/* data-scrolls-sideways: on purpose, in a panel too (e2e/checks.ts). */}
-      <ul className={styles.rowList} aria-label={label} data-scrolls-sideways {...drag}>
+      <ul className={cardStyles.rowList} aria-label={label} data-scrolls-sideways {...drag}>
         {titles.map((title, i) => (
           <TitleCard key={titleKey(title)} title={title} withType={false} onOpen={onOpen} index={i} />
         ))}
@@ -261,12 +263,12 @@ export function SkeletonGrid({ count, label, row = false }: { count: number; lab
       <p role="status" className={ui.srOnly}>
         {label}
       </p>
-      <ul className={row ? styles.rowList : styles.grid} aria-hidden="true" data-testid="skeleton">
+      <ul className={row ? cardStyles.rowList : cardStyles.grid} aria-hidden="true" data-testid="skeleton">
         {Array.from({ length: count }, (_, i) => (
           <li key={i}>
-            <span className={`${styles.poster} ${styles.skeleton}`} />
-            <span className={`${styles.skeletonLine} ${styles.skeleton}`} />
-            <span className={`${styles.skeletonLine} ${styles.skeletonShort} ${styles.skeleton}`} />
+            <span className={`${cardStyles.poster} ${cardStyles.skeleton}`} />
+            <span className={`${cardStyles.skeletonLine} ${cardStyles.skeleton}`} />
+            <span className={`${cardStyles.skeletonLine} ${cardStyles.skeletonShort} ${cardStyles.skeleton}`} />
           </li>
         ))}
       </ul>

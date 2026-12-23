@@ -1,0 +1,308 @@
+/* On a card's poster: the + that adds it, and the status (or shelf) chooser. */
+
+/* Over a card's poster, the size of the poster (AddToLibrary.tsx): the + to add
+   it at its bottom right, and the status chooser over all of it. Only what is
+   in it takes taps. */
+.posterSpot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  container-type: inline-size;
+  pointer-events: none;
+}
+/* A 44px tap target in the corner; what shows is the round mark inside it. */
+.addButton.addButton {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: end;
+  width: 44px;
+  height: 44px;
+  min-height: 0;
+  padding: 0.375rem;
+  border: 0;
+  border-radius: 0 0 var(--radius-md) 0;
+  background: none;
+  pointer-events: auto;
+}
+@media (hover: hover) {
+  .addButton.addButton:hover {
+    background: none;
+  }
+  .addButton:hover .addMark {
+    scale: 1.1;
+  }
+}
+.addButton:focus-visible {
+  outline: none;
+}
+.addButton:focus-visible .addMark {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+/* + or a tick, centered in a circle; one crossfades into the other (IconSwap).
+   Added, the accent fills it from its middle out, a circle that grows (a mask:
+   clip-path), rather than the color fading. */
+.addMark {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.78);
+  color: #fff;
+  box-shadow:
+    0 0 0 1.5px rgb(255 255 255 / 0.55),
+    0 1px 4px #0006;
+  transition:
+    scale var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+.addMark::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--accent);
+  clip-path: circle(0);
+  transition: clip-path var(--duration) var(--ease-out);
+}
+.addMark[data-added="true"]::before {
+  clip-path: circle(50%);
+}
+.posterSpot > .addMark {
+  position: absolute;
+  right: 0.375rem;
+  bottom: 0.375rem;
+}
+.addMark svg {
+  display: block;
+  width: 1.125rem;
+  height: 1.125rem;
+  stroke-width: 2.5;
+}
+.addMark[data-added="true"] {
+  color: var(--bg);
+}
+.addRing {
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid rgb(255 255 255 / 0.35);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+/* The chooser: the poster dimmed, and Planned, Watching and Completed over it,
+   each its icon and name in the middle of a pill. */
+.chooser {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.3rem;
+  padding: 0.375rem;
+  border-radius: var(--radius-md);
+  background: rgb(12 12 16 / 0.8);
+  backdrop-filter: blur(3px);
+  pointer-events: auto;
+  /* A dropdown out of the + (its trigger, at the bottom right): from 0.95,
+     fading in, in 180ms, easing out. */
+  transform-origin: calc(100% - 1.375rem) calc(100% - 1.375rem);
+  animation: chooser-in var(--duration-dropdown) var(--ease-out);
+}
+@keyframes chooser-in {
+  from {
+    opacity: 0;
+    scale: var(--popover-scale);
+  }
+}
+.chooserHeading {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.chooserOption.chooserOption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 0.6rem;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: rgb(255 255 255 / 0.14);
+  color: #fff;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  text-align: center;
+  animation: option-in var(--duration) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * var(--stagger));
+}
+.chooserOption svg {
+  flex: none;
+  width: 1.05rem;
+  height: 1.05rem;
+}
+/* Never cut off: with larger text than there is room for, it wraps. */
+.chooserOption span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: var(--leading-tight);
+}
+@media (hover: hover) {
+  .chooserOption.chooserOption:hover {
+    background: rgb(255 255 255 / 0.26);
+  }
+}
+.chooserOption.chooserOption[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px #fff;
+}
+.chooserOption.chooserOption[data-status="watching"][aria-pressed="true"] {
+  background: #1d4ed8;
+}
+.chooserOption.chooserOption[data-status="planned"][aria-pressed="true"] {
+  background: #b45309;
+}
+.chooserOption.chooserOption[data-status="completed"][aria-pressed="true"] {
+  background: #15803d;
+}
+.chooserOption.chooserOption[data-status="stopped"][aria-pressed="true"] {
+  background: #475569;
+}
+.chooserOption:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+/* Each option rises into place after the one before: no bounce, an everyday part. */
+@keyframes option-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+/* Watching a TV show, then the last episode watched (AddToLibrary.tsx,
+   ProgressStep): the season and the episode as pills like the options (16px
+   text, so iOS doesn't zoom in), and Save in white. */
+.chooserLabel {
+  margin: 0;
+  color: #fff;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  text-align: center;
+}
+.chooser select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: rgb(255 255 255 / 0.14);
+  color: #fff;
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  text-align-last: center;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  animation: option-in var(--duration) var(--ease-out) both;
+}
+.chooser option {
+  background: #fff;
+  color: #111;
+}
+.chooser select:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.chooser select:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+.chooserSave.chooserSave {
+  min-height: 44px;
+  padding: 0 0.6rem;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: #fff;
+  color: #111;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+.chooserSave:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .chooser select:hover:not(:disabled) {
+    background: rgb(255 255 255 / 0.26);
+  }
+  .chooserSave.chooserSave:hover {
+    background: #e4e4e7;
+  }
+}
+/* While the title is being added, before the episodes are known. */
+.chooser > .addRing {
+  align-self: center;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+/* Posters without room for "Completed" beside its icon (phones): the words
+   without the icons; on the narrowest, smaller and closer together too. */
+@container (max-width: 9rem) {
+  .chooserOption.chooserOption {
+    padding: 0 0.375rem;
+  }
+  .chooserOption svg {
+    display: none;
+  }
+}
+@container (max-width: 7rem) {
+  .chooser {
+    gap: 0.25rem;
+    padding: 0.25rem;
+  }
+  .chooserOption.chooserOption {
+    padding: 0 0.25rem;
+    font-size: var(--text-xs);
+  }
+  .chooserLabel {
+    display: none;
+  }
+  .chooser select {
+    padding: 0 0.25rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chooser,
+  .chooserOption.chooserOption,
+  .chooser select {
+    animation: none;
+  }
+  .addMark,
+  .addMark::before {
+    transition: none;
+  }
+  .addRing {
+    animation-duration: 3s;
+  }
+}

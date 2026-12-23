@@ -1,18 +1,24 @@
 import "server-only";
-import { DatabaseError } from "pg";
-import { NAME_MAX, USERNAME_MAX, usernameError, usernameHint } from "./account-rules";
-import { query } from "./db";
-import { friendRequestLimit, userSearchLimit } from "./rate-limit";
-import type { FriendsState, PeopleSearch, Person, PersonMatch } from "./social-types";
+import { DatabaseError, type PoolClient } from "pg";
+import { declinedFor } from "./activity";
+import { usernameError, usernameHint } from "./account-rules";
+import { query, transaction } from "./db";
+import { friendRequestLimit, personLookupLimit } from "./rate-limit";
+import { usernameOf, type FriendsState, type Person, type PersonMatch } from "./social-types";
 import { HttpError } from "./http";
 import { isUuid } from "./schemas";
 import { avatarUrlSql } from "./users";
 
-// Site-wide friendships, managed in Social: one row per pair of users (001_initial.sql),
-// user_id sent the request and friend_id received it. Pending until the
-// receiver accepts; declining, cancelling and removing delete the row, so either
-// can ask again later. Only accepted friends see each other's libraries
-// (lib/social.ts, socialPerson).
+// Site-wide friendships, managed in Trackers' Profile: one row per pair of users
+// (001_initial.sql), user_id sent the request and friend_id received it. Pending
+// until the receiver accepts; declining, cancelling and removing delete the row.
+// After a decline the same person can't ask again for a month (declined_requests).
+// Only accepted friends see each other's libraries (lib/social.ts, socialPerson).
+//
+// People are found by their exact username only, or by the link they give
+// (/friends/username). Blocking someone (user_blocks) ends the friendship, and
+// from then on, for them, the account isn't there: the same answers as for a
+// username nobody has.
 
 // Both directions of the pair $1, $2.
 const pair = "((f.user_id = $1 AND f.friend_id = $2) OR (f.user_id = $2 AND f.friend_id = $1))";
@@ -23,124 +29,112 @@ function personId(value: string, notFound: string): string {
   return value.toLowerCase();
 }
 
-/** The user's friends, the requests they received and the ones they sent, each by username. */
+/** The user's friends, the requests they received and the ones they sent, and who they blocked, each by username. */
 export async function readFriends(userId: string): Promise<FriendsState> {
-  const { rows } = await query<Person & { status: "pending" | "accepted"; sent: boolean }>(
-    `SELECT u.id, u.username, ${avatarUrlSql("u")} AS "avatarUrl", u.name, f.status, f.user_id = $1 AS sent
-     FROM friendships f JOIN users u ON u.id = CASE WHEN f.user_id = $1 THEN f.friend_id ELSE f.user_id END
-     WHERE $1 IN (f.user_id, f.friend_id) ORDER BY u.username`,
+  const { rows } = await query<Person & { place: keyof FriendsState }>(
+    `SELECT u.id, u.username, ${avatarUrlSql("u")} AS "avatarUrl", u.name, p.place FROM (
+       SELECT CASE WHEN f.user_id = $1 THEN f.friend_id ELSE f.user_id END AS id,
+         CASE WHEN f.status = 'accepted' THEN 'friends' WHEN f.user_id = $1 THEN 'outgoing' ELSE 'incoming' END AS place
+       FROM friendships f WHERE $1 IN (f.user_id, f.friend_id)
+       UNION ALL SELECT blocked_id, 'blocked' FROM user_blocks WHERE user_id = $1
+     ) p JOIN users u ON u.id = p.id ORDER BY u.username`,
     [userId],
   );
-  const state: FriendsState = { friends: [], incoming: [], outgoing: [] };
-  for (const { status, sent, ...person } of rows) {
-    (status === "accepted" ? state.friends : sent ? state.outgoing : state.incoming).push(person);
-  }
+  const state: FriendsState = { friends: [], incoming: [], outgoing: [], blocked: [] };
+  for (const { place, ...person } of rows) state[place].push(person);
   return state;
 }
+
+/** One change at a time between two people: a request and a block sent at once can't both be. */
+const lockPair = (db: PoolClient, a: string, b: string) =>
+  db.query("SELECT pg_advisory_xact_lock(hashtextextended('friends:' || $1::text, 0))", [[a, b].sort().join(":")]);
+
+/** The username asked for, in lower case; refuses what can't be one. */
+function wantedUsername(body: Record<string, unknown>): string {
+  const username = typeof body.username === "string" ? usernameOf(body.username) : "";
+  if (!username) throw new HttpError("Enter a username.");
+  if (usernameError(username)) throw new HttpError(`Usernames have ${usernameHint}`);
+  return username;
+}
+
+const nobody = (username: string) => new HttpError(`No account has the username ${username}.`, 404);
+
+/** The account with exactly this username, unless it blocked the user: then, as if there were none. */
+async function findPerson(db: PoolClient | null, userId: string, username: string): Promise<PersonMatch | null> {
+  const values = [userId, username];
+  const { rows } = db ? await db.query<PersonMatch>(personSql, values) : await query<PersonMatch>(personSql, values);
+  return rows[0] ?? null;
+}
+const personSql = `SELECT u.id, u.username::text AS username, ${avatarUrlSql("u")} AS "avatarUrl", u.name,
+    CASE WHEN f.status = 'accepted' THEN 'friend' WHEN f.user_id = $1 THEN 'outgoing'
+      WHEN f.friend_id = $1 THEN 'incoming' ELSE 'none' END AS relation
+  FROM users u
+  LEFT JOIN friendships f ON (f.user_id = $1 AND f.friend_id = u.id) OR (f.user_id = u.id AND f.friend_id = $1)
+  WHERE u.username = $2 AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.user_id = u.id AND b.blocked_id = $1)`;
+
+/** Whose link this is (/friends/username), and how they and the user are connected; null for nobody's. */
+export async function personAt(userId: string, username: string): Promise<PersonMatch | null> {
+  if (!personLookupLimit(userId)) throw new HttpError("Too many tries. Wait a few minutes and try again.", 429);
+  const wanted = username.toLowerCase();
+  return usernameError(wanted) ? null : findPerson(null, userId, wanted);
+}
+
+const dayFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "Europe/Lisbon" });
 
 /**
  * Sends a friend request to the account with `body.username`. If that person
  * had already sent the user one, it is accepted instead.
  */
 export async function sendFriendRequest(userId: string, body: Record<string, unknown>): Promise<FriendsState> {
-  // Usernames are lowercase; "@bob" works too.
-  const username = typeof body.username === "string" ? body.username.trim().replace(/^@/, "").toLowerCase() : "";
-  if (!username) throw new HttpError("Enter a username.");
-  if (usernameError(username)) throw new HttpError(`Usernames have ${usernameHint}`);
+  const username = wantedUsername(body);
   if (!friendRequestLimit(userId)) throw new HttpError("Too many friend requests. Try again later.", 429);
-
-  const {
-    rows: [other],
-  } = await query<Pick<Person, "id" | "username">>("SELECT id, username FROM users WHERE username = $1", [username]);
-  if (!other) throw new HttpError(`No account has the username ${username}.`, 404);
-  if (other.id === userId) throw new HttpError("That's your own username.");
   try {
-    // One statement, so two people asking each other at once become friends.
-    const { rows } = await query(
-      `INSERT INTO friendships (user_id, friend_id) VALUES ($1, $2)
-       ON CONFLICT ((LEAST(user_id, friend_id)), (GREATEST(user_id, friend_id))) DO UPDATE SET status = 'accepted'
-         WHERE friendships.status = 'pending' AND friendships.user_id = $2
-       RETURNING id`,
-      [userId, other.id],
-    );
-    if (!rows[0]) {
-      // Neither inserted nor accepted: they are friends already, or the user asked before.
+    await transaction(async (db) => {
+      const found = await findPerson(db, userId, username);
+      if (!found) throw nobody(username);
+      if (found.id === userId) throw new HttpError("That's your own username.");
+      await lockPair(db, userId, found.id);
+      // As it is now that nothing between the two can change.
+      const other = await findPerson(db, userId, username);
+      if (!other) throw nobody(username);
       const {
-        rows: [existing],
-      } = await query<{ status: string }>(`SELECT status FROM friendships f WHERE ${pair}`, [userId, other.id]);
-      throw new HttpError(
-        existing?.status === "accepted"
-          ? `You're already friends with ${other.username}.`
-          : `You've already sent ${other.username} a friend request.`,
-        409,
+        rows: [before],
+      } = await db.query<{ blocked: boolean; again: Date | null }>(
+        `SELECT EXISTS (SELECT 1 FROM user_blocks WHERE user_id = $1 AND blocked_id = $2) AS blocked,
+           (SELECT declined_at + interval '${declinedFor}' FROM declined_requests
+             WHERE user_id = $1 AND friend_id = $2 AND declined_at > now() - interval '${declinedFor}') AS again`,
+        [userId, other.id],
       );
-    }
+      if (before.blocked) throw new HttpError(`You blocked ${username}. Unblock them first.`, 409);
+      if (other.relation === "friend") throw new HttpError(`You're already friends with ${username}.`, 409);
+      if (other.relation === "outgoing") throw new HttpError(`You've already sent ${username} a friend request.`, 409);
+      // Theirs was there first: accepted, so an earlier decline doesn't matter.
+      if (other.relation === "none" && before.again)
+        throw new HttpError(
+          `${username} said no to your last request. You can ask again from ${dayFormat.format(before.again)}.`,
+          409,
+        );
+      const { rowCount } = await db.query(
+        other.relation === "incoming"
+          ? "UPDATE friendships SET status = 'accepted' WHERE user_id = $2 AND friend_id = $1"
+          : "INSERT INTO friendships (user_id, friend_id) VALUES ($1, $2)",
+        [userId, other.id],
+      );
+      // They withdrew it just now.
+      if (!rowCount) throw new HttpError(requestGone, 409);
+      // Whoever declined and now asks has changed their mind.
+      await db.query("DELETE FROM declined_requests WHERE user_id = $2 AND friend_id = $1", [userId, other.id]);
+    });
   } catch (error) {
     // One of the accounts was deleted since it was read.
     if (error instanceof DatabaseError && error.code === "23503") {
       throw error.constraint === "friendships_friend_id_fkey"
-        ? new HttpError(`No account has the username ${username}.`, 404)
+        ? nobody(username)
         : new HttpError("Please log in again.", 401);
     }
     throw error;
   }
   return readFriends(userId);
-}
-
-// Suggestions start at this many characters: enough to narrow them down, so
-// listing every account takes many searches (and userSearchLimit caps those).
-const searchMin = 2;
-// As long as a name.
-const searchMax = NAME_MAX;
-const suggestionCount = 6;
-
-// A LIKE pattern for what starts with `text`: "_" and "%" are themselves.
-const startsWith = (text: string) => `${text.replace(/[\\%_]/g, "\\$&")}%`;
-
-/**
- * The people whose username, name or a word in their name starts with
- * `value` (typed in the friend search: case, accents and an "@" before a
- * username don't matter; after an "@", only usernames), the exact username
- * first, then the other usernames, then names, shortest username first; each
- * with how they and the user are connected. Also whether another account has
- * exactly that username (`exact`), or it's the user's own (`self`, left out
- * of the suggestions). Nothing under 2 characters.
- */
-export async function searchPeople(userId: string, value: unknown): Promise<PeopleSearch> {
-  const typed = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
-  const handle = typed.startsWith("@");
-  const text = (handle ? typed.slice(1) : typed).toLowerCase();
-  const none: PeopleSearch = { matches: [], exact: false, self: false };
-  if (text.length < searchMin || text.length > searchMax) return none;
-  // What a username could start with: a-z, 0-9 and _.
-  const username = text.length <= USERNAME_MAX && /^[a-z0-9_]+$/.test(text) ? text : null;
-  if (handle && !username) return none;
-  if (!userSearchLimit(userId)) throw new HttpError("Too many searches. Wait a minute and try again.", 429);
-
-  // Usernames are stored in lowercase: a plain prefix LIKE, which
-  // users_username_prefix_idx can serve. Names are compared in lowercase and
-  // without accents (unaccent, 013_names.sql), from their start or from a
-  // word's: "mota" finds "Diogo Mota". A NULL pattern matches nothing.
-  const { rows } = await query<PersonMatch>(
-    `SELECT u.id, u.username::text AS username, ${avatarUrlSql("u")} AS "avatarUrl", u.name,
-       CASE WHEN f.status = 'accepted' THEN 'friend' WHEN f.user_id = $1 THEN 'outgoing'
-         WHEN f.friend_id = $1 THEN 'incoming' ELSE 'none' END AS relation
-     FROM users u
-     LEFT JOIN friendships f ON (f.user_id = $1 AND f.friend_id = u.id) OR (f.user_id = u.id AND f.friend_id = $1)
-     WHERE u.username::text LIKE $2
-       OR unaccent(lower(u.name)) LIKE unaccent($4::text)
-       OR unaccent(lower(u.name)) LIKE unaccent('% ' || $4::text)
-     ORDER BY u.username::text = $3 DESC, coalesce(u.username::text LIKE $2, false) DESC,
-       length(u.username::text), u.username::text
-     LIMIT ${suggestionCount + 1}`,
-    [userId, username && startsWith(username), username ?? "", handle ? null : startsWith(text)],
-  );
-  const others = rows.filter((row) => row.id !== userId);
-  return {
-    matches: others.slice(0, suggestionCount),
-    exact: !!username && others.some((row) => row.username === username),
-    self: !!username && rows.some((row) => row.id === userId && row.username === username),
-  };
 }
 
 const requestGone = "This friend request isn't there anymore.";
@@ -155,10 +149,13 @@ export async function acceptFriendRequest(userId: string, otherId: string): Prom
   return readFriends(userId);
 }
 
-/** Declines the friend request `otherId` sent the user. */
+/** Declines the friend request `otherId` sent the user, who can't be asked again by them for a month. */
 export async function declineFriendRequest(userId: string, otherId: string): Promise<FriendsState> {
   const { rowCount } = await query(
-    "DELETE FROM friendships WHERE user_id = $2 AND friend_id = $1 AND status = 'pending'",
+    `WITH declined AS (
+       DELETE FROM friendships WHERE user_id = $2 AND friend_id = $1 AND status = 'pending' RETURNING user_id, friend_id)
+     INSERT INTO declined_requests (user_id, friend_id) SELECT user_id, friend_id FROM declined
+     ON CONFLICT (user_id, friend_id) DO UPDATE SET declined_at = now()`,
     [userId, personId(otherId, requestGone)],
   );
   if (!rowCount) throw new HttpError(requestGone, 404);
@@ -184,5 +181,41 @@ export async function removeFriend(userId: string, friendId: string): Promise<Fr
     personId(friendId, notFriends),
   ]);
   if (!rowCount) throw new HttpError(notFriends, 404);
+  return readFriends(userId);
+}
+
+/**
+ * Blocks the account with `body.username`: their friendship or request ends, and
+ * neither finds the other, nor sees their profile, activity or recommendations.
+ * A group they are both in stays as it is.
+ */
+export async function blockPerson(userId: string, body: Record<string, unknown>): Promise<FriendsState> {
+  const username = wantedUsername(body);
+  if (!personLookupLimit(userId)) throw new HttpError("Too many tries. Wait a few minutes and try again.", 429);
+  await transaction(async (db) => {
+    const other = await findPerson(db, userId, username);
+    if (!other) throw nobody(username);
+    if (other.id === userId) throw new HttpError("That's your own username.");
+    await lockPair(db, userId, other.id);
+    await db.query("INSERT INTO user_blocks (user_id, blocked_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [
+      userId,
+      other.id,
+    ]);
+    await db.query(`DELETE FROM friendships f WHERE ${pair}`, [userId, other.id]);
+    // So that being friends again one day doesn't bring the old ones back.
+    await db.query(
+      "DELETE FROM recommendations WHERE (from_user = $1 AND to_user = $2) OR (from_user = $2 AND to_user = $1)",
+      [userId, other.id],
+    );
+  });
+  return readFriends(userId);
+}
+
+/** Takes back a block. They aren't friends again: either can ask. */
+export async function unblockPerson(userId: string, otherId: string): Promise<FriendsState> {
+  await query("DELETE FROM user_blocks WHERE user_id = $1 AND blocked_id = $2", [
+    userId,
+    personId(otherId, "You haven't blocked this person."),
+  ]);
   return readFriends(userId);
 }

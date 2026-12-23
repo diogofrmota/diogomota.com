@@ -6,6 +6,7 @@ import {
   card,
   discoverSearch,
   expectNoHorizontalScroll,
+  fakeBookSearch,
   grid,
   libraryRows,
   mockBase,
@@ -147,7 +148,7 @@ test("a new account's Library is a guide: their TV shows, then their movies (eac
       row("movie", mockBase + 301, { status: "planned" }),
     ]);
 
-  // Their friends, by username: the field says the account is there before sending.
+  // Their friends are added in Profile.
   await main.getByRole("button", { name: "Next" }).click();
   const friends = main.getByRole("region", { name: "Watch together" });
   await expect(friends.getByRole("heading", { level: 2 })).toBeFocused();
@@ -264,10 +265,10 @@ test("a poster's + adds the title as Planned, Watching or Completed; once it's i
   await page.keyboard.press("Escape");
 
   // In search results too, typed into Discover's own field; Escape closes the chooser, and the results stay.
-  // Search is of the tab's kind: on Movies, its movies.
   await typeSwitch(page, "Movies").click();
   await expect(page).toHaveURL("/movies/discover");
-  const field = discoverSearch(page, "movies");
+  await fakeBookSearch(page);
+  const field = discoverSearch(page);
   await field.fill("Northern");
   const search = page.getByRole("main").getByRole("region", { name: "Search results" });
   await search.getByRole("button", { name: "Add Northern Line to your library" }).click();
@@ -314,11 +315,11 @@ test("the Library starts with a welcome, fills up from Discover, and Trackers' M
   await expect(viewHeading(page)).toHaveText("Library");
   // Without the guide: the welcome, which can start the guide again.
   await main.getByRole("button", { name: "Skip" }).click();
-  await expect(main.getByRole("heading", { name: "Start by discovering shows!" })).toBeVisible();
+  await expect(main.getByRole("heading", { name: "Start by discovering TV shows!" })).toBeVisible();
   await main.getByRole("button", { name: "Set up step by step" }).click();
   await expect(main.getByRole("region", { name: "Which TV shows do you watch?" })).toBeVisible();
   await main.getByRole("button", { name: "Skip" }).click();
-  await expect(main.getByRole("heading", { name: "Start by discovering shows!" })).toBeVisible();
+  await expect(main.getByRole("heading", { name: "Start by discovering TV shows!" })).toBeVisible();
   // Trackers' tabs over the views: Movies, TV Shows and Books, this one TV Shows.
   await expect(page.getByRole("navigation", { name: "Trackers" }).getByRole("link")).toHaveText([
     "Movies",
@@ -361,7 +362,7 @@ test("the Library starts with a welcome, fills up from Discover, and Trackers' M
   await typeSwitch(page, "TV Shows").click();
   await expect(page).toHaveURL("/shows/discover");
   await tab(page, "Library").click();
-  await expect(main.getByRole("heading", { name: "Start by discovering shows!" })).toHaveCount(0);
+  await expect(main.getByRole("heading", { name: "Start by discovering TV shows!" })).toHaveCount(0);
   // Watching, Planned, then Completed.
   await expect(main.getByRole("heading", { level: 2 })).toHaveText(["Watching", "Planned", "Completed"]);
   const watching = section(page, "Watching");
@@ -371,12 +372,13 @@ test("the Library starts with a welcome, fills up from Discover, and Trackers' M
   // Not "Watching" on the poster: the section says it. Its next episode, a tap away.
   await expect(wholeCard(harborCard).getByText("Watching", { exact: true })).toHaveCount(0);
   await expect(wholeCard(harborCard)).toContainText("2021 · Next: S1 E1");
-  await expect(wholeCard(harborCard).getByRole("button", { name: /of Harbor Lights watched/ })).toHaveCount(0);
+  await expect(
+    wholeCard(harborCard).getByRole("button", { name: "Mark S1 E1 of Harbor Lights as watched" }),
+  ).toBeVisible();
   await harborCard.click();
   await detail.getByRole("button", { name: /^Next episode/ }).click();
   await page.keyboard.press("Escape");
   await expect(wholeCard(harborCard)).toContainText("2021 · S1 E1");
-  await expect(page.getByRole("combobox", { name: "Sort", exact: true })).toHaveCount(0);
   await expect(harborCard.locator("img")).toHaveAttribute("src", new RegExp(`/e2e-poster-${harbor.tmdbId}\\.jpg$`));
   await expect(section(page, "Planned")).toHaveText(/No shows planned yet — explore Discover!/);
   await expect(section(page, "Completed")).toHaveText(/No shows completed yet\./);
@@ -447,7 +449,7 @@ test("the detail panel changes status, progress and favourite, and removes the t
   await expect(detail.getByRole("status")).toHaveCSS("clip-path", "inset(50%)");
   // The status, then Favourite, under the poster and the facts, one over the other.
   const status = detail.getByRole("group", { name: "Status" });
-  await expect(status.getByRole("button")).toHaveText(["Planned", "Watching", "Completed"]);
+  await expect(status.getByRole("button")).toHaveText(["Planned", "Watching", "Completed", "Stopped"]);
   await pressed(status.getByRole("button", { name: "Watching" }));
   const statusBox = (await status.boundingBox())!;
   const [plannedBox, completedBox] = [
@@ -537,24 +539,25 @@ test("the detail panel changes status, progress and favourite, and removes the t
   await expect(progress).toContainText("S2 E8");
   await status.getByRole("button", { name: "Completed" }).click();
 
-  // Remove: at once, with Undo (no "are you sure?"), which adds it back as it was.
+  // Remove: gone at once, with Undo (no "are you sure?"), which puts it back as it was; sent once that has gone.
   const remove = detail.getByRole("button", { name: "Remove from library" });
   await remove.click();
   const removed = detail.getByRole("status").filter({ hasText: "Removed from your library." });
   await expect(removed).toBeVisible();
   const addGroup = detail.getByRole("group", { name: "Add to Library" });
   await expect(addGroup.getByRole("button", { name: "Planned" })).toBeFocused();
-  await expect.poll(() => libraryRows(user.username)).toEqual([]);
   await removed.getByRole("button", { name: "Undo" }).click();
   await expect(remove).toBeVisible();
-  await expect.poll(async () => (await libraryRows(user.username)).length).toBe(1);
+  await expectRow({ status: "completed", current_season: 2, current_episode: 8, is_favourite: true });
   await remove.click();
   await expect(removed).toBeVisible();
+  // The pointer off the message: its Undo's time runs.
+  await page.mouse.move(0, 0);
   await expect.poll(() => libraryRows(user.username)).toEqual([]);
 
   // The Library is empty again; adding it back starts afresh.
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("main").getByRole("heading", { name: "Start by discovering shows!" })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("heading", { name: "Start by discovering TV shows!" })).toBeVisible();
 });
 
 test("the quick actions menu changes the status from a card, and undoes a refused change", async ({
@@ -750,6 +753,7 @@ test("the library API lists, changes and removes titles, and checks every change
     runtime: null,
     episodeRuntime: 52,
     episodesPerSeason: [10, 8],
+    upcoming: [],
     library: {
       id: expect.any(String),
       status: "watching",
@@ -757,6 +761,9 @@ test("the library API lists, changes and removes titles, and checks every change
       currentEpisode: null,
       isFavourite: false,
       completedEpisodes: null,
+      finishedOn: null,
+      thumb: null,
+      hidden: false,
     },
   });
 
@@ -774,6 +781,9 @@ test("the library API lists, changes and removes titles, and checks every change
     currentEpisode: 8,
     isFavourite: true,
     completedEpisodes: null,
+    finishedOn: null,
+    thumb: null,
+    hidden: false,
   });
   expect(await titles()).toEqual(["The Quiet Orchard", "Paper Moons", "Harbor Lights"]);
   expect((await patch(orchard, { currentSeason: null, currentEpisode: null })).status()).toBe(200);
@@ -781,7 +791,7 @@ test("the library API lists, changes and removes titles, and checks every change
 
   // Refused changes, which change nothing. A rating of your own is no more: nothing to change.
   const refused: [Title, object, number, string][] = [
-    [harbor, { status: "dropped" }, 400, "Choose Watching, Planned or Completed."],
+    [harbor, { status: "dropped" }, 400, "Choose Watching, Planned, Completed or Stopped."],
     [harbor, { isFavourite: "yes" }, 400, "Mark it as a favourite or not."],
     ...[
       { currentSeason: 3, currentEpisode: 1 },
@@ -877,19 +887,20 @@ test("loading the library fetches titles older than 7 days from TMDB again, afte
         [title.tmdbId, days],
       ),
     );
-  expect(await tmdbRequests(page, `/tv/${title.tmdbId}`)).toHaveLength(1);
+  // The show, then its seasons' episodes.
+  expect(await tmdbRequests(page, `/tv/${title.tmdbId}`)).toHaveLength(2);
 
   // 6 days old: kept as it is.
   await age(6);
   expect(await libraryTitles()).toEqual(["Old title"]);
   await page.waitForTimeout(500);
   expect(await cachedTitle()).toBe("Old title");
-  expect(await tmdbRequests(page, `/tv/${title.tmdbId}`)).toHaveLength(1);
+  expect(await tmdbRequests(page, `/tv/${title.tmdbId}`)).toHaveLength(2);
 
   // 8 days old: the old copy now, the new one after.
   await age(8);
   expect(await libraryTitles()).toEqual(["Old title"]);
   await expect.poll(cachedTitle).toBe(name);
   expect(await libraryTitles()).toEqual([name]);
-  expect(await tmdbRequests(page, `/tv/${title.tmdbId}`)).toHaveLength(2);
+  expect(await tmdbRequests(page, `/tv/${title.tmdbId}`)).toHaveLength(4);
 });

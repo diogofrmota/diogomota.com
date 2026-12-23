@@ -1,5 +1,5 @@
 /* Books looks as Shows does: its views, cards, rows, panels and pickers are
-   Shows.module.css's (components/books/BookParts.tsx). Here is only what is
+   in components/trackers, which both use (components/books/BookParts.tsx). Here is only what is
    Books' own: a cover without a picture, the pages read, and its forms. */
 
 /* A cover Open Library has no picture of: the title (drawn by Shows' .noPoster)
@@ -9,11 +9,6 @@ span.blankCover {
   background: color-mix(in oklch, var(--accent) 10%, var(--surface));
   color: var(--accent);
   border-color: color-mix(in oklch, var(--accent) 22%, var(--border));
-}
-
-/* Library with nothing above its first shelf: no gap above it. */
-.library > h1 + section {
-  margin-top: 0;
 }
 
 /* The author, under the title in a book's panel. */
@@ -31,6 +26,18 @@ span.blankCover {
 }
 .pagesForm label {
   color: var(--muted);
+  font-size: var(--text-sm);
+}
+/* What is typed, and the way to the other: pages or percentage. */
+.pagesLabel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.pagesLabel.pagesLabel button {
+  padding-inline: 0.5rem;
+  margin-right: -0.5rem;
   font-size: var(--text-sm);
 }
 .pagesRow {
@@ -69,6 +76,21 @@ span.blankCover {
 /* Quick actions: the pages under the shelf. */
 .pagesForm:not(:first-child) {
   margin-top: 0.25rem;
+}
+
+.pagesRow > button {
+  margin-left: auto;
+}
+
+/* Moved to another shelf, with Undo: no room taken while there is nothing to say. */
+.moved:empty {
+  display: none;
+}
+
+/* What can be set right about a book: a line each, its field under it. */
+.facts {
+  display: grid;
+  gap: 0.25rem;
 }
 
 /* The blurred copy behind a panel's top is only ever a picture: not a cover

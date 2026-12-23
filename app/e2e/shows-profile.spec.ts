@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { withDatabase } from "./db";
 import { expect, newUser, test, type TestUser } from "./fixtures";
 import { mockBase, openShows, otherPerson, section, userId } from "./shows";
 const orchard = { type: "tv", tmdbId: mockBase + 1 } as const;
@@ -14,10 +13,8 @@ async function addTitle(
   for (const data of changes)
     expect((await page.request.patch(`/api/shows/library/${title.type}/${title.tmdbId}`, { data })).status()).toBe(200);
 }
-const shown = (user: TestUser) => `${user.name} (@${user.username})`;
-const secondWord = (user: TestUser) => user.name.split(" ")[1];
 const named = (id: string, user: TestUser) => ({ id, username: user.username, avatarUrl: null, name: user.name });
-const friendsState = async (page: Page) => (await (await page.request.get("/api/shows/friends")).json()).data;
+const friendsState = async (page: Page) => (await (await page.request.get("/api/social/friends")).json()).data;
 test("only accepted friends can read a library through the API, and every friends request is checked @smoke", async ({
   page,
   browser,
@@ -35,7 +32,7 @@ test("only accepted friends can read a library through the API, and every friend
     from.request.post(`/api/social/friends${path}`, { data, headers });
   const remove = (from: Page, id: string) => from.request.delete(`/api/social/friends/${id}`);
   const person = (who: { id: string; user: TestUser }) => named(who.id, who.user);
-  const noOne = { friends: [], incoming: [], outgoing: [] };
+  const noOne = { friends: [], incoming: [], outgoing: [], blocked: [] };
   const noBooks = { stats: { wantToRead: 0, currentlyReading: 0, finished: 0, pagesRead: 0 }, items: [] };
 
   // Nobody's library before a request is accepted, and never a stranger's or
@@ -164,7 +161,7 @@ test("only accepted friends can read a library through the API, and every friend
 
   // Logged out: 401.
   const anonymous = await playwright.request.newContext({ baseURL });
-  expect((await anonymous.get("/api/shows/friends")).status()).toBe(401);
+  expect((await anonymous.get("/api/social/friends")).status()).toBe(401);
   expect((await anonymous.get(`/api/social/profiles/${friend.id}`)).status()).toBe(401);
   expect((await anonymous.post("/api/social/friends", { data: { username: friend.user.username } })).status()).toBe(
     401,
@@ -182,110 +179,75 @@ test("only accepted friends can read a library through the API, and every friend
   await stranger.context.close();
 });
 
-test("the friend search suggests people by username or name while typing, and says whether an account has the username typed", async ({
+test("a friend is added by their exact username or their link, and nothing else finds them", async ({
   page,
   browser,
 }) => {
   const me = await openShows(page);
   const bob = await otherPerson(browser);
-  const ann = await otherPerson(browser);
-  // Ann already asked me.
-  expect((await ann.page.request.post("/api/social/friends", { data: { username: me.username } })).status()).toBe(201);
-  await page.goto("/shows/profile");
-  const friends = section(page, "Friends");
-  const field = friends.getByRole("combobox", { name: "Add a friend" });
-  const list = friends.getByRole("listbox", { name: "People" });
+  try {
+    await page.goto("/shows/profile");
+    const friends = section(page, "Friends");
+    const field = friends.getByRole("textbox", { name: "Add a friend" });
+    const send = friends.getByRole("button", { name: "Send request" });
 
-  // The start of Bob's username (in any case, with an @): Bob, and nobody else's says "No account".
-  await field.fill(`@${bob.user.username.slice(0, 10).toUpperCase()}`);
-  await expect(field).toHaveAttribute("aria-expanded", "true");
-  await expect(list.getByRole("option")).toHaveCount(1);
-  await expect(list.getByRole("option")).toHaveAccessibleName(shown(bob.user));
-  await expect(friends).not.toContainText("No one found");
-  // Picked with the keyboard: the field has it, and says the account is there.
-  await field.press("ArrowDown");
-  await expect(list.getByRole("option", { name: shown(bob.user) })).toHaveAttribute("aria-selected", "true");
-  await expect(field).toHaveAttribute(
-    "aria-activedescendant",
-    (await list.getByRole("option").first().getAttribute("id"))!,
-  );
-  await field.press("Enter");
-  await expect(field).toHaveValue(bob.user.username);
-  await expect(list).toBeHidden();
-  await expect(friends.getByText(`${bob.user.username} has an account`)).toBeVisible();
-  await friends.getByRole("button", { name: "Send request" }).click();
-  await expect(friends.getByRole("status")).toHaveText(`Friend request sent to ${bob.user.username}.`);
+    // Part of it finds nobody, and says so as for one nobody has.
+    const part = bob.user.username.slice(0, -1);
+    await field.fill(part);
+    await send.click();
+    await expect(friends.getByRole("alert")).toHaveText(`No account has the username ${part}.`);
+    await expect(field).toHaveValue(part);
+    await field.fill("@no spaces");
+    await send.click();
+    await expect(friends.getByText("Usernames have 3-20 characters: a-z, 0-9 and _.")).toBeVisible();
 
-  // How each is connected, picked with a tap; Escape closes the list.
-  await field.fill(ann.user.username.slice(0, 12));
-  await expect(list.getByRole("option")).toHaveCount(1);
-  await expect(list.getByRole("option")).toHaveAccessibleName(
-    new RegExp(`^${ann.user.name} \\(@${ann.user.username}\\)\\s*Sent you a request$`),
-  );
-  await field.press("Escape");
-  await expect(list).toBeHidden();
-  await field.fill(bob.user.username);
-  await expect(friends.getByText(`${bob.user.username} has an account · Request sent`)).toBeVisible();
-  await field.fill(bob.user.username.slice(0, 12));
-  await list.getByRole("option", { name: new RegExp(`^${bob.user.name}`) }).click();
-  await expect(field).toHaveValue(bob.user.username);
+    await field.fill(`https://diogomota.com/friends/${bob.user.username}`);
+    await send.click();
+    await expect(friends.getByRole("status")).toHaveText(`Friend request sent to ${bob.user.username}.`);
+    await expect(field).toHaveValue("");
 
-  // Nobody's, their own, and after an @, what no username could be.
-  const nobody = newUser().username;
-  await field.fill(nobody);
-  await expect(friends.getByText(`No one found for “${nobody}”.`)).toBeVisible();
-  await expect(field).toHaveAttribute("aria-expanded", "false");
-  await field.fill(me.username);
-  await expect(friends.getByText("That's your own username.")).toBeVisible();
-  await field.fill("@no spaces");
-  await expect(friends.getByText("Usernames have 3-20 characters: a-z, 0-9 and _.")).toBeVisible();
+    // Their own link, which asks nothing by itself; accepted there.
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await friends.getByRole("button", { name: "Copy my link" }).click();
+    await expect(friends.getByText("Link copied.")).toBeVisible();
+    const link = await page.evaluate(() => navigator.clipboard.readText());
+    expect(new URL(link).pathname).toBe(`/friends/${me.username}`);
+    await bob.page.goto(new URL(link).pathname);
+    await expect(bob.page.getByText("They sent you a friend request.")).toBeVisible();
+    expect((await friendsState(bob.page)).friends).toEqual([]);
+    await bob.page.getByRole("button", { name: "Accept friend request" }).click();
+    await expect(bob.page.getByRole("status")).toHaveText(`You and ${me.username} are now friends.`);
+    await bob.page.goto(`/friends/${newUser().username}`);
+    await expect(bob.page.getByRole("heading", { name: "No one found" })).toBeVisible();
+  } finally {
+    await bob.context.close();
+  }
+});
 
-  // By name too: from its start or any word's, in any case and without its accents.
-  await withDatabase((client) =>
-    client.query("UPDATE users SET name = $2 WHERE id = $1", [ann.id, `João ${secondWord(ann.user)}`]),
-  );
-  await field.fill(`joao ${secondWord(ann.user).toUpperCase()}`);
-  await expect(list.getByRole("option")).toHaveCount(1);
-  await expect(list.getByRole("option")).toHaveAccessibleName(
-    new RegExp(`^João ${secondWord(ann.user)} \\(@${ann.user.username}\\)`),
-  );
-  // Not from the middle of a word.
-  await field.fill(secondWord(ann.user).slice(2));
-  await expect(friends.getByText(`No one found for “${secondWord(ann.user).slice(2)}”.`)).toBeVisible();
-  // A name that fits several people: which one?
-  await field.fill("Tester");
-  await expect.poll(() => list.getByRole("option").count()).toBeGreaterThan(1);
-  await friends.getByRole("button", { name: "Send request" }).click();
-  await expect(friends.getByText("Choose someone from the list.")).toBeVisible();
-  // A later word of their name alone: the one person, whose request that accepts.
-  await field.fill(secondWord(ann.user));
-  await expect(list.getByRole("option")).toHaveCount(1);
-  await friends.getByRole("button", { name: "Send request" }).click();
-  await expect(friends.getByRole("status")).toHaveText(
-    `${ann.user.username} had already sent you a request: you're now friends.`,
-  );
+test("blocking a friend from their profile, and unblocking them", async ({ page, browser }) => {
+  const me = await openShows(page);
+  const bob = await otherPerson(browser);
+  try {
+    await page.request.post("/api/social/friends", { data: { username: bob.user.username } });
+    await bob.page.request.post(`/api/social/friends/${await userId(me.username)}/accept`, { data: {} });
+    await page.goto(`/shows/profile/${bob.id}`);
+    await page.getByRole("button", { name: `Block ${bob.user.username}` }).click();
+    await expect(page.getByText(`Block ${bob.user.username}?`)).toBeVisible();
+    await page.getByRole("button", { name: "Block", exact: true }).click();
+    await expect(page).toHaveURL("/shows/profile");
+    const friends = section(page, "Friends");
+    await expect(friends).toContainText("No friends yet.");
+    // For them, the account isn't there.
+    expect((await friendsState(bob.page)).friends).toEqual([]);
+    const asked = await bob.page.request.post("/api/social/friends", { data: { username: me.username } });
+    expect(asked.status()).toBe(404);
+    expect((await bob.page.request.get(`/api/social/profiles/${await userId(me.username)}`)).status()).toBe(404);
 
-  // The API: from 2 characters, the exact match first, never the user themselves.
-  const search = async (q: string) =>
-    (await (await page.request.get(`/api/social/friends/search?${new URLSearchParams({ q })}`)).json()).data;
-  expect(await search("e")).toEqual({ matches: [], exact: false, self: false });
-  expect(await search(`@${bob.user.username.toUpperCase()}`)).toEqual({
-    matches: [{ ...named(bob.id, bob.user), relation: "outgoing" }],
-    exact: true,
-    self: false,
-  });
-  // Names: not a username, so never exact; after an @, only usernames.
-  expect(await search(` ${secondWord(bob.user).toLowerCase()} `)).toEqual({
-    matches: [{ ...named(bob.id, bob.user), relation: "outgoing" }],
-    exact: false,
-    self: false,
-  });
-  expect(await search(`@${secondWord(bob.user)}`)).toEqual({ matches: [], exact: false, self: false });
-  expect(await search(me.username)).toEqual({ matches: [], exact: false, self: true });
-  expect((await search("e2e_")).matches.length).toBeLessThanOrEqual(6);
-  expect((await search("e2e_")).matches.map((match: { id: string }) => match.id)).not.toContain(
-    await userId(me.username),
-  );
-  await bob.context.close();
-  await ann.context.close();
+    await friends.getByText("Blocked people (1)").click();
+    await friends.getByRole("button", { name: `Unblock ${bob.user.username}` }).click();
+    await expect(friends.getByText(`Unblocked ${bob.user.username}.`)).toBeVisible();
+    expect((await friendsState(page)).blocked).toEqual([]);
+  } finally {
+    await bob.context.close();
+  }
 });

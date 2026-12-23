@@ -1,0 +1,9 @@
+.tmdbLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+}
+
+.tmdbLink img {
+  display: block;
+}

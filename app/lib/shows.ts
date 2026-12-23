@@ -2,19 +2,22 @@ import "server-only";
 import { after } from "next/server";
 import { DatabaseError } from "pg";
 import type { z } from "zod";
-import { recordActivity } from "./activity";
+import { forgetActivity, recordActivity } from "./activity";
 import { query } from "./db";
 import { apiRoute, HttpError, type ApiContext } from "./http";
 import { showsRequestLimit } from "./rate-limit";
-import type { libraryAdd, libraryPatch, recommendInput } from "./schemas";
+import type { libraryAdd, libraryPatch } from "./schemas";
+import { recommendedTitles } from "./recommendations";
 import { avatarUrlSql } from "./users";
 import {
+  completedNow,
   discoverSections,
   mergeRecommendations,
   hasEpisode,
   libraryStats,
   mediaTypes,
   titleKey,
+  today,
   type DiscoverSection,
   type FriendItem,
   type FriendWithTitle,
@@ -24,9 +27,11 @@ import {
   type LibraryStatus,
   type MediaType,
   type TitleDetail,
+  type TitleLengths,
   type TitleSummary,
 } from "./show-types";
 import {
+  bestMatches,
   collectTitles,
   fetchTitle,
   listKeepMs,
@@ -43,20 +48,24 @@ import { remember } from "./server-cache";
 
 // The shows table is the local copy of TMDB's details of every title that was
 // opened or added to a library. A copy older than this is fetched again when it
-// is next opened or added.
-const refreshAfter = "7 days";
+// is next opened or added: a week, or a day while a show has episodes to come,
+// whose dates move. One from before 044 doesn't have them yet, so at once.
+const staleSql = `(upcoming_episodes IS NULL
+  OR last_updated < now() - CASE WHEN upcoming_episodes = '[]' THEN interval '7 days' ELSE interval '1 day' END)`;
 
 const showColumns = `id, type, tmdb_id AS "tmdbId", title, year, poster_url AS "posterPath",
   vote_average::float8 AS rating, coalesce(overview, '') AS overview, coalesce(genres, '{}') AS genres, runtime,
   episode_runtime AS "episodeRuntime", episodes_per_season AS "episodesPerSeason",
-  last_updated < now() - interval '${refreshAfter}' AS stale`;
-const entryColumns = `id, status, current_season AS "currentSeason",
-  current_episode AS "currentEpisode", is_favourite AS "isFavourite", completed_episodes AS "completedEpisodes"`;
-// The same, of user_shows as "us", in a statement that has shows too.
+  upcoming_episodes AS upcoming, watch_providers AS "whereToWatch", ${staleSql} AS stale`;
+// Only a completed title's: one left there by the previous release, after a rollback, says nothing.
+const finishedOnSql = "CASE WHEN us.status = 'completed' THEN us.finished_on::text END";
+// An entry, of user_shows as "us".
 const usEntryColumns = `us.id, us.status, us.current_season AS "currentSeason",
-  us.current_episode AS "currentEpisode", us.is_favourite AS "isFavourite", us.completed_episodes AS "completedEpisodes"`;
+  us.current_episode AS "currentEpisode", us.is_favourite AS "isFavourite", us.completed_episodes AS "completedEpisodes",
+  ${finishedOnSql} AS "finishedOn", us.thumb, us.hidden`;
 
-type ShowRow = TmdbTitle & { id: string; stale: boolean };
+// Without the episodes' minutes, which only the stats need (libraryItems).
+type ShowRow = Omit<TmdbTitle, "episodeRuntimes"> & { id: string; stale: boolean };
 
 export function mediaType(value: unknown): MediaType {
   if (!mediaTypes.includes(value as MediaType)) throw new HttpError("Choose TV shows or movies.", 404);
@@ -83,12 +92,16 @@ async function saveTitle(title: TmdbTitle): Promise<ShowRow> {
        FROM shows s WHERE s.id = us.show_id AND s.tmdb_id = $1 AND s.type = $2
          AND us.status = 'completed' AND s.episodes_per_season <> $9::int[])
      INSERT INTO shows (tmdb_id, type, title, poster_url, year, overview, runtime, episode_runtime,
-       episodes_per_season, vote_average, genres, last_updated)
-     VALUES ($1, $2, $3, $4, $5, nullif($6, ''), $7, $8, $9, $10, $11, now())
+       episodes_per_season, vote_average, genres, upcoming_episodes, episode_runtimes, watch_providers, last_updated)
+     VALUES ($1, $2, $3, $4, $5, nullif($6, ''), $7, $8, $9, $10, $11, $12::jsonb, $13::jsonb, $14::jsonb, now())
      ON CONFLICT (tmdb_id, type) DO UPDATE SET title = EXCLUDED.title, poster_url = EXCLUDED.poster_url,
        year = EXCLUDED.year, overview = EXCLUDED.overview, runtime = EXCLUDED.runtime,
        episode_runtime = EXCLUDED.episode_runtime, episodes_per_season = EXCLUDED.episodes_per_season,
-       vote_average = EXCLUDED.vote_average, genres = EXCLUDED.genres, last_updated = now()
+       vote_average = EXCLUDED.vote_average, genres = EXCLUDED.genres,
+       upcoming_episodes = EXCLUDED.upcoming_episodes,
+       -- Kept when TMDB didn't answer for the seasons this time.
+       episode_runtimes = coalesce(EXCLUDED.episode_runtimes, shows.episode_runtimes),
+       watch_providers = EXCLUDED.watch_providers, last_updated = now()
      RETURNING ${showColumns}`,
     [
       title.tmdbId,
@@ -102,15 +115,18 @@ async function saveTitle(title: TmdbTitle): Promise<ShowRow> {
       title.episodesPerSeason,
       title.rating,
       title.genres,
+      JSON.stringify(title.upcoming ?? []),
+      title.episodeRuntimes ? JSON.stringify(title.episodeRuntimes) : null,
+      title.whereToWatch ? JSON.stringify(title.whereToWatch) : null,
     ],
   );
   return rows[0];
 }
 
 // The cached copy of a title, fetched from TMDB first if there is none yet or
-// it is older than `refreshAfter`. If TMDB can't be reached, an old copy is
+// it is stale (staleSql). If TMDB can't be reached, an old copy is
 // better than none.
-async function cachedTitle(type: MediaType, id: number): Promise<ShowRow> {
+export async function cachedTitle(type: MediaType, id: number): Promise<ShowRow> {
   const { rows } = await query<ShowRow>(`SELECT ${showColumns} FROM shows WHERE type = $1 AND tmdb_id = $2`, [
     type,
     id,
@@ -142,13 +158,15 @@ function detail(show: ShowRow, library: LibraryEntry | null, friends: FriendWith
     runtime: show.runtime,
     episodeRuntime: show.episodeRuntime,
     episodesPerSeason: show.episodesPerSeason,
+    upcoming: show.upcoming,
+    whereToWatch: show.whereToWatch,
     library,
     friends,
   };
 }
 
-// The accepted friends of $1, from each side of the pair, each half on its own index.
-const friendsCte = `friends AS (
+/** The accepted friends of $1, from each side of the pair, each half on its own index. */
+export const friendsCte = `friends AS (
   SELECT friend_id AS id FROM friendships WHERE user_id = $1 AND status = 'accepted'
   UNION ALL
   SELECT user_id FROM friendships WHERE friend_id = $1 AND status = 'accepted'
@@ -156,14 +174,15 @@ const friendsCte = `friends AS (
 
 /**
  * The user's friends who have a title, as a friend's profile shows them (a
- * planned title only when it is a favourite), the latest change first.
+ * planned title only when it is a favourite or has their thumb), the latest
+ * change first. Not those who hide it from friends.
  */
 async function friendsWithTitle(userId: string, showId: string): Promise<FriendWithTitle[]> {
   const { rows } = await query<FriendWithTitle>(
     `WITH ${friendsCte}
-     SELECT u.id, u.username, u.name, ${avatarUrlSql("u")} AS "avatarUrl", us.status
+     SELECT u.id, u.username, u.name, ${avatarUrlSql("u")} AS "avatarUrl", us.status, us.thumb
      FROM friends f JOIN users u ON u.id = f.id JOIN user_shows us ON us.user_id = u.id AND us.show_id = $2
-     WHERE us.status IN ('watching', 'completed') OR us.is_favourite
+     WHERE (us.status IN ('watching', 'completed') OR us.is_favourite OR us.thumb IS NOT NULL) AND NOT us.hidden
      ORDER BY us.updated_at DESC, u.id`,
     [userId, showId],
   );
@@ -187,14 +206,14 @@ export async function readTitle(userId: string, type: MediaType, id: number): Pr
   if (cached && !cached.stale) return detail(cached, cached.library, await friendsWithTitle(userId, cached.id));
   const show = await refreshedTitle(type, id, cached);
   const { rows } = await query<LibraryEntry>(
-    `SELECT ${entryColumns} FROM user_shows WHERE user_id = $1 AND show_id = $2`,
+    `SELECT ${usEntryColumns} FROM user_shows us WHERE us.user_id = $1 AND us.show_id = $2`,
     [userId, show.id],
   );
   return detail(show, rows[0] ?? null, await friendsWithTitle(userId, show.id));
 }
 
 /** Records a change of status (or a new favourite) in the user's friends' activity feed. */
-async function statusActivity(userId: string, showId: string, kind: LibraryStatus | "favourite") {
+async function statusActivity(userId: string, showId: string, kind: Exclude<LibraryStatus, "stopped"> | "favourite") {
   await recordActivity(null, {
     userId,
     showId,
@@ -209,9 +228,10 @@ export async function addToLibrary(userId: string, input: z.output<typeof librar
   const show = await cachedTitle(input.type, input.tmdbId);
   try {
     const { rows } = await query<LibraryEntry>(
-      `INSERT INTO user_shows (user_id, show_id, status) VALUES ($1, $2, $3)
-       ON CONFLICT (user_id, show_id) DO NOTHING RETURNING ${entryColumns}`,
-      [userId, show.id, input.status],
+      // One added as completed was finished some other day, not known (finished_on stays empty).
+      `INSERT INTO user_shows AS us (user_id, show_id, status, completed_episodes) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (user_id, show_id) DO NOTHING RETURNING ${usEntryColumns}`,
+      [userId, show.id, input.status, input.status === "completed" ? completedNow(show) : null],
     );
     if (!rows[0]) throw new HttpError("This title is already in your library.", 409);
     await statusActivity(userId, show.id, input.status);
@@ -242,10 +262,11 @@ async function refreshTitles(titles: Pick<TitleSummary, "type" | "tmdbId">[]) {
     } catch (error) {
       if (error instanceof TmdbError && error.status === 404) {
         console.warn(`Kept the old copy of ${key}: TMDB no longer has it`);
-        await query("UPDATE shows SET last_updated = now() WHERE type = $1 AND tmdb_id = $2", [
-          title.type,
-          title.tmdbId,
-        ]);
+        await query(
+          `UPDATE shows SET last_updated = now(), upcoming_episodes = coalesce(upcoming_episodes, '[]')
+           WHERE type = $1 AND tmdb_id = $2`,
+          [title.type, title.tmdbId],
+        );
         continue;
       }
       console.warn(`Kept the old copy of ${key}: refreshing it from TMDB failed`, error);
@@ -257,16 +278,17 @@ async function refreshTitles(titles: Pick<TitleSummary, "type" | "tmdbId">[]) {
 }
 
 // A user's library titles, the latest added or changed first. Stale titles are
-// fetched from TMDB again after the response.
-async function libraryItems(userId: string): Promise<LibraryItem[]> {
+// fetched from TMDB again after the response. `minutes`: with each episode's, for the stats.
+async function libraryItems(userId: string, { minutes = false } = {}): Promise<LibraryItem[]> {
   const { rows } = await query<LibraryItem & { stale: boolean }>(
     `SELECT s.type, s.tmdb_id AS "tmdbId", s.title, s.year, s.poster_url AS "posterPath",
        s.vote_average::float8 AS rating, s.runtime, s.episode_runtime AS "episodeRuntime",
-       s.episodes_per_season AS "episodesPerSeason",
+       s.episodes_per_season AS "episodesPerSeason", s.upcoming_episodes AS upcoming,
+       ${minutes ? 's.episode_runtimes AS "episodeRuntimes",' : ""}
        json_build_object('id', us.id, 'status', us.status, 'currentSeason', us.current_season,
          'currentEpisode', us.current_episode, 'isFavourite', us.is_favourite,
-         'completedEpisodes', us.completed_episodes) AS library,
-       s.last_updated < now() - interval '${refreshAfter}' AS stale
+         'completedEpisodes', us.completed_episodes, 'finishedOn', ${finishedOnSql}, 'thumb', us.thumb, 'hidden', us.hidden) AS library,
+       ${staleSql} AS stale
      FROM user_shows us JOIN shows s ON s.id = us.show_id
      WHERE us.user_id = $1 ORDER BY us.updated_at DESC, us.id`,
     [userId],
@@ -283,6 +305,8 @@ async function libraryItems(userId: string): Promise<LibraryItem[]> {
     runtime: row.runtime,
     episodeRuntime: row.episodeRuntime,
     episodesPerSeason: row.episodesPerSeason,
+    upcoming: row.upcoming,
+    ...(minutes && { episodeRuntimes: row.episodeRuntimes }),
     library: row.library,
   }));
 }
@@ -292,32 +316,51 @@ export function readLibrary(userId: string): Promise<LibraryItem[]> {
   return libraryItems(userId);
 }
 
-/** What a friend sees of a user's library (lib/social.ts, their profile): every title, and its stats. */
-export async function sharedLibrary(userId: string): Promise<{ stats: LibraryStats; items: FriendItem[] }> {
-  const items = await libraryItems(userId);
+/**
+ * What a friend sees of a user's library (lib/social.ts, their profile): every
+ * title but the hidden ones, and the stats of those. The user's own profile
+ * (`own`) has the hidden ones too, marked.
+ */
+export async function sharedLibrary(
+  userId: string,
+  own = false,
+): Promise<{ stats: LibraryStats; items: FriendItem[] }> {
+  const items = (await libraryItems(userId, { minutes: true })).filter((item) => own || !item.library.hidden);
   return {
     stats: libraryStats(items),
-    // Only these fields: the entry's id stays private.
-    items: items.map((item) => {
-      const { status, currentSeason, currentEpisode, isFavourite, completedEpisodes } = item.library;
-      return {
-        type: item.type,
-        tmdbId: item.tmdbId,
-        title: item.title,
-        year: item.year,
-        posterPath: item.posterPath,
-        rating: item.rating,
-        episodesPerSeason: item.episodesPerSeason,
-        library: { status, currentSeason, currentEpisode, isFavourite, completedEpisodes },
-      };
-    }),
+    // Not what was given up on, which is nobody else's business, unless it's said to be liked or not.
+    // And only these fields: the entry's id, and when it was finished, stay private.
+    items: items
+      .filter(({ library }) => own || library.status !== "stopped" || library.isFavourite || library.thumb)
+      .map((item) => {
+        const { status, currentSeason, currentEpisode, isFavourite, completedEpisodes, thumb, hidden } = item.library;
+        return {
+          type: item.type,
+          tmdbId: item.tmdbId,
+          title: item.title,
+          year: item.year,
+          posterPath: item.posterPath,
+          rating: item.rating,
+          episodesPerSeason: item.episodesPerSeason,
+          upcoming: item.upcoming,
+          library: {
+            status,
+            currentSeason,
+            currentEpisode,
+            isFavourite,
+            completedEpisodes,
+            thumb,
+            ...(hidden && { hidden }),
+          },
+        };
+      }),
   };
 }
 
 // The user's entry for a title, with what is needed to check a change of it.
 async function libraryRow(userId: string, type: MediaType, id: number) {
-  const { rows } = await query<{ id: string; episodesPerSeason: number[] | null }>(
-    `SELECT us.id, s.episodes_per_season AS "episodesPerSeason"
+  const { rows } = await query<Pick<TitleLengths, "episodesPerSeason" | "upcoming">>(
+    `SELECT s.episodes_per_season AS "episodesPerSeason", s.upcoming_episodes AS upcoming
      FROM user_shows us JOIN shows s ON s.id = us.show_id
      WHERE us.user_id = $1 AND s.type = $2 AND s.tmdb_id = $3`,
     [userId, type, id],
@@ -327,9 +370,9 @@ async function libraryRow(userId: string, type: MediaType, id: number) {
 }
 
 /**
- * Changes the user's entry for a title: any of status, isFavourite, and the progress of a TV show (currentSeason and currentEpisode
- * together: an episode it has, or both null). One statement, except for a
- * change of progress, which is checked against the show's episodes first.
+ * Changes the user's entry for a title: any of status, isFavourite, thumb, hidden, and the progress of a TV show (currentSeason and currentEpisode
+ * together: an episode it has, or both null), with the days they were finished and watched. One statement, after
+ * reading the show's episodes when they matter (its progress, or completing it).
  */
 export async function updateLibraryEntry(
   userId: string,
@@ -339,6 +382,8 @@ export async function updateLibraryEntry(
 ): Promise<LibraryEntry> {
   const values: unknown[] = [userId, type, id];
   const columns: string[] = [];
+  // The statement's parts for the days episodes were watched, with a change of progress.
+  let episodes = "";
   const set = (column: string, value: unknown) => {
     values.push(value);
     columns.push(`${column} = $${values.length}`);
@@ -346,17 +391,42 @@ export async function updateLibraryEntry(
 
   // The schema checked status and isFavourite; progress is checked against the show here.
   // Completed (again) is all the episodes there are now: completed_episodes says when more come out.
+  // The day it was finished is the one sent (made offline, it can be days ago), or today; one completed
+  // already keeps what it has, known or not, until another day is chosen for it.
+  // A device whose clock is ahead doesn't finish anything tomorrow.
+  let known: ReturnType<typeof libraryRow> | undefined;
+  const show = () => (known ??= libraryRow(userId, type, id));
+  const notAhead = (day: string) => (day > today() ? today() : day);
   if (body.status !== undefined) {
     set("status", body.status);
-    columns.push("completed_episodes = NULL");
+    const completed = body.status === "completed";
+    set("completed_episodes", completed && type === "tv" ? completedNow(await show()) : null);
+    if (!completed) columns.push("finished_on = NULL");
+    else if (body.finishedOn === undefined) {
+      values.push(today());
+      columns.push(
+        `finished_on = CASE WHEN us.status = 'completed' THEN us.finished_on ELSE $${values.length}::date END`,
+      );
+    }
+  }
+  if (body.finishedOn !== undefined && (body.status ?? "completed") === "completed") {
+    values.push(body.finishedOn && notAhead(body.finishedOn));
+    // Without a status sent, only for one that is completed.
+    columns.push(
+      body.status
+        ? `finished_on = $${values.length}::date`
+        : `finished_on = CASE WHEN us.status = 'completed' THEN $${values.length}::date END`,
+    );
   }
   if (body.isFavourite !== undefined) set("is_favourite", body.isFavourite);
+  if (body.thumb !== undefined) set("thumb", body.thumb);
+  if (body.hidden !== undefined) set("hidden", body.hidden);
   if ("currentSeason" in body || "currentEpisode" in body) {
     const { currentSeason: season, currentEpisode: episode } = body;
     if (type === "movie") throw new HttpError("Movies have no episodes.");
     if (
       (season !== null || episode !== null) &&
-      !hasEpisode((await libraryRow(userId, type, id)).episodesPerSeason ?? [], {
+      !hasEpisode((await show()).episodesPerSeason ?? [], {
         season: season as number,
         episode: episode as number,
       })
@@ -365,20 +435,39 @@ export async function updateLibraryEntry(
     }
     set("current_season", season);
     set("current_episode", episode);
+    // What was watched after it wasn't, after all; it was, on the day sent with it.
+    const [s, e] = [values.length - 1, values.length];
+    episodes = `, unwatched AS (
+       DELETE FROM episode_watches w USING old
+       WHERE w.user_show_id = old.id AND (w.season, w.episode) > (coalesce($${s}::int, 0), coalesce($${e}::int, 0)))`;
+    if (season !== null && body.watchedOn) {
+      values.push(notAhead(body.watchedOn));
+      episodes += `, watched AS (
+       INSERT INTO episode_watches (user_show_id, season, episode, watched_on)
+       SELECT old.id, $${s}::int, $${e}::int, $${values.length}::date FROM old
+       ON CONFLICT (user_show_id, season, episode) DO UPDATE SET watched_on = EXCLUDED.watched_on)`;
+    }
   }
   if (!columns.length) throw new HttpError("Nothing to change.");
 
   const { rows } = await query<LibraryEntry & { showId: string; was: LibraryStatus; wasFavourite: boolean }>(
-    `UPDATE user_shows us SET ${columns.join(", ")}, updated_at = now()
-     FROM shows s, (SELECT id, status, is_favourite FROM user_shows WHERE user_id = $1) old
-     WHERE s.id = us.show_id AND old.id = us.id AND us.user_id = $1 AND s.type = $2 AND s.tmdb_id = $3
-     RETURNING ${usEntryColumns}, s.id AS "showId", old.status AS was, old.is_favourite AS "wasFavourite"`,
+    `WITH old AS (
+       SELECT us.id, us.show_id, us.status, us.is_favourite FROM user_shows us JOIN shows s ON s.id = us.show_id
+       WHERE us.user_id = $1 AND s.type = $2 AND s.tmdb_id = $3 FOR UPDATE OF us)${episodes}
+     UPDATE user_shows us SET ${columns.join(", ")}, updated_at = now() FROM old WHERE us.id = old.id
+     RETURNING ${usEntryColumns}, old.show_id AS "showId", old.status AS was, old.is_favourite AS "wasFavourite"`,
     values,
   );
   // Not in the library, or removed meanwhile.
   if (!rows[0]) throw new HttpError("This title isn't in your library.", 404);
   const { showId, was, wasFavourite, ...entry } = rows[0];
-  if (entry.status !== was) await statusActivity(userId, showId, entry.status);
+  // Hidden from friends: nothing new for their feed, and what is there of it goes.
+  if (entry.hidden) {
+    if (body.hidden) await forgetActivity(userId, { showId });
+    return entry;
+  }
+  // Giving up on something isn't told.
+  if (entry.status !== was && entry.status !== "stopped") await statusActivity(userId, showId, entry.status);
   if (entry.isFavourite && !wasFavourite) await statusActivity(userId, showId, "favourite");
   return entry;
 }
@@ -404,7 +493,7 @@ async function friendsTitles(userId: string, type: MediaType): Promise<TitleSumm
      SELECT s.type, s.tmdb_id AS "tmdbId", s.title, s.year, s.poster_url AS "posterPath",
        s.vote_average::float8 AS rating
      FROM friends f JOIN user_shows us ON us.user_id = f.id JOIN shows s ON s.id = us.show_id
-     WHERE s.type = $2
+     WHERE s.type = $2 AND NOT us.hidden AND us.status <> 'stopped'
      GROUP BY s.id ORDER BY count(*) DESC, s.title, s.id LIMIT 20`,
     [userId, type],
   );
@@ -488,8 +577,8 @@ const forYouSeeds = 5;
 
 /**
  * For You: TMDB's recommendations for the titles of this type the user likes
- * best (favourites, then completed and watching ones, the
- * latest first), merged: a title recommended for several of them, or near the
+ * best (favourites, then those with a thumbs up, then completed and watching
+ * ones, the latest first; never one with a thumbs down), merged: a title recommended for several of them, or near the
  * top of a list, comes first. Left out: titles already in the library, with
  * too few votes, or in Trending and Popular, which are just under it.
  * Nothing without titles of this type in the library.
@@ -497,9 +586,9 @@ const forYouSeeds = 5;
 async function forYou(userId: string, type: MediaType): Promise<TitleSummary[]> {
   const { rows } = await query<{ tmdbId: number; seed: boolean }>(
     `SELECT s.tmdb_id AS "tmdbId", row_number() OVER (
-         ORDER BY us.is_favourite DESC,
+         ORDER BY us.thumb IS NOT DISTINCT FROM -1 OR us.status = 'stopped', us.is_favourite DESC, us.thumb IS NOT DISTINCT FROM 1 DESC,
            CASE us.status WHEN 'completed' THEN 0 WHEN 'watching' THEN 1 ELSE 2 END, us.updated_at DESC, us.id
-       ) <= ${forYouSeeds} AS seed
+       ) <= ${forYouSeeds} AND us.thumb IS DISTINCT FROM -1 AND us.status <> 'stopped' AS seed
      FROM user_shows us JOIN shows s ON s.id = us.show_id
      WHERE us.user_id = $1 AND s.type = $2`,
     [userId, type],
@@ -519,60 +608,25 @@ async function forYou(userId: string, type: MediaType): Promise<TitleSummary[]> 
   return mergeRecommendations(fulfilled, leftOut, minVotes[type], sectionSize);
 }
 
-/**
- * Recommended by Friends: what the user's friends recommended to them, the
- * latest first, each saying who it is from. Titles already in their library
- * are left out: they have seen the recommendation. So are those of someone
- * who is no longer a friend.
- */
-async function recommendedToUser(userId: string, type: MediaType): Promise<TitleSummary[]> {
-  const { rows } = await query<TitleSummary & { from: string[] }>(
-    `WITH ${friendsCte}
-     SELECT s.type, s.tmdb_id AS "tmdbId", s.title, s.year, s.poster_url AS "posterPath",
-       s.vote_average::float8 AS rating, array_agg(coalesce(u.name, u.username) ORDER BY r.created_at DESC) AS "from"
-     FROM recommendations r JOIN shows s ON s.id = r.show_id JOIN users u ON u.id = r.from_user
-     WHERE r.to_user = $1 AND r.from_user IN (SELECT id FROM friends) AND s.type = $2
-       AND NOT EXISTS (SELECT 1 FROM user_shows us WHERE us.user_id = $1 AND us.show_id = s.id)
-     GROUP BY s.id ORDER BY max(r.created_at) DESC LIMIT 20`,
-    [userId, type],
-  );
-  const list = new Intl.ListFormat("en-GB", { type: "conjunction" });
-  return rows.map(({ from, ...title }) => ({ ...title, note: `From ${list.format(from)}` }));
-}
-
-/**
- * Marks the recommendations of TV shows or movies the user was sent as seen:
- * Discover showed them (Recommended by Friends), so home's Shows badge stops
- * counting them (lib/badges.ts).
- */
-export async function recommendationsSeen(userId: string, type: MediaType): Promise<null> {
-  await query(
-    `UPDATE recommendations r SET seen_at = now() FROM shows s
-     WHERE s.id = r.show_id AND r.to_user = $1 AND s.type = $2 AND r.seen_at IS NULL`,
-    [userId, type],
-  );
-  return null;
-}
-
 /** A Discover section of TV shows or movies (lib/show-types.ts, discoverSections). */
 export function discoverSection(userId: string, type: MediaType, section: string): Promise<TitleSummary[]> {
   if (!discoverSections[type].some((known) => known.id === section)) throw new HttpError("Section not found.", 404);
   if (section === "friends") return friendsTitles(userId, type);
   if (section === "for-you") return forYou(userId, type);
-  if (section === "recommended") return recommendedToUser(userId, type);
+  if (section === "recommended") return recommendedTitles(userId, type);
   return tmdbSection(type, section as DiscoverSection);
 }
 
 /**
- * TV shows or movies matching the text. Without a type, both: a page open
- * since before the search was of one type asks for no type, and picks its own.
+ * TV shows and movies matching the text, the best match of both first; of one
+ * type with it (the guide's steps, and pages open since before search was of both).
  */
 export async function search(type: string | null, value: unknown): Promise<TitleSummary[]> {
   const types = type === null ? mediaTypes : [mediaType(type)];
   const text = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
   if (!text) return [];
   if (text.length > 100) throw new HttpError("Search for at most 100 characters.");
-  return (await Promise.all(types.map((each) => searchTitles(each, text)))).flat();
+  return bestMatches(await Promise.all(types.map((each) => searchTitles(each, text))));
 }
 
 /**
@@ -587,37 +641,6 @@ export async function similarTitles(type: MediaType, id: number): Promise<TitleS
     .map(({ title }) => title);
 }
 
-const notFriends = "You can only recommend titles to your friends.";
-
-/**
- * Recommends a title to a friend: it shows in their Discover (Recommended by
- * Friends) until they add it, and in their activity feed. Recommending it again
- * changes nothing.
- */
-export async function recommendTitle(userId: string, input: z.output<typeof recommendInput>): Promise<null> {
-  const { rows } = await query<{ name: string | null; username: string }>(
-    `SELECT u.name, u.username FROM friendships f JOIN users u ON u.id = $2
-     WHERE f.status = 'accepted' AND ((f.user_id = $1 AND f.friend_id = $2) OR (f.user_id = $2 AND f.friend_id = $1))`,
-    [userId, input.friendId],
-  );
-  if (!rows[0]) throw new HttpError(notFriends, 404);
-  const show = await cachedTitle(input.type, input.tmdbId);
-  const { rowCount } = await query(
-    `INSERT INTO recommendations (from_user, to_user, show_id) VALUES ($1, $2, $3)
-     ON CONFLICT (from_user, to_user, show_id) DO NOTHING`,
-    [userId, input.friendId, show.id],
-  );
-  if (rowCount) {
-    await recordActivity(null, {
-      userId,
-      showId: show.id,
-      kind: "recommended",
-      data: { to: { name: rows[0].name, username: rows[0].username } },
-    });
-  }
-  return null;
-}
-
 /** Titles both users have planned (and not started): something to watch together. */
 export async function bothPlanned(userId: string, friendId: string): Promise<TitleSummary[]> {
   const { rows } = await query<TitleSummary>(
@@ -625,7 +648,7 @@ export async function bothPlanned(userId: string, friendId: string): Promise<Tit
        s.vote_average::float8 AS rating
      FROM user_shows mine JOIN user_shows theirs ON theirs.show_id = mine.show_id AND theirs.user_id = $2
        JOIN shows s ON s.id = mine.show_id
-     WHERE mine.user_id = $1 AND mine.status = 'planned' AND theirs.status = 'planned'
+     WHERE mine.user_id = $1 AND mine.status = 'planned' AND theirs.status = 'planned' AND NOT theirs.hidden
      ORDER BY greatest(mine.updated_at, theirs.updated_at) DESC, s.id LIMIT 40`,
     [userId, friendId],
   );

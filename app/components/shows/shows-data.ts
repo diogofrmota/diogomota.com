@@ -8,7 +8,7 @@ import { titleKey, type MediaType, type TitleSummary } from "@/lib/show-types";
 /** Calls /api/shows{path} and returns its data, or throws an ApiError with its message. */
 export function showsRequest<T>(
   path: string,
-  options: { method?: string; body?: object; signal?: AbortSignal } = {},
+  options: { method?: string; body?: object; signal?: AbortSignal; queued?: boolean } = {},
 ): Promise<T> {
   return apiRequest<T>(`/api/shows${path}`, { ...options, fallback: "Something went wrong. Try again." });
 }

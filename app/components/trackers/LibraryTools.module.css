@@ -1,0 +1,44 @@
+/* A library's search field, with how it is sorted (and what else) beside it, or
+   under it where there is no room. */
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+/* The sections under it have their own gap above. */
+.tools + p {
+  margin-top: 1.5rem;
+}
+.tools.tools > form {
+  flex: 1 1 18rem;
+  margin: 0;
+}
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.sort label {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.sort select {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-md); /* 16px, so iOS doesn't zoom in on it */
+}

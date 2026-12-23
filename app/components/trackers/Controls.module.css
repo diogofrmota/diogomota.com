@@ -1,0 +1,311 @@
+/* The controls of a title (or a book) in the library, in its panel and its quick
+   actions: the status or shelf, adding and removing it, and the progress. Always
+   inside a .dialog (Dialog.module.css), whose rules for every button these win over. */
+
+.label {
+  font-weight: var(--weight-semibold);
+}
+
+@media (hover: hover) {
+  .statusPicker.statusPicker button:hover {
+    background: transparent;
+    color: var(--text);
+  }
+  .statusPicker.statusPicker button[aria-pressed="true"]:hover {
+    color: var(--status-color);
+  }
+}
+/* A title in the library: its status, then Favourite, under the poster and the
+   facts (across both on a phone). */
+.libraryStatus {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  min-width: 0;
+}
+.libraryStatus .statusPicker {
+  margin: 0;
+}
+/* Favourite and Remove, half each. */
+.libraryActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.libraryActions.libraryActions button {
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+  padding-inline: 0.5rem;
+}
+.removeButton.removeButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--danger);
+  font-weight: var(--weight-semibold);
+}
+.removeButton svg {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+@media (hover: hover) {
+  .removeButton.removeButton:hover {
+    border-color: var(--danger);
+    background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+  }
+}
+@media (min-width: 48rem) {
+  /* The status, one over the other in the column. */
+  .libraryStatus {
+    margin-top: 0.25rem;
+  }
+  .libraryStatus .statusPicker {
+    flex-direction: column;
+  }
+  .libraryStatus .statusPicker.statusPicker button {
+    flex: none;
+    justify-content: flex-start;
+    padding-inline: 0.85rem;
+  }
+}
+.addGroup h3 {
+  margin: 0 0 0.5rem;
+  font-size: var(--text-md);
+}
+/* Add to Library: Watching, Planned and Completed as three tiles, each with
+   its icon (as on a poster's chooser), in the accent's tint until hovered. */
+.addButtons {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.addOption.addOption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 4.5rem;
+  padding: 0.6rem 0.25rem;
+  border-color: transparent;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--status-color) 14%, var(--surface));
+  color: var(--status-color);
+  font-weight: var(--weight-semibold);
+  transition:
+    scale var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast),
+    color var(--duration-fast);
+}
+.addOption svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+@media (hover: hover) {
+  .addOption.addOption:hover {
+    background: var(--status-color);
+    color: var(--bg);
+  }
+}
+
+/* A TV show being watched: its progress, in a panel. */
+.library {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--bg);
+}
+/* Its corners: its buttons' (--radius-md), plus the 3px around them. */
+.statusPicker {
+  isolation: isolate;
+  display: flex;
+  margin-bottom: 1rem;
+  padding: 3px;
+  border-radius: calc(var(--radius-md) + 3px);
+  background: var(--hover);
+}
+.statusPicker.statusPicker button {
+  display: inline-flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-width: 0;
+  padding-inline: 0.6rem;
+  position: relative;
+  border: 0;
+  background: transparent;
+  white-space: nowrap;
+  transition:
+    color var(--duration-move) var(--ease-in-out),
+    scale var(--duration-fast) var(--ease-out);
+}
+/* Each status's own colour: Planned amber, Watching blue, Completed green, Stopped grey; for
+   its pressed button, its thumb, its ring as it's chosen (--pulse, celebrateStatus)
+   and its Add to Library button. */
+.statusPicker,
+.addButtons {
+  --status-color: var(--accent);
+}
+.statusPicker button[data-status="planned"],
+.addOption[data-status="planned"] {
+  --status-color: light-dark(#92400e, #fbbf24);
+}
+.statusPicker button[data-status="watching"],
+.addOption[data-status="watching"] {
+  --status-color: light-dark(#1d4ed8, #7ab3ff);
+}
+.statusPicker button[data-status="completed"],
+.addOption[data-status="completed"] {
+  --status-color: light-dark(#166534, #86cf9c);
+}
+.statusPicker button[data-status="stopped"] {
+  --status-color: light-dark(#475569, #b8c4d4);
+}
+/* Four of them (with Stopped) are two and two, or one over the other in a panel's column. */
+.statusPicker.statusPicker:has(> button:nth-of-type(4)) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 48rem) {
+  .libraryStatus .statusPicker.statusPicker:has(> button:nth-of-type(4)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.statusPicker button,
+.addOption {
+  --pulse: color-mix(in srgb, var(--status-color) 45%, transparent);
+}
+/* The status's thumb: one object sliding to the status chosen (LibraryControls.tsx),
+   in its colour. */
+.statusPicker .thumb {
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--status-color) 16%, var(--surface));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--status-color) 40%, transparent),
+    var(--shadow-sm);
+}
+.statusPicker svg {
+  flex: none;
+  width: 1.05rem;
+  height: 1.05rem;
+}
+@media (max-width: 23.5rem) {
+  .statusPicker svg {
+    display: none;
+  }
+}
+.statusPicker.statusPicker button[aria-pressed="true"] {
+  color: var(--status-color);
+  font-weight: var(--weight-semibold);
+}
+.progress {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+}
+.progressHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0;
+}
+.progressValue {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+/* How far through the show: a bar, and the episodes in words under it. The
+   bar is revealed by a mask (clip-path) as far as the share watched (--share,
+   0 to 1), its end rounded, and moves there easing in and out: nothing is laid
+   out again as it grows. */
+.progressTrack {
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--hover);
+}
+.progressTrack span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  clip-path: inset(0 calc((1 - var(--share, 0)) * 100%) 0 0 round var(--radius-full));
+  transition: clip-path var(--duration-move) var(--ease-in-out);
+}
+.progressNote {
+  margin: -0.4rem 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.pickers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+.pickers > span {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.pickers label {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.pickers select {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.6rem 0.75rem;
+  font: inherit;
+  font-size: var(--text-md);
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.pickers select:disabled {
+  opacity: 0.6;
+}
+@media (prefers-reduced-motion: reduce) {
+  .statusPicker.statusPicker button,
+  .progressTrack span,
+  .addOption.addOption {
+    transition: none;
+  }
+}
+/* A TV show being watched: its season and episode under the status. */
+.statusPicker.statusPicker:has(+ .pickers) {
+  margin-bottom: 0.85rem;
+}
+.statusPicker.statusPicker:last-child {
+  margin-bottom: 0;
+}
+
+@media (max-width: 47.99rem) {
+  .libraryStatus .statusPicker.statusPicker button {
+    flex-direction: column;
+    padding-inline: 0.25rem;
+    font-size: var(--text-sm);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+/* Removed from the library, with Undo, which adds it back as it was. */
+.removedNotice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+  color: var(--muted);
+}
+/* What a refused change in a title's controls was (ChangeError). */
+.changeError {
+  margin: 0;
+}

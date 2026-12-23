@@ -34,12 +34,18 @@ test("friend lifecycle in the Books profile: requests, decline, cancellation, cr
   const friend = await otherPerson(browser);
   try {
     await page.getByLabel("Add a friend").fill(friend.user.username);
-    await expect(page.getByText(`${friend.user.username} has an account`, { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Send request" }).click();
     await expect(page.getByRole("list", { name: "Sent requests" })).toContainText(friend.user.username);
     expect((await profile(page, friend.id)).status()).toBe(404);
     expect((await friend.page.request.post(`/api/social/friends/${me.id}/decline`, { data: {} })).status()).toBe(200);
     expect((await state(page)).outgoing).toEqual([]);
+    // Declined: not again for a month.
+    const again = await page.request.post("/api/social/friends", { data: { username: friend.user.username } });
+    expect(again.status()).toBe(409);
+    expect((await again.json()).error).toContain("You can ask again from");
+    await withDatabase((db) =>
+      db.query("UPDATE declined_requests SET declined_at = now() - interval '31 days' WHERE user_id = $1", [me.id]),
+    );
     expect(
       (await page.request.post("/api/social/friends", { data: { username: friend.user.username } })).status(),
     ).toBe(201);
@@ -211,8 +217,21 @@ test("Trackers' profile shares planned shows, shelves, stats and progress only w
     await region("Watching & reading")
       .getByRole("link", { name: /Harbor Lights/ })
       .click();
-    await expect(page.getByRole("dialog", { name: "Harbor Lights" })).toBeVisible();
+    const panel = page.getByRole("dialog", { name: "Harbor Lights" });
+    await expect(panel).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/shows/profile/${friend.id}\\?p=`));
+    // Closed, it's back on their profile; a book of theirs opens there too.
+    await panel.getByRole("button", { name: "Close" }).click();
+    await expect(panel).toHaveCount(0);
+    await expect(page).toHaveURL(`/shows/profile/${friend.id}`);
+    await region("Up next")
+      .getByRole("link", { name: /Read next/ })
+      .click();
+    const theirBook = page.getByRole("dialog", { name: "Read next" });
+    await theirBook.getByRole("button", { name: "Want to Read" }).click();
+    await expect(theirBook.getByText("On your shelves: Want to Read")).toBeVisible();
     await page.goBack();
+    await expect(theirBook).toHaveCount(0);
     await expect(page).toHaveURL(`/shows/profile/${friend.id}`);
     await appTab(page, "Movies & TV Shows", "Profile").click();
     await expect(page).toHaveURL("/shows/profile");

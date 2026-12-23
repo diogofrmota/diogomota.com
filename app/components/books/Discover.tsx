@@ -1,16 +1,21 @@
 "use client";
-import { useId, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useId, useState } from "react";
 import { Alert } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { SearchField, useNearScreen } from "@/components/shows/Discover";
-import shows from "@/components/shows/Shows.module.css";
+import { TitlesFound } from "@/components/trackers/FoundElsewhere";
+import viewStyles from "@/components/trackers/View.module.css";
 import { SkeletonGrid } from "@/components/shows/TitleGrid";
 import { titleFromSearch } from "@/lib/book-types";
 import { bookListDetails, bookLists, type BookList } from "@/lib/book-discovery";
 import { useDebounced } from "@/hooks/useDebounced";
 import { CatalogGrid, CatalogRow } from "./BookCards";
-import { useBookList, useBookSearch, useOpenBookForm } from "./books-data";
+import { ChangeError, useBookList, useBookSearch, useOpenBookForm } from "./books-data";
 import { OpenLibraryAttribution } from "./BookParts";
+import { socialRequest } from "@/components/social/social-data";
+import { rememberSaid } from "@/components/social/TitleSocial";
+import type { RecommendedBook } from "@/lib/social-types";
 import styles from "./Books.module.css";
 
 // Searching starts once typing pauses for this long.
@@ -25,9 +30,9 @@ function SearchResults({ text, debounced }: { text: string; debounced: string })
   // Typed, but not searched yet: the skeleton meanwhile.
   const waiting = text !== debounced || (searched && search.isPending);
   return (
-    <section className={shows.results} aria-label="Search results" aria-busy={waiting}>
+    <section className={viewStyles.results} aria-label="Search results" aria-busy={waiting}>
       {text.length < 2 ? (
-        <p className={shows.hint}>Keep typing: at least 2 characters.</p>
+        <p className={viewStyles.hint}>Keep typing: at least 2 characters.</p>
       ) : waiting ? (
         <SkeletonGrid count={8} label="Searching…" />
       ) : search.error ? (
@@ -35,7 +40,7 @@ function SearchResults({ text, debounced }: { text: string; debounced: string })
       ) : (
         search.data && (
           <>
-            <p role="status" className={search.data.length ? ui.srOnly : shows.empty}>
+            <p role="status" className={search.data.length ? ui.srOnly : viewStyles.empty}>
               {search.data.length
                 ? `${search.data.length} result${search.data.length === 1 ? "" : "s"} for “${debounced}”`
                 : `No books found for “${debounced}”.`}
@@ -44,9 +49,10 @@ function SearchResults({ text, debounced }: { text: string; debounced: string })
           </>
         )
       )}
+      {!waiting && searched && <TitlesFound key={debounced} text={debounced} />}
       <p className={styles.addYourself}>
         Can&rsquo;t find it?{" "}
-        <button type="button" className={shows.inlineLink} onClick={() => openForm(titleFromSearch(text))}>
+        <button type="button" className={viewStyles.inlineLink} onClick={() => openForm(titleFromSearch(text))}>
           Add a book yourself
         </button>
       </p>
@@ -64,9 +70,15 @@ function ListSection({ list }: { list: BookList }) {
   const { title, description } = bookListDetails[list];
   const loading = !near || isPending;
   return (
-    <section ref={ref} className={shows.section} aria-labelledby={id} aria-describedby={noteId} aria-busy={loading}>
+    <section
+      ref={ref}
+      className={viewStyles.section}
+      aria-labelledby={id}
+      aria-describedby={noteId}
+      aria-busy={loading}
+    >
       <h2 id={id}>{title}</h2>
-      <p id={noteId} className={shows.sectionNote}>
+      <p id={noteId} className={viewStyles.sectionNote}>
         {description}
       </p>
       {error ? (
@@ -74,10 +86,40 @@ function ListSection({ list }: { list: BookList }) {
       ) : loading ? (
         <SkeletonGrid row count={8} label={`Loading ${title.toLowerCase()} books…`} />
       ) : !data?.length ? (
-        <p className={shows.empty}>No books in this list right now.</p>
+        <p className={viewStyles.empty}>No books in this list right now.</p>
       ) : (
         <CatalogRow books={data} label={`${title} books`} />
       )}
+    </section>
+  );
+}
+
+/**
+ * Recommended by Friends, as in Shows: the books they sent you, each saying who
+ * and what they said, until it is on your shelves. Only shown when there are
+ * any; shown, home stops counting them (lib/badges.ts).
+ */
+function RecommendedSection() {
+  const id = useId();
+  const { data } = useQuery({
+    queryKey: ["social", "/recommendations/books"],
+    queryFn: ({ signal }) => socialRequest<RecommendedBook[]>("/recommendations/books", { signal }),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+  const shown = !!data?.length;
+  useEffect(() => {
+    if (!data?.length) return;
+    for (const { catalogId, message } of data) if (catalogId) rememberSaid(catalogId, message);
+    socialRequest("/recommendations/seen", { method: "POST", body: { type: "book" } }).catch(() => {});
+  }, [data]);
+  if (!shown) return null;
+  return (
+    <section className={viewStyles.section} aria-labelledby={id}>
+      <h2 id={id}>Recommended by Friends</h2>
+      <p className={viewStyles.sectionNote}>What your friends sent you. Add one, and it moves to your shelves.</p>
+      <CatalogRow books={data} label="Recommended by Friends books" />
     </section>
   );
 }
@@ -92,10 +134,11 @@ export function Discover() {
   // Searched once typing pauses: from here, which is there before the first letter.
   const debounced = useDebounced(text, debounceMs);
   return (
-    <div className={shows.view}>
+    <div className={viewStyles.view}>
       {/* The Discover tab shows which view this is. */}
       <h1 className={ui.srOnly}>Discover</h1>
-      <div className={shows.discoverTop}>
+      <ChangeError className={viewStyles.viewError} />
+      <div className={viewStyles.discoverTop}>
         <SearchField
           label="Search books"
           placeholder="Search books by title, author or ISBN"
@@ -107,7 +150,12 @@ export function Discover() {
       {text ? (
         <SearchResults text={text} debounced={debounced} />
       ) : (
-        bookLists.map((list) => <ListSection key={list} list={list} />)
+        <>
+          <RecommendedSection />
+          {bookLists.map((list) => (
+            <ListSection key={list} list={list} />
+          ))}
+        </>
       )}
       <OpenLibraryAttribution />
     </div>

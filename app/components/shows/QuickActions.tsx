@@ -10,7 +10,8 @@ import { EpisodePicker } from "./EpisodePicker";
 import { ChangeError, useLibrary } from "./library";
 import { NewEpisodesOffer, StatusPicker } from "./LibraryControls";
 import { LoadError } from "./TitleGrid";
-import styles from "./Shows.module.css";
+import controlStyles from "@/components/trackers/Controls.module.css";
+import dialogStyles from "@/components/trackers/Dialog.module.css";
 
 export type Anchor = Pick<DOMRect, "left" | "right" | "top" | "bottom">;
 // Where each menu was opened from: the ⋯ button, or the point of a right click
@@ -27,7 +28,7 @@ export function useOpenActions() {
 }
 
 // On a wide screen, the menu opens beside its anchor, towards the side with the
-// most room; on a phone it is a sheet from the bottom (Shows.module.css).
+// most room; on a phone it is a sheet from the bottom (Dialog.module.css).
 export function placement(anchor: Anchor | undefined): React.CSSProperties | undefined {
   if (!anchor || !window.matchMedia("(min-width: 48rem)").matches) return undefined;
   const { innerWidth: width, innerHeight: height } = window;
@@ -56,7 +57,7 @@ export function QuickActions({ title }: { title: { type: MediaType; tmdbId: numb
   // A menu: as quick as a dropdown, and out of where it was opened (the ⋯, or the point of a right click).
   return (
     <Dialog
-      className={`${styles.dialog} ${styles.menuDialog} ${style ? styles.anchored : ""}`}
+      className={`${dialogStyles.dialog} ${dialogStyles.menuDialog} ${style ? dialogStyles.anchored : ""}`}
       style={style}
       kind="menu"
       origin={
@@ -70,14 +71,14 @@ export function QuickActions({ title }: { title: { type: MediaType; tmdbId: numb
       aria-labelledby={headingId}
       onClose={closePanel}
     >
-      <div className={styles.dialogBody}>
-        <div className={styles.dialogHeader}>
+      <div className={dialogStyles.dialogBody}>
+        <div className={dialogStyles.dialogHeader}>
           <h2 id={headingId}>{item?.title ?? (library.items ? "Not in your library" : "Quick actions")}</h2>
-          <button type="button" className={styles.close} aria-label="Close" onClick={closePanel}>
+          <button type="button" className={dialogStyles.close} aria-label="Close" onClick={closePanel}>
             <CloseIcon />
           </button>
         </div>
-        <ChangeError className={styles.changeError} />
+        <ChangeError className={controlStyles.changeError} />
         {item ? (
           <>
             <StatusPicker

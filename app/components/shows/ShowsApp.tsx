@@ -2,39 +2,18 @@
 import { AppShell } from "@/components/common/AppShell";
 import { CompassIcon, LibraryIcon, UserIcon } from "@/components/common/icons";
 import { SectionTabs } from "@/components/common/SectionTabs";
-import { useAppView } from "@/hooks/useAppView";
 import type { AppViewState } from "@/lib/app-views";
 import type { Named } from "@/lib/names";
-import { parseTitleKey, titleKey, type MediaType } from "@/lib/show-types";
+import type { MediaType } from "@/lib/show-types";
 import type { Theme } from "@/lib/themes";
 import { FriendProfile } from "@/components/social/FriendProfile";
 import { Profile } from "@/components/social/Profile";
+import { ProfilePanels } from "@/components/social/ProfilePanels";
 import { useRequestCount } from "@/components/social/useFriends";
 import { Discover } from "./Discover";
-import { QuickActions } from "./QuickActions";
+import { ShowsPanels } from "./Panels";
 import { showsPath, ShowsTypeContext } from "./shows-data";
-import { TitleDialog } from "./TitleDialog";
 import { Watchlist } from "./Watchlist";
-
-// The top panel: a title, or its quick actions.
-function Panels() {
-  const { panels, closePanel } = useAppView();
-  const top = panels.at(-1);
-  const title = top?.startsWith("title:") ? parseTitleKey(top.slice(6)) : null;
-  const actions = top?.startsWith("actions:") ? parseTitleKey(top.slice(8)) : null;
-  return (
-    <>
-      {title && <TitleDialog key={top} title={title} onClose={closePanel} />}
-      {actions && <QuickActions key={top} title={actions} />}
-    </>
-  );
-}
-
-// Your profile, whose titles open their panel here, as the rest of Shows does.
-function MyProfile({ username }: { username: string }) {
-  const { openPanel } = useAppView();
-  return <Profile app="shows" own username={username} onOpenTitle={(title) => openPanel(`title:${titleKey(title)}`)} />;
-}
 
 // Trackers' Movies and TV Shows (docs/decisions/0025), under its Movies | TV
 // Shows | Books tabs: Library (what you're watching, planned and completed),
@@ -46,6 +25,7 @@ export function ShowsApp({
   theme,
   initial,
   friendRequests = 0,
+  version,
   profileId,
 }: {
   /** Movies (/movies) or TV shows (/shows). */
@@ -55,6 +35,7 @@ export function ShowsApp({
   initial: AppViewState;
   /** The friend requests waiting as the page rendered, counted on Profile's tab. */
   friendRequests?: number;
+  version: string;
   /** A friend's profile (/shows/profile/id), in the app's frame. */
   profileId?: string;
 }) {
@@ -71,10 +52,21 @@ export function ShowsApp({
         ]}
         user={user}
         theme={theme}
+        initial={initial}
+        version={version}
         profileId={profileId}
       />
     );
-  return <MyShows type={type} user={user} theme={theme} initial={initial} friendRequests={friendRequests} />;
+  return (
+    <MyShows
+      type={type}
+      user={user}
+      theme={theme}
+      initial={initial}
+      friendRequests={friendRequests}
+      version={version}
+    />
+  );
 }
 
 // Shows itself, with its data around it (ShowsData), which a friend's profile doesn't have.
@@ -84,12 +76,14 @@ function MyShows({
   theme,
   initial,
   friendRequests,
+  version,
 }: {
   type: MediaType;
-  user: Named & { avatarUrl: string | null };
+  user: Named & { id: string; avatarUrl: string | null };
   theme: Theme;
   initial: AppViewState;
   friendRequests: number;
+  version: string;
 }) {
   const requests = useRequestCount(friendRequests);
   const basePath = showsPath(type);
@@ -98,14 +92,7 @@ function MyShows({
       <AppShell
         name="Movies & TV Shows"
         title="Trackers"
-        sections={
-          <SectionTabs
-            of="trackers"
-            current={basePath}
-            sameViews={{ parts: ["/movies", "/shows"], first: "library" }}
-            hiddenOn={["profile"]}
-          />
-        }
+        sections={<SectionTabs of="trackers" current={basePath} hiddenOn={["profile"]} />}
         basePath={basePath}
         initial={initial}
         username={user.username}
@@ -119,12 +106,13 @@ function MyShows({
             id: "profile",
             label: "Profile",
             icon: <UserIcon />,
-            view: <MyProfile username={user.username} />,
+            view: <Profile app="shows" own username={user.username} />,
             ...requests,
           },
         ]}
       >
-        <Panels />
+        <ShowsPanels />
+        <ProfilePanels of={["books"]} userId={user.id} version={version} theme={theme} />
       </AppShell>
     </ShowsTypeContext>
   );

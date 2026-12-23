@@ -17,6 +17,7 @@ import {
   tmdbRequests,
   typeSwitch,
   discoverSearch,
+  fakeBookSearch,
   userId,
   viewHeading,
   wholeCard,
@@ -192,7 +193,7 @@ test("Discover shows TMDB's lists, three genres and Added by Friends, for TV sho
   expect([...browserHosts].filter((host) => /themoviedb|tmdb/.test(host))).toEqual(["image.tmdb.org"]);
 });
 
-test("search is typed into Discover's own field (not the top bar, no popup), waits for typing to pause, and finds the tab's kind", async ({
+test("search is typed into Discover's own field (not the top bar, no popup), waits for typing to pause, and finds movies, TV shows and books", async ({
   page,
 }) => {
   await openShows(page);
@@ -207,6 +208,10 @@ test("search is typed into Discover's own field (not the top bar, no popup), wai
   await page.getByRole("main").getByRole("button", { name: "Skip" }).click();
   await expect(page.getByRole("main").getByRole("button", { name: "Search", exact: true })).toHaveCount(0);
   await tab(page, "Discover").click();
+  // Books' part of it: what is found there has its own row, under the movies and TV shows.
+  await fakeBookSearch(page, [
+    { catalogId: "OL999000001W", title: "The Harbor", author: "Someone", coverId: null, totalPages: 200 },
+  ]);
   const input = discoverSearch(page);
   const results = page.getByRole("main").getByRole("region", { name: "Search results" });
   await expect(input).toBeVisible();
@@ -214,14 +219,20 @@ test("search is typed into Discover's own field (not the top bar, no popup), wai
 
   // Typing at a normal pace sends one search, once typing stops; the results take the lists' place, in no popup.
   await input.pressSequentially("Harbor", { delay: 60 });
-  const found = grid(results, "TV shows found");
-  await expect(cardButtons(found)).toHaveCount(1);
+  const found = grid(results, "Movies and TV shows found");
+  await expect(cardButtons(found)).toHaveCount(2);
   expect(searches).toEqual(["Harbor"]);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("main").getByRole("heading", { name: "Trending This Week" })).toHaveCount(0);
-  // Only TV shows are searched here; the movie with that name is on Movies.
-  await expect(cardButtons(found).nth(0)).toHaveAccessibleName("Harbor Lights, 2021, rated 7.8 out of 10");
-  await expect(results.getByRole("status")).toHaveText("1 result for “Harbor”");
+  // Whatever the tab: TV shows and movies, each saying which it is, and books.
+  await expect(card(found, "Harbor Lights")).toHaveAccessibleName("Harbor Lights, TV show, 2021, rated 7.8 out of 10");
+  await expect(card(found, "Harbor Lights: Low Tide")).toHaveAccessibleName(
+    "Harbor Lights: Low Tide, Movie, 2024, rated 6.4 out of 10",
+  );
+  await expect(results.getByRole("status")).toHaveText("2 results for “Harbor”");
+  await expect(card(grid(section(results, "Books"), "Books found"), "The Harbor")).toHaveAccessibleName(
+    "The Harbor, Someone",
+  );
 
   // A result's detail opens over Discover; back returns to the results.
   await card(found, "Harbor Lights").click();
@@ -230,10 +241,10 @@ test("search is typed into Discover's own field (not the top bar, no popup), wai
   await page.goBack();
   await expect(detail).toBeHidden();
   await expect(input).toHaveValue("Harbor");
-  await expect(cardButtons(found)).toHaveCount(1);
+  await expect(cardButtons(found)).toHaveCount(2);
 
   await input.fill("Nothing like this");
-  await expect(results.getByRole("status")).toHaveText("No TV shows found for “Nothing like this”.");
+  await expect(results.getByRole("status")).toHaveText("No movies or TV shows found for “Nothing like this”.");
 
   // When TMDB fails: a friendly message, and Retry asks again.
   await input.fill("tmdb-down");
@@ -249,13 +260,11 @@ test("search is typed into Discover's own field (not the top bar, no popup), wai
   await expect(results).toHaveCount(0);
   await expect(page.getByRole("main").getByRole("heading", { name: "Trending This Week" })).toBeVisible();
 
-  // On Movies, its movies.
+  // On Movies, the same.
   await typeSwitch(page, "Movies").click();
   await expect(page).toHaveURL("/movies/discover");
-  await discoverSearch(page, "movies").fill("Harbor");
-  const movies = grid(results, "movies found");
-  await expect(cardButtons(movies)).toHaveCount(1);
-  await expect(cardButtons(movies).nth(0)).toHaveAccessibleName("Harbor Lights: Low Tide, 2024, rated 6.4 out of 10");
+  await discoverSearch(page).fill("Harbor");
+  await expect(cardButtons(found)).toHaveCount(2);
 });
 
 test.describe("on a phone", () => {
@@ -349,10 +358,11 @@ test.describe("on a phone", () => {
   test("search results fit the screen, in Discover", async ({ page }) => {
     await openShows(page);
     await tab(page, "Discover").tap();
+    await fakeBookSearch(page);
     const input = discoverSearch(page);
     // Popular Series 2 to 20 but 6 (the first popular TV show is Harbor Lights, the sixth Glass Meridian).
     await input.fill("Popular Series");
-    await expect(cardButtons(grid(page, "TV shows found"))).toHaveCount(18);
+    await expect(cardButtons(grid(page, "Movies and TV shows found"))).toHaveCount(18);
     const box = (await input.boundingBox())!;
     expect(box.x).toBeGreaterThan(0);
     expect(box.x + box.width).toBeLessThan(390);
@@ -460,22 +470,23 @@ test("details are cached in the shows table and fetched again after 7 days; list
     episodeRuntime: 45,
     library: null,
   });
-  expect(await tmdbRequests(page, path)).toHaveLength(1);
+  // The show, then its seasons' episodes.
+  expect(await tmdbRequests(page, path)).toHaveLength(2);
   expect(await cachedShow("tv", tmdbId)).toMatchObject({
     title: `Mock Series ${tmdbId - mockBase}`,
     just_updated: true,
   });
   await read();
-  expect(await tmdbRequests(page, path)).toHaveLength(1);
+  expect(await tmdbRequests(page, path)).toHaveLength(2);
 
   // 6 days old: still the cached copy.
   await age(6);
   expect((await read()).title).toBe("Old title");
-  expect(await tmdbRequests(page, path)).toHaveLength(1);
+  expect(await tmdbRequests(page, path)).toHaveLength(2);
   // 8 days old: fetched again.
   await age(8);
   expect((await read()).title).toBe(`Mock Series ${tmdbId - mockBase}`);
-  expect(await tmdbRequests(page, path)).toHaveLength(2);
+  expect(await tmdbRequests(page, path)).toHaveLength(4);
   expect(await cachedShow("tv", tmdbId)).toMatchObject({
     title: `Mock Series ${tmdbId - mockBase}`,
     just_updated: true,

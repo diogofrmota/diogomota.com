@@ -1,7 +1,15 @@
 import "server-only";
 import { datePlus, localParts } from "./calendar";
 import { remember } from "./server-cache";
-import { tmdbImageUrl, type MediaType, type TitleSummary } from "./show-types";
+import {
+  tmdbImageUrl,
+  type Episode,
+  type MediaType,
+  type TitleSummary,
+  type UpcomingEpisode,
+  type WatchProvider,
+  type WhereToWatch,
+} from "./show-types";
 import { testHooksEnabled } from "./test-hooks";
 
 // Client for the TMDB API (https://developer.themoviedb.org), on the server only:
@@ -51,19 +59,35 @@ type TmdbTvItem = {
   poster_path?: string | null;
   vote_average?: number;
   vote_count?: number;
+  popularity?: number;
 };
 type TmdbMovieItem = Omit<TmdbTvItem, "name" | "first_air_date"> & { title?: string; release_date?: string };
-type TmdbEpisode = { runtime?: number | null };
+type TmdbEpisode = {
+  season_number?: number;
+  episode_number?: number;
+  air_date?: string | null;
+  runtime?: number | null;
+};
+type TmdbProvider = { provider_name?: unknown; logo_path?: unknown };
+type TmdbProviders = {
+  results?: Record<
+    string,
+    { link?: unknown; flatrate?: unknown; free?: unknown; ads?: unknown; rent?: unknown; buy?: unknown } | undefined
+  >;
+};
+type WithProviders = { "watch/providers"?: TmdbProviders };
 type TmdbGenres = { genres?: { name?: unknown }[] };
 type TmdbTvDetails = TmdbTvItem &
-  TmdbGenres & {
+  TmdbGenres &
+  WithProviders & {
     overview?: string;
+    status?: string;
     episode_run_time?: number[];
     seasons?: { season_number?: number; episode_count?: number; air_date?: string | null }[];
     last_episode_to_air?: TmdbEpisode | null;
     next_episode_to_air?: TmdbEpisode | null;
   };
-type TmdbMovieDetails = TmdbMovieItem & TmdbGenres & { overview?: string; runtime?: number | null };
+type TmdbMovieDetails = TmdbMovieItem & TmdbGenres & WithProviders & { overview?: string; runtime?: number | null };
 
 /** A title's details, as stored in the shows table. */
 export type TmdbTitle = TitleSummary & {
@@ -73,6 +97,11 @@ export type TmdbTitle = TitleSummary & {
   runtime: number | null;
   episodeRuntime: number | null;
   episodesPerSeason: number[] | null;
+  /** TV: the episodes still to air, in order. */
+  upcoming: UpcomingEpisode[];
+  /** TV: each episode's minutes, season 1 first; null when TMDB has none (or didn't answer). */
+  episodeRuntimes: (number | null)[][] | null;
+  whereToWatch: WhereToWatch | null;
 };
 
 // With test hooks on (the e2e tests), requests go to a fake TMDB in this process
@@ -145,21 +174,24 @@ function summary(type: MediaType, item: TmdbTvItem | TmdbMovieItem): TitleSummar
 const votesOf = (item: { vote_count?: unknown }) =>
   typeof item?.vote_count === "number" && item.vote_count > 0 ? Math.floor(item.vote_count) : 0;
 
+const popularityOf = (item: { popularity?: unknown }) =>
+  typeof item?.popularity === "number" && item.popularity > 0 ? item.popularity : 0;
+
 /** A title from one of TMDB's lists, with how many people voted on it there. */
-export type Listed = { title: TitleSummary; votes: number };
+export type Listed = { title: TitleSummary; votes: number; popularity?: number };
 
 function listed(type: MediaType, page: TmdbPage<TmdbTvItem | TmdbMovieItem>): Listed[] {
   const results = Array.isArray(page?.results) ? page.results : [];
   return results
     .filter((item) => validId(item?.id))
-    .map((item) => ({ title: summary(type, item), votes: votesOf(item) }));
+    .map((item) => ({ title: summary(type, item), votes: votesOf(item), popularity: popularityOf(item) }));
 }
 
 /**
  * The fewest votes on TMDB a title needs to be listed in Discover or
  * recommended: without enough of them, a handful of 10s puts a title hardly
  * anyone has seen at the top. Top Rated, which sorts by rating, asks for many
- * more (topRatedVotes). Search finds titles with fewer, after the others.
+ * more (topRatedVotes). Search finds titles with fewer, usually after the others.
  */
 export const minVotes: Record<MediaType, number> = { tv: 50, movie: 100 };
 export const topRatedVotes: Record<MediaType, number> = { tv: 500, movie: 2000 };
@@ -288,28 +320,45 @@ export function recommendedFor(type: MediaType, tmdbId: number): Promise<Listed[
   );
 }
 
-// "The Office!" and "the office" are the same search.
+// "The Office!", "the office" and "office" are the same search, and so are "Amélie" and "amelie".
 const comparable = (value: string) =>
   value
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
+    .trim()
+    .replace(/^(the|an?) (?=.)/, "");
 
-// How well a result matches the search: its title exactly, then titles that
-// start with it, then the rest; in each, the ones with a poster and enough
-// votes (minVotes) first: TMDB also finds obscure entries. TMDB's order otherwise.
-function searchRank(query: string, { title, votes }: Listed): number {
+/**
+ * How good a result is for the search: how well its title matches (the same,
+ * starting with it, having its words, or found by another name of it), and how
+ * many people know it (its votes, and TMDB's popularity for one just out). A
+ * step of the match is worth some thirty times the votes, so "matrix" is The
+ * Matrix, then its sequels, before a film hardly anyone has seen called Matrix.
+ */
+export function searchScore(query: string, { title, votes, popularity = 0 }: Listed): number {
   const wanted = comparable(query),
     found = comparable(title.title);
-  const match = found === wanted ? 0 : found.startsWith(wanted) ? 1 : 2;
-  return match * 2 + (title.posterPath && votes >= minVotes[title.type] ? 0 : 1);
+  const match = found === wanted ? 3 : found.startsWith(`${wanted} `) ? 2 : ` ${found}`.includes(` ${wanted}`) ? 1 : 0;
+  return match * 1.5 + Math.log10(votes + 1) + Math.log10(popularity + 1) / 2 - (title.posterPath ? 0 : 1);
 }
+
+/** What was found for a search, with how good each is (searchScore). */
+export type Found = { title: TitleSummary; score: number };
+
+/** The titles of several lists found for one search, the best first; as good, in the lists' order. */
+export const bestMatches = (lists: readonly (readonly Found[])[]): TitleSummary[] =>
+  lists
+    .flat()
+    .sort((a, b) => b.score - a.score)
+    .map(({ title }) => title);
 
 // "dune 2021" or "Dune (2021)": the title and the year. TMDB finds nothing for the two together.
 const titleAndYear = /^(.+?)\s+\(?((?:18|19|20)\d{2})\)?$/;
 
-// The first page (20) of what TMDB finds of a type, first out in `year` if given.
-async function searchPage(type: MediaType, query: string, year?: string): Promise<Listed[]> {
+// The first page (20) of what TMDB finds of a type, first out in `year` if given, the best first.
+async function searchPage(type: MediaType, query: string, year?: string): Promise<Found[]> {
   const yearParam = type === "tv" ? "first_air_date_year" : "primary_release_year";
   const found = listed(
     type,
@@ -320,24 +369,23 @@ async function searchPage(type: MediaType, query: string, year?: string): Promis
       ...(year && { [yearParam]: year }),
     }),
   );
-  // Stable, so TMDB's order stays within each rank.
   return found
-    .map((title, index) => ({ title, index, rank: searchRank(query, title) }))
-    .sort((a, b) => a.rank - b.rank || a.index - b.index)
-    .map(({ title }) => title);
+    .map((entry) => ({ title: entry.title, score: searchScore(query, entry) }))
+    .sort((a, b) => b.score - a.score);
 }
 
 /**
- * TV shows or movies matching `query`, the closest matches first. When there
- * are none and it ends in a year ("dune 2021"), the ones of that year matching the rest.
+ * TV shows or movies matching `query`, the best first, with how good each is (for
+ * bestMatches). When there are none and it ends in a year ("dune
+ * 2021"), the ones of that year matching the rest.
  */
-export function searchTitles(type: MediaType, query: string): Promise<TitleSummary[]> {
+export function searchTitles(type: MediaType, query: string): Promise<Found[]> {
   return remember(`search/${type}/${query.toLowerCase()}`, searchTtlMs, async () => {
     let found = await searchPage(type, query);
     const [, title, year] = titleAndYear.exec(query) ?? [];
     if (!found.length && title) found = await searchPage(type, title, year);
     // A page can repeat a title across pages' edges.
-    return [...new Map(found.map((entry) => [entry.title.tmdbId, entry.title])).values()];
+    return [...new Map(found.map((entry) => [entry.title.tmdbId, entry])).values()];
   });
 }
 
@@ -376,12 +424,153 @@ function genreNames(details: TmdbGenres | undefined): string[] {
     .slice(0, 5);
 }
 
-/** A title's details, straight from TMDB. */
+/** What TMDB says of one episode: the day it airs (or aired) and its minutes. */
+type EpisodeFacts = { airDate: string | null; minutes: number | null };
+
+const airDate = (value: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(text(value)) ? text(value) : null);
+
+// TMDB adds at most this many other answers to a title's (append_to_response).
+const appendedMost = 20;
+// The latest seasons are looked into, at most this many: that is all of them, but for a few shows.
+const seasonsMost = 100;
+
+/**
+ * Every episode of these seasons, by season, in order. Some shows number their
+ * episodes on through all of their seasons, so what counts is an episode's
+ * place in its season. Empty when TMDB doesn't answer: the title is worth having without.
+ */
+async function seasonFacts(tmdbId: number, seasons: readonly number[]): Promise<Map<number, EpisodeFacts[]>> {
+  const asked = seasons.slice(-seasonsMost);
+  const groups = Array.from({ length: Math.ceil(asked.length / appendedMost) }, (_, i) =>
+    asked.slice(i * appendedMost, (i + 1) * appendedMost),
+  );
+  const facts = new Map<number, EpisodeFacts[]>();
+  try {
+    const answers = await Promise.all(
+      groups.map((group) =>
+        get<Record<string, { episodes?: TmdbEpisode[] } | undefined>>(`/tv/${tmdbId}`, {
+          append_to_response: group.map((season) => `season/${season}`).join(","),
+        }),
+      ),
+    );
+    for (const [i, group] of groups.entries())
+      for (const season of group) {
+        const episodes = answers[i]?.[`season/${season}`]?.episodes;
+        if (!Array.isArray(episodes)) continue;
+        facts.set(
+          season,
+          [...episodes]
+            .sort((a, b) => (a?.episode_number ?? 0) - (b?.episode_number ?? 0))
+            .map((episode) => ({ airDate: airDate(episode?.air_date), minutes: minutes(episode?.runtime) })),
+        );
+      }
+  } catch (error) {
+    console.warn(`TMDB didn't answer for the seasons of tv ${tmdbId}`, error);
+  }
+  return facts;
+}
+
+function placeOf(episode: TmdbEpisode | null | undefined): Episode | null {
+  const { season_number: season, episode_number: number } = episode ?? {};
+  return validId(season) && validId(number) ? { season, episode: number } : null;
+}
+const isAfter = (a: Episode, b: Episode | null) =>
+  !b || a.season > b.season || (a.season === b.season && a.episode > b.episode);
+
+// More than this ahead is a daily show's: the rest is known in time.
+const upcomingMost = 60;
+
+/**
+ * The episodes that haven't aired by `day`, in order: those listed after the last
+ * one that has, and the next one TMDB announces when its season isn't out yet.
+ * One without a date before others that aired did too, and so did those of a
+ * show that is over.
+ */
+export function upcomingEpisodes(
+  counts: readonly number[],
+  facts: ReadonlyMap<number, readonly EpisodeFacts[]>,
+  show: Pick<TmdbTvDetails, "status" | "last_episode_to_air" | "next_episode_to_air">,
+  day = localParts(new Date()).date,
+): UpcomingEpisode[] {
+  const all = counts.flatMap((count, i) =>
+    Array.from({ length: count }, (_, j): UpcomingEpisode => ({
+      season: i + 1,
+      episode: j + 1,
+      airDate: facts.get(i + 1)?.[j]?.airDate ?? null,
+    })),
+  );
+  const dated = all.some((episode) => episode.airDate);
+  const over = show.status === "Ended" || show.status === "Canceled";
+  const next = placeOf(show.next_episode_to_air);
+  const nextDate = airDate(show.next_episode_to_air?.air_date);
+  // The episodes' own dates say it best; without them, TMDB's last and next ones.
+  const last = dated
+    ? (all.findLast((episode) => episode.airDate && episode.airDate <= day) ?? null)
+    : placeOf(show.last_episode_to_air);
+  // Nothing says when any of it aired: all of it has, as far as anyone knows.
+  if (!dated && !last && !next) return [];
+  const upcoming = all
+    .filter((episode) => isAfter(episode, last))
+    .map((episode) =>
+      !dated && next && episode.season === next.season && episode.episode === next.episode
+        ? { ...episode, airDate: nextDate }
+        : episode,
+    )
+    .filter((episode) => episode.airDate || !over);
+  // A season that isn't out isn't counted yet (seasonEpisodes).
+  if (next && next.season > counts.length && !over) upcoming.push({ ...next, airDate: nextDate });
+  return upcoming.slice(0, upcomingMost);
+}
+
+/** Each episode's minutes, season 1 first; null when TMDB has none at all. */
+function episodeRuntimes(
+  counts: readonly number[],
+  facts: ReadonlyMap<number, readonly EpisodeFacts[]>,
+): (number | null)[][] | null {
+  const runtimes = counts.map((count, i) =>
+    Array.from({ length: count }, (_, j) => facts.get(i + 1)?.[j]?.minutes ?? null),
+  );
+  return runtimes.flat().some((known) => known !== null) ? runtimes : null;
+}
+
+const watchCountry = "PT";
+
+/** Where a title can be watched in Portugal. The data is JustWatch's, which TMDB asks to be named (WhereToWatch.tsx). */
+export function whereToWatch(providers: TmdbProviders | undefined): WhereToWatch | null {
+  // TMDB said nothing of it, rather than that it is nowhere.
+  if (!providers?.results) return null;
+  const here = providers.results[watchCountry];
+  const list = (...values: unknown[]): WatchProvider[] => {
+    const found = values
+      .flatMap((value) => (Array.isArray(value) ? (value as (TmdbProvider | null)[]) : []))
+      .map((provider) => ({ name: text(provider?.provider_name), logoPath: imagePath(provider?.logo_path) }))
+      .filter(({ name }) => name && name.length <= 80);
+    return [...new Map(found.map((provider) => [provider.name, provider])).values()].slice(0, 12);
+  };
+  const link = text(here?.link);
+  return {
+    // It goes into the page as a link, so only to TMDB.
+    link: link.startsWith("https://www.themoviedb.org/") ? link : null,
+    stream: list(here?.flatrate),
+    free: list(here?.free, here?.ads),
+    rent: list(here?.rent),
+    buy: list(here?.buy),
+  };
+}
+
+const withProviders = { append_to_response: "watch/providers" };
+
+/** A title's details, straight from TMDB: a TV show's with a second request, for its episodes. */
 export async function fetchTitle(type: MediaType, tmdbId: number): Promise<TmdbTitle> {
   if (type === "tv") {
-    const show = await get<TmdbTvDetails>(`/tv/${tmdbId}`);
+    const show = await get<TmdbTvDetails>(`/tv/${tmdbId}`, withProviders);
     // episode_run_time is often empty for newer shows; the latest episode's runtime stands in.
     const runtimes = Array.isArray(show?.episode_run_time) ? show.episode_run_time : [];
+    const counts = seasonEpisodes(show?.seasons);
+    const facts = await seasonFacts(
+      tmdbId,
+      counts.flatMap((count, i) => (count ? [i + 1] : [])),
+    );
     return {
       ...summary("tv", { ...show, id: tmdbId }),
       overview: text(show?.overview),
@@ -391,10 +580,13 @@ export async function fetchTitle(type: MediaType, tmdbId: number): Promise<TmdbT
         minutes(runtimes[0]) ??
         minutes(show?.last_episode_to_air?.runtime) ??
         minutes(show?.next_episode_to_air?.runtime),
-      episodesPerSeason: seasonEpisodes(show?.seasons),
+      episodesPerSeason: counts,
+      upcoming: upcomingEpisodes(counts, facts, show ?? {}),
+      episodeRuntimes: episodeRuntimes(counts, facts),
+      whereToWatch: whereToWatch(show?.["watch/providers"]),
     };
   }
-  const movie = await get<TmdbMovieDetails>(`/movie/${tmdbId}`);
+  const movie = await get<TmdbMovieDetails>(`/movie/${tmdbId}`, withProviders);
   return {
     ...summary("movie", { ...movie, id: tmdbId }),
     overview: text(movie?.overview),
@@ -402,5 +594,33 @@ export async function fetchTitle(type: MediaType, tmdbId: number): Promise<TmdbT
     runtime: minutes(movie?.runtime),
     episodeRuntime: null,
     episodesPerSeason: null,
+    upcoming: [],
+    episodeRuntimes: null,
+    whereToWatch: whereToWatch(movie?.["watch/providers"]),
   };
+}
+
+/**
+ * The title an imported file means (lib/title-import.ts): by its name and year,
+ * which are often TMDB's own. `sure` when the name is the same, and the year the
+ * same or next to it (when a film is out differs by country); else the closest of
+ * that year, to be checked. Null when nothing comes close.
+ */
+export async function matchTitle(
+  type: MediaType,
+  name: string,
+  year: number | null,
+): Promise<{ title: TitleSummary; sure: boolean } | null> {
+  const near = ({ title }: Found) => year === null || (title.year !== null && Math.abs(title.year - year) <= 1);
+  const same = ({ title }: Found) => comparable(title.title) === comparable(name);
+  // An empty search is refused by TMDB, and says nothing.
+  if (!comparable(name)) return null;
+  const inYear = year === null ? [] : await searchPage(type, name, String(year));
+  const exact = inYear.find(same);
+  if (exact) return { title: exact.title, sure: true };
+  const anyYear = await searchPage(type, name);
+  const close = anyYear.find((found) => same(found) && near(found));
+  if (close) return { title: close.title, sure: true };
+  const maybe = inYear[0] ?? anyYear.find(near) ?? anyYear.find(same);
+  return maybe ? { title: maybe.title, sure: false } : null;
 }

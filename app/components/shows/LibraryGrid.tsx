@@ -1,22 +1,28 @@
 "use client";
 import { useEffect, useId, useRef, useState, type MouseEvent, type PointerEvent } from "react";
-import { HeartIcon, MoreIcon } from "@/components/common/icons";
+import { CheckIcon, HeartIcon, MoreIcon } from "@/components/common/icons";
 import {
+  airsShort,
+  airsWhen,
   formatEpisode,
   newEpisodes,
-  nextEpisode,
   progressOf,
   statusNames,
   titleKey,
+  upNext,
   type SharedEntry,
   type TitleLengths,
   type TitleSummary,
 } from "@/lib/show-types";
 import { ProgressLine, StatusBadge } from "./AddToLibrary";
+import { tickOf, useLibrary } from "./library";
 import { useOpenActions } from "./QuickActions";
 import { useOpenTitle } from "./shows-data";
 import { Poster, SkeletonGrid, useGridColumns } from "./TitleGrid";
-import styles from "./Shows.module.css";
+import cardStyles from "@/components/trackers/Cards.module.css";
+import chooserStyles from "@/components/trackers/Chooser.module.css";
+import viewStyles from "@/components/trackers/View.module.css";
+import styles from "./LibraryGrid.module.css";
 
 const longPressMs = 500;
 // A section shows whole rows of titles until "Show all": 3 rows when the grid
@@ -89,25 +95,30 @@ export function useLongPress(onLongPress: (x: number, y: number) => void) {
 }
 
 /** A title in the user's library, or in a friend's, with its seasons for the progress line. */
-type CardItem = TitleSummary & Pick<TitleLengths, "episodesPerSeason"> & { library: SharedEntry };
+type CardItem = TitleSummary & Pick<TitleLengths, "episodesPerSeason" | "upcoming"> & { library: SharedEntry };
 
 /**
  * "Watching, season 2 episode 5" and "S2 E5" (or "Next: S1 E1", not started) for a TV show being
- * watched; "Season 3 is out" for the user's own completed one (not a friend's) with new episodes.
+ * watched, with "next 8 Jan" once all that has aired is; how far one that is stopped got; "Season 3 is
+ * out" for the user's own completed one (not a friend's) with new episodes.
  */
 function libraryFacts(item: CardItem, own: boolean) {
   const { status } = item.library;
-  const progress = item.type === "tv" && status === "watching" ? progressOf(item.library) : undefined;
+  const watching = item.type === "tv" && status === "watching";
+  const stoppedAt = item.type === "tv" && status === "stopped" ? progressOf(item.library) : null;
+  const progress = watching ? progressOf(item.library) : (stoppedAt ?? undefined);
   const out = own ? newEpisodes(item)?.label : undefined;
-  const first = item.episodesPerSeason?.length ? nextEpisode(item.episodesPerSeason, null) : null;
+  const next = watching ? upNext(item, progress ?? null) : null;
+  const airs = next && !next.ready ? next.airDate : null;
   return {
     meta:
       progress !== undefined
-        ? progress
-          ? formatEpisode(progress)
-          : first
-            ? `Next: ${formatEpisode(first)}`
-            : "Not started"
+        ? [
+            progress ? formatEpisode(progress) : next?.ready ? `Next: ${formatEpisode(next.episode)}` : "Not started",
+            airs && `next ${airsShort(airs)}`,
+          ]
+            .filter(Boolean)
+            .join(" · ")
         : (out ?? null),
     label: [
       item.title,
@@ -115,6 +126,7 @@ function libraryFacts(item: CardItem, own: boolean) {
       statusNames[status],
       out,
       progress !== undefined && (progress ? `season ${progress.season} episode ${progress.episode}` : "not started"),
+      airs && `next episode ${airsWhen(airs)}`,
       item.library.isFavourite && "favourite",
     ]
       .filter(Boolean)
@@ -122,12 +134,34 @@ function libraryFacts(item: CardItem, own: boolean) {
   };
 }
 
+/**
+ * On the poster of a TV show the user is watching: the next episode, ticked with
+ * one tap (and Undo). The one after it takes its place; after the last, it
+ * marks the show as completed.
+ */
+function TickButton({ item }: { item: CardItem }) {
+  const library = useLibrary();
+  const mine = library.find(item);
+  const tick = mine && tickOf(mine);
+  if (!tick) return null;
+  return (
+    <span className={chooserStyles.posterSpot}>
+      <button type="button" className={styles.tick} aria-label={tick.button} onClick={() => library.tick(item)}>
+        <span className={styles.tickMark}>
+          <CheckIcon />
+          {tick.label}
+        </span>
+      </button>
+    </span>
+  );
+}
+
 const cardSizes = "(min-width: 48rem) 160px, 34vw";
 
 // A friend's titles are read-only: a card opens the detail panel, which is
 // about the user's own library, and has no quick actions. As in TitleGrid, the
 // button is the poster and the title, and covers the status badge and the facts.
-// Watching and Completed are on the poster where the cards' statuses are
+// Watching, Completed and Stopped are on the poster where the cards' statuses are
 // mixed; Planned only where `plannedBadge` says; none where the section's
 // heading says it (`statusBadges` false, Library).
 function LibraryCard({
@@ -145,33 +179,36 @@ function LibraryCard({
   const openActions = useOpenActions();
   const longPress = useLongPress((x, y) => openActions(item, { left: x, right: x, top: y, bottom: y }));
   const facts = libraryFacts(item, !readOnly);
+  // The tick's place is the heart's: with one, it is at the top.
+  const ticks = !readOnly && item.type === "tv" && item.library.status === "watching";
   const { status, isFavourite } = item.library;
   return (
-    <div className={styles.libraryCard}>
+    <div className={cardStyles.libraryCard}>
       <button
         type="button"
-        className={styles.card}
+        className={cardStyles.card}
         aria-label={facts.label}
         onClick={() => openTitle(item)}
         {...(readOnly ? {} : longPress)}
       >
-        <span className={styles.posterFrame}>
+        <span className={cardStyles.posterFrame}>
           <Poster title={item} sizes={cardSizes} />
           <ProgressLine item={item} />
           {isFavourite && (
-            <span className={styles.favouriteMark} aria-hidden="true">
+            <span className={styles.favouriteMark} data-top={ticks || undefined} aria-hidden="true">
               <HeartIcon filled />
             </span>
           )}
         </span>
-        <span className={styles.cardTitle}>{item.title}</span>
+        <span className={cardStyles.cardTitle}>{item.title}</span>
       </button>
       {statusBadges && (status !== "planned" || plannedBadge) && <StatusBadge status={status} />}
-      <span className={styles.cardMeta}>{[item.year, facts.meta].filter(Boolean).join(" · ")}</span>
+      <span className={cardStyles.cardMeta}>{[item.year, facts.meta].filter(Boolean).join(" · ")}</span>
+      {ticks && <TickButton item={item} />}
       {!readOnly && (
         <button
           type="button"
-          className={styles.cardMenu}
+          className={cardStyles.cardMenu}
           aria-label={`Quick actions for ${item.title}`}
           aria-haspopup="dialog"
           onClick={(e) => openActions(item, e.currentTarget.getBoundingClientRect())}
@@ -199,7 +236,7 @@ export function LibraryGrid({
   gridRef?: (grid: HTMLElement | null) => void;
 }) {
   return (
-    <ul ref={gridRef} className={styles.grid} aria-label={label}>
+    <ul ref={gridRef} className={cardStyles.grid} aria-label={label}>
       {items.map((item) => (
         <li key={titleKey(item)}>
           <LibraryCard item={item} readOnly={readOnly} plannedBadge={plannedBadge} statusBadges={statusBadges} />
@@ -238,11 +275,11 @@ export function LibrarySection({
   const grid = useGridColumns();
   const count = collapsedCount(grid.columns);
   return (
-    <section className={styles.section} aria-labelledby={id} aria-busy={!items}>
-      <div className={styles.sectionHeader}>
+    <section className={viewStyles.section} aria-labelledby={id} aria-busy={!items}>
+      <div className={viewStyles.sectionHeader}>
         <h2 id={id}>{heading}</h2>
         {!!items?.length && (
-          <span className={styles.count} aria-hidden="true">
+          <span className={viewStyles.count} aria-hidden="true">
             {items.length}
           </span>
         )}
@@ -250,7 +287,7 @@ export function LibrarySection({
       {!items ? (
         <SkeletonGrid count={6} label={loadingLabel} />
       ) : !items.length ? (
-        <p className={styles.empty}>{empty}</p>
+        <p className={viewStyles.empty}>{empty}</p>
       ) : (
         <>
           <LibraryGrid
@@ -264,7 +301,7 @@ export function LibrarySection({
           {items.length > count && (
             <button
               type="button"
-              className={styles.more}
+              className={viewStyles.more}
               aria-expanded={expanded}
               onClick={() => setExpanded(!expanded)}
             >

@@ -9,7 +9,8 @@ import { useLibrary } from "./library";
 import { discoverList, useOpenTitle, useShowsData, useShowsType } from "./shows-data";
 import { TmdbAttribution } from "./TmdbAttribution";
 import { LoadError, SkeletonGrid, TitleGrid, TitleRow } from "./TitleGrid";
-import styles from "./Shows.module.css";
+import { BooksFound } from "@/components/trackers/FoundElsewhere";
+import viewStyles from "@/components/trackers/View.module.css";
 
 // A line under the heading, for the sections whose heading doesn't say it all.
 const notes: Partial<Record<DiscoverSection, string>> = {
@@ -74,7 +75,7 @@ function Section({ type, section, heading }: { type: MediaType; section: Discove
   const recommendationsShown = section === "recommended" && !!data?.length;
   useEffect(() => {
     if (!recommendationsShown) return;
-    apiRequest("/api/shows/recommendations/seen", {
+    apiRequest("/api/social/recommendations/seen", {
       method: "POST",
       body: { type },
       fallback: "Couldn't mark the recommendations as seen.",
@@ -85,14 +86,14 @@ function Section({ type, section, heading }: { type: MediaType; section: Discove
   return (
     <section
       ref={ref}
-      className={styles.section}
+      className={viewStyles.section}
       aria-labelledby={id}
       aria-describedby={note ? noteId : undefined}
       aria-busy={loading || !near}
     >
       <h2 id={id}>{heading}</h2>
       {note && (
-        <p id={noteId} className={styles.sectionNote}>
+        <p id={noteId} className={viewStyles.sectionNote}>
           {note}
         </p>
       )}
@@ -101,7 +102,7 @@ function Section({ type, section, heading }: { type: MediaType; section: Discove
       ) : error ? (
         <LoadError message={error} onRetry={retry} />
       ) : !data?.length ? (
-        <p className={styles.empty}>{emptyText(section, kind)}</p>
+        <p className={viewStyles.empty}>{emptyText(section, kind)}</p>
       ) : (
         <TitleRow titles={data} label={`${heading} ${kind}`} onOpen={openTitle} />
       )}
@@ -131,7 +132,7 @@ export function SearchField({
   maxLength?: number;
 }) {
   return (
-    <form role="search" className={styles.searchField} onSubmit={(event) => event.preventDefault()}>
+    <form role="search" className={viewStyles.searchField} onSubmit={(event) => event.preventDefault()}>
       <SearchIcon />
       <input
         type="search"
@@ -149,22 +150,22 @@ export function SearchField({
   );
 }
 
-// TMDB's titles matching what is typed, of the tab's type.
-function SearchResults({ type, text, debounced }: { type: MediaType; text: string; debounced: string }) {
+/**
+ * What matches what is typed, whatever the tab: TMDB's movies and TV shows
+ * together, the best match first, then Open Library's books.
+ */
+function SearchResults({ text, debounced }: { text: string; debounced: string }) {
   const openTitle = useOpenTitle();
   const {
     data: found,
     error,
     loading,
     retry,
-  } = useShowsData<TitleSummary[]>(
-    debounced ? `/discover/search?type=${type}&q=${encodeURIComponent(debounced)}` : null,
-  );
-  const kind = type === "tv" ? "TV shows" : "movies";
+  } = useShowsData<TitleSummary[]>(debounced ? `/discover/search?q=${encodeURIComponent(debounced)}` : null);
   // Typed, but not searched yet: the skeleton meanwhile.
   const waiting = text !== debounced && !found;
   return (
-    <section className={styles.results} aria-label="Search results" aria-busy={loading || waiting}>
+    <section className={viewStyles.results} aria-label="Search results" aria-busy={loading || waiting}>
       {loading || waiting ? (
         <SkeletonGrid count={8} label="Searching…" />
       ) : error ? (
@@ -172,15 +173,18 @@ function SearchResults({ type, text, debounced }: { type: MediaType; text: strin
       ) : (
         found && (
           <>
-            <p role="status" className={found.length ? ui.srOnly : styles.empty}>
+            <p role="status" className={found.length ? ui.srOnly : viewStyles.empty}>
               {found.length
                 ? `${found.length} result${found.length === 1 ? "" : "s"} for “${debounced}”`
-                : `No ${kind} found for “${debounced}”.`}
+                : `No movies or TV shows found for “${debounced}”.`}
             </p>
-            {found.length > 0 && <TitleGrid titles={found} label={`${kind} found`} onOpen={openTitle} />}
+            {found.length > 0 && (
+              <TitleGrid titles={found} label="Movies and TV shows found" withType onOpen={openTitle} />
+            )}
           </>
         )
       )}
+      {!loading && !waiting && debounced && <BooksFound key={debounced} text={debounced} />}
     </section>
   );
 }
@@ -201,16 +205,16 @@ export function Discover() {
   const { items } = useLibrary();
   const forYou = !!items?.some((item) => item.type === type);
   const sections = discoverSections[type].filter((section) => section.id !== "for-you" || forYou);
-  const kind = type === "tv" ? "TV shows" : "movies";
+  const label = "Search movies, TV shows and books";
   return (
-    <div className={styles.view}>
+    <div className={viewStyles.view}>
       {/* The Discover tab shows which view this is. */}
       <h1 className={ui.srOnly}>Discover</h1>
-      <div className={styles.discoverTop}>
-        <SearchField label={`Search ${kind}`} placeholder={`Search ${kind}`} value={query} onChange={setQuery} />
+      <div className={viewStyles.discoverTop}>
+        <SearchField label={label} placeholder={label} value={query} onChange={setQuery} />
       </div>
       {text ? (
-        <SearchResults type={type} text={text} debounced={debounced} />
+        <SearchResults text={text} debounced={debounced} />
       ) : (
         sections.map((section) => (
           <Section key={section.id} type={type} section={section.id} heading={section.heading} />

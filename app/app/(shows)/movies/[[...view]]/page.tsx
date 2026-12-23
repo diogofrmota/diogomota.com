@@ -30,6 +30,7 @@ export default async function MoviesPage({ params, searchParams }: PageProps<"/m
       theme={user.themePreference}
       initial={initial}
       friendRequests={requests}
+      version={process.env.APP_VERSION ?? "dev"}
     />
   );
 }

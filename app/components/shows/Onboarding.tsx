@@ -3,7 +3,7 @@ import { Button } from "@/components/common/ui";
 import { useEffect, useId, useRef, useState } from "react";
 import { CheckIcon, SearchIcon } from "@/components/common/icons";
 import {
-  libraryStatuses,
+  addStatuses,
   statusNames,
   titleKey,
   type LibraryItem,
@@ -22,30 +22,37 @@ import {
 } from "./AddToLibrary";
 import { useLibrary } from "./library";
 import { useDebounced } from "@/hooks/useDebounced";
-import { discoverList, useShowsData } from "./shows-data";
+import { discoverList, showsPath, useShowsData, useShowsType } from "./shows-data";
 import { cardSizes, LoadError, Poster, SkeletonGrid, titleFacts } from "./TitleGrid";
-import styles from "./Shows.module.css";
+import cardStyles from "@/components/trackers/Cards.module.css";
+import chooserStyles from "@/components/trackers/Chooser.module.css";
+import viewStyles from "@/components/trackers/View.module.css";
+import styles from "./Onboarding.module.css";
 
-// The guide's steps: TV shows, then movies (the titles to pick from are what's
-// trending and popular, or a search), then friends. Then a last screen with
+// The guide's steps: TV shows and movies, the ones of the tab it was opened on
+// first (the titles to pick from are what's trending and popular, or a search), then friends. Then a last screen with
 // what was added.
 type TitlesStep = { kind: "titles"; type: MediaType; label: string; heading: string; lead: string };
 type Step = TitlesStep | { kind: "friends"; label: string; heading: string; lead: string };
-const steps: Step[] = [
-  {
-    kind: "titles",
-    type: "tv",
-    label: "TV shows",
-    heading: "Which TV shows do you watch?",
-    lead: "Tap a poster, then pick where it goes. Search if yours isn’t here.",
-  },
-  {
-    kind: "titles",
-    type: "movie",
-    label: "Movies",
-    heading: "And which movies?",
-    lead: "The same for movies: tap a poster, then pick where it goes.",
-  },
+const firstLead = "Tap a poster, then pick where it goes. Search if yours isn’t here.";
+const stepsFrom = (first: MediaType): Step[] => [
+  ...(first === "tv" ? (["tv", "movie"] as const) : (["movie", "tv"] as const)).map((type, i): TitlesStep =>
+    type === "tv"
+      ? {
+          kind: "titles",
+          type,
+          label: "TV shows",
+          heading: i ? "And which TV shows?" : "Which TV shows do you watch?",
+          lead: i ? "The same for TV shows: tap a poster, then pick where it goes." : firstLead,
+        }
+      : {
+          kind: "titles",
+          type,
+          label: "Movies",
+          heading: i ? "And which movies?" : "Which movies do you like?",
+          lead: i ? "The same for movies: tap a poster, then pick where it goes." : firstLead,
+        },
+  ),
   {
     kind: "friends",
     label: "Friends",
@@ -71,13 +78,12 @@ function PickCard({ title, index, withType }: { title: TitleSummary; index: numb
   // As in TitleGrid: the button is the poster and title, and covers the line
   // under them too; its label says that line in words, after the title.
   return (
-    <li className={styles.cardItem} style={{ "--i": index } as React.CSSProperties}>
+    <li className={cardStyles.cardItem} style={{ "--i": index } as React.CSSProperties}>
       {/* Not disabled while adding: it keeps focus, which a choice hands back to it. */}
       <button
         ref={button}
         type="button"
-        className={`${styles.card} ${styles.pick}`}
-        data-status={item?.library.status}
+        className={cardStyles.card}
         aria-busy={busy || undefined}
         aria-expanded={choosing}
         aria-label={added ? `${facts.label}, in your library as ${added}` : facts.label}
@@ -85,17 +91,17 @@ function PickCard({ title, index, withType }: { title: TitleSummary; index: numb
           if (!busy) setChoosing(!choosing);
         }}
       >
-        <Poster title={title} sizes={cardSizes} />
-        <span className={styles.cardTitle}>{title.title}</span>
+        <Poster title={title} sizes={cardSizes} className={item ? styles.picked : ""} />
+        <span className={cardStyles.cardTitle}>{title.title}</span>
       </button>
       {status.error ? (
-        <span role="alert" className={styles.cardError}>
+        <span role="alert" className={cardStyles.cardError}>
           {status.error}
         </span>
       ) : (
-        <span className={item ? styles.pickAdded : styles.cardMeta}>{busy ? "Adding…" : added || facts.text}</span>
+        <span className={item ? styles.pickAdded : cardStyles.cardMeta}>{busy ? "Adding…" : added || facts.text}</span>
       )}
-      <span className={styles.posterSpot}>
+      <span className={chooserStyles.posterSpot}>
         {item && !choosing && <ProgressLine item={item} />}
         {item && item.library.status !== "planned" && !choosing && <StatusBadge status={item.library.status} />}
         {choosing ? (
@@ -117,7 +123,7 @@ function PickCard({ title, index, withType }: { title: TitleSummary; index: numb
 function Legend() {
   return (
     <ul className={styles.legend} aria-label="Where a title can go">
-      {libraryStatuses.map((status) => {
+      {addStatuses.map((status) => {
         const Icon = statusIcons[status];
         return (
           <li key={status} data-status={status}>
@@ -177,11 +183,11 @@ function Titles({ step }: { step: TitlesStep }) {
         ) : failed?.error ? (
           <LoadError message={failed.error} onRetry={failed.retry} />
         ) : !titles?.length ? (
-          <p className={styles.empty}>
+          <p className={viewStyles.empty}>
             {searched ? `No ${kind} found for “${searched}”.` : `TMDB has no ${kind} here right now.`}
           </p>
         ) : (
-          <ul className={styles.grid} aria-label={label}>
+          <ul className={cardStyles.grid} aria-label={label}>
             {titles.map((title, i) => (
               <PickCard key={titleKey(title)} title={title} index={i} withType={false} />
             ))}
@@ -194,9 +200,10 @@ function Titles({ step }: { step: TitlesStep }) {
 
 // The friends step points to the Profile tab, the home of friend management.
 function Friends() {
+  const path = showsPath(useShowsType());
   return (
-    <p className={styles.empty}>
-      Find friends in <Link href="/shows/profile">your profile</Link> to share your watching and reading. Their shows
+    <p className={viewStyles.empty}>
+      Find friends in <Link href={`${path}/profile`}>your profile</Link> to share your watching and reading. Their shows
       still appear in Discover.
     </p>
   );
@@ -224,13 +231,13 @@ function AllSet({
       </h2>
       <p className={styles.onboardingLead}>
         {items.length
-          ? "Your library is ready. Keep track of each episode from your Watchlist."
+          ? "Your library is ready. Keep track of each episode from your Library."
           : "Your library is empty for now: add titles from Discover whenever you like."}
       </p>
       {items.length > 0 && (
         <>
           <ul className={styles.allSetCounts} aria-label="In your library">
-            {libraryStatuses.map((status) => {
+            {addStatuses.map((status) => {
               const Icon = statusIcons[status];
               const count = items.filter((item) => item.library.status === status).length;
               return (
@@ -244,7 +251,7 @@ function AllSet({
           <ul className={styles.collage} aria-hidden="true">
             {items.slice(0, 8).map((item, i) => (
               <li key={titleKey(item)} style={{ "--i": i } as React.CSSProperties}>
-                <Poster title={item} sizes="96px" />
+                <Poster title={item} sizes="96px" className={styles.collagePoster} />
               </li>
             ))}
           </ul>
@@ -258,13 +265,14 @@ function AllSet({
 }
 
 /**
- * The guide a new account (an empty library) gets on the Watchlist: their TV shows,
- * their movies, then their friends, and what they added. Skip ends it at any
- * step; either way `onDone` shows the Watchlist as it is. Each step slides in from the
- * side it's on (Shows.module.css): the next from the right, the one before from the left.
+ * The guide a new account (an empty library) gets in its Library: their TV shows
+ * and their movies (the tab's first), then their friends, and what they added. Skip ends it at any
+ * step; either way `onDone` shows the Library as it is. Each step slides in from the
+ * side it's on (Onboarding.module.css): the next from the right, the one before from the left.
  */
 export function Onboarding({ onDone }: { onDone: () => void }) {
   const library = useLibrary();
+  const steps = stepsFrom(useShowsType());
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const [index, setIndex] = useState(0);

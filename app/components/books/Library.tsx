@@ -3,21 +3,23 @@ import { useId, useState } from "react";
 import { Alert, Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { collapsedCount } from "@/components/shows/LibraryGrid";
-import shows from "@/components/shows/Shows.module.css";
+import cardStyles from "@/components/trackers/Cards.module.css";
+import { LibraryTools } from "@/components/trackers/LibraryTools";
+import viewStyles from "@/components/trackers/View.module.css";
 import { SkeletonGrid, useGridColumns } from "@/components/shows/TitleGrid";
 import { useAppView } from "@/hooks/useAppView";
-import { shelfLabels, type Book, type Shelf } from "@/lib/book-types";
+import { shelfLabels, titleFromSearch, type Book, type Shelf } from "@/lib/book-types";
+import { byText, matchesSearch } from "@/lib/library-tools";
 import { BookCard } from "./BookCards";
 import { ChangeError, useOpenBookForm, useShelves } from "./books-data";
-import styles from "./Books.module.css";
 
 // The shelves, in this order: what is being read first.
-const shelfOrder: readonly Shelf[] = ["currently-reading", "want-to-read", "finished"];
+const shelfOrder: readonly Shelf[] = ["currently-reading", "want-to-read", "finished", "stopped"];
 
 function DiscoverLink({ children }: { children: React.ReactNode }) {
   const { setView } = useAppView();
   return (
-    <button type="button" className={shows.inlineLink} onClick={() => setView("discover")}>
+    <button type="button" className={viewStyles.inlineLink} onClick={() => setView("discover")}>
       {children}
     </button>
   );
@@ -45,11 +47,11 @@ function ShelfSection({ shelf, books }: { shelf: Shelf; books: readonly Book[] |
   const { ref: gridRef, columns } = useGridColumns();
   const count = collapsedCount(columns);
   return (
-    <section className={shows.section} aria-labelledby={id} aria-busy={!books}>
-      <div className={shows.sectionHeader}>
+    <section className={viewStyles.section} aria-labelledby={id} aria-busy={!books}>
+      <div className={viewStyles.sectionHeader}>
         <h2 id={id}>{heading}</h2>
         {!!books?.length && (
-          <span className={shows.count} aria-hidden="true">
+          <span className={viewStyles.count} aria-hidden="true">
             {books.length}
           </span>
         )}
@@ -57,12 +59,12 @@ function ShelfSection({ shelf, books }: { shelf: Shelf; books: readonly Book[] |
       {!books ? (
         <SkeletonGrid count={6} label={`Loading your ${heading} books…`} />
       ) : !books.length ? (
-        <p className={shows.empty}>
+        <p className={viewStyles.empty}>
           <Empty shelf={shelf} />
         </p>
       ) : (
         <>
-          <ul ref={gridRef} className={shows.grid} aria-label={heading}>
+          <ul ref={gridRef} className={cardStyles.grid} aria-label={heading}>
             {(expanded ? books : books.slice(0, count)).map((book) => (
               <li key={book.id}>
                 <BookCard book={book} />
@@ -72,7 +74,7 @@ function ShelfSection({ shelf, books }: { shelf: Shelf; books: readonly Book[] |
           {books.length > count && (
             <button
               type="button"
-              className={shows.more}
+              className={viewStyles.more}
               aria-expanded={expanded}
               onClick={() => setExpanded(!expanded)}
             >
@@ -90,13 +92,13 @@ function Welcome() {
   const { setView } = useAppView();
   const openForm = useOpenBookForm();
   return (
-    <div className={shows.welcome}>
+    <div className={viewStyles.welcome}>
       <h2>Start by discovering books!</h2>
       <p>
         Add books from Discover or search, then keep track of what you&rsquo;re reading, what&rsquo;s next and what
         you&rsquo;ve finished, page by page.
       </p>
-      <div className={shows.offerButtons}>
+      <div className={viewStyles.offerButtons}>
         <Button variant="primary" onClick={() => setView("discover")}>
           Go to Discover
         </Button>
@@ -106,26 +108,94 @@ function Welcome() {
   );
 }
 
-/** Library: Currently Reading, Want to Read and Finished (as Shows' Library, without a search). */
+const sorts = [
+  { id: "changed", label: "Last changed" },
+  { id: "title", label: "Title" },
+  { id: "author", label: "Author" },
+  { id: "added", label: "Date added" },
+] as const;
+type Sort = (typeof sorts)[number]["id"];
+
+/** As sorted: the books come last changed first. One without an author goes after those with one. */
+function sortBooks(books: readonly Book[], sort: Sort): readonly Book[] {
+  if (sort === "changed") return books;
+  const byTitle = (a: Book, b: Book) => byText(a.title, b.title);
+  return [...books].sort(
+    sort === "title"
+      ? byTitle
+      : sort === "added"
+        ? (a, b) => b.createdAt.localeCompare(a.createdAt) || byTitle(a, b)
+        : (a, b) => Number(!a.author) - Number(!b.author) || byText(a.author, b.author) || byTitle(a, b),
+  );
+}
+
+/** Nothing on the shelves has what was searched for: on to Add a book yourself, with it as the title. */
+function NothingFound({ search }: { search: string }) {
+  const openForm = useOpenBookForm();
+  return (
+    <p className={viewStyles.empty} role="status">
+      Nothing on your shelves matches &ldquo;{search}&rdquo;. <DiscoverLink>Look in Discover</DiscoverLink> or{" "}
+      <button type="button" className={viewStyles.inlineLink} onClick={() => openForm(titleFromSearch(search))}>
+        add it yourself
+      </button>
+      .
+    </p>
+  );
+}
+
+/**
+ * Library: a search in it, how it is sorted and Add a book yourself, then
+ * Currently Reading, Want to Read and Finished, and Stopped with a book on it.
+ * Searched, only the shelves with a match.
+ */
 export function Library() {
   const { books, loadError, reload } = useShelves();
+  const openForm = useOpenBookForm();
+  const [typed, setTyped] = useState("");
+  const [sort, setSort] = useState<Sort>("changed");
+  const search = typed.trim();
+  const found =
+    books &&
+    sortBooks(
+      books.filter((book) => matchesSearch(search, book.title, book.author)),
+      sort,
+    );
   return (
-    <div className={`${shows.view} ${styles.library}`}>
+    <div className={viewStyles.view}>
       {/* The Library tab shows which view this is. */}
       <h1 className={ui.srOnly}>Library</h1>
-      <ChangeError className={shows.viewError} />
+      <ChangeError className={viewStyles.viewError} />
       {loadError && (
-        <Alert className={shows.viewError} onRetry={reload}>
+        <Alert className={viewStyles.viewError} onRetry={reload}>
           {loadError}
         </Alert>
       )}
       {books?.length === 0 ? (
         <Welcome />
       ) : (
-        (!loadError || books) &&
-        shelfOrder.map((shelf) => (
-          <ShelfSection key={shelf} shelf={shelf} books={books && books.filter((book) => book.shelf === shelf)} />
-        ))
+        (!loadError || books) && (
+          <>
+            <LibraryTools
+              label="Search your books"
+              search={typed}
+              onSearch={setTyped}
+              sort={sort}
+              sorts={sorts}
+              onSort={setSort}
+            >
+              <Button onClick={() => openForm()}>Add a book yourself</Button>
+            </LibraryTools>
+            {search && found?.length === 0 ? (
+              <NothingFound search={search} />
+            ) : (
+              shelfOrder.map((shelf) => {
+                const onShelf = found && found.filter((book) => book.shelf === shelf);
+                if (!onShelf?.length && (search || shelf === "stopped")) return null;
+                return <ShelfSection key={shelf} shelf={shelf} books={onShelf} />;
+              })
+            )}
+          </>
+        )
       )}
     </div>
   );

@@ -1,4 +1,5 @@
 import "server-only";
+import { datePlus, localParts } from "./calendar";
 
 // A fake TMDB for the e2e tests: with test hooks on, lib/tmdb.ts sends its
 // requests here instead of to api.themoviedb.org. It answers the endpoints the
@@ -81,6 +82,8 @@ const lists: Record<string, MockTitle[][]> = {
   }),
   "tv/genre/10765": list("tv", 1300, "Fantasy Series", {
     0: { title: "Starbound", year: 2024, rating: 8.1, poster: true },
+    // On air: the last three episodes of its season 2 are still to come, the first of them in three days (episodes()).
+    1: { title: "Weekly Signal", year: 2025, rating: 7.9, poster: true },
   }),
   "movie/genre/28": list("movie", 1400, "Action Film", {
     0: { title: "Iron Tide", year: 2025, rating: 7.4, poster: true },
@@ -139,7 +142,40 @@ function listPage(pages: MockTitle[][], url: URL) {
   return page((pages[number - 1] ?? []).map(item), number, pages.length);
 }
 
-function details(type: MockTitle["type"], id: number) {
+const harborRuntime = 52;
+/** A season's episodes: aired long ago, but for Weekly Signal's last three, a week apart. */
+function episodes(title: MockTitle, season: number) {
+  const count = [10, 8][season - 1] ?? 0;
+  const onAir = title.title === "Weekly Signal" && season === 2;
+  const today = localParts(new Date()).date;
+  return Array.from({ length: count }, (_, i) => ({
+    season_number: season,
+    episode_number: i + 1,
+    air_date: onAir
+      ? datePlus(today, 3 + (i - 5) * 7)
+      : `${title.year + season - 1}-01-${String(i + 1).padStart(2, "0")}`,
+    runtime: title.title === "Harbor Lights" ? harborRuntime : 45,
+  }));
+}
+
+// Where titles can be watched: Harbor Lights on two services and to rent, Paper Moons nowhere in Portugal.
+function providers(title: MockTitle) {
+  const provider = (provider_name: string, logo_path: string | null = null) => ({ provider_name, logo_path });
+  if (title.title === "Paper Moons") return { results: { US: { flatrate: [provider("Elsewhere")] } } };
+  return {
+    results: {
+      PT: {
+        link: `https://www.themoviedb.org/${title.type}/${title.id}/watch?locale=PT`,
+        flatrate: [provider("Streamly", "/e2e-logo-1.jpg"), provider("Canal Mock")],
+        rent: [provider("Rentals")],
+        buy: [provider("Rentals")],
+      },
+    },
+  };
+}
+
+// The title, with what else is asked for with it (append_to_response): its seasons' episodes, where to watch it.
+function details(type: MockTitle["type"], id: number, append: readonly string[]) {
   const title = catalog.find((t) => t.type === type && t.id === id) ?? {
     type,
     id,
@@ -149,6 +185,12 @@ function details(type: MockTitle["type"], id: number) {
     poster: true,
     votes: 5000,
   };
+  const appended = Object.fromEntries(
+    append.map((name): [string, object] => {
+      const season = /^season\/(\d+)$/.exec(name);
+      return [name, season ? { episodes: episodes(title, Number(season[1])) } : providers(title)];
+    }),
+  );
   // Every title has genres: a movie Drama and Comedy, a show Drama and Mystery.
   const genres =
     type === "movie"
@@ -161,13 +203,13 @@ function details(type: MockTitle["type"], id: number) {
           { id: 9648, name: "Mystery" },
         ];
   if (type === "movie")
-    return { ...item(title), genres, runtime: title.title === "Paper Moons" ? 128 : 90 + (id % 60) };
+    return { ...item(title), genres, runtime: title.title === "Paper Moons" ? 128 : 90 + (id % 60), ...appended };
   return {
     ...item(title),
     genres,
     // Harbor Lights has no episode_run_time, like many newer shows on TMDB.
     episode_run_time: title.title === "Harbor Lights" ? [] : [45],
-    last_episode_to_air: { runtime: 52 },
+    last_episode_to_air: { runtime: harborRuntime },
     next_episode_to_air: null,
     // Season 0 holds specials; season 3 is announced without episodes yet.
     seasons: [
@@ -176,6 +218,7 @@ function details(type: MockTitle["type"], id: number) {
       { season_number: 2, episode_count: 8 },
       { season_number: 3, episode_count: 0 },
     ],
+    ...appended,
   };
 }
 
@@ -212,7 +255,10 @@ function answer(url: URL): [number, object] {
     return [200, page([lists[`${type}/top_rated`][0][0], ...recommended[type].slice(0, 19)].map(item))];
   }
   const match = /^\/(tv|movie)\/(\d+)$/.exec(path);
-  if (match && Number(match[2]) > mockIdBase) return [200, details(match[1] as MockTitle["type"], Number(match[2]))];
+  if (match && Number(match[2]) > mockIdBase) {
+    const append = url.searchParams.get("append_to_response")?.split(",") ?? [];
+    return [200, details(match[1] as MockTitle["type"], Number(match[2]), append)];
+  }
   return [404, { status_message: "The resource you requested could not be found." }];
 }
 

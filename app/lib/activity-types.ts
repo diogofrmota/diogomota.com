@@ -5,25 +5,51 @@ import type { TitleSummary } from "./show-types";
 
 /** What happened (019_activity.sql, activity.kind), with what `data` holds for it. */
 export type ActivityData = {
-  // Planner, seen by the space's members.
+  // Planner, seen by the group's members.
   joined: Record<string, never>;
   left: Record<string, never>;
-  "event-added": { title: string; startsAt: string; allDay: boolean };
-  "event-changed": { title: string; startsAt: string; allDay: boolean };
-  "event-deleted": { title: string };
+  // `dates`, of a repeating event: all of them, or that one and the ones after it. Without it, only that one.
+  "event-added": { title: string; startsAt: string; allDay: boolean; dates?: "all" };
+  /** `was`: when it was before, for one that was moved. */
+  "event-changed": {
+    title: string;
+    startsAt: string;
+    allDay: boolean;
+    was?: { startsAt: string; allDay: boolean };
+    dates?: "following" | "all";
+  };
+  /** When it was (not on ones from before that was kept). */
+  "event-deleted": { title: string; startsAt?: string; allDay?: boolean; dates?: "following" | "all" };
   "list-added": { name: string };
+  "list-renamed": { name: string; was: string };
+  "list-deleted": { name: string; tasks: number };
   "task-added": { title: string; list: string };
+  /** `due`, when its due date changed: the new one, or null for none any more. */
+  "task-changed": { title: string; list: string; due?: string | null };
+  /** To another list. */
+  "task-moved": { title: string; list: string };
   "task-done": { title: string; list: string };
+  "task-deleted": { title: string; list: string };
+  /** Done ones (Clear done). */
+  "tasks-cleared": { count: number };
+  "recipe-added": { title: string };
+  "recipe-changed": { title: string };
+  "recipe-deleted": { title: string };
+  /** Out of the bin. */
+  "recipe-restored": { title: string };
   // Books, seen by accepted friends in Social.
-  "book-planned": { title: string };
-  "book-reading": { title: string };
-  "book-finished": { title: string };
+  /** `catalogId`: Open Library's, whose page can be opened (not a book added by hand). */
+  "book-planned": { title: string; catalogId?: string };
+  "book-reading": { title: string; catalogId?: string };
+  "book-finished": { title: string; catalogId?: string };
+  /** Only its recipient sees it (lib/recommendations.ts), as with a title's. */
+  "book-recommended": { title: string; catalogId: string; note?: string };
   // Shows, seen by the user's friends.
   watching: Record<string, never>;
   planned: Record<string, never>;
   completed: Record<string, never>;
   favourite: Record<string, never>;
-  recommended: { to: Named };
+  recommended: { note?: string };
 };
 export type ActivityKind = keyof ActivityData;
 
@@ -47,7 +73,28 @@ const groupable = new Set<ActivityItem["kind"]>([
   "event-deleted",
   "list-added",
   "task-added",
+  "task-changed",
+  "task-moved",
   "task-done",
+  "task-deleted",
+  "recipe-added",
+  "recipe-changed",
+  "recipe-deleted",
+  "recipe-restored",
+]);
+
+/**
+ * What friends do in Trackers. Someone adding a shelf goes back and forth between
+ * these, so a run of one kind goes on past their others, and past other people's.
+ */
+const trackerKinds = new Set<ActivityItem["kind"]>([
+  "watching",
+  "planned",
+  "completed",
+  "favourite",
+  "book-planned",
+  "book-reading",
+  "book-finished",
 ]);
 
 /** Items further apart than this aren't one run, even one after another. */
@@ -55,17 +102,20 @@ const runSpan = 60 * 60_000;
 
 /**
  * The feed's lines: an item, or a run of items of one kind by one person one
- * after another (within the hour), which reads as one line rather than nine.
+ * after another (within the hour), which reads as one line rather than nine. In
+ * Trackers, whatever came between them.
  */
 export function groupActivity(items: ActivityItem[]): ActivityItem[][] {
   const lines: ActivityItem[][] = [];
   for (const item of items) {
-    const run = lines.at(-1);
+    const run = trackerKinds.has(item.kind)
+      ? lines.findLast((line) => line[0].kind === item.kind && line[0].person.id === item.person.id)
+      : lines.at(-1);
     const last = run?.at(-1);
     if (
       run &&
       last &&
-      groupable.has(item.kind) &&
+      (groupable.has(item.kind) || trackerKinds.has(item.kind)) &&
       item.kind === last.kind &&
       item.person.id === last.person.id &&
       Date.parse(run[0].createdAt) - Date.parse(item.createdAt) <= runSpan

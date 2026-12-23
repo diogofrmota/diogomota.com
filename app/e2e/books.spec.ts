@@ -83,14 +83,30 @@ test("Discover: lists, retry, a book put on a shelf from its cover, and its pane
   await expect(page.getByRole("dialog", { name: "Dune" })).toContainText("50 of 400 pages read");
   // One that can't be saved is undone on screen, with why.
   await page.route("**/api/books/*", (route) =>
-    route.request().method() === "PATCH" ? route.abort() : route.fallback(),
+    route.request().method() === "PATCH"
+      ? route.fulfill({ status: 500, json: { error: "Something went wrong. Please try again." } })
+      : route.fallback(),
   );
   await panel.getByLabel("Pages read").fill("90");
   await panel.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(panel.getByRole("alert")).toContainText("Could not reach the server.");
+  await expect(panel.getByRole("alert")).toContainText("Something went wrong.");
   await expect(panel.getByRole("alert")).toContainText("Your change was undone.");
   await expect(panel).toContainText("50 of 400 pages read");
   await page.unroute("**/api/books/*");
+  // One the connection drops is kept, says so, and is sent once it's back.
+  await page.route("**/api/books/*", (route) =>
+    route.request().method() === "PATCH" ? route.abort() : route.fallback(),
+  );
+  await panel.getByLabel("Pages read").fill("60");
+  await panel.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(panel).toContainText("60 of 400 pages read");
+  // Behind the panel, at the top of the page.
+  const waiting = page.getByText("1 change waiting to be sent.");
+  await expect(waiting).toBeVisible();
+  const resent = page.waitForResponse((r) => r.url().includes("/api/books/") && r.request().method() === "PATCH");
+  await page.unroute("**/api/books/*");
+  expect((await resent).ok()).toBe(true);
+  await expect(waiting).toBeHidden();
   // Removed, as a title in Shows: Add to your shelves at once, focused, saying so with Undo, which puts it back as it was.
   const again = page.getByRole("dialog", { name: "Dune" });
   await again
@@ -105,7 +121,7 @@ test("Discover: lists, retry, a book put on a shelf from its cover, and its pane
     "aria-pressed",
     "true",
   );
-  await expect(again).toContainText("50 of 400 pages read");
+  await expect(again).toContainText("60 of 400 pages read");
   await again.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page).toHaveURL("/books/discover");
 
@@ -113,7 +129,7 @@ test("Discover: lists, retry, a book put on a shelf from its cover, and its pane
   await checkView(page, "Books Discover");
   await tab(page, "Library").click();
   await expect(card(section(page, "Currently Reading"), "Dune")).toHaveAccessibleName(
-    "Dune, Frank Herbert, Currently Reading, 50 of 400 pages · 13%",
+    "Dune, Frank Herbert, Currently Reading, 60 of 400 pages · 15%",
   );
   expect((await page.request.get("/api/books/discover?list=invalid")).status()).toBe(400);
 });
@@ -279,4 +295,112 @@ test("search: typed into Discover's own field, results as typing pauses, a resul
   await page.keyboard.press("Escape");
   await input.fill("");
   await expect(search).toHaveCount(0);
+});
+
+test("a book's page: Undo after Want to Read, its page count, percentage, finish date and Stopped", async ({
+  page,
+}) => {
+  await openBooks(page);
+  const created = await page.request.post("/api/books", {
+    data: { title: "Terra Sonâmbula", author: "Mia Couto", totalPages: 200, pagesRead: 75, shelf: "currently-reading" },
+  });
+  expect(created.status()).toBe(201);
+  await page.reload();
+  await card(section(page, "Currently Reading"), "Terra Sonâmbula").click();
+  const panel = page.getByRole("dialog", { name: "Terra Sonâmbula" });
+  const shelf = panel.getByRole("group", { name: "Shelf" });
+  const pressed = (name: string) =>
+    expect(shelf.getByRole("button", { name, exact: true })).toHaveAttribute("aria-pressed", "true");
+
+  // Want to Read by mistake: Undo in the panel, which puts the page back; and by the keyboard, once it's closed.
+  await shelf.getByRole("button", { name: "Want to Read" }).click();
+  await pressed("Want to Read");
+  await expect(panel.getByRole("status").filter({ hasText: "Moved to Want to Read." })).toBeVisible();
+  await panel.getByRole("button", { name: "Undo", exact: true }).click();
+  await pressed("Reading");
+  await expect(panel).toContainText("75 of 200 pages read");
+  await shelf.getByRole("button", { name: "Want to Read" }).click();
+  await panel.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Moved “Terra Sonâmbula” to Want to Read" })).toBeVisible();
+  await page.keyboard.press("Control+z");
+  await card(section(page, "Currently Reading"), "Terra Sonâmbula").click();
+  await expect(panel).toContainText("75 of 200 pages read");
+
+  // A longer edition: not fewer pages than were read.
+  await panel.getByRole("button", { name: "Change the number of pages" }).click();
+  const count = panel.getByRole("spinbutton", { name: "Number of pages" });
+  await expect(count).toBeFocused();
+  await count.fill("50");
+  await count.press("Enter");
+  await expect(panel.getByRole("alert")).toHaveText("You’ve read 75 pages, so it has at least that many.");
+  await count.fill("300");
+  await count.press("Enter");
+  await expect(panel).toContainText("75 of 300 pages read");
+  await expect(panel.getByRole("button", { name: "Change the number of pages" })).toBeFocused();
+
+  // By percentage, which the book remembers.
+  await panel.getByRole("button", { name: "Use percentage" }).click();
+  await expect(panel.getByLabel("Percentage read")).toHaveValue("25");
+  await panel.getByLabel("Percentage read").fill("40");
+  const saved = page.waitForResponse((r) => r.url().includes("/api/books/") && r.request().method() === "PATCH");
+  await panel.getByRole("button", { name: "Save", exact: true }).click();
+  expect((await saved).ok()).toBe(true);
+  await page.reload();
+  await expect(panel.getByLabel("Percentage read")).toHaveValue("40");
+  await page.setViewportSize({ width: 320, height: 700 });
+  await checkView(page, "A book's panel, by percentage");
+
+  // Finished today, or on another day, or it isn't known.
+  await shelf.getByRole("button", { name: "Finished" }).click();
+  await panel.getByRole("button", { name: "Change the finish date" }).click();
+  await panel.getByLabel("Finish date", { exact: true }).fill("2024-05-06");
+  await panel.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(panel).toContainText("6 May 2024");
+  await panel.getByRole("button", { name: "Change the finish date" }).click();
+  await panel.getByLabel("Finish date", { exact: true }).fill("");
+  await panel.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(panel.getByRole("button", { name: "Add the finish date" })).toBeVisible();
+
+  // Given up on, where it was: on a shelf of its own.
+  await shelf.getByRole("button", { name: "Reading", exact: true }).click();
+  await expect(panel.getByLabel("Percentage read")).toHaveValue(/^\d+$/);
+  await panel.getByLabel("Percentage read").fill("45");
+  await panel.getByRole("button", { name: "Save", exact: true }).click();
+  await shelf.getByRole("button", { name: "Stopped" }).click();
+  await expect(panel).toContainText("45% read. Move it back to Reading to go on from there.");
+  await panel.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(card(section(page, "Stopped"), "Terra Sonâmbula")).toBeVisible();
+});
+
+test("Library: searched, sorted, and always with Add a book yourself", async ({ page }) => {
+  await openBooks(page);
+  for (const [title, author] of [
+    ["Emma", "Jane Austen"],
+    ["Zorba", "Nikos Kazantzakis"],
+    ["Terra Sonâmbula", "Mia Couto"],
+  ])
+    await page.request.post("/api/books", { data: { title, author } });
+  await page.reload();
+  const titles = section(page, "Want to Read").getByRole("listitem");
+  await expect(titles).toHaveText([/^Terra/, /^Zorba/, /^Emma/]);
+  await page.getByLabel("Sort by").selectOption("Title");
+  await expect(titles).toHaveText([/^Emma/, /^Terra/, /^Zorba/]);
+  await page.getByLabel("Sort by").selectOption("Author");
+  await expect(titles).toHaveText([/^Emma/, /^Terra/, /^Zorba/]);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await checkView(page, "Books Library with its search");
+
+  const search = page.getByRole("searchbox", { name: "Search your books" });
+  await search.fill("couto sonambula");
+  await expect(titles).toHaveText([/^Terra/]);
+  // Only the shelves with a match.
+  await expect(section(page, "Finished")).toHaveCount(0);
+  await search.fill("Middlemarch");
+  await expect(page.getByText("Nothing on your shelves matches “Middlemarch”.")).toBeVisible();
+  await page.getByRole("button", { name: "add it yourself" }).click();
+  await expect(page.getByRole("dialog", { name: "Add a book" }).getByLabel("Title")).toHaveValue("Middlemarch");
+  await page.keyboard.press("Escape");
+  await search.fill("");
+  await page.getByRole("button", { name: "Add a book yourself" }).click();
+  await expect(page.getByRole("dialog", { name: "Add a book" }).getByLabel("Title")).toHaveValue("");
 });

@@ -1,8 +1,10 @@
 "use client";
 import { useId, useState } from "react";
-import { BookIcon, BookmarkIcon, DoneIcon } from "@/components/common/icons";
+import { BookIcon, BookmarkIcon, DoneIcon, StoppedIcon } from "@/components/common/icons";
 import { SegmentThumb } from "@/components/common/motion";
-import shows from "@/components/shows/Shows.module.css";
+import attributionStyles from "@/components/trackers/Attribution.module.css";
+import cardStyles from "@/components/trackers/Cards.module.css";
+import controlStyles from "@/components/trackers/Controls.module.css";
 import {
   coverUrl,
   shareRead,
@@ -14,23 +16,25 @@ import {
 } from "@/lib/book-types";
 import styles from "./Books.module.css";
 
-// Books looks as Shows does (docs: README.md, Books): the same poster grids and
-// rows, badges, panels and pickers, from Shows.module.css. A shelf takes the
+// Books looks as Shows does (docs/decisions/0020): the same poster grids and
+// rows, badges, panels and pickers, from components/trackers. A shelf takes the
 // look of the Shows status it is like: Want to Read of Planned, Reading of
-// Watching, Finished of Completed.
+// Watching, Finished of Completed, Stopped of Stopped.
 
 /** The Shows status whose look each shelf has (its badge's color, its line on a cover). */
-export const shelfStatus: Record<Shelf, "planned" | "watching" | "completed"> = {
+export const shelfStatus: Record<Shelf, "planned" | "watching" | "completed" | "stopped"> = {
   "want-to-read": "planned",
   "currently-reading": "watching",
   finished: "completed",
+  stopped: "stopped",
 };
 
-/** Each shelf's icon: Want to Read a bookmark, Reading an open book, Finished a tick. */
+/** Each shelf's icon: Want to Read a bookmark, Reading an open book, Finished a tick, Stopped a stop button. */
 export const shelfIcons: Record<Shelf, () => React.ReactNode> = {
   "want-to-read": BookmarkIcon,
   "currently-reading": BookIcon,
   finished: DoneIcon,
+  stopped: StoppedIcon,
 };
 
 /**
@@ -52,7 +56,7 @@ export function Cover({
   if (!book.coverId || failed === book.coverId)
     return (
       <span
-        className={`${shows.poster} ${shows.noPoster} ${styles.blankCover} ${className}`}
+        className={`${cardStyles.poster} ${cardStyles.noPoster} ${styles.blankCover} ${className}`}
         data-title={book.title}
         aria-hidden="true"
       />
@@ -67,16 +71,16 @@ export function Cover({
       alt=""
       loading="lazy"
       draggable={false}
-      className={`${shows.poster} ${className}`}
+      className={`${cardStyles.poster} ${className}`}
       onError={() => setFailed(coverId)}
     />
   );
 }
 
-/** Reading or Finished, at the top left of a catalogue book's cover once it's on a shelf. Decorative. */
+/** Reading, Finished or Stopped, at the top left of a catalogue book's cover once it's on a shelf. Decorative. */
 export function ShelfBadge({ shelf }: { shelf: Shelf }) {
   return (
-    <span className={`${shows.badge} ${shows[shelfStatus[shelf]]}`} aria-hidden="true">
+    <span className={`${cardStyles.badge} ${cardStyles[shelfStatus[shelf]]}`} aria-hidden="true">
       {shelfShortLabels[shelf]}
     </span>
   );
@@ -84,14 +88,14 @@ export function ShelfBadge({ shelf }: { shelf: Shelf }) {
 
 /**
  * Along the bottom of a cover: as far as the book has been read (in Reading's
- * blue), all the way once finished (in green). Put it in the cover's frame. Decorative.
+ * blue), all the way once finished (in green), as far as it got once stopped (in grey). Put it in the cover's frame. Decorative.
  */
-export function ReadLine({ book }: { book: Pick<Book, "shelf" | "totalPages" | "pagesRead"> }) {
+export function ReadLine({ book }: { book: Pick<Book, "shelf" | "totalPages" | "pagesRead" | "percentRead"> }) {
   if (book.shelf === "want-to-read") return null;
   return (
-    <span className={shows.posterProgress} aria-hidden="true">
+    <span className={cardStyles.posterProgress} aria-hidden="true">
       <span
-        className={`${shows.posterProgressLine} ${shows[shelfStatus[book.shelf]]}`}
+        className={`${cardStyles.posterProgressLine} ${cardStyles[shelfStatus[book.shelf]]}`}
         data-testid="progress-line"
         style={{ "--share": shareRead(book) } as React.CSSProperties}
       />
@@ -100,22 +104,24 @@ export function ReadLine({ book }: { book: Pick<Book, "shelf" | "totalPages" | "
 }
 
 /**
- * Want to Read | Reading | Finished, the current one pressed (with icons in a
+ * Want to Read | Reading | Finished | Stopped (or only `options`), the current one pressed (with icons in a
  * book's panel): its thumb slides to the one chosen, as Shows' status picker's.
  */
 export function ShelfPicker({
   shelf,
   onChange,
   icons = false,
+  options = shelves,
 }: {
   shelf: Shelf;
+  options?: readonly Shelf[];
   onChange: (shelf: Shelf) => void;
   icons?: boolean;
 }) {
   const layoutId = `shelf-picker:${useId()}`;
   return (
-    <div className={shows.statusPicker} role="group" aria-label="Shelf">
-      {shelves.map((option) => {
+    <div className={controlStyles.statusPicker} role="group" aria-label="Shelf">
+      {options.map((option) => {
         const Icon = shelfIcons[option];
         return (
           <button
@@ -129,7 +135,7 @@ export function ShelfPicker({
           >
             {icons && <Icon />}
             {shelfShortLabels[option]}
-            {option === shelf && <SegmentThumb layoutId={layoutId} className={shows.thumb} />}
+            {option === shelf && <SegmentThumb layoutId={layoutId} className={controlStyles.thumb} />}
           </button>
         );
       })}
@@ -140,7 +146,7 @@ export function ShelfPicker({
 /** Where the books come from, at the bottom of Discover and of a book's panel. */
 export function OpenLibraryAttribution({ catalogId }: { catalogId?: string | null }) {
   return (
-    <footer className={shows.attribution}>
+    <footer className={attributionStyles.attribution}>
       <p>
         Book details and covers from{" "}
         <a

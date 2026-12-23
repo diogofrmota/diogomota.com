@@ -1,0 +1,175 @@
+/* The dialogs' frames: every one's, a title's panel (the whole screen) and the
+   quick actions' menu. They are rendered inside the AppShell, so its theme
+   variables reach them too. */
+.dialog button {
+  min-height: 44px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: var(--radius-md);
+  padding: 0.5rem 0.85rem;
+  cursor: pointer;
+}
+.dialog button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+@media (hover: hover) {
+  .dialog button:hover {
+    background: var(--hover);
+  }
+}
+
+/* Dialogs: a modal on desktop, a bottom sheet (detail) or the whole screen
+   (search) on a phone. Their content fills them, so a click on the dialog itself
+   is on the backdrop (Dialog.tsx). */
+.dialog {
+  margin: auto;
+  width: min(36rem, calc(100% - 2rem));
+  max-height: 90dvh;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+}
+.dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+/* It grows in from what opened it, and its backdrop fades in (components/common/Dialog). */
+.dialog::backdrop {
+  background: #0008;
+}
+.dialogBody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1.5rem;
+}
+.dialogHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+.dialogHeader h2 {
+  margin: 0.3rem 0;
+  font-size: var(--text-xl);
+  overflow-wrap: anywhere;
+}
+.dialog .close {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-color: transparent;
+  border-radius: 50%;
+  background: var(--hover);
+  color: var(--muted);
+}
+.close svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+@media (hover: hover) {
+  .dialog .close:hover {
+    background: var(--border);
+    color: var(--text);
+  }
+}
+
+/* The detail panel (TitleDialog.tsx), as the title's page: it fills the whole
+   screen, like a page of its own, so nothing of the view under it shows. Its
+   content is in a column in the middle. On a phone: the poster beside the
+   title and its facts, then everything else under both. On a wide screen: the
+   poster with the title and its facts under it in a column of its own,
+   staying in view, and the rest beside it, the overview first. Behind the
+   top, the poster again, blurred and faded out. Over every popup's own size
+   and its phone card (components/common/Dialog.module.css: .popup.popup[open]). */
+.dialog.titleDialog.titleDialog[open] {
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.titleDialog::backdrop {
+  background: var(--surface);
+}
+/* No pulling past the top: the poster's blur behind the top stays at the top,
+   with no bare panel color above it. */
+.titleDialog.titleDialog .dialogBody {
+  position: relative;
+  isolation: isolate;
+  overscroll-behavior-y: none;
+  padding: calc(1.5rem + env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-right))
+    calc(2rem + env(safe-area-inset-bottom)) max(1.5rem, env(safe-area-inset-left));
+}
+.titleDialog .closeBar {
+  max-width: 60rem;
+  margin-inline: auto;
+}
+/* The × at the top right, beside the title: no room of its own. */
+.closeBar {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  justify-content: flex-end;
+  height: 0;
+}
+.closeBar .close {
+  box-shadow: var(--shadow-sm);
+}
+
+/* Quick actions: a small menu beside the card on desktop (placed by
+   QuickActions.tsx; centered when it has no anchor), a bottom sheet on phones. */
+.menuDialog {
+  width: min(21rem, calc(100% - 2rem));
+}
+.menuDialog .dialogBody {
+  padding: 1rem 1.1rem 1.1rem;
+}
+.menuDialog .dialogHeader {
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+.menuDialog .dialogHeader h2 {
+  font-size: var(--text-lg);
+}
+.anchored {
+  inset: auto;
+  margin: 0;
+  box-shadow: var(--shadow-md);
+}
+.anchored::backdrop {
+  background: transparent;
+}
+
+@media (max-width: 47.99rem) {
+  /* Quick actions: a sheet from the bottom. A title's panel, search and a friend's profile: the whole screen. */
+  .menuDialog {
+    margin: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: 92dvh;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    border-bottom: 0;
+  }
+  .menuDialog .dialogBody {
+    padding: 1.25rem 1rem calc(1.25rem + env(safe-area-inset-bottom));
+  }
+  .titleDialog.titleDialog .dialogBody {
+    padding: calc(1rem + env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+      calc(1.5rem + env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  }
+}

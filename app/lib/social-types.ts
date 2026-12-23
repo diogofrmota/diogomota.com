@@ -1,12 +1,42 @@
 import type { Named } from "./names";
-import type { BookInput } from "./book-types";
-import type { FriendItem, LibraryStats, TitleSummary } from "./show-types";
+import type { BookInput, CatalogBook, Shelf } from "./book-types";
+import type { FriendItem, LibraryStats, Thumb, TitleSummary } from "./show-types";
 
 export type Person = Named & { id: string; avatarUrl: string | null };
-export type FriendsState = { friends: Person[]; incoming: Person[]; outgoing: Person[] };
+export type FriendsState = {
+  friends: Person[];
+  incoming: Person[];
+  outgoing: Person[];
+  /** Who the user blocked. */
+  blocked: Person[];
+};
 export type PersonMatch = Person & { relation: "none" | "friend" | "incoming" | "outgoing" };
-export type PeopleSearch = { matches: PersonMatch[]; exact: boolean; self: boolean };
-export type SharedBook = BookInput & { id: string };
+/** A book as friends see it: without the day it was finished. */
+export type SharedBook = Omit<BookInput, "finishedOn"> & { id: string; thumb: Thumb; hidden?: boolean };
+/** A friend who has a book, and where they are with it. */
+export type FriendWithBook = Person & { shelf: Shelf; thumb: Thumb };
+/** A book a friend recommended, with who and what they said. */
+export type RecommendedBook = CatalogBook & { note: string; message?: string };
+
+/** How long the note sent with a recommendation can be. */
+export const recommendNoteMax = 280;
+/** How many titles of an imported file are looked up, or added, in one request. */
+export const importBatch = 20;
+
+/** A title of an imported file, found on TMDB: `sure` when it is surely that one, `there` when it is in the library already. */
+export type FoundTitle = { title: TitleSummary; sure: boolean; there: boolean };
+
+/** The address of someone's invite to be their friend: /friends/rita. */
+export const friendLink = (username: string) => `/friends/${username}`;
+
+/**
+ * The username in what was typed or pasted in Add a friend: "@Rita " and
+ * "https://diogomota.com/friends/rita" are both rita.
+ */
+export function usernameOf(text: string): string {
+  const fromLink = /\/friends\/([^/?#\s]+)/i.exec(text)?.[1] ?? text;
+  return fromLink.trim().replace(/^@/, "").toLowerCase();
+}
 export type BookStats = { wantToRead: number; currentlyReading: number; finished: number; pagesRead: number };
 export type SocialProfile = Person & {
   shows: { stats: LibraryStats; items: FriendItem[] };
@@ -19,7 +49,7 @@ export function bookStats(items: readonly Pick<BookInput, "shelf" | "pagesRead">
   for (const book of items) {
     if (book.shelf === "want-to-read") stats.wantToRead++;
     else if (book.shelf === "currently-reading") stats.currentlyReading++;
-    else stats.finished++;
+    else if (book.shelf === "finished") stats.finished++;
     stats.pagesRead += book.pagesRead;
   }
   return stats;

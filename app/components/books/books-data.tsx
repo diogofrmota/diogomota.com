@@ -1,48 +1,119 @@
 "use client";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useMemo, useRef, useState } from "react";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
+import { createContext, useContext, useMemo, useRef } from "react";
+import { defineChanges, newId, setupChanges, unlessGone, useChanges } from "@/components/common/changes";
 import { Alert } from "@/components/common/ui";
-import { useUndo } from "@/components/common/Undo";
+import type { useUndo } from "@/components/common/Undo";
 import { useAppView } from "@/hooks/useAppView";
-import { apiRequest, type ApiError } from "@/lib/api-request";
+import { apiRequest } from "@/lib/api-request";
 import type { BookList } from "@/lib/book-discovery";
+import { localParts } from "@/lib/calendar";
 import {
+  finishDate,
   moveToShelf,
   normalizeProgress,
+  shelfLabels,
   type Book,
   type BookInput,
   type CatalogBook,
   type CatalogBookDetail,
+  type SentBook,
   type Shelf,
 } from "@/lib/book-types";
 
 // Books' data, as Shows' library (components/shows/library.tsx) is Shows': the
-// user's books (kept in this browser for offline reading), changed at once on
-// screen and then on the server, which has the last word. Removing a book hides
-// it at once, with Undo, and deletes it once the Undo has gone.
+// user's books, kept in this browser for offline use, changed at once on screen
+// and then on the server, waiting here for the connection
+// (components/common/changes.ts). Removing a book hides it at once, with Undo,
+// and deletes it once the Undo has gone.
 
 export const booksKey = ["books"] as const;
 
 /** Calls one of Books' APIs and returns its data, or throws an ApiError with its message. */
 export function booksRequest<T>(
   url: string,
-  options: { method?: string; body?: object; signal?: AbortSignal; keepalive?: boolean } = {},
+  options: { method?: string; body?: object; signal?: AbortSignal; queued?: boolean } = {},
 ) {
   return apiRequest<T>(url, { ...options, fallback: "Could not load or save your books. Please try again." });
 }
 
-const inputOf = ({ catalogId, title, author, coverId, totalPages, pagesRead, shelf }: Book): BookInput => ({
-  catalogId,
-  title,
-  author,
-  coverId,
-  totalPages,
-  pagesRead,
-  shelf,
+// Without the last two, a copy or a change this browser kept from before they were there.
+const inputOf = (book: SentBook): BookInput => ({
+  catalogId: book.catalogId,
+  title: book.title,
+  author: book.author,
+  coverId: book.coverId,
+  totalPages: book.totalPages,
+  pagesRead: book.pagesRead,
+  percentRead: book.percentRead ?? null,
+  shelf: book.shelf,
+  finishedOn: book.finishedOn ?? null,
 });
+
+const today = () => localParts(new Date()).date;
+
+/** The user's thumb on a book, and whether it is hidden from friends. */
+type ForFriends = Partial<Pick<Book, "thumb" | "hidden">>;
+
+// A change to the shelves. An update has the whole book, so the last one made is the one kept.
+type Change =
+  | { kind: "create"; book: Book }
+  | { kind: "update"; id: string; fields: BookInput; at: string }
+  // What friends see of it: not in an update, which has the book as an older copy of this page knew it.
+  | { kind: "friends"; id: string; fields: ForFriends }
+  | { kind: "delete"; id: string };
+
+const withBook = (books: Book[], book: Book) => [book, ...books.filter((other) => other.id !== book.id)];
+
+const bookChanges = defineChanges<Book[], Change>({
+  queryKey: booksKey,
+  changeKey: ["books", "change"],
+  scope: "books",
+  apply: (books, change) => {
+    switch (change.kind) {
+      case "create":
+        return withBook(books, change.book);
+      case "update":
+        return books.map((book) =>
+          book.id === change.id ? { ...book, ...change.fields, updatedAt: change.at } : book,
+        );
+      case "friends":
+        return books.map((book) => (book.id === change.id ? { ...book, ...change.fields } : book));
+      case "delete":
+        return books.filter((book) => book.id !== change.id);
+    }
+  },
+  send: (change) => {
+    switch (change.kind) {
+      case "create": {
+        const body = { id: change.book.id, ...inputOf(change.book) };
+        return booksRequest<Book>("/api/books", { method: "POST", body, queued: true });
+      }
+      case "update":
+        return booksRequest<Book>(`/api/books/${change.id}`, { method: "PATCH", body: change.fields, queued: true });
+      case "friends":
+        return booksRequest<Book>(`/api/books/${change.id}/friends`, {
+          method: "PATCH",
+          body: change.fields,
+          queued: true,
+        });
+      case "delete":
+        return booksRequest<null>(`/api/books/${change.id}`, { method: "DELETE", queued: true }).catch(unlessGone);
+    }
+  },
+  keep: (books, change, answer) =>
+    change.kind === "delete" ? books.filter((book) => book.id !== change.id) : withBook(books, answer as Book),
+  undone: ({ kind }) => (kind === "create" ? "It wasn’t added." : "Your change was undone."),
+});
+
+/** QueryProvider's setup. */
+export const setupBooks = (client: QueryClient) => setupChanges(client, bookChanges);
 
 /** Last changed first: what is being read now leads its shelf. */
 const byUpdated = (a: Book, b: Book) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id);
+
+/** The id of the Undo of a book's move to another shelf: not the book's own, which would hide it. */
+export const movedId = (bookId: string) => `moved:${bookId}`;
 
 type Shelves = {
   /** The user's books, last changed first, without one just removed (its Undo showing); null while loading. */
@@ -53,10 +124,15 @@ type Shelves = {
   byId: (id: string) => Book | undefined;
   /** The book on the shelves from this catalogue work, if any. */
   byCatalogId: (catalogId: string | null | undefined) => Book | undefined;
-  /** Adds a book (resolves to it once the server has it), or throws with why it couldn't. */
-  add: (input: BookInput) => Promise<Book>;
-  /** Changes a book: at once on screen, then on the server. One it refuses (or can't be sent) is undone. */
+  /** Adds a book: on its shelf at once, then on the server, as the changes after it. */
+  add: (input: BookInput) => void;
+  /**
+   * Changes a book: at once on screen, then on the server. One it refuses is undone.
+   * A move to another shelf that loses the page it was on (or its finish date) has Undo.
+   */
   change: (book: Book, changes: Partial<BookInput>) => void;
+  /** Your thumb on it, or whether friends see it. */
+  setForFriends: (book: Book, fields: ForFriends) => void;
   /** Removes a book, with Undo for a few seconds before it's deleted. */
   remove: (book: Book) => void;
   /** Why the last change was refused, if it was. */
@@ -68,109 +144,76 @@ type Shelves = {
 const ShelvesContext = createContext<Shelves | null>(null);
 
 export function ShelvesProvider({ children }: { children: React.ReactNode }) {
-  const client = useQueryClient();
   const query = useQuery({
     queryKey: booksKey,
     queryFn: ({ signal }) => booksRequest<Book[]>("/api/books", { signal }),
     meta: { persist: true },
   });
-  const undo = useUndo();
-  const [changeError, setChangeError] = useState("");
-  // The latest change of each book: an older one's answer is let go.
-  const versions = useRef(new Map<string, number>());
-  // Each book with changes on their way, as the server last had it: what it goes back to if they fail.
-  const confirmed = useRef(new Map<string, Book>());
-  // The page each book was on when it was finished here, for one moved back to Reading (a stray tap).
-  const pageBeforeFinished = useRef(new Map<string, number>());
-  // Each book's changes go to the server one after another, in the order they
-  // were made: each sends the whole book, so the last one made is the one kept.
-  const queues = useRef(new Map<string, Promise<unknown>>());
-  function send<T>(id: string, method: "PATCH" | "DELETE", body?: BookInput): Promise<T> {
-    const previous = queues.current.get(id) ?? Promise.resolve();
-    // keepalive: sent, it is done even if the page is reloaded or left meanwhile.
-    const request = previous
-      .catch(() => {})
-      .then(() => booksRequest<T>(`/api/books/${id}`, { method, body, keepalive: true }));
-    queues.current.set(id, request);
-    void request
-      .finally(() => {
-        if (queues.current.get(id) === request) queues.current.delete(id);
-      })
-      .catch(() => {});
-    return request;
+  const {
+    shown,
+    latest,
+    change: make,
+    error: changeError,
+    dismissError,
+    undo,
+    hidden,
+  } = useChanges(bookChanges, query.data);
+  // How far each book was when it was finished here, for one moved back to Reading (a stray tap).
+  const beforeFinished = useRef(new Map<string, Pick<BookInput, "pagesRead" | "percentRead">>());
+  const books = useMemo(() => shown?.filter((book) => !hidden.has(book.id)).sort(byUpdated) ?? null, [shown, hidden]);
+
+  function change({ id }: Book, changes: Partial<BookInput>) {
+    // As it is now: a second tap before the next render builds on the first.
+    const book = latest.current?.find((entry) => entry.id === id);
+    if (!book) return;
+    // It would put back more than what it is about.
+    if (undo.pending?.id === movedId(id)) undo.commit();
+    const before = inputOf(book);
+    const moved = changes.shelf ? moveToShelf(book, changes.shelf, beforeFinished.current.get(id)) : {};
+    const fields = normalizeProgress({ ...before, ...moved, ...changes });
+    if (changes.finishedOn === undefined) fields.finishedOn = finishDate(before, fields.shelf, today());
+    if (fields.shelf === "finished" && before.shelf !== "finished")
+      beforeFinished.current.set(id, { pagesRead: before.pagesRead, percentRead: before.percentRead });
+    make({ kind: "update", id, fields, at: new Date().toISOString() });
+
+    const { shelf, pagesRead, percentRead, finishedOn } = before;
+    const lost = (percentRead ?? 0) !== (fields.percentRead ?? 0) || pagesRead !== fields.pagesRead || !!finishedOn;
+    if (!changes.shelf || changes.shelf === shelf || !lost) return;
+    undo.schedule({
+      id: movedId(id),
+      label: `Moved “${book.title}” to ${shelfLabels[fields.shelf]}`,
+      // Done already: only its Undo has something to do.
+      commit: () => {},
+      onUndo: () => {
+        const now = latest.current?.find((entry) => entry.id === id);
+        if (!now) return;
+        const back = { ...inputOf(now), shelf, pagesRead, percentRead, finishedOn };
+        make({ kind: "update", id, fields: back, at: new Date().toISOString() });
+      },
+    });
   }
 
-  const all = query.data;
-  const hidden = undo.pending?.id;
-  const books = useMemo(() => all?.filter((book) => book.id !== hidden).sort(byUpdated) ?? null, [all, hidden]);
-
-  const setBooks = (update: (books: Book[]) => Book[]) =>
-    client.setQueryData<Book[]>(booksKey, (current) => current && update(current));
-  const failed = (error: unknown) => {
-    setChangeError(`${(error as ApiError).message} Your change was undone.`);
-    void client.invalidateQueries({ queryKey: booksKey });
-  };
-
-  function change(book: Book, changes: Partial<BookInput>) {
-    const moved = changes.shelf ? moveToShelf(book, changes.shelf, pageBeforeFinished.current.get(book.id)) : {};
-    const next = normalizeProgress({ ...inputOf(book), ...moved, ...changes });
-    if (next.shelf === "finished" && book.shelf !== "finished") pageBeforeFinished.current.set(book.id, book.pagesRead);
-    if (!confirmed.current.has(book.id)) confirmed.current.set(book.id, book);
-    const version = (versions.current.get(book.id) ?? 0) + 1;
-    versions.current.set(book.id, version);
-    setChangeError("");
-    void client.cancelQueries({ queryKey: booksKey });
-    setBooks((list) =>
-      list.map((entry) => (entry.id === book.id ? { ...entry, ...next, updatedAt: new Date().toISOString() } : entry)),
-    );
-    send<Book>(book.id, "PATCH", next).then(
-      (saved) => {
-        confirmed.current.set(book.id, saved);
-        if (versions.current.get(book.id) !== version) return;
-        confirmed.current.delete(book.id);
-        setBooks((list) => list.map((entry) => (entry.id === saved.id ? saved : entry)));
-      },
-      (error) => {
-        if (versions.current.get(book.id) !== version) return;
-        // Put back here too: loading the books again can't, without a connection.
-        const before = confirmed.current.get(book.id);
-        confirmed.current.delete(book.id);
-        if (before) setBooks((list) => list.map((entry) => (entry.id === before.id ? before : entry)));
-        failed(error);
-      },
-    );
-  }
-
-  async function add(input: BookInput): Promise<Book> {
-    setChangeError("");
-    // Just removed, its Undo still showing: it is still on the server, so it is put back.
-    const removed = all?.find((book) => book.id === hidden);
-    if (removed && input.catalogId && removed.catalogId === input.catalogId) {
-      undo.undo();
-      if (removed.shelf !== input.shelf) change(removed, { shelf: input.shelf });
-      return removed;
+  function add(input: BookInput) {
+    const there = input.catalogId && latest.current?.find((book) => book.catalogId === input.catalogId);
+    if (there) {
+      // Just removed, its Undo still showing: it is still on the server, so it is put back.
+      if (hidden.has(there.id)) undo.undo();
+      if (there.shelf !== input.shelf) change(there, { shelf: input.shelf });
+      return;
     }
-    try {
-      const saved = await booksRequest<Book>("/api/books", { method: "POST", body: input });
-      setBooks((list) => [saved, ...list.filter((book) => book.id !== saved.id)]);
-      return saved;
-    } catch (error) {
-      // Already there: added on another device since these were loaded.
-      if ((error as ApiError).status === 409) void client.invalidateQueries({ queryKey: booksKey });
-      throw error;
-    }
+    const now = new Date().toISOString();
+    make({
+      kind: "create",
+      book: { ...normalizeProgress(inputOf(input)), id: newId(), createdAt: now, updatedAt: now },
+    });
   }
 
   function remove(book: Book) {
-    setChangeError("");
+    dismissError();
     undo.schedule({
       id: book.id,
       label: `Removed “${book.title}”`,
-      commit: () =>
-        void send(book.id, "DELETE").then(
-          () => setBooks((list) => list.filter((entry) => entry.id !== book.id)),
-          failed,
-        ),
+      commit: () => make({ kind: "delete", id: book.id }),
     });
   }
 
@@ -182,9 +225,10 @@ export function ShelvesProvider({ children }: { children: React.ReactNode }) {
     byCatalogId: (catalogId) => (catalogId ? books?.find((book) => book.catalogId === catalogId) : undefined),
     add,
     change,
+    setForFriends: ({ id }, fields) => make({ kind: "friends", id, fields }),
     remove,
     changeError,
-    dismissError: () => setChangeError(""),
+    dismissError,
     undo,
   };
   return <ShelvesContext value={value}>{children}</ShelvesContext>;
@@ -209,7 +253,7 @@ export function ChangeError({ className = "" }: { className?: string }) {
 
 /** A catalogue book as a new book on `shelf`: none of it read yet (all of it, finished). */
 export const catalogInput = (book: CatalogBook, shelf: Shelf): BookInput =>
-  normalizeProgress({ ...book, pagesRead: 0, shelf });
+  normalizeProgress({ ...book, pagesRead: 0, percentRead: null, shelf, finishedOn: null });
 
 const hour = 60 * 60 * 1000;
 

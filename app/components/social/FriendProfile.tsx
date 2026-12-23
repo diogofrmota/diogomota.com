@@ -4,8 +4,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { AppFrame, type AppTab } from "@/components/common/AppShell";
 import type { Theme } from "@/lib/themes";
+import { AppViewContext, useAppViewHistory, type AppViewState } from "@/hooks/useAppView";
+import type { SocialProfile } from "@/lib/social-types";
 import { Profile } from "./Profile";
-import type { SocialApp } from "./social-data";
+import { ProfilePanels } from "./ProfilePanels";
+import { useSocialData, type SocialApp } from "./social-data";
 import { useRequestCount } from "./useFriends";
 
 type FriendProfileProps = {
@@ -18,13 +21,17 @@ type FriendProfileProps = {
   tabs: Omit<AppTab, "view">[];
   user: { id: string; username: string; name: string | null; avatarUrl: string | null };
   theme: Theme;
+  /** The panels open over it as the page loads (?p=). */
+  initial: AppViewState;
+  version: string;
   profileId: string;
 };
 
 /**
  * A friend's profile (/shows/profile/id, /books/profile/id): the app's frame
- * and tabs around it, each tab a link back into the app, with none of the
- * app's own data loaded. ‹ Back in the top bar goes back to where it was
+ * and tabs around it, each tab a link back into the app. A title or a book opens
+ * over it, with its app's data loaded only then (ProfilePanels), and closing it
+ * is back here. ‹ Back in the top bar goes back to where it was
  * opened from (the Friends list, a title, the activity), or to your own
  * profile when the page was loaded here (the web app on a phone has no
  * browser Back). Profiles live only in memory, never kept offline.
@@ -40,7 +47,13 @@ export function FriendProfile(props: FriendProfileProps) {
   );
 }
 
-function ProfileFrame({ app, name, title, tabs, user, theme, profileId }: FriendProfileProps) {
+const bothApps = ["shows", "books"] as const;
+const profileViews = ["profile"];
+
+function ProfileFrame({ app, name, title, tabs, user, theme, initial, version, profileId }: FriendProfileProps) {
+  const appView = useAppViewHistory(`/${app}/profile/${profileId}`, profileViews, initial);
+  // The same answer as Profile shows: for the panel of a book of theirs.
+  const { data: profile } = useSocialData<SocialProfile>(`/profiles/${profileId}`);
   const router = useRouter();
   const requests = useRequestCount(0);
   const own = profileId === user.id;
@@ -59,7 +72,16 @@ function ProfileFrame({ app, name, title, tabs, user, theme, profileId }: Friend
         onSelect: (id) => router.push(id === tabs[0].id ? `/${app}` : `/${app}/${id}`),
       }}
     >
-      <Profile app={app} personId={profileId} own={own} username={user.username} />
+      <AppViewContext value={appView}>
+        <Profile app={app} personId={profileId} own={own} username={user.username} />
+        <ProfilePanels
+          of={bothApps}
+          userId={user.id}
+          version={version}
+          theme={theme}
+          friendBooks={profile?.books.items}
+        />
+      </AppViewContext>
     </AppFrame>
   );
 }

@@ -5,40 +5,16 @@ import { AppShell } from "@/components/common/AppShell";
 import { CompassIcon, LibraryIcon, UserIcon } from "@/components/common/icons";
 import { QueryProvider } from "@/components/common/QueryProvider";
 import { SectionTabs } from "@/components/common/SectionTabs";
-import { UndoToast } from "@/components/common/Undo";
 import { FriendProfile } from "@/components/social/FriendProfile";
 import { Profile } from "@/components/social/Profile";
+import { ProfilePanels } from "@/components/social/ProfilePanels";
 import { useRequestCount } from "@/components/social/useFriends";
-import { useAppView } from "@/hooks/useAppView";
 import type { AppViewState } from "@/lib/app-views";
 import type { Theme } from "@/lib/themes";
-import { BookActions } from "./BookActions";
-import { BookDialog } from "./BookDialog";
-import { BookForm } from "./BookForm";
-import { ShelvesProvider, useShelves } from "./books-data";
+import { setupBooks, ShelvesProvider } from "./books-data";
 import { Discover } from "./Discover";
 import { Library } from "./Library";
-
-const catalogIdPattern = /^OL\d+W$/;
-
-// The panels, as Shows': the top one shows. Their ids:
-// "book:<id>", "work:OL…W", "actions:<id>" and "new".
-function Panels() {
-  const { panels, closePanel } = useAppView();
-  const { undo } = useShelves();
-  const top = panels.at(-1) ?? "";
-  // "book:<id>" is the kind "book" and the id; "new" has no id.
-  const [kind, id = ""] = top.split(/:(.*)/);
-  return (
-    <>
-      {kind === "book" && <BookDialog key={top} bookId={id} onClose={closePanel} />}
-      {kind === "work" && catalogIdPattern.test(id) && <BookDialog key={top} catalogId={id} onClose={closePanel} />}
-      {kind === "actions" && <BookActions key={top} id={id} />}
-      {kind === "new" && <BookForm key={top} />}
-      <UndoToast undo={undo} />
-    </>
-  );
-}
+import { BooksPanels } from "./Panels";
 
 // Trackers' Books (docs/decisions/0025), under its Movies | TV Shows | Books tabs:
 // Library (Currently Reading, Want to Read, Finished), Discover and Profile,
@@ -74,13 +50,15 @@ export function BooksApp({
         ]}
         user={user}
         theme={theme}
+        initial={initial}
+        version={version}
         profileId={profileId}
       />
     );
   return (
-    <QueryProvider app="books" userId={user.id} version={version} theme={theme}>
+    <QueryProvider app="books" userId={user.id} version={version} setup={setupBooks} theme={theme}>
       <ShelvesProvider>
-        <MyBooks user={user} theme={theme} initial={initial} friendRequests={friendRequests} />
+        <MyBooks user={user} theme={theme} initial={initial} friendRequests={friendRequests} version={version} />
       </ShelvesProvider>
     </QueryProvider>
   );
@@ -92,11 +70,13 @@ function MyBooks({
   theme,
   initial,
   friendRequests,
+  version,
 }: {
-  user: { username: string; name: string | null; avatarUrl: string | null };
+  user: { id: string; username: string; name: string | null; avatarUrl: string | null };
   theme: Theme;
   initial: AppViewState;
   friendRequests: number;
+  version: string;
 }) {
   const requests = useRequestCount(friendRequests);
   const tabs = useMemo(
@@ -126,7 +106,8 @@ function MyBooks({
       theme={theme}
       tabs={tabs}
     >
-      <Panels />
+      <BooksPanels />
+      <ProfilePanels of={["shows"]} userId={user.id} version={version} theme={theme} />
     </AppShell>
   );
 }

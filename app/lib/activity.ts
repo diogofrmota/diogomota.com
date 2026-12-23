@@ -6,13 +6,15 @@ import { avatarUrlSql } from "./users";
 
 /** How long activity is kept. */
 const keepFor = "60 days";
-/** A change to the same thing within this long replaces the earlier one, so editing an event five times shows once. */
+/** A change to the same thing within this long joins the earlier one, so editing an event five times shows once. */
 const mergeWithin = "30 minutes";
+/** How long a declined friend request can't be sent again (lib/friends.ts). */
+export const declinedFor = "30 days";
 
 type Record_<Kind extends ActivityKind> = {
   userId: string;
   kind: Kind;
-  spaceId?: string;
+  groupId?: string;
   showId?: string;
   bookId?: string;
   /** What it is about (an event's id, say): with `mergeWithin`, one line per thing. */
@@ -20,75 +22,117 @@ type Record_<Kind extends ActivityKind> = {
 } & (ActivityData[Kind] extends Record<string, never> ? { data?: ActivityData[Kind] } : { data: ActivityData[Kind] });
 
 /**
- * Records what a user did, in their space's feed (spaceId) or their friends'
+ * Records what a user did, in their group's feed (groupId) or their friends'
  * (showId). Inside the transaction of the change when `db` is given, so it is
  * only there if the change is.
  */
 export async function recordActivity<Kind extends ActivityKind>(
   db: PoolClient | null,
-  { userId, kind, spaceId, showId, bookId, key, data }: Record_<Kind>,
+  { userId, kind, groupId, showId, bookId, key, data }: Record_<Kind>,
 ): Promise<void> {
   const client = db ?? getPool();
-  const stored = { ...(data ?? {}), ...(key ? { key } : {}) };
+  let told: string = kind;
+  let stored: Record<string, unknown> = { ...(data ?? {}), ...(key ? { key } : {}) };
   if (key) {
-    await client.query(
-      `DELETE FROM activity WHERE user_id = $1 AND data->>'key' = $2
-         AND created_at > now() - interval '${mergeWithin}'`,
+    const { rows } = await client.query<{ kind: string; data: Record<string, unknown>; known: boolean }>(
+      `DELETE FROM activity a WHERE user_id = $1 AND data->>'key' = $2 AND created_at > now() - interval '${mergeWithin}'
+       RETURNING kind, data, EXISTS (SELECT 1 FROM space_members m WHERE m.space_id = a.space_id AND m.user_id <> $1
+         AND greatest(m.activity_seen_at, m.notified_at) >= date_trunc('milliseconds', a.created_at)) AS known`,
       [userId, key],
     );
+    const earlier = rows[0];
+    // Added and then deleted before anyone else saw it: nothing to tell.
+    if (earlier?.kind.endsWith("-added") && kind.endsWith("-deleted") && !earlier.known) return;
+    // Added and then changed: still new to the others, as it is now.
+    if (earlier?.kind.endsWith("-added") && kind.endsWith("-changed") && !earlier.known) {
+      told = earlier.kind;
+      stored = { ...earlier.data, ...stored };
+      delete stored.was;
+      delete stored.due;
+    }
+    // Moved twice: from where it was at first.
+    else if (earlier?.kind === kind) {
+      if (earlier.data.was) stored.was = earlier.data.was;
+      if (earlier.data.due !== undefined && stored.due === undefined) stored.due = earlier.data.due;
+    }
   }
   await client.query(
     "INSERT INTO activity (user_id, space_id, show_id, kind, data, book_id) VALUES ($1, $2, $3, $4, $5, $6)",
-    [userId, spaceId ?? null, showId ?? null, kind, stored, bookId ?? null],
+    [userId, groupId ?? null, showId ?? null, told, stored, bookId ?? null],
   );
 }
 
-/** Deletes what is older than keepFor: every hour, with the logins that ended (lib/expired-logins.ts). */
+/** Takes back what friends' feeds say of a title or a book: it was hidden from them. */
+export async function forgetActivity(
+  userId: string,
+  { showId = null, bookId = null }: { showId?: string | null; bookId?: string | null },
+  db: PoolClient | null = null,
+): Promise<void> {
+  await (db ?? getPool()).query("DELETE FROM activity WHERE user_id = $1 AND (show_id = $2 OR book_id = $3)", [
+    userId,
+    showId,
+    bookId,
+  ]);
+}
+
+/** Deletes what is older than keepFor, and the declined requests that can be sent again: every hour, with the logins that ended (lib/expired-logins.ts). */
 export async function deleteOldActivity(): Promise<void> {
   await getPool().query(`DELETE FROM activity WHERE created_at < now() - interval '${keepFor}'`);
+  await getPool().query(`DELETE FROM declined_requests WHERE declined_at < now() - interval '${declinedFor}'`);
 }
 
-/** Forgets the activity about one thing, e.g. a task added and then deleted within a moment. */
-export async function forgetActivity(db: PoolClient, userId: string, key: string): Promise<void> {
-  await db.query(
-    `DELETE FROM activity WHERE user_id = $1 AND data->>'key' = $2 AND created_at > now() - interval '${mergeWithin}'`,
-    [userId, key],
-  );
-}
-
-const itemColumns = `a.id, a.kind, a.data - 'key' AS data, a.created_at AS "createdAt",
+/** An activity row's columns as an ActivityItem's, from `activity a`, `users u` and `shows s` (toItems). */
+export const itemColumns = `a.id, a.kind, a.data - 'key' AS data, a.created_at AS "createdAt",
   json_build_object('id', u.id, 'username', u.username, 'name', u.name, 'avatarUrl', ${avatarUrlSql("u")}) AS person,
   CASE WHEN s.id IS NULL THEN NULL ELSE json_build_object('type', s.type, 'tmdbId', s.tmdb_id, 'title', s.title,
     'year', s.year, 'posterPath', s.poster_url, 'rating', s.vote_average::float8) END AS title`;
 
-type Row = Omit<ActivityItem, "createdAt"> & { createdAt: Date };
-const toItems = (rows: Row[]) =>
+export type ActivityRow = Omit<ActivityItem, "createdAt"> & { createdAt: Date };
+export const toItems = (rows: ActivityRow[]) =>
   rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }) as ActivityItem);
 
-/** A space's latest activity, newest first. */
-export async function spaceActivity(db: PoolClient, spaceId: string, limit = 30): Promise<ActivityItem[]> {
-  const { rows } = await db.query<Row>(
+/** A group's latest activity, newest first. */
+export async function groupActivity(db: PoolClient, groupId: string, limit = 30): Promise<ActivityItem[]> {
+  const { rows } = await db.query<ActivityRow>(
     `SELECT ${itemColumns} FROM activity a JOIN users u ON u.id = a.user_id LEFT JOIN shows s ON s.id = a.show_id
      WHERE a.space_id = $1 AND a.created_at > now() - interval '${keepFor}'
      ORDER BY a.created_at DESC, a.id LIMIT $2`,
-    [spaceId, limit],
+    [groupId, limit],
   );
   return toItems(rows);
 }
 
-/** Accepted friends' Shows and Books activity only, newest first; never Planner activity. */
-export async function socialActivity(userId: string, limit = 30): Promise<ActivityItem[]> {
-  const { rows } = await getPool().query<Row>(
+/**
+ * What the user's accepted friends watch and read, and what they recommended to
+ * the user (nobody else sees that), newest first; never Planner's. Enough of it
+ * that someone adding a whole shelf, which is one line (groupActivity), doesn't
+ * leave the others out.
+ */
+export async function socialActivity(userId: string, limit = 200): Promise<ActivityItem[]> {
+  const { rows } = await getPool().query<ActivityRow>(
     `WITH friends AS (
        SELECT friend_id AS id FROM friendships WHERE user_id = $1 AND status = 'accepted'
        UNION ALL SELECT user_id FROM friendships WHERE friend_id = $1 AND status = 'accepted'
+     ), a AS (
+       (SELECT a.id, a.kind, a.data || jsonb_strip_nulls(jsonb_build_object('catalogId', b.catalog_id)) AS data,
+          a.created_at, a.user_id, a.show_id FROM activity a
+          LEFT JOIN user_shows us ON us.user_id = a.user_id AND us.show_id = a.show_id
+          LEFT JOIN books b ON b.id = a.book_id AND b.user_id = a.user_id
+        WHERE a.user_id IN (SELECT id FROM friends) AND a.space_id IS NULL
+          AND ((a.show_id IS NOT NULL AND us.hidden IS NOT TRUE
+              AND a.kind IN ('watching', 'planned', 'completed', 'favourite'))
+            OR (NOT b.hidden AND a.kind IN ('book-planned', 'book-reading', 'book-finished')))
+          AND a.created_at > now() - interval '${keepFor}'
+        ORDER BY a.created_at DESC, a.id LIMIT $2)
+       UNION ALL
+       (SELECT r.id, CASE WHEN r.show_id IS NULL THEN 'book-recommended' ELSE 'recommended' END,
+          jsonb_strip_nulls(jsonb_build_object('note', r.note, 'title', r.book_title, 'catalogId', r.catalog_id)),
+          r.created_at, r.from_user, r.show_id FROM recommendations r
+        WHERE r.to_user = $1 AND r.from_user IN (SELECT id FROM friends)
+          AND r.created_at > now() - interval '${keepFor}'
+        ORDER BY r.created_at DESC, r.id LIMIT $2)
      )
-     SELECT ${itemColumns} FROM activity a JOIN users u ON u.id = a.user_id
-       LEFT JOIN shows s ON s.id = a.show_id LEFT JOIN books b ON b.id = a.book_id AND b.user_id = a.user_id
-     WHERE a.user_id IN (SELECT id FROM friends) AND a.space_id IS NULL
-       AND ((s.id IS NOT NULL AND a.kind IN ('watching', 'planned', 'completed', 'favourite', 'recommended'))
-         OR (b.id IS NOT NULL AND a.kind IN ('book-planned', 'book-reading', 'book-finished')))
-       AND a.created_at > now() - interval '${keepFor}'
+     SELECT ${itemColumns} FROM a JOIN users u ON u.id = a.user_id LEFT JOIN shows s ON s.id = a.show_id
      ORDER BY a.created_at DESC, a.id LIMIT $2`,
     [userId, limit],
   );

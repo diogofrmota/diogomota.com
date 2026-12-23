@@ -1,0 +1,57 @@
+/* Where a title can be watched: a line of services, each its logo and name, per way to. */
+.places {
+  display: grid;
+  gap: 0.75rem;
+}
+.places h3 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+.places p {
+  margin: 0;
+}
+.way h4 {
+  margin: 0 0 0.35rem;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+.way ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.way li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  padding: 0.25rem 0.75rem 0.25rem 0.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+}
+/* Without a logo: its name in the middle. */
+.way li:not(:has(img)) {
+  padding-left: 0.75rem;
+}
+.logo {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-sm);
+}
+.source {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+/* 44px to tap, without the line growing. */
+.source a {
+  display: inline-block;
+  margin-block: -0.75rem;
+  padding-block: 0.75rem;
+  color: inherit;
+}

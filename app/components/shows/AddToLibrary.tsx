@@ -1,7 +1,7 @@
 "use client";
 import ui from "@/components/common/ui.module.css";
 import { useEffect, useId, useRef, useState } from "react";
-import { BookmarkIcon, CheckIcon, DoneIcon, PlayIcon, PlusIcon } from "@/components/common/icons";
+import { BookmarkIcon, CheckIcon, DoneIcon, PlayIcon, PlusIcon, StoppedIcon } from "@/components/common/icons";
 import { flyTo, IconSwap, successPulse } from "@/components/common/motion";
 import {
   addStatuses,
@@ -18,13 +18,15 @@ import {
 } from "@/lib/show-types";
 import { EpisodePicker } from "./EpisodePicker";
 import { useLibrary } from "./library";
-import styles from "./Shows.module.css";
+import cardStyles from "@/components/trackers/Cards.module.css";
+import chooserStyles from "@/components/trackers/Chooser.module.css";
 
-/** Each status's icon: Watching a play button, Planned a bookmark, Completed a tick. */
+/** Each status's icon: Watching a play button, Planned a bookmark, Completed a tick, Stopped a stop button. */
 export const statusIcons: Record<LibraryStatus, () => React.ReactNode> = {
   watching: PlayIcon,
   planned: BookmarkIcon,
   completed: DoneIcon,
+  stopped: StoppedIcon,
 };
 
 /** What each status means, in the guide's words. */
@@ -32,6 +34,7 @@ export const statusHints: Record<LibraryStatus, string> = {
   watching: "In the middle of it",
   planned: "Want to watch it",
   completed: "Seen it all",
+  stopped: "Not going on with it",
 };
 
 export type TitleStatus = {
@@ -76,37 +79,37 @@ export function useTitleStatus(title: TitleSummary, { toggle = false } = {}): Ti
 }
 
 /**
- * A title's status on its poster, at the top left: Watching and Completed on
+ * A title's status on its poster, at the top left: all but Planned on
  * every poster of a title in the library (Discover, search, the Watchlist, the
  * guide); Planned only where statuses are mixed (LibraryGrid). Decorative: the
  * card's label says the status.
  */
 export function StatusBadge({ status }: { status: LibraryStatus }) {
   return (
-    <span className={`${styles.badge} ${styles[status]}`} aria-hidden="true">
+    <span className={`${cardStyles.badge} ${cardStyles[status]}`} aria-hidden="true">
       {statusNames[status]}
     </span>
   );
 }
 
 /**
- * A line along the bottom edge of the poster of a title Watching or Completed,
+ * A line along the bottom edge of the poster of a title Watching, Completed or Stopped,
  * from its left: as long as the share of a TV show's episodes watched (none at
  * first, half way at half of them), in Watching's color; all the way across
- * once Completed, in Completed's. Put it in the poster's frame. Decorative:
+ * once Completed, in Completed's; as far as it got once Stopped, in grey. Put it in the poster's frame. Decorative:
  * the card's label says the status and the progress.
  */
 export function ProgressLine({
   item,
 }: {
-  item: Pick<TitleSummary, "type"> & Pick<TitleLengths, "episodesPerSeason"> & { library: SharedEntry };
+  item: Pick<TitleSummary, "type"> & Pick<TitleLengths, "episodesPerSeason" | "upcoming"> & { library: SharedEntry };
 }) {
   const { status } = item.library;
   if (status === "planned") return null;
   return (
-    <span className={styles.posterProgress} aria-hidden="true">
+    <span className={cardStyles.posterProgress} aria-hidden="true">
       <span
-        className={`${styles.posterProgressLine} ${styles[status]}`}
+        className={`${cardStyles.posterProgressLine} ${cardStyles[status]}`}
         data-testid="progress-line"
         style={{ "--share": shareWatched(item) } as React.CSSProperties}
       />
@@ -117,14 +120,14 @@ export function ProgressLine({
 /**
  * The mark at a poster's bottom right: + to add, a tick once in the library, a
  * ring while adding, each crossfading into the next (IconSwap); added, the
- * accent fills it from the middle (Shows.module.css). Decorative.
+ * accent fills it from the middle (Chooser.module.css). Decorative.
  */
 export function AddMark({ added, busy }: { added: boolean; busy: boolean }) {
   const state = busy ? "busy" : added ? "added" : "add";
   return (
-    <span className={styles.addMark} data-added={added} aria-hidden="true">
+    <span className={chooserStyles.addMark} data-added={added} aria-hidden="true">
       <IconSwap swapKey={state}>
-        {busy ? <span className={styles.addRing} /> : added ? <CheckIcon /> : <PlusIcon />}
+        {busy ? <span className={chooserStyles.addRing} /> : added ? <CheckIcon /> : <PlusIcon />}
       </IconSwap>
     </span>
   );
@@ -137,7 +140,7 @@ export function AddMark({ added, busy }: { added: boolean; busy: boolean }) {
  */
 function celebrateAdding(card: Element | null) {
   if (!card) return;
-  successPulse(card.querySelector(`.${styles.addMark}`));
+  successPulse(card.querySelector(`.${chooserStyles.addMark}`));
   const poster = card.querySelector("img");
   const library = document.querySelector('nav [data-tab="library"]');
   if (poster && library && !card.closest("dialog")) flyTo(poster, library);
@@ -161,11 +164,11 @@ function ProgressStep({ item, headingId, onDone }: { item: LibraryItem; headingI
   }
   return (
     <>
-      <p id={headingId} className={styles.chooserLabel}>
+      <p id={headingId} className={chooserStyles.chooserLabel}>
         Last watched
       </p>
       <EpisodePicker labelled={false} seasons={seasons} progress={progress} onChange={setProgress} firstRef={first} />
-      <button type="button" className={styles.chooserSave} onClick={save}>
+      <button type="button" className={chooserStyles.chooserSave} onClick={save}>
         Save
       </button>
     </>
@@ -240,14 +243,14 @@ export function StatusChooser({
   return (
     <div
       ref={group}
-      className={styles.chooser}
+      className={chooserStyles.chooser}
       role="group"
       aria-labelledby={headingId}
       aria-busy={askProgress && status.busy}
     >
       {!askProgress ? (
         <>
-          <p id={headingId} className={styles.chooserHeading}>
+          <p id={headingId} className={chooserStyles.chooserHeading}>
             {current ? title.title : `Add ${title.title} as`}
           </p>
           {addStatuses.map((value, i) => {
@@ -256,7 +259,7 @@ export function StatusChooser({
               <button
                 key={value}
                 type="button"
-                className={styles.chooserOption}
+                className={chooserStyles.chooserOption}
                 data-status={value}
                 aria-pressed={current === value}
                 style={{ "--i": i } as React.CSSProperties}
@@ -279,10 +282,10 @@ export function StatusChooser({
         <ProgressStep item={progressItem} headingId={headingId} onDone={close} />
       ) : (
         <>
-          <p id={headingId} role="status" className={styles.chooserHeading}>
+          <p id={headingId} role="status" className={chooserStyles.chooserHeading}>
             Adding {title.title}…
           </p>
-          <span className={styles.addRing} />
+          <span className={chooserStyles.addRing} />
         </>
       )}
       {/* For keyboards and screen readers only: the pills close with Escape or a tap elsewhere too. */}

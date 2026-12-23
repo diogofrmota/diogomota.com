@@ -1,25 +1,36 @@
 import { describe, expect, test } from "vitest";
-import { applyTaskChange, untickChanges } from "@/components/shared/shared-data";
+import { applyTaskChange, untickChanges } from "@/components/planner/planner-data";
+import { tickOf } from "@/components/shows/library";
+import { lastTracker } from "@/lib/last-tracker";
 import {
+  airsWhen,
+  changeEntry,
   hasEpisode,
   libraryStats,
   mergeRecommendations,
+  minutesOf,
   newEpisodes,
   nextEpisode,
   shareWatched,
   statusChange,
   tmdbImageUrl,
+  upNext,
   type LibraryItem,
   type TitleSummary,
 } from "@/lib/show-types";
 import {
   applyTaskFields,
+  dueSections,
   dueTasks,
   moveBefore,
+  newestDone,
   nextDue,
   noFilters,
   repeatDayOf,
+  repeatText,
+  ruleOf,
   taskFilter,
+  type RepeatRule,
   type Task,
   type TaskFilters,
   type TaskList,
@@ -57,6 +68,9 @@ test("Undo puts tasks ticked off back in their places, a repeating one with its 
     assigneeIds: [],
     isComplete: false,
     repeat: null,
+    repeatRule: null,
+    movedFrom: null,
+    completedAt: null,
     ...fields,
   });
   const rent = task("rent", { dueDate: "2027-01-01", repeat: "monthly", repeatDay: 1 });
@@ -127,6 +141,46 @@ const newTask = (id: string, fields: Partial<Task> = {}): Task => ({
   ...fields,
 });
 
+test("all lists' due tasks, by when, the soonest first; done tasks, the last done first", () => {
+  const today = "2026-12-14";
+  const tasks = [
+    newTask("later", { dueDate: "2026-12-30" }),
+    newTask("late", { dueDate: "2026-12-10" }),
+    newTask("no date"),
+    newTask("today", { dueDate: today, assigneeIds: ["ana"] }),
+    newTask("soon", { dueDate: "2026-12-15" }),
+    newTask("done before", { dueDate: today, isComplete: true }),
+    newTask("done first", { isComplete: true, completedAt: "2026-12-12T10:00:00.000Z" }),
+    newTask("done last", { isComplete: true, completedAt: "2026-12-13T10:00:00.000Z" }),
+  ];
+  expect(dueSections(tasks, today).map(({ name, tasks }) => [name, tasks.map((task) => task.id)])).toEqual([
+    ["Overdue", ["late"]],
+    ["Today", ["today"]],
+    ["Upcoming", ["soon", "later"]],
+  ]);
+  expect(newestDone(tasks).map((task) => task.id)).toEqual(["done last", "done first", "done before"]);
+});
+
+test("new tasks go on top, one queued by an older release at the end, and a list's Undo puts it where it was", () => {
+  const lists: TaskList[] = [
+    { id: "list", name: "List", tasks: [newTask("a")] },
+    { id: "next", name: "Next", tasks: [] },
+  ];
+  const added = (
+    [
+      { kind: "addTask", task: newTask("b"), top: true },
+      { kind: "addTask", task: newTask("c"), top: true },
+      { kind: "addTask", task: newTask("old") },
+    ] as const
+  ).reduce<TaskList[]>(applyTaskChange, lists);
+  expect(added[0].tasks.map((task) => task.id)).toEqual(["c", "b", "a", "old"]);
+  const deleted = applyTaskChange(added, { kind: "deleteList", id: "list" });
+  const undo = { kind: "restoreList", id: "list", list: added[0], beforeId: "next" } as const;
+  expect(applyTaskChange(deleted, undo)).toEqual(added);
+  expect(applyTaskChange(added, undo)).toEqual(added);
+  expect(applyTaskChange(deleted, { ...undo, beforeId: "gone" }).map((list) => list.id)).toEqual(["next", "list"]);
+});
+
 test("a task moved to another list goes before the one it was dropped on, else at the end", () => {
   const lists: TaskList[] = [
     { id: "home", name: "Home", tasks: [newTask("a", { listId: "home" }), newTask("b", { listId: "home" })] },
@@ -172,19 +226,80 @@ test("the board's filters: words in titles and notes, who it's for, and when it'
 
 describe("repeating tasks", () => {
   test("the next due date is a period after the last, skipping the ones already past", () => {
-    expect(nextDue("weekly", "2026-11-09", "2026-11-09")).toBe("2026-11-16");
+    expect(nextDue({ repeat: "weekly", dueDate: "2026-11-09" }, "2026-11-09")).toBe("2026-11-16");
     // Done a day late: still due on Mondays.
-    expect(nextDue("weekly", "2026-11-09", "2026-11-10")).toBe("2026-11-16");
+    expect(nextDue({ repeat: "weekly", dueDate: "2026-11-09" }, "2026-11-10")).toBe("2026-11-16");
     // Weeks late: the next Monday to come.
-    expect(nextDue("weekly", "2026-10-05", "2026-11-10")).toBe("2026-11-16");
-    expect(nextDue("daily", null, "2026-11-10")).toBe("2026-11-11");
-    expect(nextDue("yearly", "2026-02-14", "2026-02-14")).toBe("2027-02-14");
+    expect(nextDue({ repeat: "weekly", dueDate: "2026-10-05" }, "2026-11-10")).toBe("2026-11-16");
+    expect(nextDue({ repeat: "daily", dueDate: null }, "2026-11-10")).toBe("2026-11-11");
+    expect(nextDue({ repeat: "yearly", dueDate: "2026-02-14" }, "2026-02-14")).toBe("2027-02-14");
+  });
+
+  test("every so many, on weekdays and on chosen days", () => {
+    const weekly = (rule: RepeatRule, dueDate: string, today: string, movedFrom?: string) =>
+      nextDue({ repeat: "weekly", repeatRule: rule, dueDate, movedFrom }, today);
+    // 9 November 2026 is a Monday.
+    const fortnight = { every: 2, weekdays: [] };
+    expect(weekly(fortnight, "2026-11-09", "2026-11-09")).toBe("2026-11-23");
+    // Late, it stays in its weeks.
+    expect(weekly(fortnight, "2026-11-09", "2026-11-24")).toBe("2026-12-07");
+    const work = { every: 1, weekdays: [1, 2, 3, 4, 5] };
+    expect(weekly(work, "2026-11-12", "2026-11-12")).toBe("2026-11-13");
+    expect(weekly(work, "2026-11-13", "2026-11-13")).toBe("2026-11-16");
+    const both = { every: 2, weekdays: [1, 4, 0] };
+    expect(weekly(both, "2026-11-09", "2026-11-09")).toBe("2026-11-12");
+    expect(weekly(both, "2026-11-12", "2026-11-12")).toBe("2026-11-15");
+    expect(weekly(both, "2026-11-15", "2026-11-15")).toBe("2026-11-23");
+    expect(
+      nextDue({ repeat: "daily", repeatRule: { every: 3, weekdays: [] }, dueDate: "2026-11-09" }, "2026-11-13"),
+    ).toBe("2026-11-15");
+    expect(
+      nextDue(
+        { repeat: "monthly", repeatRule: { every: 3, weekdays: [] }, dueDate: "2026-11-30", repeatDay: 31 },
+        "2026-11-30",
+      ),
+    ).toBe("2027-02-28");
+  });
+
+  test("moved on its own, an occurrence leaves the next ones on their day, and is never due twice", () => {
+    const bins = newTask("bins", { dueDate: "2026-11-09", repeat: "weekly" });
+    const moved = applyTaskFields(bins, { dueDate: "2026-11-10", movedFrom: "2026-11-09" }, "2026-11-09");
+    expect(applyTaskFields(moved, { isComplete: true }, "2026-11-10")).toMatchObject({
+      dueDate: "2026-11-16",
+      movedFrom: null,
+    });
+    // Every day, moved to tomorrow and done today: tomorrow's is done, the next is the day after.
+    const pill = newTask("pill", { dueDate: "2026-11-10", movedFrom: "2026-11-09", repeat: "daily" });
+    expect(applyTaskFields(pill, { isComplete: true }, "2026-11-09").dueDate).toBe("2026-11-11");
+    // The rent's day of the month stays too.
+    const rent = newTask("rent", { dueDate: "2027-01-31", repeat: "monthly", repeatDay: 31 });
+    const late = applyTaskFields(rent, { dueDate: "2027-02-01", movedFrom: "2027-01-31" }, "2027-01-31");
+    expect(late.repeatDay).toBe(31);
+    expect(applyTaskFields(late, { isComplete: true }, "2027-02-01").dueDate).toBe("2027-02-28");
+    // A new date in its form is the series', and moving it back is no move.
+    expect(applyTaskFields(moved, { dueDate: "2026-11-11" }, "2026-11-09").movedFrom).toBeNull();
+    expect(
+      applyTaskFields(moved, { dueDate: "2026-11-09", movedFrom: "2026-11-09" }, "2026-11-09").movedFrom,
+    ).toBeNull();
+  });
+
+  test("a repeat in words, and one that says no more than every week is just that", () => {
+    expect(repeatText("weekly")).toBe("Every week");
+    expect(repeatText("weekly", { every: 2, weekdays: [] })).toBe("Every 2 weeks");
+    expect(repeatText("weekly", { every: 1, weekdays: [1, 2, 3, 4, 5] })).toBe("On weekdays");
+    expect(repeatText("weekly", { every: 1, weekdays: [1, 4] })).toBe("Every Mon and Thu");
+    expect(repeatText("weekly", { every: 2, weekdays: [1, 3, 5] })).toBe("Every 2 weeks on Mon, Wed and Fri");
+    expect(repeatText("weekly", { every: 1, weekdays: [4] })).toBe("Every Thursday");
+    expect(repeatText("monthly", { every: 3, weekdays: [] })).toBe("Every 3 months");
+    expect(ruleOf("weekly", { every: 1, weekdays: [1] }, "2026-11-09")).toBeNull();
+    expect(ruleOf("weekly", { every: 1, weekdays: [0, 4] }, null)).toEqual({ every: 1, weekdays: [4, 0] });
+    expect(ruleOf("monthly", { every: 2, weekdays: [1] }, null)).toEqual({ every: 2, weekdays: [] });
   });
 
   test("a month on from the 31st is the end of a shorter month", () => {
-    expect(nextDue("monthly", "2026-01-31", "2026-01-31")).toBe("2026-02-28");
-    expect(nextDue("monthly", "2028-01-31", "2028-01-31")).toBe("2028-02-29");
-    expect(nextDue("yearly", "2028-02-29", "2028-02-29")).toBe("2029-02-28");
+    expect(nextDue({ repeat: "monthly", dueDate: "2026-01-31" }, "2026-01-31")).toBe("2026-02-28");
+    expect(nextDue({ repeat: "monthly", dueDate: "2028-01-31" }, "2028-01-31")).toBe("2028-02-29");
+    expect(nextDue({ repeat: "yearly", dueDate: "2028-02-29" }, "2028-02-29")).toBe("2029-02-28");
   });
 
   test("every month on the 31st comes back to the 31st after a shorter month, and Undo keeps it", () => {
@@ -199,6 +314,8 @@ describe("repeating tasks", () => {
       isComplete: false,
       repeat: "monthly",
       repeatDay: 31,
+      repeatRule: null,
+      movedFrom: null,
       ...fields,
     });
     const tick = (task: Task) => applyTaskFields(task, { isComplete: true }, task.dueDate!);
@@ -207,8 +324,8 @@ describe("repeating tasks", () => {
     const march = tick(february);
     expect(march).toMatchObject({ dueDate: "2027-03-31", repeatDay: 31 });
     expect(tick(march).dueDate).toBe("2027-04-30");
-    expect(nextDue("yearly", "2029-02-28", "2029-02-28", 29)).toBe("2030-02-28");
-    expect(nextDue("yearly", "2031-02-28", "2031-02-28", 29)).toBe("2032-02-29");
+    expect(nextDue({ repeat: "yearly", dueDate: "2029-02-28", repeatDay: 29 }, "2029-02-28")).toBe("2030-02-28");
+    expect(nextDue({ repeat: "yearly", dueDate: "2031-02-28", repeatDay: 29 }, "2031-02-28")).toBe("2032-02-29");
     // From before it was kept, or left behind by a date changed since (an older release's): the due date's day.
     expect(tick(rent({ dueDate: "2027-02-28", repeatDay: null })).dueDate).toBe("2027-03-28");
     // One from before the day was kept has it from its next tick on.
@@ -349,6 +466,103 @@ describe("the Shows library", () => {
     expect(nextEpisode([10, 8], { season: 2, episode: 8 })).toBeNull();
     expect(hasEpisode([10, 8], { season: 2, episode: 9 })).toBe(false);
     expect(hasEpisode([10, 8], { season: 1, episode: 10 })).toBe(true);
+  });
+
+  // Season 2: five episodes out, the sixth on 8 January, the seventh with no day yet.
+  const onAir = {
+    episodesPerSeason: [10, 7],
+    upcoming: [
+      { season: 2, episode: 6, airDate: "2027-01-08" },
+      { season: 2, episode: 7, airDate: null },
+    ],
+  };
+
+  test("an episode is ready once it has aired, and until then says when it does", () => {
+    const after = (season: number, episode: number, day: string) => upNext(onAir, { season, episode }, day);
+    expect(after(2, 4, "2026-12-23")).toEqual({ episode: { season: 2, episode: 5 }, ready: true, airDate: null });
+    expect(after(2, 5, "2026-12-23")).toEqual({
+      episode: { season: 2, episode: 6 },
+      ready: false,
+      airDate: "2027-01-08",
+    });
+    // The copy is from before it aired: the day passing is enough.
+    expect(after(2, 5, "2027-01-08")?.ready).toBe(true);
+    expect(after(2, 6, "2027-01-08")).toMatchObject({ ready: false, airDate: null });
+    expect(after(2, 7, "2027-01-08")).toBeNull();
+    // A copy from before upcoming was kept: as it was.
+    expect(upNext({ episodesPerSeason: [10] }, null)).toMatchObject({ ready: true });
+    // The next season announced, and not out.
+    const announced = { episodesPerSeason: [10], upcoming: [{ season: 2, episode: 1, airDate: "2027-03-01" }] };
+    expect(upNext(announced, { season: 1, episode: 10 }, "2026-12-23")).toMatchObject({
+      episode: { season: 2, episode: 1 },
+      ready: false,
+    });
+
+    expect(airsWhen("2027-01-08", "2027-01-07")).toBe("tomorrow");
+    expect(airsWhen("2027-01-08", "2027-01-02")).toBe("on Friday 8 January");
+    expect(airsWhen("2027-01-08", "2026-12-23")).toBe("on Friday 8 January 2027");
+  });
+
+  test("the card's tick is the next episode out, none while it waits, and Completed after the last", () => {
+    const watching = (
+      episodesPerSeason: number[],
+      season: number | null,
+      episode: number | null,
+      upcoming = [] as never[],
+    ) =>
+      item({
+        type: "tv",
+        title: "Harbor Lights",
+        episodesPerSeason,
+        upcoming,
+        library: { id: "e", status: "watching", currentSeason: season, currentEpisode: episode, isFavourite: false },
+      });
+    expect(tickOf(watching([10, 8], 1, 10))).toMatchObject({
+      label: "S2 E1",
+      button: "Mark S2 E1 of Harbor Lights as watched",
+      fields: { currentSeason: 2, currentEpisode: 1 },
+    });
+    expect(tickOf(watching([10, 8], 2, 8))).toMatchObject({ fields: { status: "completed" } });
+    const waiting = { season: 2, episode: 8, airDate: "2999-01-01" } as never;
+    expect(tickOf(watching([10, 8], 2, 7, [waiting]))).toBeNull();
+    // TMDB lists no episodes, a movie, not being watched: nothing to tick.
+    expect(tickOf(watching([], null, null))).toBeNull();
+    expect(tickOf(item({ type: "movie" }))).toBeNull();
+  });
+
+  test("a change on screen is what the server makes of it: a finish date only while completed", () => {
+    const library = { id: "e", status: "watching", currentSeason: 2, currentEpisode: 5, isFavourite: false } as const;
+    const show = item({ type: "tv", episodesPerSeason: [10, 7], library });
+    const completed = changeEntry(show, { status: "completed", finishedOn: "2026-12-23" });
+    expect(completed).toMatchObject({ status: "completed", finishedOn: "2026-12-23", completedEpisodes: null });
+    // Completed with more to come: what is out is what was watched.
+    const more = { ...show, upcoming: [{ season: 2, episode: 6, airDate: "2999-01-01" }] };
+    expect(changeEntry(more, { status: "completed" }).completedEpisodes).toBe(15);
+    const stopped = changeEntry({ ...show, library: completed }, { status: "stopped" });
+    expect(stopped).toMatchObject({ status: "stopped", finishedOn: null, currentSeason: 2 });
+    expect(changeEntry(show, { currentSeason: 2, currentEpisode: 6, watchedOn: "2026-12-23" })).not.toHaveProperty(
+      "watchedOn",
+    );
+  });
+
+  test("time watched is each episode's own length, and the usual one where TMDB has none", () => {
+    // TMDB's typical length is the double-length finale's.
+    const show = {
+      episodeRuntime: 90,
+      episodeRuntimes: [
+        [22, 24, null],
+        [22, 90],
+      ],
+    };
+    expect(minutesOf(show, 2)).toBe(46);
+    expect(minutesOf(show, 5)).toBe(22 + 24 + 22 + 22 + 90);
+    expect(minutesOf({ episodeRuntime: 45, episodeRuntimes: null }, 3)).toBe(135);
+    expect(minutesOf({ episodeRuntime: null }, 3)).toBe(0);
+  });
+
+  test("home's Trackers opens the part last open, and only one of its own", () => {
+    expect(["/books", "/shows", "/movies"].map(lastTracker)).toEqual(["/books", "/shows", "/movies"]);
+    expect([undefined, "", "https://example.com", "/admin"].map(lastTracker)).toEqual(Array(4).fill("/movies"));
   });
 
   test("posters come in TMDB's closest width, at most 780", () => {

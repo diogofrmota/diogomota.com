@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { Avatar } from "@/components/common/Avatar";
-import { BookIcon } from "@/components/common/icons";
+import { BookIcon, EyeOffIcon, ThumbDownIcon, ThumbUpIcon } from "@/components/common/icons";
 import ui from "@/components/common/ui.module.css";
 import { Poster, LoadError, useDragScroll } from "../shows/TitleGrid";
 import {
@@ -12,53 +12,65 @@ import {
   formatHours,
   titleKey,
   type FriendItem,
+  type Thumb,
   type TitleSummary,
 } from "@/lib/show-types";
-import { progressPercent } from "@/lib/book-types";
+import { pagesText, progressPercent, type CatalogBook } from "@/lib/book-types";
+import { useAppView } from "@/hooks/useAppView";
+import { useOpenBook } from "@/components/books/books-data";
+import { useOpenTitle } from "@/components/shows/shows-data";
 import type { SharedBook, SocialProfile } from "@/lib/social-types";
 import { ActivityFeed } from "@/components/common/ActivityFeed";
 import type { ActivityItem } from "@/lib/activity-types";
-import { FriendRequests, Friends } from "./Friends";
+import { BlockFriend, FriendRequests, Friends } from "./Friends";
 import { useSocialData, type SocialApp } from "./social-data";
 import styles from "./Social.module.css";
 
-export const showHref = (title: TitleSummary) =>
-  `${title.type === "movie" ? "/movies" : "/shows"}?p=title:${titleKey(title)}`;
+const showHref = (title: TitleSummary) => `${title.type === "movie" ? "/movies" : "/shows"}?p=title:${titleKey(title)}`;
 
-/** Opens a title: its panel in Shows, in place, or Shows with its panel from elsewhere. */
-type OpenTitle = (title: TitleSummary) => void;
-
-/** A link to a title, which opens it in place when Shows can. */
-function TitleLink({
-  title,
-  onOpen,
-  children,
-}: {
-  title: TitleSummary;
-  onOpen?: OpenTitle;
-  children: React.ReactNode;
-}) {
+/** A link to a title or a book, which opens it over the profile; with a modifier key or a middle click, in a new tab. */
+function PanelLink({ href, onOpen, children }: { href: string; onOpen: () => void; children: React.ReactNode }) {
   return (
     <Link
-      href={showHref(title)}
+      href={href}
+      prefetch={false}
       draggable={false}
-      onClick={
-        onOpen
-          ? (event) => {
-              event.preventDefault();
-              onOpen(title);
-            }
-          : undefined
-      }
+      onClick={(event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        onOpen();
+      }}
     >
       {children}
     </Link>
   );
 }
 
+/** On a card's cover: the thumb given, and (only on your own profile) that friends don't see it. */
+function Marks({ thumb, hidden }: { thumb?: Thumb; hidden?: boolean }) {
+  if (!thumb && !hidden) return null;
+  return (
+    <span className={styles.marks}>
+      {thumb && (
+        <span className={styles.mark}>
+          {thumb === 1 ? <ThumbUpIcon filled /> : <ThumbDownIcon filled />}
+          <span className={ui.srOnly}>{thumb === 1 ? "Liked" : "Not liked"}</span>
+        </span>
+      )}
+      {hidden && (
+        <span className={styles.mark}>
+          <EyeOffIcon />
+          <span className={ui.srOnly}>Hidden from friends</span>
+        </span>
+      )}
+    </span>
+  );
+}
+
 const typeName = (title: Pick<TitleSummary, "type">) => (title.type === "tv" ? "TV show" : "Movie");
 
-function ShowCard({ item, onOpen }: { item: FriendItem | TitleSummary; onOpen?: OpenTitle }) {
+function ShowCard({ item }: { item: FriendItem | TitleSummary }) {
+  const openTitle = useOpenTitle();
   const library = "library" in item ? item.library : null;
   const episode =
     item.type === "tv" &&
@@ -74,8 +86,11 @@ function ShowCard({ item, onOpen }: { item: FriendItem | TitleSummary; onOpen?: 
     !!item.episodesPerSeason?.length;
   return (
     <li className={styles.card}>
-      <TitleLink title={item} onOpen={onOpen}>
-        <Poster title={item} sizes="(max-width: 600px) 30vw, 130px" className={styles.cover} />
+      <PanelLink href={showHref(item)} onOpen={() => openTitle(item)}>
+        <div className={styles.frame}>
+          <Poster title={item} sizes="(max-width: 600px) 30vw, 130px" className={styles.cover} />
+          <Marks thumb={library?.thumb} hidden={library?.hidden} />
+        </div>
         <strong>{item.title}</strong>
         <span>{[typeName(item), episode ?? item.year].filter(Boolean).join(" · ")}</span>
         {progress && (
@@ -85,7 +100,7 @@ function ShowCard({ item, onOpen }: { item: FriendItem | TitleSummary; onOpen?: 
             max={1}
           />
         )}
-      </TitleLink>
+      </PanelLink>
     </li>
   );
 }
@@ -111,23 +126,44 @@ function BookCover({ book }: { book: SharedBook }) {
   );
 }
 
-function BookCard({ book }: { book: SharedBook }) {
+/** A friend's book as the catalogue's, without how far they are. */
+const catalogBook = ({ catalogId, title, author, coverId, totalPages }: SharedBook): CatalogBook => ({
+  catalogId,
+  title,
+  author,
+  coverId,
+  totalPages,
+});
+
+function BookCard({ book, own }: { book: SharedBook; own: boolean }) {
+  const { openPanel } = useAppView();
+  const openBook = useOpenBook();
   const percent = progressPercent(book);
   const reading = book.shelf === "currently-reading";
   const pages =
-    book.totalPages === null
-      ? `${book.pagesRead.toLocaleString("en-GB")} pages read`
+    book.percentRead !== null || book.totalPages === null
+      ? pagesText(book)
       : `${book.pagesRead.toLocaleString("en-GB")} / ${book.totalPages.toLocaleString("en-GB")} pages`;
   return (
     <li className={styles.card}>
-      <div>
-        <BookCover book={book} />
+      <PanelLink
+        href={`${own ? "/books?p=book:" : book.catalogId ? "/books?p=work:" : "?p=friend-book:"}${own || !book.catalogId ? book.id : book.catalogId}`}
+        onOpen={() => {
+          if (own) openPanel(`book:${book.id}`);
+          else if (book.catalogId) openBook(catalogBook(book));
+          else openPanel(`friend-book:${book.id}`);
+        }}
+      >
+        <div className={styles.frame}>
+          <BookCover book={book} />
+          <Marks thumb={book.thumb} hidden={book.hidden} />
+        </div>
         <strong>{book.title}</strong>
         <span>{["Book", reading ? pages : book.author || null].filter(Boolean).join(" · ")}</span>
         {reading && percent !== null && (
           <progress aria-label={`Reading progress for ${book.title}`} value={percent} max={100} />
         )}
-      </div>
+      </PanelLink>
     </li>
   );
 }
@@ -158,16 +194,9 @@ function Shelf({ heading, count, children }: { heading: string; count: number; c
 }
 
 /** What friends did lately, in Trackers: what they watched and what they read. */
-function FriendsActivity({
-  app,
-  username,
-  onOpenTitle,
-}: {
-  app: SocialApp;
-  username: string;
-  onOpenTitle?: OpenTitle;
-}) {
-  const router = useRouter();
+function FriendsActivity({ app }: { app: SocialApp }) {
+  const openTitle = useOpenTitle();
+  const openBook = useOpenBook();
   const { data, error, loading, retry } = useSocialData<ActivityItem[]>("/activity");
   return (
     <section className={styles.section} aria-labelledby="activity-heading">
@@ -180,40 +209,47 @@ function FriendsActivity({
         <ActivityFeed
           items={data ?? []}
           empty="Nothing yet. Add friends to keep up with what they watch and read."
-          viewer={username}
           social={`/${app}`}
-          limit={10}
-          onOpenTitle={onOpenTitle ?? ((title) => router.push(showHref(title)))}
+          limit={6}
+          onOpenTitle={openTitle}
+          onOpenBook={({ catalogId, title }) =>
+            openBook({ catalogId, title, author: "", coverId: null, totalPages: null })
+          }
         />
       )}
     </section>
   );
 }
 
+/** Titles and books in turns, so the books aren't all at the row's far end. */
+function mixed(titles: readonly React.ReactNode[], books: readonly React.ReactNode[]): React.ReactNode[] {
+  return Array.from({ length: Math.max(titles.length, books.length) }, (_, i) => [titles[i], books[i]]).flat();
+}
+
 /**
  * A profile in Trackers (/movies/profile, /shows/profile, /books/profile, the
  * same in each, and a friend's at /shows/profile/:id or /books/profile/:id):
- * who it is, (on your own) the friend requests waiting for you, the numbers of
- * all of it (movies, TV shows and books), then (on a friend's) what you both
- * want to watch, what they're on now, their favourites, what's next and what
- * they've finished, movies, TV shows and books together, each a row of covers;
- * for your own, friends' activity and your friends.
+ * who it is, (on your own) the friend requests waiting for you, your friends and
+ * what they did lately, then the numbers of all of it (movies, TV shows and
+ * books), (on a friend's) what you both want to watch, what they're on now, their
+ * favourites, what's next, what they've finished and what was stopped (a friend's
+ * only when they gave it a thumb or made it a favourite: lib/social.ts), movies,
+ * TV shows and books together, each a row of covers. Any of them opens its panel
+ * over the profile (ProfilePanels).
  */
 export function Profile({
   app,
   personId,
   own = false,
   username = "",
-  onOpenTitle,
 }: {
   /** Where its links to profiles go (/shows/profile/:id or /books/profile/:id). */
   app: SocialApp;
   personId?: string;
   own?: boolean;
   username?: string;
-  /** Inside Shows: opens a title's panel there, without leaving the profile's page. */
-  onOpenTitle?: OpenTitle;
 }) {
+  const router = useRouter();
   const {
     data: profile,
     error,
@@ -239,8 +275,8 @@ export function Profile({
   const stats = profile.shows.stats;
   const bookStats = profile.books.stats;
   const titleCards = (items: (FriendItem | TitleSummary)[]) =>
-    items.map((item) => <ShowCard key={titleKey(item)} item={item} onOpen={onOpenTitle} />);
-  const bookCards = (items: SharedBook[]) => items.map((book) => <BookCard key={book.id} book={book} />);
+    items.map((item) => <ShowCard key={titleKey(item)} item={item} />);
+  const bookCards = (items: SharedBook[]) => items.map((book) => <BookCard key={book.id} book={book} own={own} />);
   const withStatus = (status: FriendItem["library"]["status"]) =>
     titles.filter((item) => item.library.status === status);
   const onShelf = (shelf: SharedBook["shelf"]) => books.filter((book) => book.shelf === shelf);
@@ -248,6 +284,7 @@ export function Profile({
   const favourites = titles.filter((item) => item.library.isFavourite);
   const next = [withStatus("planned"), onShelf("want-to-read")] as const;
   const finished = [withStatus("completed"), onShelf("finished")] as const;
+  const stopped = [withStatus("stopped"), onShelf("stopped")] as const;
   const numbers: [string, string][] = [
     ["Movies watched", stats.moviesCompleted.toLocaleString("en-GB")],
     ["TV shows completed", stats.tvCompleted.toLocaleString("en-GB")],
@@ -266,6 +303,12 @@ export function Profile({
         {profile.name && <p className={ui.muted}>@{profile.username}</p>}
       </header>
       {own && <FriendRequests />}
+      {own && (
+        <div className={styles.people}>
+          <Friends app={app} username={username} />
+          <FriendsActivity app={app} />
+        </div>
+      )}
       <dl className={styles.stats} aria-label="Statistics">
         {numbers.map(([label, value]) => (
           <div key={label}>
@@ -286,24 +329,29 @@ export function Profile({
             {titleCards(profile.bothPlanned)}
           </Shelf>
           <Shelf heading="Watching & reading" count={now[0].length + now[1].length}>
-            {titleCards(now[0])}
-            {bookCards(now[1])}
+            {mixed(titleCards(now[0]), bookCards(now[1]))}
           </Shelf>
           <Shelf heading="Favourites" count={favourites.length}>
             {titleCards(favourites)}
           </Shelf>
           <Shelf heading="Up next" count={next[0].length + next[1].length}>
-            {titleCards(next[0])}
-            {bookCards(next[1])}
+            {mixed(titleCards(next[0]), bookCards(next[1]))}
           </Shelf>
           <Shelf heading="Finished" count={finished[0].length + finished[1].length}>
-            {titleCards(finished[0])}
-            {bookCards(finished[1])}
+            {mixed(titleCards(finished[0]), bookCards(finished[1]))}
+          </Shelf>
+          <Shelf heading="Stopped" count={stopped[0].length + stopped[1].length}>
+            {mixed(titleCards(stopped[0]), bookCards(stopped[1]))}
           </Shelf>
         </div>
       )}
-      {own && <FriendsActivity app={app} username={username} onOpenTitle={onOpenTitle} />}
-      {own && <Friends app={app} />}
+      {own ? (
+        <p className={styles.import}>
+          <Link href="/shows/import">Bring your movies and shows from Letterboxd or TV Time</Link>
+        </p>
+      ) : (
+        <BlockFriend person={profile} onBlocked={() => router.replace(`/${app}/profile`)} />
+      )}
     </div>
   );
 }

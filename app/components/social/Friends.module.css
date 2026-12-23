@@ -1,0 +1,235 @@
+/* The friends in Trackers' Profile (Friends.tsx) and Add a friend (AddFriend.tsx). */
+/* Profile: one column in the middle of the page, every block as wide as it
+   (so they line up on both sides), the favourites' grid too. */
+.profile.profile {
+  max-width: 48rem;
+}
+.profile .people,
+.profile .addFriend,
+.profile .notice {
+  max-width: none;
+}
+
+.people {
+  max-width: 36rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+div.people {
+  padding: 0.25rem 1rem 0.75rem;
+}
+.people > li {
+  padding: 0.4rem 0.5rem 0.4rem 0.75rem;
+}
+.people > li + li {
+  border-top: 1px solid var(--border);
+}
+.personRow {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.personName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--weight-semibold);
+}
+.personActions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 0.5rem;
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  text-transform: uppercase;
+  text-box: trim-both cap alphabetic;
+}
+.personLink.personLink {
+  text-decoration: none;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.25rem 0.5rem 0.25rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+@media (hover: hover) {
+  .personLink.personLink:hover {
+    background: none;
+  }
+}
+/* What a tap on a friend's row does, on its right. */
+.checkProfile {
+  flex-shrink: 0;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  .personLink.personLink:hover .checkProfile {
+    background: var(--hover);
+  }
+}
+/* Remove a friend: a bin, which asks first. */
+.removeIcon.removeIcon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 44px;
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+}
+.removeIcon svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+@media (hover: hover) {
+  .removeIcon.removeIcon:hover {
+    background: var(--hover);
+    color: var(--danger);
+  }
+}
+.removeIcon.removeIcon[aria-expanded="true"] {
+  color: var(--danger);
+}
+/* A request's buttons, and the question before a block: under the name when there is no room beside it. */
+.request {
+  flex-wrap: wrap;
+}
+.request .personName {
+  min-width: 7rem;
+}
+.request .personActions {
+  margin-left: auto;
+}
+.confirmBlock {
+  flex-basis: 100%;
+}
+.blockFriend {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+.showAll {
+  margin-top: 0.75rem;
+}
+.subheading {
+  margin: 1.25rem 0 0.5rem;
+  font-size: var(--text-md);
+}
+/* One column no wider than the form: an auto one would grow to the field's
+   own width, pushing Send request past a phone's edge. */
+.addFriend {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.4rem;
+  max-width: 36rem;
+  margin-bottom: 1rem;
+}
+.addFriendRow {
+  display: flex;
+  gap: 0.5rem;
+}
+.addFriendRow input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.6rem 0.75rem;
+  font: inherit;
+  font-size: var(--text-md);
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+/* Under the field: how to fill it in, or what is wrong with it. */
+.check,
+.checkMissing {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.check {
+  color: var(--muted);
+}
+.checkMissing {
+  color: var(--danger);
+}
+.addFriendForm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.4rem;
+}
+.copyLink.copyLink {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 0.4rem;
+}
+/* Blocked people, closed until opened. */
+.blocked {
+  margin-top: 1.25rem;
+}
+.blocked summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  color: var(--muted);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+.blocked > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+.notice {
+  max-width: 36rem;
+  margin: 0 0 1rem;
+}
+
+@media (max-width: 47.99rem) {
+  .people > li {
+    padding-inline: 0.75rem;
+  }
+  .personRow {
+    gap: 0.25rem;
+  }
+  /* The whole row opens the profile: on a narrow screen the name has the room. */
+  .checkProfile {
+    display: none;
+  }
+}
+
+/* Add a friend: the field's label, over it (Profile). */
+.addFriendLabel {
+  display: block;
+  margin-bottom: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}

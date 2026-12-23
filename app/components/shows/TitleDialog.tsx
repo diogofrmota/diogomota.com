@@ -11,9 +11,11 @@ import {
   addStatuses,
   formatRuntime,
   newEpisodes,
+  nextToAir,
   progressOf,
   statusNames,
   titleKey,
+  upNext,
   type LibraryEntry,
   type LibraryItem,
   type LibraryStatus,
@@ -23,11 +25,17 @@ import {
 } from "@/lib/show-types";
 import { statusIcons } from "./AddToLibrary";
 import { useLibrary } from "./library";
-import { LibraryProgress, StatusControls } from "./LibraryControls";
+import { airingText, LibraryProgress, StatusControls } from "./LibraryControls";
 import { seenTitle, useOpenTitle, useShowsData } from "./shows-data";
 import { TmdbAttribution } from "./TmdbAttribution";
 import { LoadError, Poster, TitleRow, titleFacts } from "./TitleGrid";
-import styles from "./Shows.module.css";
+import { WhereToWatch } from "./WhereToWatch";
+import { TitleSocial, thumbText } from "@/components/social/TitleSocial";
+import cardStyles from "@/components/trackers/Cards.module.css";
+import controlStyles from "@/components/trackers/Controls.module.css";
+import dialogStyles from "@/components/trackers/Dialog.module.css";
+import titlePageStyles from "@/components/trackers/TitlePage.module.css";
+import styles from "./TitleDialog.module.css";
 
 function plural(count: number, word: string) {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -62,14 +70,14 @@ export function Overview({ text }: { text: string }) {
     return () => observer.disconnect();
   }, [open, text]);
   return (
-    <div className={styles.overviewBlock}>
-      <p ref={ref} id={id} className={`${styles.overview} ${open ? "" : styles.overviewCut}`}>
+    <div className={titlePageStyles.overviewBlock}>
+      <p ref={ref} id={id} className={`${titlePageStyles.overview} ${open ? "" : titlePageStyles.overviewCut}`}>
         {text}
       </p>
       {(cut || open) && (
         <button
           type="button"
-          className={styles.textButton}
+          className={titlePageStyles.textButton}
           aria-expanded={open}
           aria-controls={id}
           onClick={() => setOpen(!open)}
@@ -83,14 +91,22 @@ export function Overview({ text }: { text: string }) {
 
 // A TV show's seasons with their episodes; for one in the library, which are
 // watched (a tick, on the faded green of a completed title) and how far into
-// the current one.
-function Seasons({ seasons, item }: { seasons: readonly number[]; item: LibraryItem | undefined }) {
+// the current one. Over them, when its next episode airs, unless Progress says it.
+function Seasons({ show, item }: { show: TitleLengths; item: LibraryItem | undefined }) {
+  const seasons = show.episodesPerSeason ?? [];
   const status = item?.library.status;
   const out = item && newEpisodes(item);
-  const progress = out ? out.watched : item && status === "watching" ? progressOf(item.library) : null;
+  const progress = out
+    ? out.watched
+    : item && (status === "watching" || status === "stopped")
+      ? progressOf(item.library)
+      : null;
+  const said = item && status === "watching" && upNext(item, progress)?.ready === false;
+  const next = said ? null : nextToAir(show);
   return (
     <section className={styles.seasons} aria-label="Seasons">
       <h3>Seasons</h3>
+      {next && <p className={styles.airing}>{airingText(next)}</p>}
       <ol>
         {seasons.map((count, i) => {
           const season = i + 1;
@@ -122,6 +138,7 @@ const statusWords: Record<LibraryStatus, string> = {
   watching: "Watching",
   completed: "Watched it",
   planned: "Wants to watch it",
+  stopped: "Stopped watching",
 };
 
 /** The user's friends who have the title: each one's picture, name and how far they are. */
@@ -144,7 +161,9 @@ function FriendsWithIt({ friends }: { friends: TitleDetail["friends"] }) {
               <Link href={`/shows/profile/${friend.id}`}>
                 <PersonName person={friend} />
               </Link>
-              <span className={styles.friendStatus}>{statusWords[friend.status]}</span>
+              <span className={styles.friendStatus}>
+                {[statusWords[friend.status], thumbText(friend.thumb)].filter(Boolean).join(", ")}
+              </span>
             </span>
           </li>
         ))}
@@ -212,28 +231,16 @@ export function TitleDialog({ title, onClose }: { title: Pick<TitleSummary, "typ
   const [addError, setAddError] = useState("");
   // Added from this panel: its status then plays its move as it appears (StatusControls).
   const [justAdded, setJustAdded] = useState(false);
-  // Just removed: what it was, for Undo, which adds it back as it was.
+  // Just removed: said here, with the Undo until that has gone.
   const [removed, setRemoved] = useState<LibraryEntry | null>(null);
   const firstAdd = useRef<HTMLButtonElement>(null);
   // The focused Remove button is gone: on to adding it again.
   useEffect(() => {
     if (removed) firstAdd.current?.focus();
   }, [removed]);
-  async function undoRemove(entry: LibraryEntry) {
-    setRemoved(null);
-    setAddError("");
-    // Said on its button until it's back, which offline is once connected again.
-    setAdding(entry.status);
-    try {
-      await library.add(title, entry.status);
-      const { currentSeason, currentEpisode, isFavourite } = entry;
-      if (currentSeason !== null || isFavourite) library.change(title, { currentSeason, currentEpisode, isFavourite });
-    } catch (err) {
-      setAddError((err as Error).message);
-    } finally {
-      setAdding(null);
-    }
-  }
+  // Closed with the pointer or focus on the notice, its Undo (the toast from then on) would wait forever.
+  const { resume } = library.undo;
+  useEffect(() => resume, [resume]);
   const item = library.find(title);
   const shown: TitleSummary | undefined = detail ?? item ?? seenTitle(key);
   // Its length and seasons are in the library too.
@@ -265,29 +272,31 @@ export function TitleDialog({ title, onClose }: { title: Pick<TitleSummary, "typ
         library.loadError ? (
           <LoadError message={library.loadError} onRetry={library.reload} />
         ) : (
-          <span className={`${styles.skeletonLine} ${styles.skeleton}`} />
+          <span className={`${cardStyles.skeletonLine} ${cardStyles.skeleton}`} />
         )
       ) : item ? (
         <LibraryProgress item={item} seasons={seasons} />
       ) : (
-        <div className={styles.addGroup} role="group" aria-labelledby={addId}>
+        <div className={controlStyles.addGroup} role="group" aria-labelledby={addId}>
           {removed && (
-            <p role="status" className={styles.removedNotice}>
+            <p role="status" className={controlStyles.removedNotice} {...library.undo.hold}>
               Removed from your library.
-              <Button variant="quiet" onClick={() => void undoRemove(removed)}>
-                Undo
-              </Button>
+              {library.undo.pending?.id === key && (
+                <Button variant="quiet" onClick={library.undo.undo}>
+                  Undo
+                </Button>
+              )}
             </p>
           )}
           <h3 id={addId}>Add to Library</h3>
-          <div className={styles.addButtons}>
+          <div className={controlStyles.addButtons}>
             {addStatuses.map((status, i) => {
               const Icon = statusIcons[status];
               return (
                 <button
                   key={status}
                   type="button"
-                  className={styles.addOption}
+                  className={controlStyles.addOption}
                   data-status={status}
                   disabled={adding !== null}
                   ref={i === 0 ? firstAdd : undefined}
@@ -305,66 +314,76 @@ export function TitleDialog({ title, onClose }: { title: Pick<TitleSummary, "typ
   );
 
   return (
-    <Dialog className={`${styles.dialog} ${styles.titleDialog}`} aria-labelledby={headingId} onClose={onClose}>
-      <div className={styles.dialogBody}>
+    <Dialog
+      className={`${dialogStyles.dialog} ${dialogStyles.titleDialog}`}
+      aria-labelledby={headingId}
+      onClose={onClose}
+    >
+      <div className={dialogStyles.dialogBody}>
         {shown?.posterPath && (
-          <div className={styles.titleBackdrop} aria-hidden="true">
+          <div className={titlePageStyles.titleBackdrop} aria-hidden="true">
             <Poster title={shown} sizes={posterSizes} />
           </div>
         )}
         {/* Stays at the top while the panel scrolls; takes no room of its own. */}
-        <div className={styles.closeBar}>
-          <button type="button" className={styles.close} aria-label="Close" onClick={onClose}>
+        <div className={dialogStyles.closeBar}>
+          <button type="button" className={dialogStyles.close} aria-label="Close" onClick={onClose}>
             <CloseIcon />
           </button>
         </div>
-        <div className={styles.titlePage}>
-          <div className={styles.titleAside}>
-            <div className={styles.titlePoster}>
+        <div className={titlePageStyles.titlePage}>
+          <div className={titlePageStyles.titleAside}>
+            <div className={titlePageStyles.titlePoster}>
               {shown ? (
-                <Poster title={shown} sizes={posterSizes} className={styles.detailPoster} />
+                <Poster title={shown} sizes={posterSizes} className={titlePageStyles.detailPoster} />
               ) : (
-                <span className={`${styles.poster} ${styles.skeleton} ${styles.detailPoster}`} />
+                <span className={`${cardStyles.poster} ${cardStyles.skeleton} ${titlePageStyles.detailPoster}`} />
               )}
             </div>
-            <div className={styles.titleHead}>
+            <div className={titlePageStyles.titleHead}>
               <h2 id={headingId}>{shown?.title ?? "Loading…"}</h2>
-              {shown && <p className={styles.titleFacts}>{titleFacts(shown, true).text}</p>}
-              {!!detail?.genres.length && <p className={styles.genres}>{detail.genres.join(" · ")}</p>}
+              {shown && <p className={titlePageStyles.titleFacts}>{titleFacts(shown, true).text}</p>}
+              {!!detail?.genres.length && <p className={titlePageStyles.genres}>{detail.genres.join(" · ")}</p>}
               {known
-                ? length && <p className={styles.titleFacts}>{length}</p>
+                ? length && <p className={titlePageStyles.titleFacts}>{length}</p>
                 : !error &&
-                  !offline && <span className={`${styles.skeletonLine} ${styles.skeleton} ${styles.skeletonShort}`} />}
+                  !offline && (
+                    <span className={`${cardStyles.skeletonLine} ${cardStyles.skeleton} ${cardStyles.skeletonShort}`} />
+                  )}
             </div>
-            {item && <StatusControls item={item} onRemoved={setRemoved} celebrate={justAdded} />}
+            {item && (
+              <StatusControls item={item} onRemoved={(entry) => setRemoved({ ...entry })} celebrate={justAdded} />
+            )}
           </div>
-          <div className={styles.titleMain}>
+          <div className={titlePageStyles.titleMain}>
             {progressFirst && progress}
             {error ? (
               <LoadError message={error} onRetry={retry} />
             ) : offline ? (
               <p className={ui.muted}>You&rsquo;re offline. The rest of this page loads once you&rsquo;re connected.</p>
             ) : !detail ? (
-              <div className={styles.overviewSkeleton} aria-busy="true">
+              <div className={titlePageStyles.overviewSkeleton} aria-busy="true">
                 <p role="status" className={ui.srOnly}>
                   Loading details…
                 </p>
                 {[1, 2, 3].map((line) => (
-                  <span key={line} className={`${styles.skeletonLine} ${styles.skeleton}`} />
+                  <span key={line} className={`${cardStyles.skeletonLine} ${cardStyles.skeleton}`} />
                 ))}
               </div>
             ) : (
               <>
-                <section className={styles.synopsis} aria-labelledby={synopsisId}>
+                <section className={titlePageStyles.synopsis} aria-labelledby={synopsisId}>
                   <h3 id={synopsisId}>Synopsis</h3>
                   <Overview key={detail.overview} text={detail.overview || "No overview on TMDB yet."} />
                 </section>
+                <WhereToWatch places={detail.whereToWatch} />
                 <FriendsWithIt friends={detail.friends} />
               </>
             )}
             {!progressFirst && progress}
             {addError && <Alert>{addError}</Alert>}
-            {known?.type === "tv" && !!seasons.length && <Seasons seasons={seasons} item={item} />}
+            {known && <TitleSocial title={title} item={item} />}
+            {known?.type === "tv" && !!seasons.length && <Seasons show={known} item={item} />}
             {detail && (
               <>
                 <MoreLikeThis title={title} />

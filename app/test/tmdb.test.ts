@@ -11,7 +11,15 @@ vi.mock("@/lib/rate-limit", () => ({}));
 vi.mock("@/lib/users", () => ({ avatarUrlSql: () => "" }));
 
 import { readLibrary, search } from "@/lib/shows";
-import { collectTitles, seasonEpisodes } from "@/lib/tmdb";
+import {
+  bestMatches,
+  collectTitles,
+  matchTitle,
+  searchScore,
+  seasonEpisodes,
+  upcomingEpisodes,
+  whereToWatch,
+} from "@/lib/tmdb";
 import { startWarmUp } from "@/lib/warm-up";
 
 const asked: URL[] = [];
@@ -62,6 +70,62 @@ test("a search is of one type, kept by type, and a year at its end is the year",
   expect(asked).toHaveLength(4);
 });
 
+test("the best match comes first, movies and TV shows together: The Matrix before a film hardly anyone has seen", () => {
+  const listed = (tmdbId: number, title: string, votes: number) => {
+    const entry = {
+      title: { type: "movie" as const, tmdbId, title, year: 1999, posterPath: "/p.jpg", rating: 8 },
+      votes,
+    };
+    return { title: entry.title, score: searchScore("matrix", entry) };
+  };
+  const movies = [listed(1, "Matrix", 3), listed(2, "The Matrix Reloaded", 11_000), listed(3, "The Matrix", 26_000)];
+  const shows = [listed(4, "Matrix", 150), listed(5, "The Dream Factory", 40)];
+  expect(bestMatches([movies, shows]).map((title) => title.tmdbId)).toEqual([3, 2, 4, 1, 5]);
+});
+
+test("what is still to air: after the last episode that has, with the days TMDB gives", () => {
+  const days = (...airDates: (string | null)[]) => airDates.map((airDate) => ({ airDate, minutes: 45 }));
+  const seasons = new Map([
+    [1, days("2026-01-01", null, "2026-01-15")],
+    [2, days("2026-12-16", "2026-12-23", "2026-12-30", null)],
+  ]);
+  // The day it airs, it's there. One without a day before others that aired did too.
+  expect(upcomingEpisodes([3, 4], seasons, {}, "2026-12-23")).toEqual([
+    { season: 2, episode: 3, airDate: "2026-12-30" },
+    { season: 2, episode: 4, airDate: null },
+  ]);
+  // Over: what never got a day isn't coming.
+  expect(upcomingEpisodes([3, 4], seasons, { status: "Ended" }, "2026-12-23")).toHaveLength(1);
+  // A season announced, not out: its first episode is the next.
+  const next = { season_number: 3, episode_number: 1, air_date: "2027-02-01" };
+  expect(upcomingEpisodes([3], seasons, { next_episode_to_air: next }, "2026-12-23")).toEqual([
+    { season: 3, episode: 1, airDate: "2027-02-01" },
+  ]);
+  // Without the episodes, nothing says any of it hasn't aired.
+  expect(upcomingEpisodes([3, 4], new Map(), {}, "2026-12-23")).toEqual([]);
+});
+
+test("where to watch is Portugal's, each service once, linked only to TMDB", () => {
+  const netflix = { provider_name: "Netflix", logo_path: "/n.jpg" };
+  expect(
+    whereToWatch({
+      results: {
+        US: { flatrate: [{ provider_name: "Hulu" }] },
+        PT: { link: "https://example.com/", flatrate: [netflix, netflix], ads: [{ provider_name: "RTP Play" }] },
+      },
+    }),
+  ).toEqual({
+    link: null,
+    stream: [{ name: "Netflix", logoPath: "/n.jpg" }],
+    free: [{ name: "RTP Play", logoPath: null }],
+    rent: [],
+    buy: [],
+  });
+  // Asked, and nowhere; not asked is not known.
+  expect(whereToWatch({ results: {} })).toMatchObject({ stream: [], buy: [] });
+  expect(whereToWatch(undefined)).toBeNull();
+});
+
 test("Coming Soon starts tomorrow, in Lisbon", async () => {
   // Already the 2nd of July in Lisbon, still the 1st in UTC.
   vi.useFakeTimers({ now: new Date("2026-07-01T23:30:00Z"), toFake: ["Date"] });
@@ -86,6 +150,30 @@ test("a title TMDB no longer has doesn't stop the others in a library from being
   expect(writes[0][0]).toMatch(/^UPDATE shows SET last_updated = now\(\)/);
   expect(writes[0][1]).toEqual(["movie", 404]);
   expect(writes[1][0]).toContain("INSERT INTO shows");
+});
+
+test("a title of an imported file: surely the one with its name and year, else the closest to check, else none", async () => {
+  const films = [
+    { id: 1, title: "Dune", release_date: "2021-09-15", vote_count: 9000, poster_path: "/a.jpg" },
+    { id: 2, title: "Dune", release_date: "1984-12-14", vote_count: 900, poster_path: "/b.jpg" },
+    { id: 3, title: "Dune Drifter", release_date: "2020-12-01", vote_count: 20 },
+  ];
+  answer = (url) => {
+    const year = url.searchParams.get("primary_release_year");
+    return {
+      results: url.searchParams.get("query")!.toLowerCase().includes("dune")
+        ? films.filter((film) => !year || film.release_date.startsWith(year))
+        : [],
+    };
+  };
+  expect(await matchTitle("movie", "dune", 1984)).toMatchObject({ sure: true, title: { tmdbId: 2 } });
+  // Out a year later in another country.
+  expect(await matchTitle("movie", "Dune", 1985)).toMatchObject({ sure: true, title: { tmdbId: 2 } });
+  // Without a year, the one people know.
+  expect(await matchTitle("movie", "Dune", null)).toMatchObject({ sure: true, title: { tmdbId: 1 } });
+  expect(await matchTitle("movie", "Dune: The Drifter", 2020)).toMatchObject({ sure: false, title: { tmdbId: 3 } });
+  expect(await matchTitle("movie", "Dune", 1950)).toMatchObject({ sure: false });
+  expect(await matchTitle("movie", "Nothing", 2020)).toBeNull();
 });
 
 test("after a start on the site itself, Discover's lists load ahead, one request at a time", async () => {
