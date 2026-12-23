@@ -6,8 +6,27 @@
 
 import { dateLabel, datePlus } from "./calendar";
 
-/** One exercise of a routine: what to do, as a plan ("Bench press", 3 sets of 8). */
-export type RoutineExercise = { name: string; sets: number; reps: number };
+/**
+ * How an exercise's sets are counted: a weight and reps, the body's own weight
+ * (reps, and what is added to it, if anything), or time.
+ */
+export const exerciseKinds = ["weight", "bodyweight", "time"] as const;
+export type ExerciseKind = (typeof exerciseKinds)[number];
+export const kindLabels: Record<ExerciseKind, string> = {
+  weight: "Weight and reps",
+  bodyweight: "Body weight",
+  time: "Time",
+};
+
+/** An exercise's kind: those from before there were kinds have a weight and reps. */
+export const kindOf = (exercise: { kind?: ExerciseKind }): ExerciseKind => exercise.kind ?? "weight";
+
+/**
+ * One exercise of a routine: what to do, as a plan ("Bench press", 3 sets of 8).
+ * A timed one's sets last `seconds` (its reps are there, unread, for the
+ * previous version of the app).
+ */
+export type RoutineExercise = { name: string; sets: number; reps: number; kind?: ExerciseKind; seconds?: number };
 
 /** A plan for a kind of day at the gym ("Push day"): its exercises, in order. */
 export type Routine = {
@@ -21,11 +40,17 @@ export type Routine = {
 
 export type RoutineFields = Pick<Routine, "name" | "exercises" | "notes">;
 
-/** A set of a workout: it counts (history, records) once it is done. */
-export type WorkoutSet = { reps: number | null; weightKg: number | null; done: boolean };
+/**
+ * A set of a workout: it counts (history, records) once it is done. A body
+ * weight exercise's weight is what was added to it; a timed one has seconds.
+ */
+export type WorkoutSet = { reps: number | null; weightKg: number | null; seconds?: number | null; done: boolean };
 
 /** An exercise of a workout, with its sets in order. Its id is the client's, for the screen. */
-export type WorkoutExercise = { id: string; name: string; sets: WorkoutSet[] };
+export type WorkoutExercise = { id: string; name: string; sets: WorkoutSet[]; kind?: ExerciseKind };
+
+/** A change to an exercise in every workout and routine: its name (`to`; an exercise that has it already joins it), and its kind. */
+export type ExerciseChange = { from: string; to: string; kind?: ExerciseKind };
 
 /** A day's session at the gym, from a routine (routineId) or empty. `date` is a Lisbon calendar date. */
 export type Workout = {
@@ -57,13 +82,42 @@ export type RunFields = Pick<Run, "date" | "distanceM" | "durationS" | "notes">;
 /** A supplement taken every day ("Creatine"): its name only. */
 export type Supplement = { id: string; name: string; createdAt: string };
 
-/** A day of the log: steps (null: not logged), water, body weight (null: not logged), the supplements taken (ids). */
+/**
+ * A day of the log: water, body weight (null: not logged), the supplements taken
+ * (ids). Steps are no longer asked for or shown: those logged before are kept,
+ * and in Download my data.
+ */
 export type Day = { date: string; steps: number | null; waterMl: number; weightKg: number | null; taken: string[] };
 
 export type DayFields = Partial<Omit<Day, "date">>;
 
-/** The daily goals water and steps are shown against. */
+/** The daily goal water is shown against (and the one for steps, from when they were logged). */
 export type Goals = { waterMl: number; steps: number };
+
+/** Today's cards, which can each be hidden, in their order. */
+export const todayCards = ["training", "weight", "supplements", "water"] as const;
+export type TodayCard = (typeof todayCards)[number];
+export const cardLabels: Record<TodayCard, string> = {
+  training: "Training",
+  weight: "Body weight",
+  supplements: "Supplements",
+  water: "Water",
+};
+
+/** How the user set the app up. */
+export type FitnessSettings = {
+  /** The cards not shown on Today. */
+  hiddenCards: TodayCard[];
+  /** The rest between sets, timed once one is ticked off; 0 for no timer. */
+  restSeconds: number;
+  /** Whether the end of the rest is heard and felt, where the device can. */
+  restSound: boolean;
+};
+
+export const defaultSettings: FitnessSettings = { hiddenCards: [], restSeconds: 90, restSound: true };
+
+/** The rests to choose from, in seconds. */
+export const restChoices = [30, 45, 60, 90, 120, 150, 180, 240, 300] as const;
 
 /** Everything the app shows, in one answer (GET /api/fitness). */
 export type FitnessData = {
@@ -80,6 +134,7 @@ export type FitnessData = {
   /** Oldest first; only the days something was logged. */
   days: Day[];
   goals: Goals;
+  settings: FitnessSettings;
 };
 
 // The limits the API checks (lib/schemas.ts) and the forms say.
@@ -96,6 +151,9 @@ export const fitnessLimits = {
   sets: 30,
   reps: 1000,
   weightKg: 1000,
+  /** A timed set: 10 hours. */
+  setSeconds: 36_000,
+  restSeconds: 3600,
   supplementName: 60,
   supplements: 30,
   steps: 200_000,
@@ -116,11 +174,8 @@ export const defaultGoals: Goals = { waterMl: 2000, steps: 10_000 };
 /** Today's water buttons: a glass and a bottle, in ml. */
 export const waterAmounts = [250, 500] as const;
 
-/** Today's steps buttons: a short walk and a longer one. */
-export const stepAmounts = [500, 1000] as const;
-
-/** A routine's sets and reps to start with. */
-export const defaultTarget = { sets: 3, reps: 10 } as const;
+/** A routine's sets, and reps or seconds, to start with. */
+export const defaultTarget = { sets: 3, reps: 10, seconds: 30 } as const;
 
 // --- Words and numbers ---------------------------------------------------------
 
@@ -181,12 +236,40 @@ export function formatDuration(seconds: number): string {
   return h ? `${h}:${pad(m)}:${pad(sec)}` : `${m}:${pad(sec)}`;
 }
 
-/** A run's time, from its hours, minutes and seconds as typed; null when one isn't a number in range, or all are 0. */
+/** "45 s", "1:30": how long a timed set or a rest is. */
+export const formatSeconds = (seconds: number) => (seconds < 60 ? `${seconds} s` : formatDuration(seconds));
+
+/** A time written with colons, in seconds: "75:30" (minutes and seconds) or "1:15:30" (hours first); null otherwise. */
+export function parseTime(text: string): number | null {
+  const match = /^(?:(\d{1,2}):)?(\d{1,4}):(\d{1,2})$/.exec(text.trim());
+  if (!match) return null;
+  const [h, m, s] = [Number(match[1] ?? 0), Number(match[2]), Number(match[3])];
+  return s > 59 || (match[1] !== undefined && m > 59) ? null : h * 3600 + m * 60 + s;
+}
+
+/** A timed set as typed: seconds ("90"), or minutes and seconds ("1:30"); null when it is neither, or too long. */
+export function parseSeconds(text: string): number | null {
+  const seconds = text.includes(":") ? parseTime(text) : parseCount(text);
+  return seconds !== null && seconds <= fitnessLimits.setSeconds ? seconds : null;
+}
+
+/**
+ * A run's time, from its hours, minutes and seconds as typed: 75 minutes are an
+ * hour and 15, and "1:15:30" or "75:30" in any one of the fields, with nothing
+ * in the others, is the whole time. Null when it isn't a time, or is 0.
+ */
 export function durationOf(hours: string, minutes: string, seconds: string): number | null {
-  const [h, m, s] = [hours, minutes, seconds].map((part) => (part.trim() ? parseCount(part) : 0));
-  if (h === null || m === null || s === null || h > 99 || m > 59 || s > 59) return null;
-  const total = h * 3600 + m * 60 + s;
-  return total > 0 && total <= fitnessLimits.durationMaxS ? total : null;
+  const typed = [hours, minutes, seconds].map((part) => part.trim());
+  let total: number | null;
+  if (typed.some((part) => part.includes(":"))) {
+    const filled = typed.filter(Boolean);
+    total = filled.length === 1 ? parseTime(filled[0]) : null;
+  } else {
+    const [h, m, s] = typed.map((part) => (part ? parseCount(part) : 0));
+    if (h === null || m === null || s === null || h > 99 || s > 59 || (h > 0 && m > 59)) return null;
+    total = h * 3600 + m * 60 + s;
+  }
+  return total && total <= fitnessLimits.durationMaxS ? total : null;
 }
 
 /** A run's time as the form shows it: hours, minutes and seconds ("" for no hours). */
@@ -296,8 +379,11 @@ export function previousWeight(days: readonly Day[], date: string): { date: stri
 
 // --- Workouts ------------------------------------------------------------------------
 
-/** Whether a set counts: done, with at least one rep. */
-export const counts = (set: WorkoutSet) => set.done && (set.reps ?? 0) > 0;
+/** Whether a set has something to count: a rep, or a second. */
+export const hasAmount = (set: Pick<WorkoutSet, "reps" | "seconds">) => (set.reps ?? 0) > 0 || (set.seconds ?? 0) > 0;
+
+/** Whether a set counts: done, with something to count. */
+export const counts = (set: WorkoutSet) => set.done && hasAmount(set);
 
 /** How much was moved in a set: its reps times its weight (none without a weight). */
 export const setVolume = (set: WorkoutSet) => (counts(set) ? (set.reps ?? 0) * (set.weightKg ?? 0) : 0);
@@ -320,6 +406,12 @@ export function workoutDone(workout: Pick<Workout, "exercises">): boolean {
   return sets > 0 && done === sets;
 }
 
+/** The workout to go on with: today's latest that isn't finished. */
+export const workoutInProgress = (workouts: readonly Workout[], today: string): Workout | undefined =>
+  workouts
+    .filter((workout) => workout.date === today && !workoutDone(workout))
+    .reduce<Workout | undefined>((latest, w) => (latest && !before(latest, w) ? latest : w), undefined);
+
 /** A day's training done, which turns its card on Today green: a workout finished, or a run. */
 export const trainingDone = (workouts: readonly Pick<Workout, "exercises">[], runs: readonly Pick<Run, "id">[]) =>
   runs.length > 0 || workouts.some(workoutDone);
@@ -336,9 +428,13 @@ export function workoutLine(workout: Pick<Workout, "exercises">): string {
   return parts.join(" · ");
 }
 
-/** "Bench press 3×8 · Squat 5×5": a routine's exercises in a line. */
+/** What each set of a routine's exercise is: "8" reps, or "45 s". */
+export const targetOf = (exercise: RoutineExercise) =>
+  kindOf(exercise) === "time" ? formatSeconds(exercise.seconds ?? defaultTarget.seconds) : String(exercise.reps);
+
+/** "Bench press 3×8 · Plank 3×45 s": a routine's exercises in a line. */
 export const routineLine = (routine: Pick<Routine, "exercises">) =>
-  routine.exercises.map((exercise) => `${exercise.name} ${exercise.sets}×${exercise.reps}`).join(" · ");
+  routine.exercises.map((exercise) => `${exercise.name} ${exercise.sets}×${targetOf(exercise)}`).join(" · ");
 
 /** Whether workout `a` was before `b`: an earlier day, or the same day made earlier. */
 const before = (a: Pick<Workout, "date" | "createdAt">, b: Pick<Workout, "date" | "createdAt">) =>
@@ -364,28 +460,55 @@ export function lastTime(
   return latest && { date: latest.at.date, sets: latest.sets };
 }
 
-/** "60 kg × 8, 8, 7 · 62.5 kg × 6", or "12, 10, 8 reps" without weights: sets in a line. */
-export function setsLine(sets: readonly WorkoutSet[]): string {
-  const groups: { weightKg: number | null; reps: number[] }[] = [];
+/** Whether a set is counted in time: a timed exercise's, or one from when it was timed. */
+const isTimed = (set: WorkoutSet, kind: ExerciseKind) => (set.seconds ?? 0) > 0 && (kind === "time" || !set.reps);
+
+/**
+ * "60 kg × 8, 8, 7 · 62.5 kg × 6", "12, 10, 8 reps" without weights, "+10 kg × 6"
+ * added to the body's, or "45 s, 1:00": sets in a line.
+ */
+export function setsLine(sets: readonly WorkoutSet[], kind: ExerciseKind = "weight"): string {
+  const groups: { weightKg: number | null; timed: boolean; amounts: number[] }[] = [];
   for (const set of sets) {
+    const timed = isTimed(set, kind);
+    const weightKg = timed ? null : set.weightKg || null;
+    const amount = (timed ? set.seconds : set.reps) ?? 0;
     const last = groups.at(-1);
-    if (last && last.weightKg === (set.weightKg || null)) last.reps.push(set.reps ?? 0);
-    else groups.push({ weightKg: set.weightKg || null, reps: [set.reps ?? 0] });
+    if (last && last.weightKg === weightKg && last.timed === timed) last.amounts.push(amount);
+    else groups.push({ weightKg, timed, amounts: [amount] });
   }
   return groups
-    .map(({ weightKg, reps }) =>
-      weightKg
-        ? `${formatKg(weightKg)} × ${reps.join(", ")}`
-        : `${reps.join(", ")} ${reps.length === 1 && reps[0] === 1 ? "rep" : "reps"}`,
+    .map(({ weightKg, timed, amounts }) =>
+      timed
+        ? amounts.map(formatSeconds).join(", ")
+        : weightKg
+          ? `${kind === "bodyweight" ? "+" : ""}${formatKg(weightKg)} × ${amounts.join(", ")}`
+          : `${amounts.join(", ")} ${amounts.length === 1 && amounts[0] === 1 ? "rep" : "reps"}`,
     )
     .join(" · ");
 }
 
-/** An empty set for an exercise added to a workout, or one more like the last (its reps and weight). */
+/** An empty set for an exercise added to a workout, or one more like the last (its reps or time, and weight). */
 export const nextSet = (sets: readonly WorkoutSet[]): WorkoutSet => {
   const last = sets.at(-1);
-  return { reps: last?.reps ?? null, weightKg: last?.weightKg ?? null, done: false };
+  return {
+    reps: last?.reps ?? null,
+    weightKg: last?.weightKg ?? null,
+    ...(last?.seconds ? { seconds: last.seconds } : {}),
+    done: false,
+  };
 };
+
+/** The exercises with every one called `from` or `to` (in any case, without accents) called `to`, and of `kind`. */
+export function changeExercise<T extends { name: string; kind?: ExerciseKind }>(
+  exercises: readonly T[],
+  { from, to, kind }: ExerciseChange,
+): T[] {
+  const names = [foldName(from), foldName(to)];
+  return exercises.map((exercise) =>
+    names.includes(foldName(exercise.name)) ? { ...exercise, name: to, ...(kind ? { kind } : {}) } : exercise,
+  );
+}
 
 /**
  * A new workout from a routine: its name, and its exercises with their sets,
@@ -408,12 +531,15 @@ export function workoutFromRoutine(
     updatedAt: createdAt,
     exercises: routine.exercises.map((exercise) => {
       const last = lastTime(workouts, exercise.name, workout)?.sets ?? [];
+      const timed = kindOf(exercise) === "time";
       return {
         id: newId(),
         name: exercise.name,
+        ...(exercise.kind ? { kind: exercise.kind } : {}),
         sets: Array.from({ length: exercise.sets }, (_, i) => ({
-          reps: exercise.reps,
-          weightKg: (last[i] ?? last.at(-1))?.weightKg ?? null,
+          reps: timed ? null : exercise.reps,
+          weightKg: timed ? null : ((last[i] ?? last.at(-1))?.weightKg ?? null),
+          ...(timed ? { seconds: exercise.seconds ?? defaultTarget.seconds } : {}),
           done: false,
         })),
       };
@@ -432,6 +558,23 @@ export function knownExercises(routines: readonly Routine[], workouts: readonly 
   return [...names.values()].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
 }
 
+/** The kind an exercise had the last time it was written, in a workout or else a routine; null for one never written. */
+export function knownKind(
+  routines: readonly Routine[],
+  workouts: readonly Workout[],
+  name: string,
+): ExerciseKind | null {
+  const folded = foldName(name);
+  let latest: { at: Workout; kind: ExerciseKind } | null = null;
+  for (const workout of workouts) {
+    const exercise = workout.exercises.findLast((e) => foldName(e.name) === folded);
+    if (exercise && (!latest || before(latest.at, workout))) latest = { at: workout, kind: kindOf(exercise) };
+  }
+  if (latest) return latest.kind;
+  const planned = routines.flatMap((routine) => routine.exercises).find((e) => foldName(e.name) === folded);
+  return planned ? kindOf(planned) : null;
+}
+
 // --- Records and progress -----------------------------------------------------------
 
 /**
@@ -444,17 +587,21 @@ export function oneRepMax(weightKg: number | null, reps: number | null): number 
   return reps === 1 ? weightKg : Math.round(weightKg * (1 + reps / 30) * 10) / 10;
 }
 
-type SetAt = { weightKg: number | null; reps: number; date: string; workoutId: string };
+type SetAt = { weightKg: number | null; reps: number; seconds: number; date: string; workoutId: string };
 
 export type LiftRecord = {
   /** As it was written last. */
   name: string;
+  /** What it was the last time. */
+  kind: ExerciseKind;
   /** The heaviest set (more reps first at the same weight; the first time, at the same reps). */
   heaviest: SetAt | null;
   /** The best estimated one-rep max, and the set it is from. */
   oneRepMax: (SetAt & { kg: number }) | null;
   /** The most reps in a set (the heavier first at the same reps). */
   mostReps: SetAt | null;
+  /** The longest set, of a timed one (the first, at the same time). */
+  longest: SetAt | null;
   /** How many workouts it was done in. */
   sessions: number;
   /** The last day it was done. */
@@ -463,7 +610,7 @@ export type LiftRecord = {
 
 /**
  * Each exercise's personal records, from the sets that counted (done, with
- * reps) of every workout, the exercises matched by name in any case and
+ * reps or a time) of every workout, the exercises matched by name in any case and
  * without accents. The ones done most recently first.
  */
 export function liftRecords(workouts: readonly Workout[]): LiftRecord[] {
@@ -480,22 +627,31 @@ export function liftRecords(workouts: readonly Workout[]): LiftRecord[] {
         heaviest: null,
         oneRepMax: null,
         mostReps: null,
+        longest: null,
+        kind: kindOf(exercise),
         sessions: 0,
         lastDate: workout.date,
       };
       record.name = exercise.name;
+      record.kind = kindOf(exercise);
       record.lastDate = workout.date;
       if (!seen.has(key)) record.sessions += 1;
       seen.add(key);
       for (const set of sets) {
         const at: SetAt = {
           weightKg: set.weightKg || null,
-          reps: set.reps!,
+          reps: set.reps ?? 0,
+          seconds: set.seconds ?? 0,
           date: workout.date,
           workoutId: workout.id,
         };
         const weight = at.weightKg ?? 0;
         // Strictly better only: the first time a record was set is the one kept.
+        if (isTimed(set, record.kind)) {
+          if (at.seconds > (record.longest?.seconds ?? 0)) record.longest = at;
+          continue;
+        }
+        if (!at.reps) continue;
         if (
           weight > 0 &&
           (!record.heaviest ||
@@ -503,7 +659,8 @@ export function liftRecords(workouts: readonly Workout[]): LiftRecord[] {
             (weight === record.heaviest.weightKg && at.reps > record.heaviest.reps))
         )
           record.heaviest = at;
-        const estimate = oneRepMax(at.weightKg, at.reps);
+        // Added to the body's, a weight says little about one rep.
+        const estimate = record.kind === "bodyweight" ? null : oneRepMax(at.weightKg, at.reps);
         if (estimate !== null && (!record.oneRepMax || estimate > record.oneRepMax.kg))
           record.oneRepMax = { ...at, kg: estimate };
         if (
@@ -519,91 +676,202 @@ export function liftRecords(workouts: readonly Workout[]): LiftRecord[] {
   return [...records.values()].sort((a, b) => b.lastDate.localeCompare(a.lastDate) || a.name.localeCompare(b.name));
 }
 
+/** An exercise's best, in short, and the set it is from: its longest time, its most reps or its heaviest set, as it is counted. */
+export function bestOf(record: LiftRecord): { value: string; at: SetAt } {
+  const { kind, longest, heaviest, mostReps } = record;
+  const time = longest && { value: formatSeconds(longest.seconds), at: longest };
+  const weight = heaviest && {
+    value: `${kind === "bodyweight" ? "+" : ""}${formatKg(heaviest.weightKg!)} × ${heaviest.reps}`,
+    at: heaviest,
+  };
+  const reps = mostReps && { value: countOf(mostReps.reps, "rep"), at: mostReps };
+  // A record is only there with a set that counted, so one of them is.
+  return (
+    kind === "time" ? (time ?? weight ?? reps) : kind === "bodyweight" ? (reps ?? time) : (weight ?? reps ?? time)
+  )!;
+}
+
 /**
- * The sets of a workout that are personal records, as `${exerciseId}:${index}`:
- * for each exercise, its heaviest set that counted (the first, at the same
- * weight), when it is heavier than any set of that exercise in the workouts
- * before it. The first time an exercise is done has nothing to beat.
+ * The sets of a workout that are personal records, as `${exerciseId}:${index}`,
+ * one for each exercise at most: its heaviest set that counted, when it is
+ * heavier than any before; otherwise the heaviest set with more reps than ever
+ * at that weight (or a heavier one). For a timed exercise, its longest set. The
+ * first time an exercise is done has nothing to beat.
  */
 export function recordSets(workout: Workout, workouts: readonly Workout[]): Set<string> {
-  const best = new Map<string, number>();
-  for (const other of workouts) {
-    if (other.id === workout.id || !before(other, workout)) continue;
-    for (const exercise of other.exercises)
-      for (const set of exercise.sets)
-        if (counts(set) && set.weightKg) {
-          const key = foldName(exercise.name);
-          best.set(key, Math.max(best.get(key) ?? 0, set.weightKg));
-        }
-  }
+  type Lift = { kg: number; reps: number };
+  const best = new Map<string, { lifts: Lift[]; seconds: number }>();
+  const add = (exercise: WorkoutExercise) => {
+    const sets = exercise.sets.filter(counts);
+    if (!sets.length) return;
+    const key = foldName(exercise.name);
+    const known = best.get(key) ?? { lifts: [], seconds: 0 };
+    for (const set of sets) {
+      if (isTimed(set, kindOf(exercise))) known.seconds = Math.max(known.seconds, set.seconds!);
+      else if (set.reps) known.lifts.push({ kg: set.weightKg ?? 0, reps: set.reps });
+    }
+    best.set(key, known);
+  };
+  for (const other of workouts)
+    if (other.id !== workout.id && before(other, workout)) for (const exercise of other.exercises) add(exercise);
+
   const records = new Set<string>();
   for (const exercise of workout.exercises) {
+    const kind = kindOf(exercise);
     const previous = best.get(foldName(exercise.name));
     if (!previous) continue;
-    let top = -1;
-    exercise.sets.forEach((set, i) => {
-      if (counts(set) && set.weightKg && (top < 0 || set.weightKg > exercise.sets[top].weightKg!)) top = i;
+    const heaviestBefore = Math.max(0, ...previous.lifts.map((lift) => lift.kg));
+    const isRecord = ({ kg, reps }: Lift) =>
+      // The first weight added to the body's is a record; the first weight written for a barbell isn't.
+      (kg > heaviestBefore && (heaviestBefore > 0 || (kind === "bodyweight" && previous.lifts.length > 0))) ||
+      (previous.lifts.some((lift) => lift.kg === kg) &&
+        previous.lifts.every((lift) => lift.kg < kg || lift.reps < reps));
+    let top: { index: number; lift: Lift } | null = null;
+    let longest: { index: number; seconds: number } | null = null;
+    exercise.sets.forEach((set, index) => {
+      if (!counts(set)) return;
+      if (isTimed(set, kind)) {
+        const seconds = set.seconds!;
+        if (previous.seconds > 0 && seconds > previous.seconds && seconds > (longest?.seconds ?? 0))
+          longest = { index, seconds };
+        return;
+      }
+      const lift = { kg: set.weightKg ?? 0, reps: set.reps ?? 0 };
+      if (!isRecord(lift)) return;
+      if (!top || lift.kg > top.lift.kg || (lift.kg === top.lift.kg && lift.reps > top.lift.reps))
+        top = { index, lift };
     });
-    if (top >= 0 && exercise.sets[top].weightKg! > previous) records.add(`${exercise.id}:${top}`);
+    const found = (kind === "time" ? (longest ?? top) : (top ?? longest)) as { index: number } | null;
+    if (found) records.add(`${exercise.id}:${found.index}`);
     // The same exercise twice in a workout: its second entry is measured against the first too.
-    if (top >= 0) best.set(foldName(exercise.name), Math.max(previous, exercise.sets[top].weightKg!));
+    add(exercise);
   }
   return records;
 }
 
-/**
- * An exercise's best set each day it was done (sets that counted, with a
- * weight), oldest first: the heaviest weight, and the best estimated one-rep max.
- */
+/** What an exercise's chart can show: a day's best of each. */
+export type Measure = "oneRepMax" | "weight" | "reps" | "seconds";
+
+/** The charts an exercise has something for, the one that says most about it first. */
+export function measuresOf(record: LiftRecord): Measure[] {
+  const all: [Measure, unknown][] = [
+    ["oneRepMax", record.oneRepMax],
+    ["weight", record.heaviest],
+    ["reps", record.mostReps],
+    ["seconds", record.longest],
+  ];
+  const has = all.filter(([, best]) => best).map(([measure]) => measure);
+  if (record.kind === "time" && record.longest) return ["seconds"];
+  if (record.kind === "bodyweight") return has.includes("reps") ? ["reps", ...has.filter((m) => m === "weight")] : has;
+  // With the estimate, more reps at a weight show in it: the reps alone, across weights, would only mislead.
+  return record.oneRepMax ? ["oneRepMax", "weight"] : has;
+}
+
+/** An exercise's best each day it was done, from the sets that counted, oldest first; the days without that measure left out. */
 export function exerciseProgress(
   workouts: readonly Workout[],
   name: string,
-): { date: string; weightKg: number; oneRepMax: number | null }[] {
+  measure: Measure,
+): { date: string; value: number }[] {
   const folded = foldName(name);
-  const byDate = new Map<string, { date: string; weightKg: number; oneRepMax: number | null }>();
+  const valueOf = (set: WorkoutSet, kind: ExerciseKind): number | null => {
+    if (measure === "seconds") return isTimed(set, kind) ? set.seconds! : null;
+    if (isTimed(set, kind)) return null;
+    if (measure === "oneRepMax") return oneRepMax(set.weightKg, set.reps);
+    return (measure === "weight" ? set.weightKg : set.reps) || null;
+  };
+  const byDate = new Map<string, number>();
   for (const workout of workouts)
     for (const exercise of workout.exercises) {
       if (foldName(exercise.name) !== folded) continue;
       for (const set of exercise.sets) {
-        if (!counts(set) || !set.weightKg) continue;
-        const day = byDate.get(workout.date) ?? { date: workout.date, weightKg: 0, oneRepMax: null };
-        day.weightKg = Math.max(day.weightKg, set.weightKg);
-        const estimate = oneRepMax(set.weightKg, set.reps);
-        if (estimate !== null) day.oneRepMax = Math.max(day.oneRepMax ?? 0, estimate);
-        byDate.set(workout.date, day);
+        const value = counts(set) ? valueOf(set, kindOf(exercise)) : null;
+        if (value !== null) byDate.set(workout.date, Math.max(byDate.get(workout.date) ?? 0, value));
       }
     }
-  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+  return [...byDate].map(([date, value]) => ({ date, value })).sort((a, b) => a.date.localeCompare(b.date));
 }
+
+/** Runs are compared with those about as long: a sprint's pace says nothing of a 10K's. Shorter ones aren't. */
+export const runBrackets = [
+  { id: "1k", label: "1 to 5 km", from: 1000 },
+  { id: "5k", label: "5 to 10 km", from: 5000 },
+  { id: "10k", label: "10 to 21 km", from: 10_000 },
+  { id: "half", label: "Half marathon", from: 21_097 },
+  { id: "marathon", label: "Marathon", from: 42_195 },
+] as const;
+export type RunBracket = (typeof runBrackets)[number];
+
+/** The bracket a run is in (from its distance up to the next one's); null under 1 km. */
+export const bracketOf = (run: Pick<Run, "distanceM">): RunBracket | null =>
+  runBrackets.findLast((bracket) => run.distanceM >= bracket.from) ?? null;
 
 export type RunRecords = {
   /** The longest run (the first, at the same distance). */
   longest: Run | null;
-  /** The fastest pace of a run of 1 km or more (the first, at the same pace). */
-  fastest: Run | null;
+  /** The fastest pace of each bracket there is a run in, the shortest first (the first, at the same pace). */
+  fastest: { bracket: RunBracket; run: Run }[];
 };
 
 export function runRecords(runs: readonly Run[]): RunRecords {
   let longest: Run | null = null;
-  let fastest: Run | null = null;
+  const fastest = new Map<RunBracket, Run>();
   const chronological = [...runs].sort((a, b) => (before(a, b) ? -1 : 1));
   for (const run of chronological) {
     if (!longest || run.distanceM > longest.distanceM) longest = run;
-    if (run.distanceM >= 1000 && (!fastest || paceOf(run) < paceOf(fastest))) fastest = run;
+    const bracket = bracketOf(run);
+    const best = bracket && fastest.get(bracket);
+    if (bracket && (!best || paceOf(run) < paceOf(best))) fastest.set(bracket, run);
   }
-  return { longest, fastest };
+  return {
+    longest,
+    fastest: runBrackets.flatMap((bracket) => {
+      const run = fastest.get(bracket);
+      return run ? [{ bracket, run }] : [];
+    }),
+  };
 }
 
-/** The last 7 days to `today`: workouts with a set that counted, the distance run, and the mean steps and water of the days they were logged. */
+/** The Monday of a date's week. */
+export const mondayOf = (date: string) => datePlus(date, -((new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7));
+
+/** The distance run in each of the last `count` weeks, this one last, by their Mondays, in km. */
+export function runWeeks(runs: readonly Run[], today: string, count: number): { date: string; value: number }[] {
+  const metres = new Map<string, number>();
+  for (const run of runs) metres.set(mondayOf(run.date), (metres.get(mondayOf(run.date)) ?? 0) + run.distanceM);
+  const monday = mondayOf(today);
+  return Array.from({ length: count }, (_, i) => {
+    const date = datePlus(monday, 7 * (i - count + 1));
+    return { date, value: (metres.get(date) ?? 0) / 1000 };
+  });
+}
+
+/** The pace (seconds a km) of each day with a run in a bracket, over all of that day's, oldest first. */
+export function runPaces(runs: readonly Run[], bracket: RunBracket): { date: string; value: number }[] {
+  const byDate = new Map<string, { distanceM: number; durationS: number }>();
+  for (const run of runs) {
+    if (bracketOf(run) !== bracket) continue;
+    const day = byDate.get(run.date) ?? { distanceM: 0, durationS: 0 };
+    byDate.set(run.date, {
+      distanceM: day.distanceM + run.distanceM,
+      durationS: day.durationS + run.durationS,
+    });
+  }
+  return [...byDate]
+    .map(([date, day]) => ({ date, value: Math.round(paceOf(day)) }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** The last 7 days to `today`: workouts with a set that counted, the runs and their distance, and the mean water of the days it was logged. */
 export function weekStats(data: Pick<FitnessData, "workouts" | "runs" | "days">, today: string) {
   const since = datePlus(today, -6);
   const inWeek = (date: string) => date >= since && date <= today;
-  const week = lastDays(data.days, today, 7, (day) => day.steps);
   const water = lastDays(data.days, today, 7, (day) => day.waterMl || null);
+  const runs = data.runs.filter((run) => inWeek(run.date));
   return {
     workouts: data.workouts.filter((w) => inWeek(w.date) && w.exercises.some((e) => e.sets.some(counts))).length,
-    distanceM: data.runs.filter((run) => inWeek(run.date)).reduce((sum, run) => sum + run.distanceM, 0),
-    steps: average(week.map((day) => day.value)),
+    runs: runs.length,
+    distanceM: runs.reduce((sum, run) => sum + run.distanceM, 0),
     waterMl: average(water.map((day) => day.value)),
   };
 }
@@ -660,5 +928,7 @@ export function sortFitness(data: FitnessData): FitnessData {
     days: [...data.days].sort((a, b) => a.date.localeCompare(b.date)),
     healthConsent: data.healthConsent,
     goals: data.goals,
+    // Kept on this device by a version that had none.
+    settings: { ...defaultSettings, ...data.settings },
   };
 }

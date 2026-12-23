@@ -6,16 +6,26 @@ import { Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { useAppView } from "@/hooks/useAppView";
 import { dateLabel } from "@/lib/calendar";
-import { countOf, historyOf, runLine, workoutLine, type HistoryItem, type Routine } from "@/lib/fitness-types";
-import { useFitness, useStartWorkout } from "./fitness-data";
+import {
+  countOf,
+  historyOf,
+  runLine,
+  targetOf,
+  workoutLine,
+  type HistoryItem,
+  type Routine,
+} from "@/lib/fitness-types";
+import { useFitness, useStartWorkout, useWorkoutInProgress } from "./fitness-data";
 import { ChangeError, LoadError, Skeleton } from "./parts";
 import styles from "./Fitness.module.css";
 
-/** A routine's card: its name, its exercises with their sets and reps, Start (today) and Edit. */
+/** A routine's card: its name, its exercises with their sets and reps, Start (today; Continue while its workout isn't finished) and Edit. */
 function RoutineCard({ routine, index, settled }: { routine: Routine; index: number; settled: boolean }) {
   const { openPanel } = useAppView();
   const { today } = useFitness();
   const start = useStartWorkout();
+  const unfinished = useWorkoutInProgress();
+  const goesOn = unfinished?.routineId === routine.id;
   const id = useId();
   return (
     <li className={styles.routineCard} style={stagger(index, settled)} aria-labelledby={id}>
@@ -28,7 +38,7 @@ function RoutineCard({ routine, index, settled }: { routine: Routine; index: num
           <li key={i}>
             <span className={styles.routineExercise}>{exercise.name}</span>
             <span className={styles.target}>
-              {exercise.sets} × {exercise.reps}
+              {exercise.sets} × {targetOf(exercise)}
             </span>
           </li>
         ))}
@@ -36,11 +46,20 @@ function RoutineCard({ routine, index, settled }: { routine: Routine; index: num
       <div className={styles.cardActions}>
         <Button
           variant="primary"
-          aria-label={`Start ${routine.name}`}
-          onClick={() => openPanel(`workout:${start(today, routine)}`)}
+          aria-label={`${goesOn ? "Continue" : "Start"} ${routine.name}`}
+          onClick={() =>
+            openPanel(
+              goesOn
+                ? `workout:${unfinished!.id}`
+                : // Another isn't finished: asked first, so it isn't left behind by mistake.
+                  unfinished
+                  ? `start:${today}:${routine.id}`
+                  : `workout:${start(today, routine)}`,
+            )
+          }
         >
           <PlayIcon />
-          Start
+          {goesOn ? "Continue" : "Start"}
         </Button>
         <Button aria-label={`Edit ${routine.name}`} onClick={() => openPanel(`routine:${routine.id}`)}>
           <PencilIcon />

@@ -45,14 +45,19 @@ export function HealthConsent({ data }: { data: FitnessData }) {
   );
 }
 
-/** Under Today's cards, once allowed: the way to take it back. */
-export function HealthDataButton() {
+/** Under Today's cards: which of them to show, and, once body weight and supplements are allowed, the way to take it back. */
+export function TodayFooter({ health }: { health: boolean }) {
   const { openPanel } = useAppView();
   return (
-    <p className={styles.healthData}>
-      <Button variant="quiet" onClick={() => openPanel("health")}>
-        Health data
+    <p className={styles.todayFooter}>
+      <Button variant="quiet" onClick={() => openPanel("cards")}>
+        Choose cards
       </Button>
+      {health && (
+        <Button variant="quiet" onClick={() => openPanel("health")}>
+          Health data
+        </Button>
+      )}
     </p>
   );
 }
@@ -66,7 +71,7 @@ export function HealthDataDialog() {
     <Sheet title="Health data" onClose={closePanel}>
       <p className={styles.sheetLead}>
         You allowed Fitness to keep your body weight and supplements. Stopping deletes every weight and supplement you
-        logged, and can&rsquo;t be undone. Workouts, runs, water and steps stay.
+        logged, and can&rsquo;t be undone. Workouts, runs and water stay.
       </p>
       <div className={ui.actions}>
         <Button

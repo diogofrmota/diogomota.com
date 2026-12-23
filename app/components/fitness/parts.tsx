@@ -1,9 +1,22 @@
 "use client";
-import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { useRef, useState, type FocusEvent, type ReactNode, type RefObject } from "react";
 import { ChevronDownIcon, ChevronUpIcon } from "@/components/common/icons";
 import { Alert } from "@/components/common/ui";
 import { useFitness } from "./fitness-data";
 import styles from "./Fitness.module.css";
+
+/**
+ * For a field with a number: focused, what it holds is selected, so typing takes
+ * its place. A moment later, as a tap puts the caret in the field after focusing
+ * it; not if something was typed by then.
+ */
+export function selectOnFocus(event: FocusEvent<HTMLInputElement>) {
+  const field = event.currentTarget;
+  const { value } = field;
+  requestAnimationFrame(() => {
+    if (document.activeElement === field && field.value === value) field.select();
+  });
+}
 
 /** The last refused change, with a button to dismiss it. */
 export function ChangeError() {

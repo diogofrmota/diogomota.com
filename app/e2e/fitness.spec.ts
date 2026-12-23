@@ -5,9 +5,10 @@ import { expect, newUser, signUp, test } from "./fixtures";
 import { otherPerson } from "./shows";
 
 // The Fitness app (/fitness): a routine made, started at the gym and its sets
-// logged (the last time's weights, a personal record), Today's water, steps,
+// logged (the last time's weights, a personal record), Today's water,
 // body weight and supplements (and home's count of them), a run with its pace,
-// the history and records, and the API's rules: only your own data, and what
+// the history and records, exercises renamed and counted in reps or time, the
+// rest timer, the cards chosen, and the API's rules: only your own data, and what
 // it refuses.
 
 const tab = (page: Page, view: "Today" | "Workouts" | "Progress") =>
@@ -204,29 +205,155 @@ test("a set typed in a workout is saved when it's closed or loaded again with th
   await expect.poll(weight).toBe(65);
 });
 
-test("Today: water, steps, body weight and supplements, day by day; home counts what's left to take", async ({
+test("a workout gone on with: Continue, a tick that asks for the reps, the rest timer, and Undo for a set removed", async ({
   page,
 }) => {
+  await openFitness(page);
+  await page.getByRole("button", { name: "Start workout" }).click();
+  await page.getByRole("dialog", { name: "Start a workout" }).getByRole("button", { name: "Empty workout" }).click();
+  const workout = page.getByRole("dialog", { name: "Workout", exact: true });
+  await workout.getByLabel("Add an exercise").fill("Pull-up");
+  await workout.getByLabel("Counted in").selectOption("Body weight");
+  await workout.getByRole("button", { name: "Add", exact: true }).click();
+  const pullUp = workout.getByRole("region", { name: "Pull-up" });
+  const tick = pullUp.getByRole("button", { name: "Set 1 done" });
+
+  // Without reps it wouldn't count, so it isn't done.
+  await tick.click();
+  await expect(pullUp.getByText("Enter how many reps you did, then tick it.")).toBeVisible();
+  await expect(tick).toHaveAttribute("aria-pressed", "false");
+  await expect(pullUp.getByLabel("Set 1 reps")).toBeFocused();
+  await pullUp.getByLabel("Set 1 reps").fill("8");
+  await tick.click();
+  await expect(tick).toHaveAttribute("aria-pressed", "true");
+
+  // The rest starts, and goes on after a reload.
+  const timer = workout.getByRole("timer");
+  await expect(timer).toHaveText(/^1:[12]\d$/);
+  await page.reload();
+  await expect(timer).toHaveText(/^1:[12]\d$/);
+  await workout.getByRole("button", { name: "Skip" }).click();
+  await expect(timer).toHaveCount(0);
+
+  // Off, a tick doesn't start it.
+  await workout.getByRole("button", { name: "Rest timer: 1:30" }).click();
+  const rest = page.getByRole("dialog", { name: "Rest timer" });
+  await rest.getByLabel("Rest between sets").selectOption("Off");
+  await rest.getByRole("button", { name: "Done" }).click();
+  await expect(workout.getByRole("button", { name: "Rest timer: off" })).toBeVisible();
+  await pullUp.getByRole("button", { name: "Add set to Pull-up" }).click();
+  await pullUp.getByRole("button", { name: "Set 2 done" }).click();
+  await expect(workout).toContainText("1 exercise · 2 sets");
+  await expect(timer).toHaveCount(0);
+
+  // A finished set removed comes back as it was.
+  await pullUp.getByRole("button", { name: "Remove set from Pull-up" }).click();
+  await expect(workout).toContainText("1 exercise · 1 set");
+  await workout.getByRole("button", { name: "Undo" }).click();
+  await expect(pullUp.getByRole("button", { name: "Set 2 done" })).toHaveAttribute("aria-pressed", "true");
+
+  // A filled field tapped: what is typed takes its place.
+  await pullUp.getByLabel("Set 1 reps").click();
+  await expect
+    .poll(() =>
+      pullUp.getByLabel("Set 1 reps").evaluate((field: HTMLInputElement) => [field.selectionStart, field.selectionEnd]),
+    )
+    .toEqual([0, 1]);
+  await page.keyboard.type("9");
+  await expect(pullUp.getByLabel("Set 1 reps")).toHaveValue("9");
+  await pullUp.getByRole("button", { name: "Add set to Pull-up" }).click();
+  await workout.getByRole("button", { name: "Done", exact: true }).click();
+
+  // Not finished: Continue, and Start another asks first.
+  await page.getByRole("button", { name: "Start another" }).click();
+  const start = page.getByRole("dialog", { name: "Start a workout" });
+  await expect(start).toContainText("Workout isn’t finished: 1 exercise · 2 of 3 sets.");
+  await start.getByRole("button", { name: "Continue workout" }).click();
+  await expect(pullUp).toBeVisible();
+  await workout.getByRole("button", { name: "Done", exact: true }).click();
+  await page.getByRole("button", { name: "Continue workout" }).click();
+  await expect(pullUp).toBeVisible();
+  expect((await serverData(page)).workouts).toHaveLength(1);
+});
+
+test("an exercise renamed keeps its history, one with that name asked about first; a routine asks which it is", async ({
+  page,
+}) => {
+  await openFitness(page, "/fitness/workouts");
+  const session = (n: number, name: string, weightKg: number) =>
+    post(page.request, "/workouts", {
+      date: daysAgo(n),
+      name: "Push day",
+      exercises: [{ id: crypto.randomUUID(), name, sets: [{ reps: 8, weightKg, done: true }] }],
+    });
+  await session(9, "Bench", 50);
+  await session(7, "Flat bench", 60);
+  await post(page.request, "/routines", { name: "Push day", exercises: [{ name: "Bench", sets: 3, reps: 8 }] });
+  const names = async () =>
+    (await serverData(page)).workouts.map((w: { exercises: { name: string }[] }) => w.exercises[0].name);
+
+  // From a routine: the same exercise under a new name.
+  await page.goto("/fitness/workouts");
+  await page.getByRole("button", { name: "Edit Push day" }).click();
+  const routine = page.getByRole("dialog", { name: "Edit routine" });
+  await routine.getByLabel("Exercise 1", { exact: true }).fill("Barbell bench");
+  await routine.getByRole("button", { name: "Save" }).click();
+  await expect(routine.getByText("“Bench” is now “Barbell bench”. Is it the same exercise?")).toBeFocused();
+  await routine.getByRole("button", { name: "The same exercise" }).click();
+  await expect(routine).toBeHidden();
+  await expect.poll(names).toEqual(["Flat bench", "Barbell bench"]);
+
+  // From Progress, to a name another has: asked first.
+  await page.goto("/fitness/progress?p=exercise:Flat%20bench");
+  const exercise = page.getByRole("dialog", { name: "Edit exercise" });
+  await exercise.getByLabel("Name").fill("Barbell bench");
+  await exercise.getByRole("button", { name: "Save" }).click();
+  await expect(exercise.getByText("You already have “Barbell bench”.")).toBeVisible();
+  await exercise.getByRole("button", { name: "Put them together" }).click();
+  await expect(exercise).toBeHidden();
+  await expect.poll(names).toEqual(["Barbell bench", "Barbell bench"]);
+  await expect(page.getByRole("list", { name: "Lifts" }).getByRole("button")).toHaveText(/^Barbell bench60 kg × 8/);
+});
+
+test("Today's cards: hidden and shown again, kept with the account", async ({ page }) => {
+  await openFitness(page);
+  const water = page.getByRole("region", { name: "Water" });
+  await expect(water).toBeVisible();
+  await page.getByRole("button", { name: "Choose cards" }).click();
+  const cards = page.getByRole("dialog", { name: "Cards on Today" });
+  const saved = changeSent(page, "PATCH", /^\/api\/fitness\/settings$/);
+  await cards.getByRole("checkbox", { name: "Water" }).uncheck();
+  expect((await saved).status()).toBe(200);
+  await cards.getByRole("button", { name: "Done" }).click();
+  await expect(water).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Training" })).toBeVisible();
+  await expect(water).toHaveCount(0);
+  await page.getByRole("button", { name: "Choose cards" }).click();
+  await cards.getByRole("checkbox", { name: "Water" }).check();
+  await cards.getByRole("button", { name: "Done" }).click();
+  await expect(water).toBeVisible();
+});
+
+test("Today: water, body weight and supplements, day by day; home counts what's left to take", async ({ page }) => {
   await openFitness(page);
   await expect(page.getByRole("heading", { level: 2, name: "Today" })).toBeVisible();
   // Body weight and supplements are asked about first: they can say something about their health.
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { level: 3 })).toHaveText([
-    "Body weight and supplements",
     "Training",
+    "Body weight and supplements",
     "Water",
-    "Steps",
   ]);
   const allowed = changeSent(page, "PATCH", /^\/api\/fitness\/health-consent$/);
   await page.getByRole("button", { name: "Allow", exact: true }).click();
   expect((await allowed).status()).toBe(200);
-  // Body weight, supplements, training, water, steps.
+  // Training first.
   await expect(page.getByRole("main").getByRole("heading", { level: 3 })).toHaveText([
+    "Training",
     "Body weight",
     "Supplements",
-    "Training",
     "Water",
-    "Steps",
   ]);
   const water = page.getByRole("region", { name: "Water" });
   await expect(water).toContainText("0 of 2,000 ml");
@@ -236,23 +363,6 @@ test("Today: water, steps, body weight and supplements, day by day; home counts 
   await expect(water).toContainText("1,000 of 2,000 ml");
   await water.getByRole("button", { name: "250 ml less" }).click();
   await expect(water).toContainText("750 of 2,000 ml");
-
-  const steps = page.getByRole("region", { name: "Steps" });
-  await steps.getByLabel("Steps", { exact: true }).fill("lots");
-  await steps.getByRole("button", { name: "Save" }).click();
-  await expect(steps.getByText("Enter the steps as a whole number, up to 200,000.")).toBeVisible();
-  await steps.getByLabel("Steps", { exact: true }).fill("8,500");
-  await steps.getByRole("button", { name: "Save" }).click();
-  await expect(steps).toContainText("8,500 of 10,000");
-  // A walk more (or less) a tap away; the goal met, the card turns green.
-  await steps.getByRole("button", { name: "1,000 steps", exact: true }).click();
-  await expect(steps).not.toHaveAttribute("data-done");
-  await steps.getByRole("button", { name: "500 steps", exact: true }).click();
-  await expect(steps).toContainText("10,000 of 10,000");
-  await expect(steps).toHaveAttribute("data-done");
-  await steps.getByRole("button", { name: "500 steps less" }).click();
-  await expect(steps).toContainText("9,500 of 10,000");
-  await expect(steps).not.toHaveAttribute("data-done");
 
   const weight = page.getByRole("region", { name: "Body weight" });
   await expect(weight).toContainText("Weigh yourself at the same time each day");
@@ -277,12 +387,12 @@ test("Today: water, steps, body weight and supplements, day by day; home counts 
   await expect(page.getByRole("button", { name: "Next day" })).toBeEnabled();
   await page.getByRole("button", { name: "Back to today" }).click();
   await expect(page.getByRole("button", { name: "Next day" })).toBeDisabled();
-  // Down since the day before: in green (up would be in red).
-  await expect(weight.locator("[data-direction='down']")).toHaveText(/^−0\.6 kg since /);
+  // The change since the day before.
+  await expect(folded).toHaveText(/−0\.6 kg since /);
 
-  // The goals.
+  // The goal.
   await water.getByRole("button", { name: "Goal 2,000 ml" }).click();
-  const goals = page.getByRole("dialog", { name: "Daily goals" });
+  const goals = page.getByRole("dialog", { name: "Daily goal" });
   await goals.getByLabel("Water in ml").fill("100");
   await goals.getByRole("button", { name: "Save" }).click();
   await expect(goals.getByText("Enter from 250 to 10,000 ml.")).toBeVisible();
@@ -344,7 +454,7 @@ test("Today: water, steps, body weight and supplements, day by day; home counts 
     { date: daysAgo(1), steps: null, waterMl: 0, weightKg: 79, taken: [] },
     {
       date: lisbonToday(),
-      steps: 9500,
+      steps: null,
       waterMl: 750,
       weightKg: 78.4,
       taken: expect.arrayContaining(data.supplements.map((s: { id: string }) => s.id)),
@@ -368,13 +478,16 @@ test("a run: its pace as it's typed, in the history and the records; changed, th
   await expect(form).toBeHidden();
   await expect(page.getByRole("button", { name: /^Run\s*5\.2 km · 28:30 · 5:29 \/km/ })).toBeVisible();
 
-  // An older, longer one: Progress has the longest and the fastest.
+  // An older, longer one: Progress has the longest, and the fastest of each distance.
   await post(page.request, "/runs", { date: daysAgo(3), distanceM: 10000, durationS: 3300 });
   await page.reload();
   await tab(page, "Progress").click();
   const runs = page.getByRole("list", { name: "Runs" });
   await expect(runs.getByRole("button", { name: /^Longest run\s*10 km/ })).toBeVisible();
-  await expect(runs.getByRole("button", { name: /^Fastest pace\s*5:29 \/km/ })).toBeVisible();
+  await expect(runs.getByRole("button", { name: /^Fastest, 5 to 10 km\s*5:29 \/km/ })).toBeVisible();
+  await expect(runs.getByRole("button", { name: /^Fastest, 10 to 21 km\s*5:30 \/km/ })).toBeVisible();
+  await expect(page.getByRole("group", { name: /^Distance run each week/ })).toBeVisible();
+  await expect(page.getByRole("group", { name: /^Pace of runs of/ })).toBeVisible();
 
   // In the history, Runs only; opened, changed.
   await tab(page, "Workouts").click();
@@ -384,6 +497,15 @@ test("a run: its pace as it's typed, in the history and the records; changed, th
   const run = page.getByRole("dialog", { name: "Run" });
   await expect(run.getByLabel("Distance in km")).toHaveValue("5.2");
   await run.getByLabel("Distance in km").fill("6");
+  // A whole time in one field goes to the three; over an hour, in minutes, is fine.
+  await run.getByLabel("Minutes").fill("75:30");
+  await run.getByLabel("Seconds").focus();
+  await expect(run.getByLabel("Hours")).toHaveValue("1");
+  await expect(run.getByLabel("Minutes")).toHaveValue("15");
+  await run.getByLabel("Hours").fill("");
+  await run.getByLabel("Minutes").fill("75");
+  await expect(run.locator("output")).toHaveText("12:35 /km");
+  await run.getByLabel("Minutes").fill("28");
   await run.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("button", { name: /Run\s*6 km · 28:30 · 4:45 \/km/ })).toBeVisible();
 
@@ -429,6 +551,7 @@ test("the API: only your own data, and what it refuses @smoke", async ({ page, b
     runs: [expect.objectContaining({ distanceM: 5000 })],
     supplements: [expect.objectContaining({ name: "Creatine" })],
     goals: { waterMl: 2000, steps: 10000 },
+    settings: { hiddenCards: [], restSeconds: 90, restSound: true },
   });
 
   // Someone else sees none of it, and can't change it.

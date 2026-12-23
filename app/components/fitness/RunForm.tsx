@@ -4,7 +4,7 @@ import { TrashIcon } from "@/components/common/icons";
 import { Spinner } from "@/components/common/Spinner";
 import { Alert, Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
-import { MaskedField } from "@/components/shared/MaskedField";
+import { MaskedField } from "@/components/planner/MaskedField";
 import { useAppView } from "@/hooks/useAppView";
 import {
   durationOf,
@@ -18,10 +18,13 @@ import {
   type RunFields,
 } from "@/lib/fitness-types";
 import { useFitness } from "./fitness-data";
+import { selectOnFocus } from "./parts";
 import { Sheet } from "./Sheet";
 import styles from "./Fitness.module.css";
 
 type Field = "date" | "distance" | "time";
+const timeParts = ["hours", "minutes", "seconds"] as const;
+type TimePart = (typeof timeParts)[number];
 
 /** A distance as typed, in metres (to the nearest 10 m); null when it isn't one from 0.01 to 500 km. */
 function readDistance(text: string): number | null {
@@ -43,9 +46,13 @@ function RunFormBody({ run, date }: { run?: Run; date: string }) {
   const [time, setTime] = useState(() =>
     run ? durationParts(run.durationS) : { hours: "", minutes: "", seconds: "" },
   );
+  // The parts typed since the form filled them in: a whole time typed in one ("75:30") takes the place of the others.
+  const [typed, setTyped] = useState<readonly TimePart[]>([]);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const metres = readDistance(distance);
-  const seconds = durationOf(time.hours, time.minutes, time.seconds);
+  const whole = timeParts.find((part) => time[part].includes(":"));
+  const [h, m, s] = timeParts.map((part) => (!whole || part === whole || typed.includes(part) ? time[part] : ""));
+  const seconds = durationOf(h, m, s);
   const pace = metres && seconds ? formatPace(paceOf({ distanceM: metres, durationS: seconds })) : null;
 
   function save(e: FormEvent<HTMLFormElement>) {
@@ -57,7 +64,7 @@ function RunFormBody({ run, date }: { run?: Run; date: string }) {
     if (!isDay(day) || (dayInput && !dayInput.validity.valid)) found.date = "Enter the day as dd/mm/yyyy.";
     else if (day > today) found.date = "Enter a day up to today.";
     if (metres === null) found.distance = "Enter the distance in km, like 5.2.";
-    if (seconds === null) found.time = "Enter the time, like 28 minutes 30 seconds (minutes and seconds up to 59).";
+    if (seconds === null) found.time = "Enter the time, like 28 minutes 30 seconds, or 1:15:30.";
     setErrors(found);
     if (Object.keys(found).length) {
       requestAnimationFrame(() => form.current?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus());
@@ -86,17 +93,28 @@ function RunFormBody({ run, date }: { run?: Run; date: string }) {
         {errors[field]}
       </p>
     );
-  const timePart = (part: keyof typeof time, label: string, unit: string) => (
+  const timePart = (part: TimePart, label: string, unit: string) => (
     <label className={styles.timePart}>
       <input
         aria-label={label}
         value={time[part]}
         inputMode="numeric"
-        maxLength={2}
+        // Room for a whole time in one field: "75:30", "1:15:30".
+        maxLength={8}
         autoComplete="off"
         placeholder="0"
+        onFocus={selectOnFocus}
         {...invalid("time")}
-        onChange={(e) => setTime((current) => ({ ...current, [part]: e.target.value.replace(/\D/g, "") }))}
+        onChange={(e) => {
+          setTime((current) => ({ ...current, [part]: e.target.value.replace(/[^\d:]/g, "") }));
+          setTyped((parts) => (parts.includes(part) ? parts : [...parts, part]));
+        }}
+        // Written whole in one field, it goes to the three it is for.
+        onBlur={() => {
+          if (!time[part].includes(":") || seconds === null) return;
+          setTime(durationParts(seconds));
+          setTyped([]);
+        }}
       />
       <span aria-hidden="true">{unit}</span>
     </label>
@@ -121,6 +139,7 @@ function RunFormBody({ run, date }: { run?: Run; date: string }) {
               autoComplete="off"
               placeholder="5.0"
               data-autofocus
+              onFocus={selectOnFocus}
               aria-label="Distance in km"
               {...invalid("distance")}
               onChange={(e) => setDistance(e.target.value)}

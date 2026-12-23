@@ -7,10 +7,10 @@ import {
   DumbbellIcon,
   MinusIcon,
   PillIcon,
+  PlayIcon,
   PlusIcon,
   ScaleIcon,
   ShoeIcon,
-  StepsIcon,
 } from "@/components/common/icons";
 import { successPulse } from "@/components/common/motion";
 import { Button } from "@/components/common/ui";
@@ -25,21 +25,32 @@ import {
   formatMl,
   formatNumber,
   longDate,
-  parseCount,
   parseDecimal,
   previousWeight,
   roundTo,
   runLine,
   shortDate,
-  stepAmounts,
+  todayCards,
   trainingDone,
   waterAmounts,
   workoutLine,
   type FitnessData,
+  type TodayCard,
 } from "@/lib/fitness-types";
-import { supplementUndoId, useFitness } from "./fitness-data";
-import { HealthConsent, HealthDataButton } from "./HealthConsent";
-import { CardHeader, ChangeError, FoldButton, FoldedCard, GoalBar, LoadError, Skeleton, useFold } from "./parts";
+import { supplementUndoId, useFitness, useWorkoutInProgress } from "./fitness-data";
+import { HealthConsent, TodayFooter } from "./HealthConsent";
+import {
+  CardHeader,
+  ChangeError,
+  FoldButton,
+  FoldedCard,
+  GoalBar,
+  LoadError,
+  selectOnFocus,
+  Skeleton,
+  useFold,
+} from "./parts";
+import { RestBar } from "./RestTimer";
 import styles from "./Fitness.module.css";
 
 /** The day shown, with ‹ and › to the one before and after (not past today), and Back to today. */
@@ -76,11 +87,13 @@ function DayBar({ day, today, onChange }: { day: string; today: string; onChange
   );
 }
 
-/** The day's workouts and runs, each opening its panel; Start workout (Add workout on another day) and Log a run. */
+/** The day's workouts and runs, each opening its panel; Start workout (Continue workout while today's isn't finished, Add workout on another day) and Log a run. */
 function Training({ day, data }: { day: string; data: FitnessData }) {
   const { hidden, today } = useFitness();
   const { openPanel } = useAppView();
   const id = useId();
+  const inProgress = useWorkoutInProgress();
+  const unfinished = day === today ? inProgress : undefined;
   const workouts = data.workouts.filter((workout) => workout.date === day && !hidden.has(workout.id));
   const runs = data.runs.filter((run) => run.date === day && !hidden.has(run.id));
   return (
@@ -126,10 +139,17 @@ function Training({ day, data }: { day: string; data: FitnessData }) {
           {day === today ? "No workout or run yet today." : "No workout or run on this day."}
         </p>
       )}
+      {unfinished && <RestBar />}
       <div className={styles.cardActions}>
-        <Button variant="primary" onClick={() => openPanel(`start:${day}`)}>
+        {unfinished && (
+          <Button variant="primary" onClick={() => openPanel(`workout:${unfinished.id}`)}>
+            <PlayIcon />
+            Continue workout
+          </Button>
+        )}
+        <Button variant={unfinished ? undefined : "primary"} onClick={() => openPanel(`start:${day}`)}>
           <DumbbellIcon />
-          {day === today ? "Start workout" : "Add workout"}
+          {unfinished ? "Start another" : day === today ? "Start workout" : "Add workout"}
         </Button>
         <Button onClick={() => openPanel(`new-run:${day}`)}>
           <ShoeIcon />
@@ -194,7 +214,7 @@ function Water({ day, data }: { day: string; data: FitnessData }) {
 }
 
 /**
- * A number typed for the day (steps, body weight), saved with Save: the field
+ * A number typed for the day (body weight), saved with Save: the field
  * starts with what is logged, and emptied, Save clears it. Keyed by the day and
  * the value, so it starts again when either changes.
  */
@@ -249,6 +269,7 @@ function Entry({
           inputMode={inputMode}
           autoComplete="off"
           enterKeyHint="done"
+          onFocus={selectOnFocus}
           onChange={(e) => setText(e.target.value)}
         />
         {unit && (
@@ -270,75 +291,9 @@ function Entry({
 }
 
 /**
- * Steps: the day's, against the goal, with a short or a longer walk more (or
- * less) a tap away, or typed in (from the phone's own count).
- */
-function Steps({ day, data }: { day: string; data: FitnessData }) {
-  const { updateDay } = useFitness();
-  const id = useId();
-  const steps = dayOf(data.days, day).steps;
-  const count = steps ?? 0;
-  const goal = data.goals.steps;
-  const [walk] = stepAmounts;
-  return (
-    <section className={styles.card} data-done={count >= goal || undefined} aria-labelledby={id}>
-      <CardHeader
-        id={id}
-        icon={<StepsIcon />}
-        title="Steps"
-        action={<GoalButton>Goal {formatNumber(goal)}</GoalButton>}
-      />
-      <p className={styles.amount}>
-        <data className={styles.big} value={steps ?? 0}>
-          {steps === null ? "–" : formatNumber(steps)}
-        </data>{" "}
-        <span className={styles.of}>of {formatNumber(goal)}</span>
-      </p>
-      <GoalBar value={count} goal={goal} />
-      <div className={styles.buttonRow}>
-        <Button
-          aria-label={`${formatNumber(walk)} steps less`}
-          disabled={count <= 0}
-          onClick={() => updateDay(day, (d) => ({ steps: Math.max(0, (d.steps ?? 0) - walk) }))}
-        >
-          <MinusIcon />
-        </Button>
-        {stepAmounts.map((more) => (
-          <Button
-            key={more}
-            aria-label={`${formatNumber(more)} steps`}
-            disabled={count + more > fitnessLimits.steps}
-            onClick={(event) => {
-              if (count < goal && count + more >= goal) successPulse(event.currentTarget);
-              updateDay(day, (d) => ({ steps: Math.min(fitnessLimits.steps, (d.steps ?? 0) + more) }));
-            }}
-          >
-            <PlusIcon />
-            {formatNumber(more)}
-          </Button>
-        ))}
-      </div>
-      <Entry
-        key={`${day}:${steps}`}
-        label="Steps"
-        value={steps === null ? "" : String(steps)}
-        placeholder="Steps walked"
-        inputMode="numeric"
-        read={(text) => {
-          const typed = parseCount(text);
-          return typed !== null && typed <= fitnessLimits.steps ? typed : null;
-        }}
-        invalid={`Enter the steps as a whole number, up to ${formatNumber(fitnessLimits.steps)}.`}
-        onSave={(value) => updateDay(day, () => ({ steps: value }))}
-      />
-    </section>
-  );
-}
-
-/**
  * Body weight: the day's, and the change since the last weigh-in; typed in kg.
- * Once logged, the card folds to a line, green: the weight, and the change, red
- * up and green down.
+ * Once logged, the card folds to a line, green: the weight, and the change, in
+ * the same colour up or down: which of them is good is the user's to say.
  */
 function BodyWeight({ day, data }: { day: string; data: FitnessData }) {
   const { updateDay, today } = useFitness();
@@ -352,7 +307,7 @@ function BodyWeight({ day, data }: { day: string; data: FitnessData }) {
       <FoldedCard id={id} icon={<ScaleIcon />} title="Body weight" toggle={fold.toggle} onOpen={fold.unfold}>
         <span className={styles.foldedAmount}>{formatKg(weight!)}</span>
         {change !== null && (
-          <span className={styles.change} data-direction={change > 0 ? "up" : change < 0 ? "down" : undefined}>
+          <span className={styles.change}>
             {change > 0 ? "+" : change < 0 ? "−" : "±"}
             {formatKg(Math.abs(change))}
             <span className={ui.srOnly}> since {shortDate(previous!.date, today)}</span>
@@ -490,15 +445,17 @@ function Supplements({ day, data }: { day: string; data: FitnessData }) {
 
 /**
  * Today: a day of the log (today to start with, or one before it), with its
- * body weight, supplements, workouts and runs, water and steps. Each card turns
- * green once it is done for the day; body weight and supplements fold to a line,
- * and are there once the user allowed them to be kept (HealthConsent).
+ * workouts and runs, body weight, supplements and water, but the cards the user
+ * hid (Choose cards). Each card turns green once it is done for the day; body
+ * weight and supplements fold to a line, and are there once the user allowed
+ * them to be kept (HealthConsent).
  */
 export function TodayView() {
   const { data, today, loadError } = useFitness();
   const [picked, setPicked] = useState<string | null>(null);
   // Never past today (a page left open overnight moves on with it).
   const day = picked && picked < today ? picked : today;
+  const shows = (card: TodayCard) => !data?.settings.hiddenCards.includes(card);
   return (
     <div className={styles.view}>
       {/* The tab shows which view this is. */}
@@ -507,23 +464,25 @@ export function TodayView() {
       <LoadError />
       <DayBar day={day} today={today} onChange={setPicked} />
       {!data ? (
-        !loadError && <Skeleton count={5} />
+        !loadError && <Skeleton count={4} />
       ) : (
         <>
           <div className={styles.cards}>
+            {shows("training") && <Training day={day} data={data} />}
             {data.healthConsent ? (
               <>
-                <BodyWeight key={`weight:${day}`} day={day} data={data} />
-                <Supplements key={`supplements:${day}`} day={day} data={data} />
+                {shows("weight") && <BodyWeight key={`weight:${day}`} day={day} data={data} />}
+                {shows("supplements") && <Supplements key={`supplements:${day}`} day={day} data={data} />}
               </>
             ) : (
-              <HealthConsent data={data} />
+              (shows("weight") || shows("supplements")) && <HealthConsent data={data} />
             )}
-            <Training day={day} data={data} />
-            <Water day={day} data={data} />
-            <Steps day={day} data={data} />
+            {shows("water") && <Water day={day} data={data} />}
           </div>
-          {data.healthConsent && <HealthDataButton />}
+          {!todayCards.some(shows) && (
+            <p className={styles.empty}>Every card is hidden. Choose cards brings them back.</p>
+          )}
+          <TodayFooter health={data.healthConsent} />
         </>
       )}
     </div>

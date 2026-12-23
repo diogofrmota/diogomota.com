@@ -1,28 +1,33 @@
 "use client";
-import { ChevronRightIcon, DumbbellIcon, PlusIcon } from "@/components/common/icons";
+import { ChevronRightIcon, DumbbellIcon, PlayIcon, PlusIcon } from "@/components/common/icons";
 import { useOpenAfterClose } from "@/components/common/OpenAfterClose";
 import { Spinner } from "@/components/common/Spinner";
 import { Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { useAppView } from "@/hooks/useAppView";
 import { datePlus } from "@/lib/calendar";
-import { isDay, routineLine, shortDate, type Routine } from "@/lib/fitness-types";
-import { useFitness, useStartWorkout } from "./fitness-data";
+import { isDay, routineLine, shortDate, workoutLine, type Routine } from "@/lib/fitness-types";
+import { useFitness, useStartWorkout, useWorkoutInProgress } from "./fitness-data";
 import { Sheet } from "./Sheet";
 import styles from "./Fitness.module.css";
 
 /**
  * Start a workout on a day (start:<date>; today, or an earlier day for one
  * done then): one of the routines, at the weights of the last time, or an
- * empty one. The workout opens in its place.
+ * empty one. The workout opens in its place. With one of today's not finished,
+ * it says so first, and Continue opens that one: starting another is a choice.
+ * With `routineId` (Start on a routine's card), it only offers that routine.
  */
-export function StartWorkout({ date }: { date: string }) {
+export function StartWorkout({ date, routineId }: { date: string; routineId?: string }) {
   const { data, today, hidden, loadError } = useFitness();
   const { closePanel, setView } = useAppView();
   const openAfterClose = useOpenAfterClose();
   const start = useStartWorkout();
   const day = isDay(date) && date <= today ? date : today;
+  const inProgress = useWorkoutInProgress();
+  const unfinished = day === today ? inProgress : undefined;
   const routines = data?.routines.filter((routine) => !hidden.has(routine.id)) ?? [];
+  const asked = routines.find((routine) => routine.id === routineId);
 
   function begin(routine?: Routine) {
     openAfterClose(`workout:${start(day, routine)}`);
@@ -42,9 +47,27 @@ export function StartWorkout({ date }: { date: string }) {
         )
       ) : (
         <>
+          {unfinished && (
+            <div className={styles.unfinished}>
+              <p>
+                <strong>{unfinished.name}</strong> isn&rsquo;t finished: {workoutLine(unfinished)}.
+              </p>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  openAfterClose(`workout:${unfinished.id}`);
+                  closePanel();
+                }}
+              >
+                <PlayIcon />
+                Continue workout
+              </Button>
+              <p>Or start another:</p>
+            </div>
+          )}
           {routines.length > 0 && (
             <ul className={styles.rows} aria-label="Routines">
-              {routines.map((routine) => (
+              {(asked ? [asked] : routines).map((routine) => (
                 <li key={routine.id}>
                   <button type="button" className={styles.row} onClick={() => begin(routine)}>
                     <span className={styles.rowIcon} aria-hidden="true">
@@ -60,12 +83,14 @@ export function StartWorkout({ date }: { date: string }) {
               ))}
             </ul>
           )}
-          <div className={ui.actions}>
-            <Button variant={routines.length ? undefined : "primary"} onClick={() => begin()}>
-              <PlusIcon />
-              Empty workout
-            </Button>
-          </div>
+          {!asked && (
+            <div className={ui.actions}>
+              <Button variant={routines.length || unfinished ? undefined : "primary"} onClick={() => begin()}>
+                <PlusIcon />
+                Empty workout
+              </Button>
+            </div>
+          )}
           {routines.length === 0 && (
             <p className={styles.sheetNote}>
               Routines start with their exercises, sets and reps.{" "}

@@ -1,21 +1,28 @@
 "use client";
-import { useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { useUndo } from "@/components/common/Undo";
-import { apiRequest, ApiError } from "@/lib/api-request";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { defineChanges, setupChanges, unlessGone, useChanges } from "@/components/common/changes";
+import type { useUndo } from "@/components/common/Undo";
+import { apiRequest } from "@/lib/api-request";
 import { localParts } from "@/lib/calendar";
 import {
+  changeExercise,
   dayOf,
+  defaultSettings,
   isEmptyDay,
   sortFitness,
   withDay,
   withoutHealthData,
+  workoutInProgress,
   workoutFromRoutine,
   type Day,
   type DayFields,
+  type ExerciseChange,
   type FitnessData,
+  type FitnessSettings,
   type Goals,
   type Routine,
+  type RoutineExercise,
   type RoutineFields,
   type Run,
   type RunFields,
@@ -24,33 +31,25 @@ import {
   type WorkoutChange,
   type WorkoutExercise,
 } from "@/lib/fitness-types";
-import { pauseLoading } from "@/lib/refetch-after-changes";
 
 // The Fitness app's data for the whole app (FitnessApp): the user's routines,
-// workouts, runs, supplements, daily log and goals, in one answer, loaded with
+// workouts, runs, supplements, daily log, goals and settings, in one answer, loaded with
 // the app, again when the page is shown again, and kept in this browser for
 // offline use (components/common/QueryProvider).
 //
-// Changes show at once: what is shown is the last state the server sent with
-// the changes not yet confirmed (those waiting for the connection too) applied
-// on top. Each change is plain data, sent one at a time in the order made (a
-// workout is created before its sets are changed), and can wait in this
-// browser for the connection, even across a reload. Each is safe to send
-// twice: a create with an id the server has is answered with what is there,
-// a delete of what's gone is no matter, and the rest set values, not add to
-// them (a glass of water sends the day's new total).
+// Changes show at once, and wait in this browser for the connection
+// (components/common/changes.ts). Each is safe to send twice: they set values,
+// not add to them (a glass of water sends the day's new total).
 
 /** Calls /api/fitness{path} and returns its data, or throws an ApiError with its message. */
 export function fitnessRequest<T>(
   path: string,
-  options: { method?: string; body?: object; signal?: AbortSignal } = {},
+  options: { method?: string; body?: object; signal?: AbortSignal; queued?: boolean } = {},
 ): Promise<T> {
   return apiRequest<T>(`/api/fitness${path}`, { ...options, fallback: "Something went wrong. Try again." });
 }
 
 export const fitnessKey = ["fitness", "/"] as const;
-const changeKey = ["fitness", "change"] as const;
-const scope = { id: "fitness" };
 
 type Change =
   | { kind: "routine-create"; routine: Routine }
@@ -66,6 +65,8 @@ type Change =
   | { kind: "supplement-delete"; id: string }
   | { kind: "day"; date: string; fields: DayFields }
   | { kind: "goals"; fields: Partial<Goals> }
+  | { kind: "exercise"; exercise: ExerciseChange }
+  | { kind: "settings"; fields: Partial<FitnessSettings> }
   | { kind: "health-consent"; allowed: boolean };
 
 const upsert = <T extends { id: string }>(items: readonly T[], item: T) => [
@@ -114,6 +115,15 @@ function applyChange(data: FitnessData, change: Change): FitnessData {
       return withDayChanged(data, withDay(dayOf(data.days, change.date), change.fields));
     case "goals":
       return { ...data, goals: { ...data.goals, ...change.fields } };
+    case "exercise": {
+      const changed = <T extends { exercises: WorkoutExercise[] | RoutineExercise[] }>(item: T): T => ({
+        ...item,
+        exercises: changeExercise<WorkoutExercise | RoutineExercise>(item.exercises, change.exercise),
+      });
+      return { ...data, routines: data.routines.map(changed), workouts: data.workouts.map(changed) };
+    }
+    case "settings":
+      return { ...data, settings: { ...defaultSettings, ...data.settings, ...change.fields } };
     case "health-consent":
       if (change.allowed) return { ...data, healthConsent: true };
       return {
@@ -125,53 +135,53 @@ function applyChange(data: FitnessData, change: Change): FitnessData {
   }
 }
 
-// What is gone already is no matter: a delete sent twice, or after another device's.
-const unlessGone = (error: unknown) => {
-  if (error instanceof ApiError && error.status === 404) return null;
-  throw error;
-};
-
 function send(change: Change): Promise<unknown> {
+  const request = <T,>(path: string, options: { method: string; body?: object }) =>
+    fitnessRequest<T>(path, { ...options, queued: true });
   switch (change.kind) {
     case "routine-create": {
       const { id, name, exercises, notes } = change.routine;
-      return fitnessRequest<Routine>("/routines", { method: "POST", body: { id, name, exercises, notes } });
+      return request<Routine>("/routines", { method: "POST", body: { id, name, exercises, notes } });
     }
     case "routine-update":
-      return fitnessRequest<Routine>(`/routines/${change.id}`, { method: "PATCH", body: change.fields });
+      return request<Routine>(`/routines/${change.id}`, { method: "PATCH", body: change.fields });
     case "routine-delete":
-      return fitnessRequest<null>(`/routines/${change.id}`, { method: "DELETE" }).catch(unlessGone);
+      return request<null>(`/routines/${change.id}`, { method: "DELETE" }).catch(unlessGone);
     case "workout-create": {
       const { id, date, name, routineId, exercises, notes } = change.workout;
-      return fitnessRequest<Workout>("/workouts", {
+      return request<Workout>("/workouts", {
         method: "POST",
         body: { id, date, name, routineId, exercises, notes },
       });
     }
     case "workout-update":
-      return fitnessRequest<Workout>(`/workouts/${change.id}`, { method: "PATCH", body: change.fields });
+      return request<Workout>(`/workouts/${change.id}`, { method: "PATCH", body: change.fields });
     case "workout-delete":
-      return fitnessRequest<null>(`/workouts/${change.id}`, { method: "DELETE" }).catch(unlessGone);
+      return request<null>(`/workouts/${change.id}`, { method: "DELETE" }).catch(unlessGone);
     case "run-create": {
       const { id, date, distanceM, durationS, notes } = change.run;
-      return fitnessRequest<Run>("/runs", { method: "POST", body: { id, date, distanceM, durationS, notes } });
+      return request<Run>("/runs", { method: "POST", body: { id, date, distanceM, durationS, notes } });
     }
     case "run-update":
-      return fitnessRequest<Run>(`/runs/${change.id}`, { method: "PATCH", body: change.fields });
+      return request<Run>(`/runs/${change.id}`, { method: "PATCH", body: change.fields });
     case "run-delete":
-      return fitnessRequest<null>(`/runs/${change.id}`, { method: "DELETE" }).catch(unlessGone);
+      return request<null>(`/runs/${change.id}`, { method: "DELETE" }).catch(unlessGone);
     case "supplement-create": {
       const { id, name } = change.supplement;
-      return fitnessRequest<Supplement>("/supplements", { method: "POST", body: { id, name } });
+      return request<Supplement>("/supplements", { method: "POST", body: { id, name } });
     }
     case "supplement-delete":
-      return fitnessRequest<null>(`/supplements/${change.id}`, { method: "DELETE" }).catch(unlessGone);
+      return request<null>(`/supplements/${change.id}`, { method: "DELETE" }).catch(unlessGone);
     case "day":
-      return fitnessRequest<Day>(`/days/${change.date}`, { method: "PATCH", body: change.fields });
+      return request<Day>(`/days/${change.date}`, { method: "PATCH", body: change.fields });
     case "goals":
-      return fitnessRequest<Goals>("/goals", { method: "PATCH", body: change.fields });
+      return request<Goals>("/goals", { method: "PATCH", body: change.fields });
+    case "exercise":
+      return request<null>("/exercises", { method: "PATCH", body: change.exercise });
+    case "settings":
+      return request<FitnessSettings>("/settings", { method: "PATCH", body: change.fields });
     case "health-consent":
-      return fitnessRequest("/health-consent", { method: "PATCH", body: { allowed: change.allowed } });
+      return request("/health-consent", { method: "PATCH", body: { allowed: change.allowed } });
   }
 }
 
@@ -193,31 +203,25 @@ function keepAnswer(data: FitnessData, change: Change, answer: unknown): Fitness
       return withDayChanged(data, answer as Day);
     case "goals":
       return { ...data, goals: answer as Goals };
+    case "settings":
+      return { ...data, settings: answer as FitnessSettings };
     default:
       return applyChange(data, change);
   }
 }
 
-/**
- * Registers how changes are sent (QueryProvider's setup), so the ones kept from
- * before a reload go out too. Once the server has one, its answer is put in
- * what it last sent; one it refused is dropped, which undoes it on screen, and
- * everything loads again after a 404 or 409 (changed on another device meanwhile).
- */
-export function setupFitness(client: QueryClient) {
-  client.setMutationDefaults(changeKey, {
-    mutationFn: (change: Change) => send(change),
-    scope,
-    onSuccess: async (answer, change) => {
-      await pauseLoading(client, fitnessKey, changeKey);
-      client.setQueryData<FitnessData>(fitnessKey, (data) => data && sortFitness(keepAnswer(data, change, answer)));
-    },
-    onError: (error) => {
-      if (error instanceof ApiError && [404, 409].includes(error.status))
-        void client.invalidateQueries({ queryKey: ["fitness"] });
-    },
-  });
-}
+const fitnessChanges = defineChanges<FitnessData, Change>({
+  queryKey: fitnessKey,
+  changeKey: ["fitness", "change"],
+  scope: "fitness",
+  apply: applyChange,
+  send,
+  keep: (data, change, answer) => sortFitness(keepAnswer(data, change, answer)),
+  reloadKey: ["fitness"],
+});
+
+/** QueryProvider's setup. */
+export const setupFitness = (client: QueryClient) => setupChanges(client, fitnessChanges);
 
 /** Today in Lisbon (a calendar date), and again each minute, so a page left open past midnight moves on. */
 function useToday(): string {
@@ -231,6 +235,8 @@ function useToday(): string {
 
 /** The id an exercise removed from a workout waits for its Undo under (in the workout's dialog). */
 export const exerciseUndoId = (exerciseId: string) => `exercise:${exerciseId}`;
+/** The id a set removed waits for its Undo under (in the workout's dialog, by its exercise). */
+export const setUndoId = (exerciseId: string) => `set:${exerciseId}`;
 /** The id a supplement removed waits for its Undo under (in Supplements). */
 export const supplementUndoId = (supplementId: string) => `supplement:${supplementId}`;
 
@@ -261,6 +267,9 @@ export type FitnessContextValue = {
   /** Changes a day of the log from what it is now (a glass of water more, a supplement ticked off). */
   updateDay: (date: string, change: (day: Day) => DayFields) => void;
   updateGoals: (fields: Partial<Goals>) => void;
+  /** Renames an exercise in every workout and routine, or changes how it is counted; one called that already joins it. */
+  updateExercise: (exercise: ExerciseChange) => void;
+  updateSettings: (fields: Partial<FitnessSettings>) => void;
   /** Allows body weight and supplements to be kept, or stops it, which deletes them. */
   setHealthConsent: (allowed: boolean) => void;
   /** Deletes wait for their Undo (components/common/Undo). */
@@ -296,57 +305,30 @@ export function useStartWorkout() {
   };
 }
 
+/** Today's workout that isn't finished: Continue rather than Start. */
+export function useWorkoutInProgress() {
+  const { data, today, hidden } = useFitness();
+  return workoutInProgress(data?.workouts.filter((workout) => !hidden.has(workout.id)) ?? [], today);
+}
+
 export function FitnessProvider({ children }: { children: React.ReactNode }) {
-  const client = useQueryClient();
   const query = useQuery({
     queryKey: fitnessKey,
     queryFn: ({ signal }) => fitnessRequest<FitnessData>("", { signal }),
     meta: { persist: true },
   });
-  const pending = useMutationState({
-    filters: { mutationKey: changeKey, status: "pending" },
-    select: (mutation) => mutation.state.variables as Change,
-  });
-  const refused = useMutationState({
-    filters: { mutationKey: changeKey, status: "error" },
-    select: (mutation) => ({
-      at: mutation.state.submittedAt,
-      message: (mutation.state.error as Error | null)?.message,
-    }),
-  }).at(-1);
-  const [dismissedAt, setDismissedAt] = useState(0);
-  const error = refused && refused.at >= dismissedAt ? `${refused.message} Your change was undone.` : "";
-  const { mutate } = useMutation<unknown, Error, Change>({ mutationKey: changeKey });
-  const undo = useUndo();
+  const { shown, latest, change, error, dismissError, reload, undo, hidden } = useChanges(fitnessChanges, query.data);
+  const data = useMemo(() => (shown ? sortFitness(shown) : null), [shown]);
   const today = useToday();
 
-  const shown = useMemo(
-    () => (query.data ? sortFitness(pending.reduce(applyChange, query.data)) : null),
-    [query.data, pending],
-  );
-  // What is shown now, for changes made from it later (an Undo's commit, a tap after another).
-  const latest = useRef(shown);
-  useEffect(() => {
-    latest.current = shown;
-  }, [shown]);
-
-  const hiddenKey = undo.pending?.id ?? "";
-  const hidden = useMemo(() => new Set(hiddenKey.split(" ").filter(Boolean)), [hiddenKey]);
-
   const value = useMemo<FitnessContextValue>(() => {
-    const change = (next: Change) => {
-      setDismissedAt(Date.now());
-      // Applied to what is shown at once, so a second tap before the next render builds on it.
-      if (latest.current) latest.current = sortFitness(applyChange(latest.current, next));
-      mutate(next);
-    };
     return {
-      data: shown,
+      data,
       today,
       loadError: query.error?.message ?? "",
       error,
-      dismissError: () => setDismissedAt(Date.now()),
-      reload: () => void client.invalidateQueries({ queryKey: ["fitness"] }),
+      dismissError,
+      reload,
       createRoutine: (routine) => change({ kind: "routine-create", routine }),
       updateRoutine: (id, fields) => change({ kind: "routine-update", id, fields }),
       removeRoutine: (id) => change({ kind: "routine-delete", id }),
@@ -367,11 +349,13 @@ export function FitnessProvider({ children }: { children: React.ReactNode }) {
         change({ kind: "day", date, fields: next(dayOf(latest.current.days, date)) });
       },
       updateGoals: (fields) => change({ kind: "goals", fields }),
+      updateExercise: (exercise) => change({ kind: "exercise", exercise }),
+      updateSettings: (fields) => change({ kind: "settings", fields }),
       setHealthConsent: (allowed) => change({ kind: "health-consent", allowed }),
       undo,
       hidden,
     };
-  }, [shown, today, query.error, error, client, mutate, undo, hidden]);
+  }, [data, latest, today, query.error, error, dismissError, reload, change, undo, hidden]);
 
   return <FitnessContext value={value}>{children}</FitnessContext>;
 }

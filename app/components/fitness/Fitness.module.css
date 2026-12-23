@@ -201,17 +201,11 @@
 .foldedAmount {
   font-weight: var(--weight-semibold);
 }
-/* The change since the last weigh-in: up in red, down in green. */
+/* The change since the last weigh-in, in one colour either way: some want it up, some down. */
 .change {
   color: var(--muted);
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
-}
-.change[data-direction="up"] {
-  color: var(--danger);
-}
-.change[data-direction="down"] {
-  color: var(--success);
 }
 .cardAction {
   min-width: var(--control-height);
@@ -1122,6 +1116,8 @@
   gap: var(--space-2);
 }
 .exerciseHeader h3 {
+  flex: 1;
+  min-width: 0;
   margin: 0;
   font-size: var(--text-lg);
   line-height: var(--leading-snug);
@@ -1132,6 +1128,91 @@
   color: var(--muted);
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
+}
+
+/* The rest going on, always in reach at the bottom of the workout: what is left, its buttons, and a line filling up. */
+.rest {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  overflow: hidden;
+  padding: var(--space-2) var(--space-3) calc(var(--space-2) + 4px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-md, var(--shadow-sm));
+}
+/* On Today, in its card: the tab bar is at the bottom there. */
+.card .rest {
+  position: relative;
+}
+/* A field focused with the keyboard isn't left under it. */
+.dialogBody:has(.rest) {
+  scroll-padding-bottom: 5rem;
+}
+.restIcon {
+  display: inline-grid;
+  color: var(--muted);
+}
+.restIcon svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+.restLeft {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.restButtons {
+  display: flex;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+.restButtons button {
+  min-width: var(--control-height);
+  padding-inline: var(--space-2);
+}
+.restTrack {
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
+  background: var(--hover);
+}
+.restTrack span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.rest[data-over] .restTrack span {
+  background: var(--success);
+}
+@media (max-width: 24rem) {
+  .restIcon {
+    display: none;
+  }
+}
+
+/* Today's workout not finished, before starting another. */
+.unfinished {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+}
+.unfinished p,
+.question {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.question {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+.question:focus {
+  outline: none;
 }
 
 /* The sets: number, weight, reps and the tick, in columns. */
@@ -1189,6 +1270,9 @@
   font-variant-numeric: tabular-nums;
   text-align: center;
   transition: background-color var(--duration) var(--ease-out);
+}
+.setInput[aria-invalid="true"] {
+  border-color: var(--danger);
 }
 .setInput:focus-visible {
   border-color: var(--accent);
@@ -1290,6 +1374,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
     "name name"
+    "kind kind"
     "targets tools"
     "error error";
   gap: var(--space-2);
@@ -1299,14 +1384,18 @@
 }
 @media (min-width: 40rem) {
   .exerciseRow {
-    grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-areas:
-      "name targets tools"
-      "error error error";
+      "name tools"
+      "kind targets"
+      "error error";
   }
 }
 .exerciseName {
   grid-area: name;
+}
+.exerciseKind {
+  grid-area: kind;
+  min-width: 0;
 }
 /* On a phone, each word is over its field, and the fields give way to the buttons beside them. */
 .targets {
@@ -1339,6 +1428,9 @@
     flex: none;
     align-items: center;
     font-size: inherit;
+  }
+  .targets {
+    justify-content: flex-end;
   }
   .targets input {
     width: 3.5rem;
@@ -1422,9 +1514,11 @@
   }
 }
 
-/* The way to stop keeping body weight and supplements, out of the way under Today's cards. */
-.healthData {
+/* Which cards to show, and the way to stop keeping body weight and supplements, out of the way under Today's cards. */
+.todayFooter {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
+  gap: var(--space-2) var(--space-4);
   margin: var(--space-4) 0 0;
 }

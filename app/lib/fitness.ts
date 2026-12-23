@@ -4,12 +4,16 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient, QueryResultRow } from "pg";
 import type { z } from "zod";
 import {
+  changeExercise,
   defaultGoals,
+  defaultSettings,
   emptyDay,
   fitnessLimits,
+  foldName,
   isEmptyDay,
   type Day,
   type FitnessData,
+  type FitnessSettings,
   type Goals,
   type Routine,
   type Run,
@@ -21,6 +25,8 @@ import {
   isDate,
   isUuid,
   type dayPatch,
+  type exerciseChange,
+  type fitnessSettingsPatch,
   type goalsPatch,
   type routineCreate,
   type routinePatch,
@@ -32,7 +38,7 @@ import {
 } from "./schemas";
 
 // The Fitness app's data: each user's own routines, workouts, runs,
-// supplements, daily log and goals. Nobody else sees them, so every query is
+// supplements, daily log, goals and settings. Nobody else sees them, so every query is
 // by the user's id, and another user's routine, workout, run or supplement
 // answers 404 as one that doesn't exist. Clients may choose the ids of what
 // they create, so they can keep working with it before the response arrives,
@@ -46,12 +52,13 @@ const runColumns = `id, date::text AS date, distance_m AS "distanceM", duration_
   created_at AS "createdAt", updated_at AS "updatedAt"`;
 // A supplement's dose (fitness_supplements.dose) is no longer asked for or shown: new ones get its default, ''.
 const supplementColumns = `id, name, created_at AS "createdAt"`;
+// Steps are no longer asked for or shown: those logged before are kept, and in Download my data.
 const dayColumns = `date::text AS date, steps, water_ml AS "waterMl", weight_kg::float8 AS "weightKg",
   supplements_taken AS taken`;
 
 /** Everything the app shows (GET /api/fitness), in the order of FitnessData. */
 export async function readFitness(userId: string): Promise<FitnessData> {
-  const [routines, workouts, runs, supplements, days, goals, healthConsent] = await Promise.all([
+  const [routines, workouts, runs, supplements, days, goals, healthConsent, settings] = await Promise.all([
     query<Routine>(`SELECT ${routineColumns} FROM fitness_routines WHERE user_id = $1 ORDER BY created_at, id`, [
       userId,
     ]),
@@ -69,6 +76,7 @@ export async function readFitness(userId: string): Promise<FitnessData> {
     query<Day>(`SELECT ${dayColumns} FROM fitness_days WHERE user_id = $1 ORDER BY date`, [userId]),
     readGoals(userId),
     query<{ allowed: boolean }>(`SELECT health_consent_at IS NOT NULL AS allowed FROM users WHERE id = $1`, [userId]),
+    readSettings(userId),
   ]);
   return {
     routines: routines.rows,
@@ -78,6 +86,7 @@ export async function readFitness(userId: string): Promise<FitnessData> {
     days: days.rows,
     goals,
     healthConsent: healthConsent.rows[0]?.allowed ?? false,
+    settings,
   };
 }
 
@@ -198,6 +207,37 @@ export function deleteWorkout(userId: string, id: string): Promise<null> {
   return deleteOwned(workouts, userId, id);
 }
 
+// --- Exercises ----------------------------------------------------------------------
+
+/**
+ * Changes an exercise wherever the user wrote it, in workouts and routines (they
+ * are matched by name, there is no list of them): its name, so its history and
+ * records stay with it, and how it is counted. An exercise that already has the
+ * new name joins it: asking first is the app's. Nothing is left to do when it
+ * is sent twice.
+ */
+export async function updateExercise(userId: string, change: z.output<typeof exerciseChange>): Promise<null> {
+  const names = [foldName(change.from), foldName(change.to)];
+  return transaction(async (db) => {
+    for (const { table } of [workouts, routines]) {
+      const { rows } = await db.query<{ id: string; exercises: { name: string }[] }>(
+        `SELECT id, exercises FROM ${table} WHERE user_id = $1 ORDER BY id FOR UPDATE`,
+        [userId],
+      );
+      const changed = rows
+        .filter((row) => row.exercises.some((exercise) => names.includes(foldName(exercise.name))))
+        .map((row) => ({ id: row.id, exercises: JSON.stringify(changeExercise(row.exercises, change)) }));
+      if (changed.length)
+        await db.query(
+          `UPDATE ${table} t SET exercises = c.exercises::jsonb, updated_at = now()
+           FROM unnest($2::uuid[], $3::text[]) AS c (id, exercises) WHERE t.id = c.id AND t.user_id = $1`,
+          [userId, changed.map((row) => row.id), changed.map((row) => row.exercises)],
+        );
+    }
+    return null;
+  });
+}
+
 // --- Runs ---------------------------------------------------------------------------
 
 export async function createRun(userId: string, input: z.output<typeof runCreate>): Promise<Run> {
@@ -281,6 +321,42 @@ export async function createSupplement(userId: string, input: z.output<typeof su
 /** Deletes a supplement; the days it was taken on forget it. */
 export function deleteSupplement(userId: string, id: string): Promise<null> {
   return deleteOwned(supplements, userId, id);
+}
+
+// --- Settings --------------------------------------------------------------------------
+
+const settingsColumns = `hidden_cards AS "hiddenCards", rest_seconds AS "restSeconds", rest_sound AS "restSound"`;
+
+async function readSettings(userId: string): Promise<FitnessSettings> {
+  const { rows } = await query<FitnessSettings>(`SELECT ${settingsColumns} FROM fitness_settings WHERE user_id = $1`, [
+    userId,
+  ]);
+  return rows[0] ?? defaultSettings;
+}
+
+export async function updateSettings(
+  userId: string,
+  patch: z.output<typeof fitnessSettingsPatch>,
+): Promise<FitnessSettings> {
+  const { hiddenCards, restSeconds, restSound } = defaultSettings;
+  const { rows } = await query<FitnessSettings>(
+    `INSERT INTO fitness_settings (user_id, hidden_cards, rest_seconds, rest_sound)
+     VALUES ($1, coalesce($2::text[], $5::text[]), coalesce($3::int, $6::int), coalesce($4::boolean, $7::boolean))
+     ON CONFLICT (user_id) DO UPDATE SET hidden_cards = coalesce($2::text[], fitness_settings.hidden_cards),
+       rest_seconds = coalesce($3::int, fitness_settings.rest_seconds),
+       rest_sound = coalesce($4::boolean, fitness_settings.rest_sound)
+     RETURNING ${settingsColumns}`,
+    [
+      userId,
+      patch.hiddenCards ?? null,
+      patch.restSeconds ?? null,
+      patch.restSound ?? null,
+      hiddenCards,
+      restSeconds,
+      restSound,
+    ],
+  );
+  return rows[0];
 }
 
 // --- Days and goals -------------------------------------------------------------------

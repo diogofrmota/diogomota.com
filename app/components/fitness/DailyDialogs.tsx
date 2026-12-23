@@ -1,11 +1,22 @@
 "use client";
 import { useId, useRef, useState, type FormEvent } from "react";
-import { PillIcon, PlusIcon, TrashIcon } from "@/components/common/icons";
+import { ChevronDownIcon, PillIcon, PlusIcon, TrashIcon } from "@/components/common/icons";
 import { Alert, Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { useAppView } from "@/hooks/useAppView";
-import { fitnessLimits, formatNumber, parseCount, tidy } from "@/lib/fitness-types";
+import {
+  cardLabels,
+  fitnessLimits,
+  formatNumber,
+  formatSeconds,
+  parseCount,
+  restChoices,
+  tidy,
+  todayCards,
+} from "@/lib/fitness-types";
 import { supplementUndoId, useFitness } from "./fitness-data";
+import { selectOnFocus } from "./parts";
+import { stopRest } from "./RestTimer";
 import { Sheet } from "./Sheet";
 import styles from "./Fitness.module.css";
 
@@ -79,14 +90,7 @@ export function SupplementsDialog() {
       )}
       {removed && (
         // Its Undo waits while the pointer or focus is on it, as the page's does.
-        <div
-          role="status"
-          className={styles.removed}
-          onPointerEnter={undo.pause}
-          onPointerLeave={undo.resume}
-          onFocus={undo.pause}
-          onBlur={undo.resume}
-        >
+        <div role="status" className={styles.removed} {...undo.hold}>
           {removed.name} removed.
           <Button variant="quiet" onClick={undo.undo}>
             Undo
@@ -125,11 +129,11 @@ export function SupplementsDialog() {
   );
 }
 
-/** Daily goals (panel goals): the water and steps Today measures each day against. */
+/** Daily goal (panel goals): the water Today measures each day against. */
 export function GoalsDialog() {
   const { data, updateGoals } = useFitness();
   const { closePanel } = useAppView();
-  const [errors, setErrors] = useState<{ water?: string; steps?: string }>({});
+  const [errors, setErrors] = useState<{ water?: string }>({});
   const form = useRef<HTMLFormElement>(null);
   const id = useId();
   const goals = data?.goals;
@@ -138,26 +142,23 @@ export function GoalsDialog() {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
     const water = parseCount(String(formData.get("water") ?? ""));
-    const steps = parseCount(String(formData.get("steps") ?? ""));
     const found: typeof errors = {};
     if (water === null || water < fitnessLimits.waterGoalMin || water > fitnessLimits.waterGoalMax)
       found.water = `Enter from ${formatNumber(fitnessLimits.waterGoalMin)} to ${formatNumber(fitnessLimits.waterGoalMax)} ml.`;
-    if (steps === null || steps < fitnessLimits.stepsGoalMin || steps > fitnessLimits.stepsGoalMax)
-      found.steps = `Enter from ${formatNumber(fitnessLimits.stepsGoalMin)} to ${formatNumber(fitnessLimits.stepsGoalMax)} steps.`;
     setErrors(found);
-    if (found.water || found.steps) {
+    if (found.water) {
       requestAnimationFrame(() => form.current?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus());
       return;
     }
-    if (water !== goals?.waterMl || steps !== goals?.steps) updateGoals({ waterMl: water!, steps: steps! });
+    if (water !== goals?.waterMl) updateGoals({ waterMl: water! });
     closePanel();
   }
 
   return (
-    <Sheet title="Daily goals" onClose={closePanel} keepTyped>
-      {/* Keyed by the goals, so the fields start with them once they have loaded. */}
+    <Sheet title="Daily goal" onClose={closePanel} keepTyped>
+      {/* Keyed by the goals, so the field starts with them once they have loaded. */}
       <form key={goals ? "loaded" : "loading"} ref={form} className={styles.form} onSubmit={save} noValidate>
-        {(errors.water || errors.steps) && <Alert>Check the fields marked below.</Alert>}
+        {errors.water && <Alert>Check the field marked below.</Alert>}
         <label className={styles.field}>
           Water
           <span className={styles.entryField}>
@@ -167,6 +168,7 @@ export function GoalsDialog() {
               autoComplete="off"
               defaultValue={goals?.waterMl}
               data-autofocus
+              onFocus={selectOnFocus}
               aria-label="Water in ml"
               aria-invalid={!!errors.water || undefined}
               aria-describedby={errors.water ? `${id}-water` : undefined}
@@ -181,28 +183,99 @@ export function GoalsDialog() {
             </p>
           )}
         </label>
-        <label className={styles.field}>
-          Steps
-          <input
-            name="steps"
-            inputMode="numeric"
-            autoComplete="off"
-            defaultValue={goals?.steps}
-            aria-invalid={!!errors.steps || undefined}
-            aria-describedby={errors.steps ? `${id}-steps` : undefined}
-          />
-          {errors.steps && (
-            <p id={`${id}-steps`} className={styles.fieldError}>
-              {errors.steps}
-            </p>
-          )}
-        </label>
         <div className={ui.actions}>
           <Button variant="primary" type="submit" disabled={!goals}>
             Save
           </Button>
         </div>
       </form>
+    </Sheet>
+  );
+}
+
+/** Cards on Today (panel cards): which of them to show. What was logged in a hidden one is kept. */
+export function CardsDialog() {
+  const { data, updateSettings } = useFitness();
+  const { closePanel } = useAppView();
+  if (!data) return null;
+  const hidden = data.settings.hiddenCards;
+  return (
+    <Sheet title="Cards on Today" onClose={closePanel}>
+      <p className={styles.sheetLead}>Untick what you don&rsquo;t use. What you logged there is kept.</p>
+      <ul className={styles.checklist}>
+        {todayCards.map((card) => (
+          <li key={card}>
+            <label className={styles.check}>
+              <input
+                type="checkbox"
+                checked={!hidden.includes(card)}
+                onChange={(e) =>
+                  updateSettings({
+                    hiddenCards: e.target.checked ? hidden.filter((c) => c !== card) : [...hidden, card],
+                  })
+                }
+              />
+              <span>{cardLabels[card]}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      <div className={ui.actions}>
+        <Button variant="primary" onClick={closePanel}>
+          Done
+        </Button>
+      </div>
+    </Sheet>
+  );
+}
+
+/** Rest timer (panel rest): how long the rest between sets is, or none, and whether its end is heard. */
+export function RestDialog() {
+  const { data, updateSettings } = useFitness();
+  const { closePanel } = useAppView();
+  if (!data) return null;
+  const { restSeconds, restSound } = data.settings;
+  // One saved elsewhere that isn't among the choices is shown too.
+  const choices = [...new Set([...restChoices, ...(restSeconds ? [restSeconds] : [])])].sort((a, b) => a - b);
+  return (
+    <Sheet title="Rest timer" onClose={closePanel}>
+      <p className={styles.sheetLead}>Starts when you tick a set off in today&rsquo;s workout.</p>
+      <label className={styles.field}>
+        Rest between sets
+        <span className={styles.select}>
+          <select
+            value={restSeconds}
+            onChange={(e) => {
+              const seconds = Number(e.target.value);
+              if (!seconds) stopRest();
+              updateSettings({ restSeconds: seconds });
+            }}
+          >
+            <option value={0}>Off</option>
+            {choices.map((seconds) => (
+              <option key={seconds} value={seconds}>
+                {seconds < 60 ? formatSeconds(seconds) : `${formatSeconds(seconds)} min`}
+              </option>
+            ))}
+          </select>
+          <ChevronDownIcon />
+        </span>
+      </label>
+      <label className={styles.check}>
+        <input
+          type="checkbox"
+          checked={restSound}
+          disabled={!restSeconds}
+          onChange={(e) => updateSettings({ restSound: e.target.checked })}
+        />
+        <span>Sound and vibration when it&rsquo;s over</span>
+      </label>
+      <p className={styles.sheetNote}>Where your device allows it. A locked phone stays silent.</p>
+      <div className={ui.actions}>
+        <Button variant="primary" onClick={closePanel}>
+          Done
+        </Button>
+      </div>
     </Sheet>
   );
 }

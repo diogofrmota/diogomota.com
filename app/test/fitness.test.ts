@@ -1,6 +1,9 @@
 import { describe, expect, test } from "vitest";
 import {
   average,
+  bestOf,
+  bracketOf,
+  changeExercise,
   dayName,
   durationOf,
   durationParts,
@@ -13,33 +16,60 @@ import {
   historyOf,
   isDay,
   knownExercises,
+  knownKind,
   lastDays,
   lastTime,
   liftRecords,
+  measuresOf,
   niceScale,
   oneRepMax,
   paceOf,
   parseCount,
   parseDecimal,
+  parseSeconds,
   previousWeight,
   recordSets,
   roundTo,
+  routineLine,
+  runBrackets,
+  runPaces,
   runRecords,
+  runWeeks,
   setsLine,
+  sortFitness,
   tickLabels,
   trainingDone,
   weekStats,
   workoutFromRoutine,
+  workoutInProgress,
   workoutLine,
   type Day,
+  type ExerciseKind,
   type Run,
   type Workout,
   type WorkoutSet,
 } from "@/lib/fitness-types";
-import { dayPatch, goalsPatch, routineCreate, runCreate, supplementCreate, workoutPatch } from "@/lib/schemas";
+import {
+  dayPatch,
+  exerciseChange,
+  fitnessSettingsPatch,
+  goalsPatch,
+  routineCreate,
+  runCreate,
+  supplementCreate,
+  workoutPatch,
+} from "@/lib/schemas";
 
 const done = (weightKg: number | null, reps: number): WorkoutSet => ({ weightKg, reps, done: true });
 const planned = (weightKg: number | null, reps: number | null): WorkoutSet => ({ weightKg, reps, done: false });
+
+/** A timed set, done. */
+const held = (seconds: number): WorkoutSet => ({ weightKg: null, reps: null, seconds, done: true });
+/** A workout with its exercises all of a kind. */
+const ofKind = (w: Workout, kind: ExerciseKind): Workout => ({
+  ...w,
+  exercises: w.exercises.map((exercise) => ({ ...exercise, kind })),
+});
 
 let made = 0;
 /** A workout on a day, made one after another (createdAt), with exercises as [name, sets]. */
@@ -113,11 +143,29 @@ describe("numbers as typed and written", () => {
   test("a run's time from its hours, minutes and seconds, and back", () => {
     expect(durationOf("", "28", "30")).toBe(1710);
     expect(durationOf("1", "5", "")).toBe(3900);
-    expect(durationOf("", "60", "0")).toBeNull();
+    // Over an hour in minutes, and a whole time typed in one of the fields.
+    expect(durationOf("", "75", "30")).toBe(4530);
+    expect(durationOf("", "75:30", "")).toBe(4530);
+    expect(durationOf("1:15:30", "", "")).toBe(4530);
+    expect(durationOf("75:30", "", "")).toBe(4530);
+    expect(durationOf("1", "75", "")).toBeNull();
+    expect(durationOf("", "28", "75")).toBeNull();
+    expect(durationOf("", "28:75", "")).toBeNull();
+    expect(durationOf("1:75:00", "", "")).toBeNull();
+    expect(durationOf("1", "15:30", "")).toBeNull();
+    expect(durationOf("99", "59", "59")).toBe(359_999);
     expect(durationOf("", "", "")).toBeNull();
     expect(durationOf("", "2a", "")).toBeNull();
     expect(durationParts(3930)).toEqual({ hours: "1", minutes: "5", seconds: "30" });
     expect(durationParts(1710)).toEqual({ hours: "", minutes: "28", seconds: "30" });
+  });
+
+  test("a timed set's time, in seconds or with minutes", () => {
+    expect(parseSeconds("90")).toBe(90);
+    expect(parseSeconds("1:30")).toBe(90);
+    expect(parseSeconds("1:75")).toBeNull();
+    expect(parseSeconds("long")).toBeNull();
+    expect(parseSeconds("36001")).toBeNull();
   });
 
   test("exercises match in any case and without accents", () => {
@@ -148,6 +196,46 @@ describe("a workout", () => {
     expect(workoutLine(workout("2026-11-17", []))).toBe("No exercises yet");
   });
 
+  test("the one to go on with: today's latest that isn't finished", () => {
+    const finished = workout("2026-11-17", [["Squat", [done(60, 8)]]]);
+    const empty = workout("2026-11-17", []);
+    const yesterday = workout("2026-11-16", [["Squat", [planned(60, 8)]]]);
+    expect(workoutInProgress([finished, yesterday], "2026-11-17")).toBeUndefined();
+    expect(workoutInProgress([finished, empty, yesterday], "2026-11-17")).toBe(empty);
+    const early = { ...workout("2026-11-17", []), createdAt: "2026-11-17T06:00:00.000Z" };
+    expect(workoutInProgress([empty, early], "2026-11-17")).toBe(empty);
+  });
+
+  test("an exercise renamed everywhere it is, whatever its case; one with the new name joins it", () => {
+    const exercises = [{ name: "bench press" }, { name: "Squat" }, { name: "Flat Bench", kind: "time" as const }];
+    expect(changeExercise(exercises, { from: "Bench Press", to: "Flat bench" })).toEqual([
+      { name: "Flat bench" },
+      { name: "Squat" },
+      { name: "Flat bench", kind: "time" },
+    ]);
+    const kinds = changeExercise(exercises, { from: "Squat", to: "Squat", kind: "bodyweight" });
+    expect(kinds[1]).toEqual({ name: "Squat", kind: "bodyweight" });
+    expect(kinds[0]).toEqual({ name: "bench press" });
+  });
+
+  test("renamed, its last time and its records stay with it", () => {
+    const old = workout("2026-11-10", [["Bench press", [done(60, 8)]]]);
+    const now = workout("2026-11-17", [["Flat bench", [done(62.5, 8)]]]);
+    expect(lastTime([now, old], "Flat bench", now)).toBeNull();
+    const renamed = { ...old, exercises: changeExercise(old.exercises, { from: "Bench press", to: "Flat bench" }) };
+    expect(lastTime([now, renamed], "Flat bench", now)?.date).toBe("2026-11-10");
+    expect(recordSets(now, [now, renamed]).size).toBe(1);
+    expect(liftRecords([now, renamed])).toHaveLength(1);
+  });
+
+  test("an exercise's kind: the last workout's, else a routine's", () => {
+    const old = ofKind(workout("2026-11-03", [["Plank", [held(30)]]]), "time");
+    const last = ofKind(workout("2026-11-10", [["plank", [done(null, 10)]]]), "bodyweight");
+    expect(knownKind([], [last, old], "Plank")).toBe("bodyweight");
+    expect(knownKind([], [workout("2026-11-10", [["Squat", []]])], "Squat")).toBe("weight");
+    expect(knownKind([], [], "Plank")).toBeNull();
+  });
+
   test("a day's training is done with a workout finished (every set done) or a run", () => {
     const halfway = workout("2026-11-17", [["Bench press", [done(60, 8), planned(60, 8)]]]);
     const finished = workout("2026-11-17", [["Bench press", [done(60, 8), done(60, 8)]]]);
@@ -172,6 +260,8 @@ describe("a workout", () => {
   test("sets in a line, grouped by weight", () => {
     expect(setsLine([done(60, 8), done(60, 8), done(62.5, 6)])).toBe("60 kg × 8, 8 · 62.5 kg × 6");
     expect(setsLine([done(null, 12), done(null, 10)])).toBe("12, 10 reps");
+    expect(setsLine([done(null, 12), done(10, 8)], "bodyweight")).toBe("12 reps · +10 kg × 8");
+    expect(setsLine([held(45), held(60)], "time")).toBe("45 s, 1:00");
   });
 
   test("started from a routine: its sets at its reps and the last time's weights, none done", () => {
@@ -194,6 +284,19 @@ describe("a workout", () => {
       { id: "id1", name: "Squat", sets: [planned(100, 5), planned(105, 5), planned(105, 5)] },
       { id: "id2", name: "Lunge", sets: [planned(null, 10), planned(null, 10)] },
     ]);
+  });
+
+  test("a timed exercise started from a routine has its seconds, and no reps", () => {
+    const plank = { name: "Plank", sets: 2, reps: 10, kind: "time" as const, seconds: 45 };
+    expect(routineLine({ exercises: [plank] })).toBe("Plank 2×45 s");
+    const started = workoutFromRoutine({ id: "r", name: "Core", exercises: [plank] }, [], {
+      id: "new",
+      date: "2026-11-17",
+      createdAt: "2026-11-17T18:00:00.000Z",
+      newId: () => "id",
+    });
+    const set = { reps: null, weightKg: null, seconds: 45, done: false };
+    expect(started.exercises).toEqual([{ id: "id", name: "Plank", kind: "time", sets: [set, set] }]);
   });
 
   test("the exercises written before, each once as last written, A to Z", () => {
@@ -258,27 +361,107 @@ describe("records and progress", () => {
     expect(recordSets(before, [after, today, before]).size).toBe(0);
   });
 
-  test("an exercise's heaviest set each day, oldest first", () => {
+  test("more reps than ever at a weight are a record too, one an exercise", () => {
+    const before = workout("2026-11-10", [["Squat", [done(60, 10), done(80, 5), done(100, 3)]]]);
+    const marks = (...sets: WorkoutSet[]) => {
+      const w = workout("2026-11-17", [["Squat", sets]]);
+      return [...recordSets(w, [w, before])].map((mark) => Number(mark.split(":")[1]));
+    };
+    expect(marks(done(80, 6))).toEqual([0]);
+    // The heaviest of them, with the most reps.
+    expect(marks(done(60, 12), done(80, 6), done(80, 7))).toEqual([2]);
+    expect(marks(done(80, 5), done(100, 3))).toEqual([]);
+    // Heavier than ever comes first; a weight never lifted before is no record by its reps.
+    expect(marks(done(80, 8), done(105, 1))).toEqual([1]);
+    expect(marks(done(70, 9))).toEqual([]);
+    // As many were done with more weight.
+    const strong = workout("2026-11-12", [["Squat", [done(100, 8)]]]);
+    const now = workout("2026-11-17", [["Squat", [done(80, 6)]]]);
+    expect(recordSets(now, [now, strong, before]).size).toBe(0);
+  });
+
+  test("records of body weight and timed exercises: reps, the first weight added, the longest", () => {
+    const body = (date: string, ...sets: WorkoutSet[]) => ofKind(workout(date, [["Pull-up", sets]]), "bodyweight");
+    const before = body("2026-11-10", done(null, 8));
+    const more = body("2026-11-17", done(null, 8), done(null, 9));
+    const added = body("2026-11-17", done(5, 3));
+    expect(recordSets(more, [more, before])).toEqual(new Set([`${more.id}-e0:1`]));
+    expect(recordSets(added, [added, before])).toEqual(new Set([`${added.id}-e0:0`]));
+    const plank = (date: string, ...sets: WorkoutSet[]) => ofKind(workout(date, [["Plank", sets]]), "time");
+    const short = plank("2026-11-10", held(60));
+    const long = plank("2026-11-17", held(60), held(75), held(70));
+    expect(recordSets(long, [long, short])).toEqual(new Set([`${long.id}-e0:1`]));
+
+    const [pullUp] = liftRecords([more, added, before]);
+    expect(bestOf(pullUp).value).toBe("9 reps");
+    expect(pullUp.oneRepMax).toBeNull();
+    expect(measuresOf(pullUp)).toEqual(["reps", "weight"]);
+    const [held75] = liftRecords([long, short]);
+    expect(bestOf(held75).value).toBe("1:15");
+    expect(exerciseProgress([long, short], "Plank", measuresOf(held75)[0])).toEqual([
+      { date: "2026-11-10", value: 60 },
+      { date: "2026-11-17", value: 75 },
+    ]);
+  });
+
+  test("an exercise's best each day, oldest first; more reps at a weight move the estimate", () => {
     const workouts = [
       workout("2026-11-17", [["Squat", [done(110, 3)]]]),
       workout("2026-11-17", [["squat", [done(100, 8)]]]),
       workout("2026-11-10", [["Squat", [done(100, 5), planned(130, 1)]]]),
     ];
-    expect(exerciseProgress(workouts, "SQUAT")).toEqual([
-      { date: "2026-11-10", weightKg: 100, oneRepMax: 116.7 },
-      { date: "2026-11-17", weightKg: 110, oneRepMax: 126.7 },
+    expect(exerciseProgress(workouts, "SQUAT", "weight")).toEqual([
+      { date: "2026-11-10", value: 100 },
+      { date: "2026-11-17", value: 110 },
     ]);
+    expect(exerciseProgress(workouts, "SQUAT", "oneRepMax")).toEqual([
+      { date: "2026-11-10", value: 116.7 },
+      { date: "2026-11-17", value: 126.7 },
+    ]);
+    const more = [
+      workout("2026-11-10", [["Squat", [done(100, 5)]]]),
+      workout("2026-11-17", [["Squat", [done(100, 6)]]]),
+    ];
+    const [first, second] = exerciseProgress(more, "Squat", "oneRepMax");
+    expect(second.value).toBeGreaterThan(first.value);
   });
 
-  test("runs: the longest, and the fastest pace of 1 km or more, the first at the same", () => {
+  test("runs: the longest, and the fastest pace of each distance from 1 km, the first at the same", () => {
     const sprint = run("2026-11-01", 400, 60);
     const first = run("2026-11-03", 5000, 1500);
     const same = run("2026-11-05", 5000, 1500);
     const long = run("2026-11-10", 10000, 3300);
     const { longest, fastest } = runRecords([long, same, first, sprint]);
     expect(longest).toBe(long);
-    expect(fastest).toBe(first);
-    expect(runRecords([])).toEqual({ longest: null, fastest: null });
+    // The 10 km is slower, and has its own: a short fast run doesn't beat it.
+    expect(fastest.map(({ bracket, run }) => [bracket.id, run])).toEqual([
+      ["5k", first],
+      ["10k", long],
+    ]);
+    expect(runRecords([])).toEqual({ longest: null, fastest: [] });
+    expect(bracketOf(sprint)).toBeNull();
+    expect(bracketOf(run("2026-11-01", 4990, 1500))?.id).toBe("1k");
+    expect(bracketOf(run("2026-11-01", 21_100, 6000))?.id).toBe("half");
+  });
+
+  test("runs by week from Monday, and the pace of each day's runs of a distance", () => {
+    // 2026-11-17 is a Tuesday.
+    const runs = [
+      run("2026-11-16", 5000, 1500),
+      run("2026-11-17", 5000, 1600),
+      run("2026-11-17", 5000, 1400),
+      run("2026-11-15", 3000, 900),
+      run("2026-10-01", 9000, 900),
+    ];
+    expect(runWeeks(runs, "2026-11-17", 3)).toEqual([
+      { date: "2026-11-02", value: 0 },
+      { date: "2026-11-09", value: 3 },
+      { date: "2026-11-16", value: 15 },
+    ]);
+    expect(runPaces(runs.slice(0, 4), runBrackets[1])).toEqual([
+      { date: "2026-11-16", value: 300 },
+      { date: "2026-11-17", value: 300 },
+    ]);
   });
 
   test("the last 7 days: workouts with a set done, distance, and the mean of the days logged", () => {
@@ -295,7 +478,7 @@ describe("records and progress", () => {
         day("2026-11-17", { steps: 10000, waterMl: 2500 }),
       ],
     };
-    expect(weekStats(data, "2026-11-17")).toEqual({ workouts: 1, distanceM: 13000, steps: 9000, waterMl: 2000 });
+    expect(weekStats(data, "2026-11-17")).toEqual({ workouts: 1, runs: 2, distanceM: 13000, waterMl: 2000 });
   });
 
   test("the days to today, oldest first, and the weight before a day", () => {
@@ -309,6 +492,21 @@ describe("records and progress", () => {
     expect(previousWeight(days, "2026-11-10")).toBeNull();
     expect(average([null, 2, 4])).toBe(3);
     expect(average([null])).toBeNull();
+  });
+
+  test("kept on a device from before there were settings, it has the ones to start with", () => {
+    const { settings, ...old } = sortFitness({
+      routines: [],
+      workouts: [],
+      runs: [],
+      supplements: [],
+      days: [],
+      healthConsent: false,
+      goals: { waterMl: 2000, steps: 10_000 },
+      settings: { hiddenCards: ["water"], restSeconds: 0, restSound: false },
+    });
+    expect(settings.hiddenCards).toEqual(["water"]);
+    expect(sortFitness(old as Parameters<typeof sortFitness>[0]).settings.restSeconds).toBe(90);
   });
 
   test("workouts and runs together, newest first", () => {
@@ -353,6 +551,24 @@ describe("the Fitness API's schemas", () => {
     expect(workoutPatch.safeParse({ exercises: [{ ...exercise, sets: [done(1001, 5)] }] }).success).toBe(false);
     expect(workoutPatch.safeParse({ exercises: [{ ...exercise, id: "e1" }] }).success).toBe(false);
     expect(workoutPatch.safeParse({ date: "2026-02-30" }).success).toBe(false);
+  });
+
+  test("kinds and times of exercises, their rename, and the settings", () => {
+    const plank = { name: "Plank", sets: 3, reps: 10, kind: "time", seconds: 45 };
+    expect(routineCreate.safeParse({ name: "Core", exercises: [plank] }).data?.exercises).toEqual([plank]);
+    expect(routineCreate.safeParse({ name: "Core", exercises: [{ ...plank, kind: "laps" }] }).success).toBe(false);
+    const exercise = { id: "00000000-0000-4000-8000-00000000000a", name: "Plank", kind: "time", sets: [held(45)] };
+    expect(workoutPatch.safeParse({ exercises: [exercise] }).data?.exercises?.[0]).toEqual(exercise);
+    expect(exerciseChange.safeParse({ from: " Bench ", to: "Bench press" }).data).toEqual({
+      from: "Bench",
+      to: "Bench press",
+    });
+    expect(exerciseChange.safeParse({ from: "Bench", to: " " }).success).toBe(false);
+    expect(fitnessSettingsPatch.safeParse({ hiddenCards: ["water", "water"] }).data).toEqual({
+      hiddenCards: ["water"],
+    });
+    expect(fitnessSettingsPatch.safeParse({ hiddenCards: ["steps"] }).success).toBe(false);
+    expect(fitnessSettingsPatch.safeParse({ restSeconds: -1 }).success).toBe(false);
   });
 
   test("a run, a supplement, a day and the goals", () => {

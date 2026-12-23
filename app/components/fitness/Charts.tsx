@@ -68,14 +68,22 @@ function Tooltip({ x, y, width, value, date }: { x: number; y: number; width: nu
 }
 
 /** The chart's values as a table, folded away under Show as a table. */
-function TableView({ rows, header }: { rows: { date: string; value: string }[]; header: string }) {
+function TableView({
+  rows,
+  header,
+  dates = "Day",
+}: {
+  rows: { date: string; value: string }[];
+  header: string;
+  dates?: string;
+}) {
   return (
     <details className={styles.tableView}>
       <summary>Show as a table</summary>
       <table>
         <thead>
           <tr>
-            <th scope="col">Day</th>
+            <th scope="col">{dates}</th>
             <th scope="col">{header}</th>
           </tr>
         </thead>
@@ -93,8 +101,19 @@ function TableView({ rows, header }: { rows: { date: string; value: string }[]; 
 }
 
 /** The gridlines and their ticks, on the left. */
-function YAxis({ ticks, y, width }: { ticks: number[]; y: (value: number) => number; width: number }) {
-  const labels = tickLabels(ticks);
+function YAxis({
+  ticks,
+  y,
+  width,
+  format,
+}: {
+  ticks: number[];
+  y: (value: number) => number;
+  width: number;
+  /** Ticks that aren't plain numbers: a pace. */
+  format?: (tick: number) => string;
+}) {
+  const labels = format ? ticks.map(format) : tickLabels(ticks);
   return (
     <g>
       {ticks.map((tick, i) => (
@@ -110,7 +129,7 @@ function YAxis({ ticks, y, width }: { ticks: number[]; y: (value: number) => num
 }
 
 /**
- * A line over time (body weight, an exercise's heaviest set): the days are
+ * A line over time (body weight, an exercise's best set, a pace): the days are
  * placed by date, so gaps between weigh-ins show as such.
  */
 export function LineChart({
@@ -118,6 +137,7 @@ export function LineChart({
   label,
   header,
   format,
+  formatTick,
 }: {
   points: readonly { date: string; value: number }[];
   /** What it shows, for screen readers: "Body weight, in kg". */
@@ -125,6 +145,7 @@ export function LineChart({
   /** The values' column in the table. */
   header: string;
   format: (value: number) => string;
+  formatTick?: (tick: number) => string;
 }) {
   const [ref, width] = useWidth();
   const [active, setActive] = useState<number | null>(null);
@@ -176,7 +197,7 @@ export function LineChart({
             onPointerDown={pick}
             onPointerLeave={(event) => event.pointerType === "mouse" && setActive(null)}
           >
-            <YAxis ticks={scale.ticks} y={y} width={width} />
+            <YAxis ticks={scale.ticks} y={y} width={width} format={formatTick} />
             <path className={styles.area} d={`${line}L${x(end)},${baseline}L${x(0)},${baseline}Z`} />
             <path className={styles.line} d={line} />
             {shown !== null && (
@@ -231,7 +252,7 @@ function column(left: number, top: number, barWidth: number, bottom: number): st
   return `M${left},${bottom}V${top + r}A${r},${r} 0 0 1 ${left + r},${top}H${left + barWidth - r}A${r},${r} 0 0 1 ${left + barWidth},${top + r}V${bottom}Z`;
 }
 
-/** A column a day (steps, water), the days without one empty, and the daily goal across them. */
+/** A column a day (water), the days without one empty, and the daily goal across them; or, with `weekly`, a column a week by its Monday. */
 export function BarChart({
   bars,
   goal,
@@ -239,20 +260,24 @@ export function BarChart({
   header,
   format,
   today,
+  weekly = false,
 }: {
   bars: readonly { date: string; value: number | null }[];
-  goal: number;
+  goal?: number;
   label: string;
   header: string;
   format: (value: number) => string;
+  /** The last bar's day, or its week's Monday: "Today", "This week". */
   today: string;
+  weekly?: boolean;
 }) {
+  const now = weekly ? "This week" : "Today";
   const [ref, width] = useWidth();
   const [active, setActive] = useState<number | null>(null);
   const shown = active !== null && active < bars.length ? active : null;
   const plotWidth = Math.max(0, width - margin.left - margin.right);
   const plotHeight = height - margin.top - margin.bottom;
-  const scale = niceScale(0, Math.max(goal, ...bars.map((bar) => bar.value ?? 0)), 4);
+  const scale = niceScale(0, Math.max(goal ?? 0, ...bars.map((bar) => bar.value ?? 0)), 4);
   const band = plotWidth / bars.length;
   const barWidth = Math.max(2, Math.min(24, band - 2));
   const x = (i: number) => margin.left + band * i + (band - barWidth) / 2;
@@ -266,7 +291,7 @@ export function BarChart({
         ref={ref}
         className={styles.chart}
         role="group"
-        aria-label={`${label}: the arrow keys go from day to day`}
+        aria-label={`${label}: the arrow keys go from ${weekly ? "week to week" : "day to day"}`}
         tabIndex={0}
         onKeyDown={(event) => {
           const next = keyMove(event, shown, bars.length);
@@ -293,10 +318,20 @@ export function BarChart({
                 />
               ) : null,
             )}
-            <line className={styles.goalLine} x1={margin.left} x2={width - margin.right} y1={y(goal)} y2={y(goal)} />
-            <text className={styles.goalLabel} x={width - margin.right} y={y(goal) - 5} textAnchor="end">
-              Goal {format(goal)}
-            </text>
+            {goal !== undefined && (
+              <>
+                <line
+                  className={styles.goalLine}
+                  x1={margin.left}
+                  x2={width - margin.right}
+                  y1={y(goal)}
+                  y2={y(goal)}
+                />
+                <text className={styles.goalLabel} x={width - margin.right} y={y(goal) - 5} textAnchor="end">
+                  Goal {format(goal)}
+                </text>
+              </>
+            )}
             {labelled.map((i) => (
               <text
                 key={i}
@@ -305,10 +340,10 @@ export function BarChart({
                 y={height - 6}
                 textAnchor={i === 0 ? "start" : i === bars.length - 1 ? "end" : "middle"}
               >
-                {bars[i].date === today ? "Today" : dayMonth(bars[i].date)}
+                {bars[i].date === today ? now : dayMonth(bars[i].date)}
               </text>
             ))}
-            {/* Each day's whole column is its target, not only the bar. */}
+            {/* Each one's whole column is its target, not only the bar. */}
             {bars.map((bar, i) => (
               <rect
                 key={bar.date}
@@ -331,14 +366,16 @@ export function BarChart({
             value={bars[shown].value === null ? "Not logged" : format(bars[shown].value!)}
             date={
               bars[shown].date === today
-                ? "Today"
-                : dateLabel(bars[shown].date, { weekday: "short", day: "numeric", month: "short" })
+                ? now
+                : (weekly ? "Week of " : "") +
+                  dateLabel(bars[shown].date, { weekday: "short", day: "numeric", month: "short" })
             }
           />
         )}
       </div>
       <TableView
         header={header}
+        dates={weekly ? "Week of" : undefined}
         rows={bars.map((bar) => ({ date: bar.date, value: bar.value === null ? "–" : format(bar.value) }))}
       />
     </div>
