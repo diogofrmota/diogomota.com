@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import ui from "@/components/common/ui.module.css";
 import { dateLabel } from "@/lib/calendar";
 import { niceScale, tickLabels } from "@/lib/fitness-types";
@@ -9,13 +9,24 @@ import own from "./Progress.module.css";
 
 // The Progress view's charts, drawn as SVG at the width they're given: one
 // series each, in its metric's color (data-metric; the title says what it is).
-// A goal, an average or races marked are named in a key over the chart. A line of 2px with a wash under it and its last value at its end,
-// or columns at most 24px wide, 2px apart, rounded at the top; hairline
-// gridlines, ticks on round numbers. Hover, a tap or the arrow keys (once the
-// chart is focused) show a value and its day; Show as a table has them all.
+// What isn't the series itself (a goal, an average, a race, a week not over) is
+// named in a key over the chart, each by its shape, not only its color. A line
+// of 2px with a wash under it and a dot at its end, or thin columns
+// rounded at the top; hairline gridlines, ticks on round numbers. All of it
+// grows with the text size. Hover, a tap or the arrow keys (once the chart is
+// focused) show a value and its day; Show as a table has them all.
 
-const height = 200;
-const margin = { top: 22, right: 14, bottom: 26, left: 44 };
+/** The chart's height and margins, with the text at `rem` times its usual size. */
+const heightOf = (rem: number) => 150 + 50 * rem; // .plot in Progress.module.css
+const marginOf = (rem: number, labels: readonly string[]) => ({
+  top: 14 + 8 * rem,
+  right: 8,
+  bottom: 24 * rem,
+  left: Math.ceil(textWidth(labels, rem)) + 8,
+});
+/** About how wide the longest of these is, as an axis label (12px). */
+const textWidth = (labels: readonly string[], rem: number) =>
+  Math.max(0, ...labels.map((label) => label.length)) * 7 * rem;
 
 /** "4 Nov". */
 const dayMonth = (date: string) => dateLabel(date, { day: "numeric", month: "short" });
@@ -29,8 +40,11 @@ const endLabels = (first: string, last: string) =>
 const fullDate = (date: string) =>
   dateLabel(date, { weekday: "short", day: "numeric", month: "short", year: "numeric" }).replace(",", "");
 
-/** What the marks that aren't the chart's own series are: each named by its own shape. */
-function Key({ items }: { items: { mark: "goal" | "line" | "point" | "race"; label: string }[] }) {
+type Mark = "goal" | "line" | "point" | "race" | "met" | "short" | "partial";
+
+/** What the marks are, where they aren't only the chart's own series: each named by its own shape. */
+function Key({ items }: { items: { mark: Mark; label: string }[] }) {
+  if (!items.length) return null;
   return (
     <ul className={own.key}>
       {items.map(({ mark, label }) => (
@@ -43,18 +57,25 @@ function Key({ items }: { items: { mark: "goal" | "line" | "point" | "race"; lab
   );
 }
 
-/** The chart's width, as laid out (0 until it is). */
+/** The chart's width as laid out (0 until it is), and how much larger than usual the text is. */
 export function useWidth() {
   const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  useEffect(() => {
+  const [size, setSize] = useState({ width: 0, rem: 1 });
+  // Before it is painted: a chart that comes in another's place isn't blank first.
+  useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
-    const observer = new ResizeObserver(([entry]) => setWidth(Math.floor(entry.contentRect.width)));
+    const measure = () => {
+      const width = Math.floor(element.clientWidth);
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1;
+      setSize((known) => (known.width === width && known.rem === rem ? known : { width, rem }));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  return [ref, width] as const;
+  return [ref, size.width, size.rem] as const;
 }
 
 /** Which point is shown: moved with the arrow keys, Home and End, once the chart is focused. */
@@ -80,6 +101,7 @@ function Tooltip({
   x,
   y,
   width,
+  rem,
   value,
   date,
   extra,
@@ -87,13 +109,15 @@ function Tooltip({
   x: number;
   y: number;
   width: number;
+  rem: number;
   value: string;
   date: string;
   /** What else there is to say of the point: the average, a race's name. */
   extra?: string;
 }) {
   // Kept inside the chart at either end.
-  const left = Math.max(64, Math.min(width - 64, x));
+  const half = Math.min(width / 2, 64 * rem);
+  const left = Math.max(half, Math.min(width - half, x));
   return (
     <>
       <span className={styles.tooltip} style={{ left, top: y }} aria-hidden="true">
@@ -159,23 +183,23 @@ export function TableView({
 /** The gridlines and their ticks, on the left. */
 function YAxis({
   ticks,
+  labels,
   y,
-  width,
-  format,
+  left,
+  right,
 }: {
   ticks: number[];
+  labels: string[];
   y: (value: number) => number;
-  width: number;
-  /** Ticks that aren't plain numbers: a pace. */
-  format?: (tick: number) => string;
+  left: number;
+  right: number;
 }) {
-  const labels = format ? ticks.map(format) : tickLabels(ticks);
   return (
     <g>
       {ticks.map((tick, i) => (
         <g key={tick}>
-          <line className={styles.gridline} x1={margin.left} x2={width - margin.right} y1={y(tick)} y2={y(tick)} />
-          <text className={styles.axisText} x={margin.left - 8} y={y(tick)} dy="0.32em" textAnchor="end">
+          <line className={styles.gridline} x1={left} x2={right} y1={y(tick)} y2={y(tick)} />
+          <text className={own.axisText} x={left - 8} y={y(tick)} dy="0.32em" textAnchor="end">
             {labels[i]}
           </text>
         </g>
@@ -184,9 +208,18 @@ function YAxis({
   );
 }
 
+const dayMs = 86_400_000;
+
+/** From how long without anything a line is broken: three times the usual time between two, and at least two weeks. */
+function longGap(times: readonly number[]): number {
+  const gaps = times.slice(1).map((time, i) => time - times[i]);
+  const usual = [...gaps].sort((a, b) => a - b)[Math.floor(gaps.length / 2)] ?? 0;
+  return Math.max(14 * dayMs, 3 * usual);
+}
+
 /**
  * A line over time (body weight, an exercise's best set, a pace): the days are
- * placed by date, so gaps between weigh-ins show as such. With a `trend` (a
+ * placed by date, and a long time without any is only dotted across. With a `trend` (a
  * 7-day average), that is the line, and the values are points around it.
  */
 export function LineChart({
@@ -213,27 +246,41 @@ export function LineChart({
   /** The days with a race, marked, and its name. */
   races?: ReadonlyMap<string, string>;
 }) {
-  const [ref, width] = useWidth();
+  const [ref, width, rem] = useWidth();
   const [active, setActive] = useState<number | null>(null);
   const shown = active !== null && active < points.length ? active : null;
-  const plotWidth = Math.max(0, width - margin.left - margin.right);
-  const plotHeight = height - margin.top - margin.bottom;
   const values = points.map((point) => point.value);
   const all = [...values, ...(goal ? [goal.value] : [])];
   const low = Math.min(...all);
   const high = Math.max(...all);
   const pad = (high - low) * 0.1 || Math.abs(high) * 0.02 || 1;
   const scale = niceScale(low - pad, high + pad, 4);
+  const ticks = formatTick ? scale.ticks.map(formatTick) : tickLabels(scale.ticks);
+  const height = heightOf(rem);
+  const margin = marginOf(rem, ticks);
+  const right = width - margin.right;
+  const plotWidth = Math.max(0, right - margin.left);
+  const plotHeight = height - margin.top - margin.bottom;
   const times = points.map((point) => Date.parse(`${point.date}T12:00:00Z`));
   const [first, last] = [times[0], times.at(-1)!];
   const x = (i: number) =>
     margin.left + (last === first ? plotWidth / 2 : ((times[i] - first) / (last - first)) * plotWidth);
   const y = (value: number) => margin.top + (1 - (value - scale.min) / (scale.max - scale.min)) * plotHeight;
   const baseline = margin.top + plotHeight;
-  const line = (trend?.values ?? values).map((value, i) => `${i ? "L" : "M"}${x(i)},${y(value)}`).join("");
+  const drawn = trend?.values ?? values;
+  const at = (i: number) => `${x(i)},${y(drawn[i])}`;
+  // The line in pieces, from a long gap to the next.
+  const gap = longGap(times);
+  const pieces: [from: number, to: number][] = [[0, 0]];
+  for (let i = 1; i < points.length; i++)
+    if (times[i] - times[i - 1] > gap) pieces.push([i, i]);
+    else pieces.at(-1)![1] = i;
+  const path = ([from, to]: [number, number]) =>
+    `M${Array.from({ length: to - from + 1 }, (_, i) => at(from + i)).join("L")}`;
   const end = points.length - 1;
   const text = endLabels(points[0].date, points[end].date);
   const raced = races ? points.flatMap((point, i) => (races.has(point.date) ? [i] : [])) : [];
+  const [startLabel, endLabel] = [text(points[0].date), text(points[end].date)];
   const key = [
     ...(trend
       ? [
@@ -255,10 +302,10 @@ export function LineChart({
 
   return (
     <div className={styles.chartBox}>
-      {key.length > 0 && <Key items={key} />}
+      <Key items={key} />
       <div
         ref={ref}
-        className={styles.chart}
+        className={`${styles.chart} ${own.plot}`}
         role="group"
         aria-label={`${label}: the arrow keys go from day to day`}
         tabIndex={0}
@@ -278,22 +325,33 @@ export function LineChart({
             onPointerDown={pick}
             onPointerLeave={(event) => event.pointerType === "mouse" && setActive(null)}
           >
-            <YAxis ticks={scale.ticks} y={y} width={width} format={formatTick} />
-            <path className={styles.area} d={`${line}L${x(end)},${baseline}L${x(0)},${baseline}Z`} />
-            {goal && (
-              <line
-                className={own.goalLine}
-                x1={margin.left}
-                x2={width - margin.right}
-                y1={y(goal.value)}
-                y2={y(goal.value)}
+            <YAxis ticks={scale.ticks} labels={ticks} y={y} left={margin.left} right={right} />
+            {pieces.map((piece) => (
+              <path
+                key={piece[0]}
+                className={styles.area}
+                d={`${path(piece)}L${x(piece[1])},${baseline}L${x(piece[0])},${baseline}Z`}
               />
+            ))}
+            {goal && (
+              <line className={own.goalLine} x1={margin.left} x2={right} y1={y(goal.value)} y2={y(goal.value)} />
             )}
             {trend &&
               points.map((point, i) => (
                 <circle key={point.date} className={own.point} cx={x(i)} cy={y(point.value)} r={2.5} />
               ))}
-            <path className={styles.line} d={line} />
+            {pieces.map((piece, i) => (
+              <g key={piece[0]}>
+                {i > 0 && <path className={own.gapLine} d={`M${at(piece[0] - 1)}L${at(piece[0])}`} />}
+                <path className={styles.line} d={path(piece)} />
+                {/* Alone between two gaps, or one of the first few: a line wouldn't show it. */}
+                {!trend &&
+                  (piece[0] === piece[1] || points.length < 4) &&
+                  Array.from({ length: piece[1] - piece[0] + 1 }, (_, k) => (
+                    <circle key={k} className={styles.dot} cx={x(piece[0] + k)} cy={y(drawn[piece[0] + k])} r={4} />
+                  ))}
+              </g>
+            ))}
             {raced.map((i) => (
               <path
                 key={points[i].date}
@@ -304,33 +362,22 @@ export function LineChart({
             {shown !== null && (
               <line className={styles.crosshair} x1={x(shown)} x2={x(shown)} y1={margin.top} y2={baseline} />
             )}
-            {/* The last value, at the end of the line, and the point shown. */}
+            {/* The last value (the card says it), and the point shown. */}
             {!raced.includes(end) && <circle className={styles.dot} cx={x(end)} cy={y(points[end].value)} r={4} />}
             {shown !== null && shown !== end && (
               <circle className={styles.dot} cx={x(shown)} cy={y(points[shown].value)} r={4} />
             )}
-            {/* With an average, the line is under it: the card says the last value. */}
-            {!trend && (
-              <text
-                className={styles.endLabel}
-                x={Math.min(x(end), width - margin.right)}
-                y={y(points[end].value) - 10}
-                textAnchor={points.length > 1 ? "end" : "middle"}
-              >
-                {format(points[end].value)}
-              </text>
-            )}
             <text
-              className={styles.axisText}
+              className={own.axisText}
               x={x(0)}
-              y={height - 6}
+              y={height - 6 * rem}
               textAnchor={points.length > 1 ? "start" : "middle"}
             >
-              {text(points[0].date)}
+              {startLabel}
             </text>
-            {points.length > 1 && (
-              <text className={styles.axisText} x={x(end)} y={height - 6} textAnchor="end">
-                {text(points[end].date)}
+            {points.length > 1 && plotWidth > textWidth([startLabel, endLabel], rem) * 2 && (
+              <text className={own.axisText} x={x(end)} y={height - 6 * rem} textAnchor="end">
+                {endLabel}
               </text>
             )}
           </svg>
@@ -340,6 +387,7 @@ export function LineChart({
             x={x(shown)}
             y={y(points[shown].value) - 12}
             width={width}
+            rem={rem}
             value={format(points[shown].value)}
             date={fullDate(points[shown].date)}
             extra={trend ? `Average ${format(trend.values[shown])}` : note}
@@ -372,10 +420,36 @@ const bucketWords: Record<Bucket, { now: string; dates: string; keys: string }> 
   month: { now: "This month", dates: "Month", keys: "month to month" },
 };
 
+/** The columns named under the chart: each of a week, one a week in a month, the quarters of a year, or the years. */
+function barLabels(bars: readonly { date: string }[], by: Bucket, today: string): { i: number; text: string }[] {
+  const every = bars.map(({ date }, i) => ({ i, date }));
+  const last = bars.length - 1;
+  if (by === "day")
+    return bars.length <= 7
+      ? every.map(({ i, date }) => ({ i, text: dateLabel(date, { weekday: "short" }) }))
+      : every
+          .filter(({ i }) => i % 7 === 0)
+          .map(({ i, date }) => ({ i, text: i ? String(Number(date.slice(8))) : dayMonth(date) }));
+  if (by === "week" && bars.length > 16)
+    return every
+      .filter(({ date }) => Number(date.slice(8)) <= 7 && Number(date.slice(5, 7)) % 3 === 1)
+      .map(({ i, date }) => ({ i, text: dateLabel(date, { month: "short" }) }));
+  const years = every.filter(({ date }) => date.slice(5, 7) === "01");
+  if (by === "month" && years.length > 1) return years.map(({ i, date }) => ({ i, text: date.slice(0, 4) }));
+  const name = (date: string) =>
+    by === "month"
+      ? dateLabel(date, { month: "short", year: "numeric" })
+      : date === today
+        ? bucketWords[by].now
+        : dayMonth(date);
+  return [...new Set([0, Math.floor(last / 2), last])].map((i) => ({ i, text: name(bars[i].date) }));
+}
+
 /**
  * A column a day (water), the days without one empty, and the goal across them;
- * or a column a week by its Monday, or a month by its 1st. Those short of the
- * goal are paler. Those still to come have their place, empty.
+ * or a column a week by its Monday, or a month by its 1st. Those that met the
+ * goal are filled, the others an outline; the one still going on is dashed, as
+ * it isn't over. Those still to come have their place, empty.
  */
 export function BarChart({
   bars,
@@ -401,29 +475,60 @@ export function BarChart({
     0,
     bars.findLastIndex((bar) => bar.date <= today),
   );
-  const short = (date: string) =>
-    date === today ? words.now : by === "month" ? dateLabel(date, { month: "short", year: "numeric" }) : dayMonth(date);
   const full = (date: string) =>
     by === "month" ? dateLabel(date, { month: "long", year: "numeric" }) : fullDate(date);
-  const [ref, width] = useWidth();
+  const [ref, width, rem] = useWidth();
   const [active, setActive] = useState<number | null>(null);
   const shown = active !== null && active < bars.length ? active : null;
-  const plotWidth = Math.max(0, width - margin.left - margin.right);
-  const plotHeight = height - margin.top - margin.bottom;
   const scale = niceScale(0, Math.max(goal ?? 0, ...bars.map((bar) => bar.value ?? 0)), 4);
+  const ticks = tickLabels(scale.ticks);
+  const height = heightOf(rem);
+  const margin = marginOf(rem, ticks);
+  const right = width - margin.right;
+  const plotWidth = Math.max(0, right - margin.left);
+  const plotHeight = height - margin.top - margin.bottom;
   const band = plotWidth / bars.length;
-  const barWidth = Math.max(2, Math.min(24, band - 2));
+  const barWidth = Math.max(2, Math.min(20, band * 0.62));
   const x = (i: number) => margin.left + band * i + (band - barWidth) / 2;
   const y = (value: number) => margin.top + (1 - value / scale.max) * plotHeight;
   const baseline = margin.top + plotHeight;
-  const labelled = [...new Set([0, Math.floor(bars.length / 2), bars.length - 1])];
+  const stateOf = (bar: { date: string; value: number | null }) =>
+    goal !== undefined && bar.value! >= goal
+      ? "met"
+      : bar.date === today
+        ? "partial"
+        : goal === undefined
+          ? undefined
+          : "short";
+  const states = new Set(bars.filter((bar) => bar.value).map(stateOf));
+  const key = [
+    ...(goal !== undefined ? [{ mark: "goal" as const, label: `Goal ${format(goal)}` }] : []),
+    ...(states.has("met") ? [{ mark: "met" as const, label: "Met" }] : []),
+    ...(states.has("short") ? [{ mark: "short" as const, label: "Under" }] : []),
+    ...(states.has("partial") ? [{ mark: "partial" as const, label: `${words.now} so far` }] : []),
+  ];
+  // The names that fit, none over another: the first and the last, then those between.
+  const names = useMemo(() => barLabels(bars, by, today), [bars, by, today]);
+  const labelled = [...names.slice(0, 1), ...names.slice(1).slice(-1), ...names.slice(1, -1)].reduce<
+    { i: number; text: string; center: number; half: number }[]
+  >((placed, { i, text }) => {
+    const half = (text.length * 6.5 * rem) / 2;
+    const center = Math.max(margin.left + half - 4, Math.min(right + 4 - half, x(i) + barWidth / 2));
+    const free = placed.every((other) => Math.abs(other.center - center) >= other.half + half + 6 * rem);
+    return free ? [...placed, { i, text, center, half }] : placed;
+  }, []);
+
+  function pick(event: PointerEvent<SVGSVGElement>) {
+    const left = event.clientX - event.currentTarget.getBoundingClientRect().left - margin.left;
+    setActive(Math.max(0, Math.min(bars.length - 1, Math.floor(left / band))));
+  }
 
   return (
     <div className={styles.chartBox}>
-      {goal !== undefined && <Key items={[{ mark: "goal", label: `Goal ${format(goal)}` }]} />}
+      <Key items={key} />
       <div
         ref={ref}
-        className={styles.chart}
+        className={`${styles.chart} ${own.plot}`}
         role="group"
         aria-label={`${label}: the arrow keys go from ${words.keys}`}
         tabIndex={0}
@@ -439,46 +544,46 @@ export function BarChart({
             width={width}
             height={height}
             aria-hidden="true"
+            onPointerMove={pick}
+            onPointerDown={pick}
             onPointerLeave={(event) => event.pointerType === "mouse" && setActive(null)}
           >
-            <YAxis ticks={scale.ticks} y={y} width={width} />
+            <YAxis ticks={scale.ticks} labels={ticks} y={y} left={margin.left} right={right} />
+            {/* Anywhere over a column finds it, not only the bar. */}
+            <rect className={styles.hit} x={margin.left} y={0} width={plotWidth} height={height} />
+            {shown !== null && (
+              <rect
+                className={own.band}
+                x={margin.left + band * shown}
+                y={margin.top}
+                width={band}
+                height={plotHeight}
+              />
+            )}
             {bars.map((bar, i) =>
               bar.value ? (
                 <path
                   key={bar.date}
-                  className={`${styles.column} ${own.column}`}
-                  data-active={shown === i || undefined}
-                  data-short={(goal !== undefined && bar.value < goal) || undefined}
+                  className={own.column}
+                  data-state={stateOf(bar)}
                   d={column(x(i), y(bar.value), barWidth, baseline)}
                 />
               ) : null,
             )}
             {goal !== undefined && (
-              <line className={own.goalLine} x1={margin.left} x2={width - margin.right} y1={y(goal)} y2={y(goal)} />
+              <line className={own.goalLine} x1={margin.left} x2={right} y1={y(goal)} y2={y(goal)} />
             )}
-            {labelled.map((i) => (
+            {labelled.map(({ i, text, center }) => (
               <text
                 key={i}
-                className={styles.axisText}
-                x={x(i) + barWidth / 2}
-                y={height - 6}
-                textAnchor={i === 0 ? "start" : i === bars.length - 1 ? "end" : "middle"}
+                className={own.axisText}
+                data-now={bars[i].date === today || undefined}
+                x={center}
+                y={height - 6 * rem}
+                textAnchor="middle"
               >
-                {short(bars[i].date)}
+                {text}
               </text>
-            ))}
-            {/* Each one's whole column is its target, not only the bar. */}
-            {bars.map((bar, i) => (
-              <rect
-                key={bar.date}
-                className={styles.hit}
-                x={margin.left + band * i}
-                y={margin.top}
-                width={band}
-                height={plotHeight}
-                onPointerEnter={() => setActive(i)}
-                onPointerDown={() => setActive(i)}
-              />
             ))}
           </svg>
         )}
@@ -487,12 +592,13 @@ export function BarChart({
             x={x(shown) + barWidth / 2}
             y={y(bars[shown].value ?? 0) - 10}
             width={width}
+            rem={rem}
             value={
               bars[shown].date > today
                 ? "Still to come"
                 : bars[shown].value === null
                   ? "Not logged"
-                  : format(bars[shown].value!)
+                  : `${format(bars[shown].value!)}${bars[shown].date === today ? " so far" : ""}`
             }
             date={bars[shown].date === today ? words.now : (by === "week" ? "Week of " : "") + full(bars[shown].date)}
           />
@@ -502,9 +608,11 @@ export function BarChart({
         header={header}
         dates={words.dates}
         dateText={full}
-        rows={bars
-          .slice(0, latest + 1)
-          .map((bar) => ({ date: bar.date, value: bar.value === null ? "–" : format(bar.value) }))}
+        rows={bars.slice(0, latest + 1).map((bar) => ({
+          date: bar.date,
+          value: bar.value === null ? "–" : format(bar.value),
+          note: bar.date === today ? "so far" : undefined,
+        }))}
       />
     </div>
   );

@@ -55,10 +55,22 @@ import { BarChart, LineChart } from "./Charts";
 import { Records } from "./ProgressRecords";
 import type { ProgressScope } from "./ProgressView";
 import { CardHeader, type Metric } from "./parts";
+import { remember } from "./progress-cache";
 import styles from "./Fitness.module.css";
 import own from "./Progress.module.css";
 
 const inRange = (range: Range) => (item: { date: string }) => item.date >= range.from && item.date <= range.to;
+
+/** The number that sums a chart up, and what that is. */
+function Lead({ value, note }: { value?: string | null; note?: ReactNode }) {
+  if (!value && !note) return null;
+  return (
+    <div className={own.lead}>
+      {value && <p className={own.leadValue}>{value}</p>}
+      {note && <p className={styles.cardNote}>{note}</p>}
+    </div>
+  );
+}
 
 /** A chart's card: the number that sums it up, and what that is, over it. */
 function ChartCard({
@@ -85,12 +97,7 @@ function ChartCard({
   return (
     <section className={`${styles.card} ${wide ? styles.wideCard : ""}`} data-metric={metric} aria-labelledby={id}>
       <CardHeader id={id} icon={icon} title={title} action={action} />
-      {(value || note) && (
-        <div className={own.lead}>
-          {value && <p className={own.leadValue}>{value}</p>}
-          {note && <p className={styles.cardNote}>{note}</p>}
-        </div>
-      )}
+      <Lead value={value} note={note} />
       {children}
     </section>
   );
@@ -112,7 +119,9 @@ function GoalsButton({ title }: { title: string }) {
 }
 
 const perBucket = { day: "each day", week: "each week, a day on average", month: "each month, a day on average" };
-const nothing = <p className={styles.empty}>Nothing logged in this time. Choose another, or a longer one.</p>;
+/** In a chart's place, as tall as one: the cards under it stay where they are from one time to the next. */
+const NoChart = ({ children }: { children: ReactNode }) => <p className={own.noChart}>{children}</p>;
+const nothing = <NoChart>Nothing logged in this time. Choose another, or a longer one.</NoChart>;
 
 /** What a chart of 12 weeks says it goes over, when the period is shorter than that. */
 const weeksNote = (scope: ProgressScope, range: Range) =>
@@ -183,8 +192,10 @@ function Daily({
 /** Supplements taken of those due, in percent. */
 function Supplements({ scope }: { scope: ProgressScope }) {
   const { data, period, today } = scope;
-  const { by, bars } = useMemo(() => adherenceSeries(data, period, today), [data, period, today]);
-  const days = useMemo(() => adherenceDays(data, period, today), [data, period, today]);
+  const { by, bars } = remember(data, `adherence:${today}:${period.from}:${period.to}`, () =>
+    adherenceSeries(data, period, today),
+  );
+  const days = remember(data, `due:${today}:${period.from}:${period.to}`, () => adherenceDays(data, period, today));
   const taken = days.reduce((sum, day) => sum + day.taken, 0);
   const due = days.reduce((sum, day) => sum + day.due, 0);
   const full = days.filter((day) => day.taken === day.due).length;
@@ -247,9 +258,9 @@ function Weight({ scope }: { scope: ProgressScope }) {
       }
     >
       {!all.length ? (
-        <p className={styles.empty}>Log your weight on Today, and how it changes shows here.</p>
+        <NoChart>Log your weight on Today, and how it changes shows here.</NoChart>
       ) : !points.length ? (
-        <p className={styles.empty}>No weigh-ins in this time. Choose a longer one.</p>
+        <NoChart>No weigh-ins in this time. Choose a longer one.</NoChart>
       ) : (
         <LineChart
           key={range.from}
@@ -272,7 +283,7 @@ function Weight({ scope }: { scope: ProgressScope }) {
 export function Habits({ scope }: { scope: ProgressScope }) {
   const { data, show } = scope;
   return (
-    <div className={styles.cards}>
+    <div className={`${own.content} ${own.charts}`}>
       {show.steps && (
         <Daily
           scope={scope}
@@ -335,7 +346,7 @@ function Strength({ scope }: { scope: ProgressScope }) {
   const { data, period, today } = scope;
   const { openPanel } = useAppView();
   const range = chartRange(period, today);
-  const lifts = useMemo(() => liftRecords(data.workouts), [data.workouts]);
+  const lifts = remember(data.workouts, "lifts", () => liftRecords(data.workouts));
   const [picked, setPicked] = useState<string | null>(null);
   const [wanted, setWanted] = useState<Measure | null>(null);
   const aimed = new Set(data.liftGoals.map((goal) => foldName(goal.exercise)));
@@ -344,13 +355,19 @@ function Strength({ scope }: { scope: ProgressScope }) {
   const exercise = lifts.find((record) => foldName(record.name) === picked) ?? often;
   const offered = exercise ? measuresOf(exercise) : [];
   const measure = offered.find((m) => m === wanted) ?? offered[0];
-  const every = measure ? exerciseProgress(data.workouts, exercise.name, measure) : [];
+  const every = measure
+    ? remember(data.workouts, `best:${measure}:${foldName(exercise.name)}`, () =>
+        exerciseProgress(data.workouts, exercise.name, measure),
+      )
+    : [];
   const points = every.filter(inRange(range));
   // The goal still to reach, or else the last one reached.
   const goals = data.liftGoals.filter(
     (goal) => exercise && foldName(goal.exercise) === foldName(exercise.name) && goalOnChart(goal, measure) !== null,
   );
-  const goal = goals.find((g) => !liftGoalProgress(g, data.workouts).reachedOn) ?? goals.at(-1);
+  const goal =
+    goals.find((g) => !remember(data, `reached:${g.id}`, () => liftGoalProgress(g, data.workouts)).reachedOn) ??
+    goals.at(-1);
   const { note, header, format } = measures[measure ?? "weight"];
   return (
     <ChartCard
@@ -375,29 +392,34 @@ function Strength({ scope }: { scope: ProgressScope }) {
         <p className={styles.empty}>Tick off the sets of a workout, and each exercise&rsquo;s best shows here.</p>
       ) : (
         <>
-          <label className={styles.select}>
-            <span className={ui.srOnly}>Exercise</span>
-            <select value={foldName(exercise.name)} onChange={(e) => setPicked(e.target.value)}>
-              {[...lifts]
-                .sort((a, b) => a.name.localeCompare(b.name))
-                .map((record) => (
-                  <option key={foldName(record.name)} value={foldName(record.name)}>
-                    {record.name}
-                  </option>
+          <div className={own.picks}>
+            <label className={`${styles.select} ${own.exercise}`}>
+              <span className={ui.srOnly}>Exercise</span>
+              <select value={foldName(exercise.name)} onChange={(e) => setPicked(e.target.value)}>
+                {[...lifts]
+                  .sort((a, b) => a.name.localeCompare(b.name))
+                  .map((record) => (
+                    <option key={foldName(record.name)} value={foldName(record.name)}>
+                      {record.name}
+                    </option>
+                  ))}
+              </select>
+              <ChevronDownIcon />
+            </label>
+            {offered.length > 1 && (
+              <div className={styles.chips} role="group" aria-label="Chart">
+                {offered.map((m) => (
+                  <button key={m} type="button" aria-pressed={m === measure} onClick={() => setWanted(m)}>
+                    {measures[m].chip}
+                  </button>
                 ))}
-            </select>
-            <ChevronDownIcon />
-          </label>
-          {offered.length > 1 && (
-            <div className={styles.chips} role="group" aria-label="Chart">
-              {offered.map((m) => (
-                <button key={m} type="button" aria-pressed={m === measure} onClick={() => setWanted(m)}>
-                  {measures[m].chip}
-                </button>
-              ))}
-            </div>
-          )}
-          <p className={styles.cardNote}>{note}</p>
+              </div>
+            )}
+          </div>
+          <Lead
+            value={points.length ? format(points.at(-1)!.value) : null}
+            note={points.length ? `${shortDate(points.at(-1)!.date, today)}. ${note}.` : `${note}.`}
+          />
           {points.length ? (
             <LineChart
               key={`${foldName(exercise.name)}:${measure}:${range.from}`}
@@ -409,7 +431,7 @@ function Strength({ scope }: { scope: ProgressScope }) {
               goal={goal && { value: goalOnChart(goal, measure)!, label: goalText(goal) }}
             />
           ) : (
-            <p className={styles.empty}>Not done in this time. Choose a longer one.</p>
+            <NoChart>Not done in this time. Choose a longer one.</NoChart>
           )}
         </>
       )}
@@ -474,11 +496,19 @@ function Weekly({
 export function Lifting({ scope }: { scope: ProgressScope }) {
   const { data, period, today } = scope;
   const range = useMemo(() => chartRange(period, today), [period, today]);
-  const done = useMemo(() => data.workouts.filter(trained), [data.workouts]);
+  const done = remember(data.workouts, "trained", () => data.workouts.filter(trained));
   const workouts = useMemo(() => weeklySeries(done, range, () => 1), [done, range]);
-  const volume = useMemo(() => weeklySeries(done, range, (workout) => workoutSummary(workout).volumeKg), [done, range]);
+  const volume = useMemo(
+    () =>
+      weeklySeries(
+        remember(done, "volumes", () => done.map((w) => ({ date: w.date, kg: workoutSummary(w).volumeKg }))),
+        range,
+        ({ kg }) => kg,
+      ),
+    [done, range],
+  );
   return (
-    <div className={styles.cards}>
+    <div className={`${own.content} ${own.charts}`}>
       <Strength scope={scope} />
       {done.length > 0 && (
         <>
@@ -547,7 +577,10 @@ function Pace({ scope }: { scope: ProgressScope }) {
           </button>
         ))}
       </div>
-      <p className={styles.cardNote}>Time for each km. Lower is faster.</p>
+      <Lead
+        value={points.length ? formatPace(points.at(-1)!.value) : null}
+        note={`${points.length ? `${shortDate(points.at(-1)!.date, today)}. ` : ""}Time for each km: lower is faster.`}
+      />
       {points.length ? (
         <LineChart
           key={`${shown.bracket.id}:${range.from}`}
@@ -560,7 +593,7 @@ function Pace({ scope }: { scope: ProgressScope }) {
           races={races}
         />
       ) : (
-        <p className={styles.empty}>No runs of {shown.bracket.label} in this time. Choose a longer one.</p>
+        <NoChart>No runs of {shown.bracket.label} in this time. Choose a longer one.</NoChart>
       )}
     </ChartCard>
   );
@@ -573,16 +606,16 @@ export function Running({ scope }: { scope: ProgressScope }) {
   const distance = useMemo(() => weeklySeries(data.runs, range, (run) => run.distanceM / 1000), [data.runs, range]);
   if (!data.runs.length)
     return (
-      <section className={styles.welcome}>
+      <section className={`${styles.welcome} ${own.welcome}`} data-metric="running">
         <h2>Your running, over time</h2>
         <p>Log a run, and its distance each week, your pace and your best race times show here.</p>
-        <Button variant="primary" onClick={() => openPanel(`new-run:${today}`)}>
+        <Button variant="primary" className={styles.go} onClick={() => openPanel(`new-run:${today}`)}>
           Log a run
         </Button>
       </section>
     );
   return (
-    <div className={styles.cards}>
+    <div className={`${own.content} ${own.charts}`}>
       <Weekly
         scope={scope}
         metric="running"

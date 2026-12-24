@@ -1,20 +1,22 @@
 "use client";
 import { ChevronRightIcon, DumbbellIcon, PlayIcon, PlusIcon } from "@/components/common/icons";
 import { useOpenAfterClose } from "@/components/common/OpenAfterClose";
-import { Spinner } from "@/components/common/Spinner";
 import { Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { useAppView } from "@/hooks/useAppView";
 import { datePlus } from "@/lib/calendar";
 import { isDay, routineLine, shortDate, workoutLine, type Routine } from "@/lib/fitness-types";
 import { useFitness, useStartWorkout, useWorkoutInProgress } from "./fitness-data";
+import { useOnce } from "./form-guards";
+import { FormLoading } from "./RunParts";
 import { Sheet } from "./Sheet";
 import styles from "./Fitness.module.css";
+import lifting from "./Lifting.module.css";
 
 /**
  * Start a workout on a day (start:<date>; today, or an earlier day for one
  * done then): one of the routines, at the weights of the last time, or an
- * empty one. The workout opens in its place. With one of today's not finished,
+ * empty one. The workout opens in its place. With one going on (last night's too),
  * it says so first, and Continue opens that one: starting another is a choice.
  * With `routineId` (Start on a routine's card), it only offers that routine.
  */
@@ -23,16 +25,19 @@ export function StartWorkout({ date, routineId }: { date: string; routineId?: st
   const { closePanel, setView } = useAppView();
   const openAfterClose = useOpenAfterClose();
   const start = useStartWorkout();
+  const once = useOnce();
   const day = isDay(date) && date <= today ? date : today;
   const inProgress = useWorkoutInProgress();
   const unfinished = day === today ? inProgress : undefined;
   const routines = data?.routines.filter((routine) => !hidden.has(routine.id)) ?? [];
   const asked = routines.find((routine) => routine.id === routineId);
 
-  function begin(routine?: Routine) {
-    openAfterClose(`workout:${start(day, routine)}`);
-    closePanel();
-  }
+  // Once: this stays under the finger a moment longer, and a second tap would start a second workout.
+  const begin = (routine?: Routine) =>
+    once(() => {
+      openAfterClose(`workout:${start(day, routine)}`);
+      closePanel();
+    });
 
   return (
     <Sheet title={day === today ? "Start a workout" : "Add a workout"} onClose={closePanel}>
@@ -43,30 +48,35 @@ export function StartWorkout({ date, routineId }: { date: string; routineId?: st
         loadError ? (
           <p className={ui.muted}>{loadError}</p>
         ) : (
-          <Spinner label="Loading your routines…" />
+          <FormLoading label="Loading your routines…" />
         )
       ) : (
-        <>
+        <div className={lifting.scope} data-metric="lifting">
           {unfinished && (
-            <div className={styles.unfinished}>
-              <p>
-                <strong>{unfinished.name}</strong> isn&rsquo;t finished: {workoutLine(unfinished)}.
-              </p>
-              <Button
-                variant="primary"
-                onClick={() => {
-                  openAfterClose(`workout:${unfinished.id}`);
-                  closePanel();
-                }}
-              >
-                <PlayIcon />
-                Continue workout
-              </Button>
-              <p>Or start another:</p>
-            </div>
+            <>
+              <div className={styles.lead}>
+                <p className={lifting.unfinished}>
+                  <strong>{unfinished.name}</strong> isn&rsquo;t finished: {workoutLine(unfinished)}.
+                </p>
+                <Button
+                  variant="primary"
+                  className={styles.go}
+                  onClick={() =>
+                    once(() => {
+                      openAfterClose(`workout:${unfinished.id}`);
+                      closePanel();
+                    })
+                  }
+                >
+                  <PlayIcon />
+                  Continue workout
+                </Button>
+              </div>
+              <p className={styles.sheetLead}>Or start another:</p>
+            </>
           )}
           {routines.length > 0 && (
-            <ul className={styles.rows} aria-label="Routines" data-metric="lifting">
+            <ul className={styles.rows} aria-label="Routines">
               {(asked ? [asked] : routines).map((routine) => (
                 <li key={routine.id}>
                   <button type="button" className={styles.row} onClick={() => begin(routine)}>
@@ -74,8 +84,8 @@ export function StartWorkout({ date, routineId }: { date: string; routineId?: st
                       <DumbbellIcon />
                     </span>
                     <span className={styles.rowText}>
-                      <span className={styles.rowTitle}>{routine.name}</span>
-                      <span className={styles.rowMeta}>{routineLine(routine)}</span>
+                      <span className={`${styles.rowTitle} ${lifting.clamp}`}>{routine.name}</span>
+                      <span className={`${styles.rowMeta} ${lifting.clamp}`}>{routineLine(routine)}</span>
                     </span>
                     <ChevronRightIcon />
                   </button>
@@ -85,7 +95,11 @@ export function StartWorkout({ date, routineId }: { date: string; routineId?: st
           )}
           {!asked && (
             <div className={ui.actions}>
-              <Button variant={routines.length || unfinished ? undefined : "primary"} onClick={() => begin()}>
+              <Button
+                variant={routines.length || unfinished ? undefined : "primary"}
+                className={routines.length || unfinished ? styles.soft : styles.go}
+                onClick={() => begin()}
+              >
                 <PlusIcon />
                 Empty workout
               </Button>
@@ -105,7 +119,7 @@ export function StartWorkout({ date, routineId }: { date: string; routineId?: st
               .
             </p>
           )}
-        </>
+        </div>
       )}
     </Sheet>
   );

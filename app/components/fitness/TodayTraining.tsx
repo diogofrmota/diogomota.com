@@ -1,31 +1,109 @@
 "use client";
-import { useId } from "react";
+import { useId, useRef } from "react";
 import { ChevronRightIcon, DumbbellIcon, FlagIcon, PlayIcon, ShoeIcon } from "@/components/common/icons";
-import { Button } from "@/components/common/ui";
+import { Button, SrOnly } from "@/components/common/ui";
 import { useAppView } from "@/hooks/useAppView";
-import { countdown, daysUntil, goalPaceOf, paceGap, paceGapText, plannedRaces, weekGoals } from "@/lib/fitness-goals";
+import { nextRoutine } from "@/lib/fitness-workout";
+import { countdown, daysUntil, paceGap, paceGapText, plannedRaces, weekGoals } from "@/lib/fitness-goals";
 import {
   countOf,
-  formatDuration,
   formatKm,
   formatNumber,
-  formatPace,
   mondayOf,
   runLine,
   shortDate,
   trainingDone,
   workoutLine,
+  workoutSummary,
   type FitnessData,
   type Race,
   type Run,
+  type Workout,
 } from "@/lib/fitness-types";
-import { useFitness, useWorkoutInProgress } from "./fitness-data";
-import { CardHeader, Ring, type Metric } from "./parts";
-import { RestBar } from "./RestTimer";
+import { useFitness, useStartWorkout, useWorkoutInProgress } from "./fitness-data";
+import { CardHeader, GoalBar, Ring, type Metric } from "./parts";
 import styles from "./Fitness.module.css";
 import look from "./Today.module.css";
 
-/** One of the week's numbers, in a ring filling up to its goal (full without one, once there is something). */
+/** The workout going on, the first thing on Today: how far along it is, and Continue. */
+function InProgress({ workout }: { workout: Workout }) {
+  const { openPanel } = useAppView();
+  const id = useId();
+  const { sets, done } = workoutSummary(workout);
+  return (
+    <section className={`${styles.lead} ${look.lead}`} data-metric="lifting" aria-labelledby={id}>
+      <div className={look.leadText}>
+        <p className={`${styles.eyebrow} ${look.eyebrow}`}>
+          <span>In progress</span>
+          <span>{sets ? `${done} of ${countOf(sets, "set")}` : "No sets yet"}</span>
+        </p>
+        <h2 id={id} className={`${styles.leadName} ${look.clamp}`}>
+          {workout.name}
+        </h2>
+        <GoalBar value={done} goal={sets || 1} />
+      </div>
+      <Button className={styles.go} onClick={() => openPanel(`workout:${workout.id}`)}>
+        <PlayIcon />
+        Continue workout
+      </Button>
+    </section>
+  );
+}
+
+/** A race whose day has come or gone, without its result yet: asks for it. `quiet` under something more pressing. */
+function RaceToLog({ race, today, quiet }: { race: Race; today: string; quiet: boolean }) {
+  const { openPanel } = useAppView();
+  const id = useId();
+  const isToday = race.date === today;
+  return (
+    <section
+      className={`${styles.lead} ${look.lead}`}
+      data-metric="running"
+      data-quiet={quiet || undefined}
+      aria-labelledby={id}
+    >
+      <div className={look.leadText}>
+        {!quiet && <p className={styles.eyebrow}>{isToday ? "Race today" : "Waiting for its result"}</p>}
+        <h2 id={id} className={`${styles.leadName} ${look.clamp}`}>
+          {race.name}
+        </h2>
+        <p className={styles.cardNote}>
+          {isToday ? "It's today. Log your time once you're done." : `${countdown(race.date, today)}. How did it go?`}
+        </p>
+      </div>
+      <Button
+        className={quiet ? styles.soft : styles.go}
+        aria-label={`Log result of ${race.name}`}
+        onClick={() => openPanel(`new-run:${race.date}:${race.id}`)}
+      >
+        Log result
+      </Button>
+    </section>
+  );
+}
+
+/** Today's races not logged yet, then those whose day has passed: two at most. */
+function racesToLog(data: FitnessData, today: string): Race[] {
+  const { coming, toLog } = plannedRaces(data, today);
+  return [...coming.filter((race) => race.date === today), ...toLog].slice(0, 2);
+}
+
+/** What is going on, over everything else on Today: the workout not finished, and the races waiting for their result. */
+export function Leads({ data }: { data: FitnessData }) {
+  const { today } = useFitness();
+  const unfinished = useWorkoutInProgress();
+  const races = racesToLog(data, today);
+  return (
+    <>
+      {unfinished && <InProgress workout={unfinished} />}
+      {races.map((race, i) => (
+        <RaceToLog key={race.id} race={race} today={today} quiet={!!unfinished || i > 0} />
+      ))}
+    </>
+  );
+}
+
+/** One of the week's numbers, with a ring filling up to its goal (full without one, once there is something). */
 function WeekStat({
   metric,
   icon,
@@ -43,7 +121,7 @@ function WeekStat({
 }) {
   return (
     <li className={look.weekStat} data-metric={metric}>
-      <Ring share={share} size={52} width={6}>
+      <Ring share={share} size={44} width={5}>
         <span className={look.weekStatIcon}>{icon}</span>
       </Ring>
       <p>
@@ -85,68 +163,91 @@ function Week({ day, today, data }: { day: string; today: string; data: FitnessD
   );
 }
 
-/** A race whose day has come or gone, without its result yet: asks for it. */
-function RaceToLog({ race, today }: { race: Race; today: string }) {
-  const { openPanel } = useAppView();
-  return (
-    <div className={look.toLog} data-metric="running">
-      <p>
-        <strong>{race.name}</strong>
-        <span>
-          {race.date === today ? "It's today. " : `${countdown(race.date, today)}. `}
-          {race.date === today ? "Log your time once you're done." : "How did it go?"}
-        </span>
-      </p>
-      <Button aria-label={`Log result of ${race.name}`} onClick={() => openPanel(`new-run:${race.date}:${race.id}`)}>
-        Log result
-      </Button>
-    </div>
-  );
-}
-
-/** The next race: the days left, and the time and pace aimed for. */
+/** The next race: the days left, how long it is and its day. */
 function NextRace({ race, today }: { race: Race; today: string }) {
   const { openPanel } = useAppView();
   const days = daysUntil(race.date, today);
-  const pace = goalPaceOf(race);
   return (
-    <div className={look.block} data-metric="running">
-      <h4>Next race</h4>
-      <button type="button" className={look.race} onClick={() => openPanel(`race:${race.id}`)}>
-        <span className={look.raceDays}>
-          {days > 1 ? (
-            <>
-              <strong>{days}</strong> <span>days</span>
-            </>
-          ) : (
-            <>
-              <FlagIcon />
-              <span>{countdown(race.date, today)}</span>
-            </>
-          )}
+    <button type="button" className={look.race} data-metric="running" onClick={() => openPanel(`race:${race.id}`)}>
+      <span className={look.raceDays}>
+        {days > 1 ? (
+          <>
+            <strong>{days}</strong> <span>days</span>
+          </>
+        ) : (
+          <>
+            <FlagIcon />
+            <span>{countdown(race.date, today)}</span>
+          </>
+        )}
+      </span>
+      <span className={styles.rowText}>
+        <span className={`${look.raceName} ${look.clamp}`}>
+          <SrOnly>, next race: </SrOnly>
+          {race.name}
         </span>
-        <span className={styles.rowText}>
-          <span className={look.raceName}>{race.name}</span>
-          <span className={styles.rowMeta}>
-            {formatKm(race.distanceM)} · {shortDate(race.date, today)}
-          </span>
-          <span className={styles.rowMeta}>
-            {pace && race.goalS ? `Goal ${formatDuration(race.goalS)} · ${formatPace(pace)}` : "No goal time yet"}
-          </span>
+        <span className={styles.rowMeta}>
+          {formatKm(race.distanceM)} · {shortDate(race.date, today)}
         </span>
-        <ChevronRightIcon />
-      </button>
-    </div>
+      </span>
+      <ChevronRightIcon />
+    </button>
   );
 }
 
 const runTitle = (run: Run) => (run.kind === "training" ? "Run" : run.name || "Race");
 
+/** What is still to do of the day's training: the next routine in one tap, another workout, a run. */
+function TrainingActions({ day, data, done }: { day: string; data: FitnessData; done: boolean }) {
+  const { today, hidden } = useFitness();
+  const { openPanel } = useAppView();
+  const start = useStartWorkout();
+  const unfinished = useWorkoutInProgress();
+  const started = useRef(-Infinity);
+  const isToday = day === today;
+  // Something else is the main thing on the screen, or the day's is done: nothing filled here.
+  const busy = !!unfinished || racesToLog(data, today).length > 0;
+  const next =
+    isToday && !unfinished && !done
+      ? nextRoutine(
+          data.routines.filter((routine) => !hidden.has(routine.id)),
+          data.workouts,
+        )
+      : undefined;
+  const main = isToday && !busy && !done ? styles.go : styles.soft;
+  return (
+    <div className={look.actions}>
+      {next && (
+        <Button
+          className={`${main} ${look.startNext}`}
+          onClick={(event) => {
+            // A double tap starts one workout.
+            if (event.timeStamp - started.current < 1000) return;
+            started.current = event.timeStamp;
+            openPanel(`workout:${start(day, next)}`);
+          }}
+        >
+          <PlayIcon />
+          <span className={look.clamp}>Start {next.name}</span>
+        </Button>
+      )}
+      <Button className={next ? styles.soft : main} onClick={() => openPanel(`start:${day}`)}>
+        <DumbbellIcon />
+        {next || (isToday && unfinished) ? "Start another" : isToday ? "Start workout" : "Add workout"}
+      </Button>
+      <Button className={styles.soft} data-metric="running" onClick={() => openPanel(`new-run:${day}`)}>
+        <ShoeIcon />
+        Log a run
+      </Button>
+    </div>
+  );
+}
+
 /**
- * The day's workouts and runs, each opening its panel; Start workout (Continue
- * workout while today's isn't finished, Add workout on another day) and Log a
- * run; the week against its goals; and, today, the next race and the result of
- * one already run.
+ * The day's training: its workouts and runs, each opening its panel (the one in
+ * progress is over it all, in Leads); starting the next routine, another workout
+ * (Add workout on another day) or logging a run; the week against its goals; and,
+ * today, the next race.
  */
 export function Training({ day, data }: { day: string; data: FitnessData }) {
   const { today } = useFitness();
@@ -154,17 +255,17 @@ export function Training({ day, data }: { day: string; data: FitnessData }) {
   const id = useId();
   const inProgress = useWorkoutInProgress();
   const unfinished = day === today ? inProgress : undefined;
-  const workouts = data.workouts.filter((workout) => workout.date === day);
+  const all = data.workouts.filter((workout) => workout.date === day);
+  const workouts = all.filter((workout) => workout.id !== unfinished?.id);
   const runs = data.runs.filter((run) => run.date === day);
-  const { coming, toLog } = plannedRaces(data, today);
-  const asked = day === today ? [...coming.filter((race) => race.date === today), ...toLog].slice(0, 2) : [];
-  const next = day === today ? coming.find((race) => race.date > today) : undefined;
+  const next = day === today ? plannedRaces(data, today).coming.find((race) => race.date > today) : undefined;
   const started = data.workouts.length > 0 || data.runs.length > 0;
+  const done = trainingDone(all, runs);
   return (
     <section
-      className={`${styles.card} ${styles.wideCard}`}
+      className={`${styles.card} ${look.card}`}
       data-metric="lifting"
-      data-done={trainingDone(workouts, runs) || undefined}
+      data-done={done || undefined}
       aria-labelledby={id}
     >
       <CardHeader
@@ -184,10 +285,7 @@ export function Training({ day, data }: { day: string; data: FitnessData }) {
       />
       <div className={look.training}>
         <div className={look.trainingDay}>
-          {asked.map((race) => (
-            <RaceToLog key={race.id} race={race} today={today} />
-          ))}
-          {workouts.length || runs.length ? (
+          {workouts.length > 0 || runs.length > 0 ? (
             <ul className={styles.rows}>
               {workouts.map((workout) => (
                 <li key={workout.id}>
@@ -196,7 +294,7 @@ export function Training({ day, data }: { day: string; data: FitnessData }) {
                       <DumbbellIcon />
                     </span>
                     <span className={styles.rowText}>
-                      <span className={styles.rowTitle}>{workout.name}</span>
+                      <span className={look.rowName}>{workout.name}</span>
                       <span className={styles.rowMeta}>{workoutLine(workout)}</span>
                     </span>
                     <ChevronRightIcon />
@@ -212,7 +310,7 @@ export function Training({ day, data }: { day: string; data: FitnessData }) {
                         {run.kind === "training" ? <ShoeIcon /> : <FlagIcon />}
                       </span>
                       <span className={styles.rowText}>
-                        <span className={styles.rowTitle}>{runTitle(run)}</span>
+                        <span className={look.rowName}>{runTitle(run)}</span>
                         <span className={styles.rowMeta}>{runLine(run)}</span>
                         {gap !== null && <span className={styles.rowMeta}>{paceGapText(gap)}</span>}
                       </span>
@@ -223,27 +321,13 @@ export function Training({ day, data }: { day: string; data: FitnessData }) {
               })}
             </ul>
           ) : (
-            <p className={styles.empty}>
-              {day === today ? "No workout or run yet today." : "No workout or run on this day."}
-            </p>
+            !unfinished && (
+              <p className={styles.empty}>
+                {day === today ? "No workout or run yet today." : "No workout or run on this day."}
+              </p>
+            )
           )}
-          {unfinished && <RestBar />}
-          <div className={styles.cardActions}>
-            {unfinished && (
-              <Button variant="primary" onClick={() => openPanel(`workout:${unfinished.id}`)}>
-                <PlayIcon />
-                Continue workout
-              </Button>
-            )}
-            <Button variant={unfinished ? undefined : "primary"} onClick={() => openPanel(`start:${day}`)}>
-              <DumbbellIcon />
-              {unfinished ? "Start another" : day === today ? "Start workout" : "Add workout"}
-            </Button>
-            <Button onClick={() => openPanel(`new-run:${day}`)}>
-              <ShoeIcon />
-              Log a run
-            </Button>
-          </div>
+          <TrainingActions day={day} data={data} done={done} />
         </div>
         <div className={look.trainingWeek}>
           {started ? (

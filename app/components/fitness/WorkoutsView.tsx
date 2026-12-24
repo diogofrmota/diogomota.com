@@ -4,8 +4,7 @@ import { DumbbellIcon, ShoeIcon } from "@/components/common/icons";
 import ui from "@/components/common/ui.module.css";
 import { useFitness } from "./fitness-data";
 import { LiftingSection } from "./LiftingSection";
-import { Segments } from "./LiftSegments";
-import { ChangeError, LoadError, Skeleton } from "./parts";
+import { ChangeError, LoadError, Segments } from "./parts";
 import { RunningSection } from "./RunningSection";
 import styles from "./Fitness.module.css";
 
@@ -57,7 +56,8 @@ export function WorkoutsView() {
       <Segments label="Show" layoutId="workouts-side" options={sides} value={side} onChange={keepSide} />
       <ChangeError />
       <LoadError />
-      {data ? side === "running" ? <RunningSection /> : <LiftingSection /> : !loadError && <Skeleton count={3} />}
+      {/* Each has its own look while it loads. */}
+      {(data || !loadError) && (side === "running" ? <RunningSection /> : <LiftingSection />)}
     </div>
   );
 }

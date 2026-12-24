@@ -12,8 +12,7 @@ import {
   StepsIcon,
   TrashIcon,
 } from "@/components/common/icons";
-import { Spinner } from "@/components/common/Spinner";
-import { Alert, Button } from "@/components/common/ui";
+import { Alert, Button, SrOnly } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { useAppView } from "@/hooks/useAppView";
 import {
@@ -32,7 +31,9 @@ import {
   type Goals,
 } from "@/lib/fitness-types";
 import { supplementUndoId, useFitness } from "./fitness-data";
-import { selectOnFocus, type Metric } from "./parts";
+import { useFormDraft } from "./form-guards";
+import { InlineUndo } from "./InlineUndo";
+import { DraftNote, FormFooter, selectOnFocus, type Metric } from "./parts";
 import { stopRest } from "./RestTimer";
 import { Sheet } from "./Sheet";
 import styles from "./Fitness.module.css";
@@ -40,7 +41,7 @@ import look from "./Today.module.css";
 
 /**
  * Supplements (panel supplements): the ones taken each day, ticked off on
- * Today, each with a bin (at once, with Undo here); Add one, by its name.
+ * Today, each with a bin (at once, with Undo in its place); Add one, by its name.
  */
 export function SupplementsDialog() {
   const { data, hidden, createSupplement, removeSupplement, undo } = useFitness();
@@ -49,21 +50,25 @@ export function SupplementsDialog() {
   const [error, setError] = useState("");
   const id = useId();
   const nameField = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const added = useRef(-Infinity);
   const all = data?.supplements ?? [];
   const supplements = all.filter((s) => !hidden.has(supplementUndoId(s.id)));
-  const removed = all.find((s) => undo.pending?.id === supplementUndoId(s.id));
   const full = supplements.length >= fitnessLimits.supplements;
 
   function add(e: FormEvent) {
     e.preventDefault();
     const tidied = tidy(name);
     if (!tidied) {
+      // The second tap of a double tap on Add: the first one emptied the field.
+      if (e.timeStamp - added.current < 500) return;
       setError("Enter the supplement's name, like Creatine.");
       nameField.current?.focus();
       return;
     }
     if (full) return;
     setError("");
+    added.current = e.timeStamp;
     createSupplement({
       id: crypto.randomUUID(),
       name: tidied.slice(0, fitnessLimits.supplementName),
@@ -73,49 +78,48 @@ export function SupplementsDialog() {
     nameField.current?.focus();
   }
 
-  // A link to it before supplements were allowed to be kept: Today asks.
-  if (data && !data.healthConsent) return null;
+  // Opened by its address: once it has loaded, so it doesn't grow. Before supplements were allowed to be kept, Today asks.
+  if (!data?.healthConsent) return null;
   return (
     <Sheet title="Supplements" onClose={closePanel}>
       <p className={styles.sheetLead}>What you take each day, to tick off on Today.</p>
-      {supplements.length > 0 && (
-        <ul className={styles.supplementList} aria-label="Your supplements">
-          {supplements.map((supplement) => (
-            <li key={supplement.id}>
-              <span className={styles.rowIcon} aria-hidden="true">
-                <PillIcon />
-              </span>
-              <span className={styles.rowText}>
-                <span className={styles.rowTitle}>{supplement.name}</span>
-              </span>
-              <button
-                type="button"
-                className={styles.iconButton}
-                aria-label={`Remove ${supplement.name}`}
-                onClick={() =>
-                  undo.schedule({
-                    label: `Removed “${supplement.name}”`,
-                    id: supplementUndoId(supplement.id),
-                    commit: () => removeSupplement(supplement.id),
-                  })
-                }
-              >
-                <TrashIcon />
-              </button>
-            </li>
-          ))}
+      {all.length > 0 && (
+        // Focused once one is removed, its bin gone with it: Tab goes on from here.
+        <ul ref={list} tabIndex={-1} className={styles.supplementList} aria-label="Your supplements">
+          {all.map((supplement) =>
+            hidden.has(supplementUndoId(supplement.id)) ? (
+              <li key={supplement.id} className={look.removedRow}>
+                <InlineUndo id={supplementUndoId(supplement.id)}>{supplement.name} removed.</InlineUndo>
+              </li>
+            ) : (
+              <li key={supplement.id}>
+                <span className={styles.rowIcon} aria-hidden="true">
+                  <PillIcon />
+                </span>
+                <span className={styles.rowText}>
+                  <span className={look.rowName}>{supplement.name}</span>
+                </span>
+                <button
+                  type="button"
+                  className={styles.iconButton}
+                  aria-label={`Remove ${supplement.name}`}
+                  onClick={() => {
+                    undo.schedule({
+                      label: `Removed “${supplement.name}”`,
+                      id: supplementUndoId(supplement.id),
+                      commit: () => removeSupplement(supplement.id),
+                    });
+                    list.current?.focus({ preventScroll: true });
+                  }}
+                >
+                  <TrashIcon />
+                </button>
+              </li>
+            ),
+          )}
         </ul>
       )}
-      {removed && (
-        // Its Undo waits while the pointer or focus is on it, as the page's does.
-        <div role="status" className={styles.removed} {...undo.hold}>
-          {removed.name} removed.
-          <Button variant="quiet" onClick={undo.undo}>
-            Undo
-          </Button>
-        </div>
-      )}
-      <form className={styles.addSupplement} onSubmit={add} noValidate>
+      <form className={styles.addSupplement} data-metric="supplements" onSubmit={add} noValidate>
         <label className={styles.field}>
           Name
           <input
@@ -132,7 +136,7 @@ export function SupplementsDialog() {
             onChange={(e) => setName(e.target.value)}
           />
         </label>
-        <Button type="submit" variant="primary" disabled={full}>
+        <Button type="submit" className={styles.soft} disabled={full}>
           <PlusIcon />
           Add
         </Button>
@@ -171,7 +175,23 @@ const within = (value: number | null, min: number, max: number) =>
   value !== null && value >= min && value <= max ? value : null;
 const typed = (value: number | null, per = 1) => (value === null ? "" : String(value / per));
 
-function GoalsForm({ goals, health, latestKg }: { goals: Goals; health: boolean; latestKg: number | null }) {
+/** The goals typed that may wait in this browser: never the weight, which is health data. */
+const draftedGoals = ["steps", "waterMl", "workoutsWeek", "runWeekM", "runPaceS"] as const;
+type GoalsDraft = Record<(typeof draftedGoals)[number], string>;
+const isGoalsDraft = (value: unknown): value is GoalsDraft =>
+  !!value && draftedGoals.every((name) => typeof (value as Partial<GoalsDraft>)[name] === "string");
+
+function GoalsForm({
+  goals,
+  health,
+  latestKg,
+  onStartOver,
+}: {
+  goals: Goals;
+  health: boolean;
+  latestKg: number | null;
+  onStartOver: () => void;
+}) {
   const { updateGoals } = useFitness();
   const { closePanel } = useAppView();
   const [errors, setErrors] = useState<Partial<Record<GoalField, string>>>({});
@@ -179,6 +199,18 @@ function GoalsForm({ goals, health, latestKg }: { goals: Goals; health: boolean;
   const id = useId();
   // As they were when the form opened: only what is changed from them is saved, not what another device changed since.
   const [base] = useState(goals);
+  const draft = useFormDraft(
+    "goals",
+    "all",
+    {
+      steps: typed(base.steps),
+      waterMl: typed(base.waterMl),
+      workoutsWeek: typed(base.workoutsWeek),
+      runWeekM: typed(base.runWeekM, 1000),
+      runPaceS: base.runPaceS === null ? "" : formatDuration(base.runPaceS),
+    },
+    isGoalsDraft,
+  );
   const limits = fitnessLimits;
   const groups: { title: string; note?: string; fields: GoalInput[] }[] = [
     {
@@ -190,7 +222,7 @@ function GoalsForm({ goals, health, latestKg }: { goals: Goals; health: boolean;
           says: "Steps a day",
           metric: "steps",
           icon: <StepsIcon />,
-          text: typed(base.steps),
+          text: draft.start.steps,
           read: (text) => within(parseCount(text), limits.stepsGoalMin, limits.stepsGoalMax),
           invalid: `Enter from ${formatNumber(limits.stepsGoalMin)} to ${formatNumber(limits.stepsGoalMax)} steps.`,
         },
@@ -201,7 +233,7 @@ function GoalsForm({ goals, health, latestKg }: { goals: Goals; health: boolean;
           unit: "ml",
           metric: "water",
           icon: <DropIcon />,
-          text: typed(base.waterMl),
+          text: draft.start.waterMl,
           read: (text) => within(parseCount(text), limits.waterGoalMin, limits.waterGoalMax),
           invalid: `Enter from ${formatNumber(limits.waterGoalMin)} to ${formatNumber(limits.waterGoalMax)} ml.`,
         },
@@ -216,7 +248,7 @@ function GoalsForm({ goals, health, latestKg }: { goals: Goals; health: boolean;
           says: "Workouts a week",
           metric: "lifting",
           icon: <DumbbellIcon />,
-          text: typed(base.workoutsWeek),
+          text: draft.start.workoutsWeek,
           read: (text) => within(parseCount(text), 1, limits.workoutsWeekMax),
           invalid: `Enter from 1 to ${limits.workoutsWeekMax} workouts.`,
         },
@@ -227,7 +259,7 @@ function GoalsForm({ goals, health, latestKg }: { goals: Goals; health: boolean;
           unit: "km",
           metric: "running",
           icon: <ShoeIcon />,
-          text: typed(base.runWeekM, 1000),
+          text: draft.start.runWeekM,
           placeholder: "No goal",
           decimal: true,
           optional: true,
@@ -250,7 +282,7 @@ function GoalsForm({ goals, health, latestKg }: { goals: Goals; health: boolean;
           unit: "/km",
           metric: "running",
           icon: <ClockIcon />,
-          text: base.runPaceS === null ? "" : formatDuration(base.runPaceS),
+          text: draft.start.runPaceS,
           placeholder: "5:30",
           optional: true,
           read: parsePace,
@@ -300,11 +332,30 @@ function GoalsForm({ goals, health, latestKg }: { goals: Goals; health: boolean;
     // Where a new goal weight starts from: the last weigh-in.
     if (changed.weightKg !== undefined) changed.weightStartKg = changed.weightKg === null ? null : latestKg;
     if (Object.keys(changed).length) updateGoals(changed);
+    draft.drop();
     closePanel();
   }
 
   return (
-    <form ref={form} className={styles.form} onSubmit={save} noValidate>
+    <form
+      ref={form}
+      className={styles.form}
+      onSubmit={save}
+      onChange={(e) => {
+        const now = new FormData(e.currentTarget);
+        draft.keep(Object.fromEntries(draftedGoals.map((name) => [name, String(now.get(name) ?? "")])) as GoalsDraft);
+      }}
+      noValidate
+    >
+      {draft.restored && (
+        <DraftNote
+          changedSince={draft.changedSince}
+          onStartOver={() => {
+            draft.drop();
+            onStartOver();
+          }}
+        />
+      )}
       {Object.keys(errors).length > 0 && <Alert>Check the fields marked below.</Alert>}
       {groups.map((group) => (
         <fieldset key={group.title} className={look.goalGroup}>
@@ -345,12 +396,20 @@ function GoalsForm({ goals, health, latestKg }: { goals: Goals; health: boolean;
           {group.note && <p className={styles.sheetNote}>{group.note}</p>}
         </fieldset>
       ))}
-      <div className={ui.actions}>
-        <Button variant="primary" type="submit">
-          Save
-        </Button>
-      </div>
+      <FormFooter />
     </form>
+  );
+}
+
+/** While the goals load: the sheet as tall as it will be, so it doesn't jump. */
+function GoalsSkeleton() {
+  return (
+    <div className={look.greyForm} role="status">
+      <SrOnly>Loading your goals…</SrOnly>
+      {Array.from({ length: 4 }, (_, i) => (
+        <span key={i} className={`${styles.skeleton} ${look.greyField}`} />
+      ))}
+    </div>
   );
 }
 
@@ -361,16 +420,19 @@ function GoalsForm({ goals, health, latestKg }: { goals: Goals; health: boolean;
 export function GoalsDialog() {
   const { data } = useFitness();
   const { closePanel } = useAppView();
+  const [startedOver, setStartedOver] = useState(0);
   return (
     <Sheet title="Your goals" onClose={closePanel} keepTyped>
       {data ? (
         <GoalsForm
+          key={startedOver}
+          onStartOver={() => setStartedOver((n) => n + 1)}
           goals={data.goals}
           health={data.healthConsent}
           latestKg={data.days.findLast((day) => day.weightKg !== null)?.weightKg ?? null}
         />
       ) : (
-        <Spinner label="Loading your goals…" />
+        <GoalsSkeleton />
       )}
     </Sheet>
   );
@@ -403,8 +465,8 @@ export function CardsDialog() {
           </li>
         ))}
       </ul>
-      <div className={ui.actions}>
-        <Button variant="primary" onClick={closePanel}>
+      <div className={styles.formFooter}>
+        <Button variant="primary" className={styles.go} onClick={closePanel}>
           Done
         </Button>
       </div>
@@ -454,8 +516,8 @@ export function RestDialog() {
         <span>Sound and vibration when it&rsquo;s over</span>
       </label>
       <p className={styles.sheetNote}>Where your device allows it. A locked phone stays silent.</p>
-      <div className={ui.actions}>
-        <Button variant="primary" onClick={closePanel}>
+      <div className={styles.formFooter}>
+        <Button variant="primary" className={styles.go} onClick={closePanel}>
           Done
         </Button>
       </div>

@@ -12,10 +12,11 @@ import { CardsDialog, GoalsDialog, RestDialog, SupplementsDialog } from "./Daily
 import { ExerciseForm } from "./ExerciseForm";
 import { FitnessProvider, setupFitness, useFitness } from "./fitness-data";
 import { HealthDataDialog } from "./HealthConsent";
+import { useUndoInPlace } from "./InlineUndo";
 import { LiftGoalForm } from "./LiftGoalForm";
 import { ProgressView } from "./ProgressView";
 import { RaceForm } from "./RaceForm";
-import { RestAlarm } from "./RestTimer";
+import { RestAlarm, RestPill } from "./RestTimer";
 import { RoutineForm } from "./RoutineForm";
 import { RunForm } from "./RunForm";
 import { StartWorkout } from "./StartWorkout";
@@ -85,18 +86,16 @@ function Panels() {
   const { panels } = useAppView();
   const { undo } = useFitness();
   useOpenQueuedPanel();
-  // An exercise's, a set's or a supplement's Undo is in its dialog while that is open (the page's can't be reached behind it).
-  const pendingId = undo.pending?.id ?? "";
-  const undoInDialog =
-    (/^(exercise|set):/.test(pendingId) && panels.some((panel) => panel.startsWith("workout:"))) ||
-    (pendingId.startsWith("supplement:") && panels.includes("supplements"));
+  // Offered beside what changed (InlineUndo), it isn't at the bottom of the page too.
+  const inPlace = useUndoInPlace(undo.pending?.id);
   return (
     <>
       {panels.map((panel) => (
         <Panel key={panel} panel={panel} />
       ))}
       <RestAlarm />
-      {!undoInDialog && <UndoToast undo={undo} />}
+      <RestPill raised={!!undo.pending && !inPlace} />
+      {!inPlace && <UndoToast undo={undo} />}
     </>
   );
 }
@@ -124,7 +123,7 @@ export function FitnessApp({
   );
   return (
     <QueryProvider app="fitness" userId={user.id} version={version} setup={setupFitness} theme={theme}>
-      <FitnessProvider>
+      <FitnessProvider userId={user.id}>
         <OpenAfterCloseProvider>
           <AppShell
             name="Fitness"

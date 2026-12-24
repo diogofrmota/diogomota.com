@@ -1,7 +1,6 @@
 "use client";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { TrashIcon } from "@/components/common/icons";
-import { Spinner } from "@/components/common/Spinner";
 import { Alert, Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { MaskedField } from "@/components/planner/MaskedField";
@@ -15,6 +14,7 @@ import {
   isDay,
   knownExercises,
   knownKind,
+  liftMeasures,
   liftRecords,
   parseCount,
   parseDecimal,
@@ -28,9 +28,10 @@ import {
   type LiftMeasure,
 } from "@/lib/fitness-types";
 import { useFitness } from "./fitness-data";
+import { useFormDraft, useOnce } from "./form-guards";
 import { amountOf, GoalProgress } from "./LiftGoals";
-import { Segments } from "./LiftSegments";
-import { selectOnFocus } from "./parts";
+import { DraftNote, FormFooter, Segments, selectOnFocus } from "./parts";
+import { FormLoading } from "./RunParts";
 import { Sheet } from "./Sheet";
 import shared from "./Fitness.module.css";
 import styles from "./Lifting.module.css";
@@ -70,43 +71,101 @@ const targetTyped = (measure: LiftMeasure, value: number) =>
     ? `${Math.floor(value / 60)}:${String(value % 60).padStart(2, "0")}`
     : String(value);
 
-function LiftGoalFormBody({ goal, exercise, data }: { goal?: LiftGoal; exercise: string; data: FitnessData }) {
+/** What is typed in the form, as it is kept until it is saved (useFormDraft). `picked`: null while it follows the exercise. */
+type LiftGoalDraft = { name: string; picked: LiftMeasure | null; target: string; reps: string; byDate: string };
+
+function isLiftGoalDraft(value: unknown): value is LiftGoalDraft {
+  const draft = value as LiftGoalDraft | null;
+  return (
+    typeof draft === "object" &&
+    draft !== null &&
+    [draft.name, draft.target, draft.reps, draft.byDate].every((text) => typeof text === "string") &&
+    (draft.byDate === "" || isDay(draft.byDate)) &&
+    (draft.picked === null || liftMeasures.includes(draft.picked))
+  );
+}
+
+function LiftGoalFormBody({
+  goal,
+  exercise,
+  data,
+  startedOver,
+  onStartOver,
+}: {
+  goal?: LiftGoal;
+  exercise: string;
+  data: FitnessData;
+  /** Start over was pressed: it starts again, with the focus in it. */
+  startedOver: boolean;
+  onStartOver: () => void;
+}) {
   const { today, hidden, createLiftGoal, updateLiftGoal, removeLiftGoal, undo } = useFitness();
   const { closePanel } = useAppView();
   const id = useId();
   const form = useRef<HTMLFormElement>(null);
   // As it was when the form opened: only what is changed from it is saved, not what another device changed since.
   const [base] = useState(goal);
-  const [name, setName] = useState(goal?.exercise ?? exercise);
+  const draft = useFormDraft(
+    "lift-goal",
+    goal?.id ?? `new:${foldName(exercise)}`,
+    {
+      name: goal?.exercise ?? exercise,
+      picked: goal?.measure ?? null,
+      target: goal ? targetTyped(goal.measure, goal.target) : "",
+      reps: goal?.measure === "weight" ? String(goal.reps) : "5",
+      byDate: goal?.byDate ?? "",
+    },
+    isLiftGoalDraft,
+  );
+  const [name, setName] = useState(draft.start.name);
   // Until it is picked, what the exercise is counted in.
-  const [picked, setPicked] = useState<LiftMeasure | null>(goal?.measure ?? null);
-  const [target, setTarget] = useState(goal ? targetTyped(goal.measure, goal.target) : "");
-  const [reps, setReps] = useState(goal?.measure === "weight" ? String(goal.reps) : "5");
-  const [byDate, setByDate] = useState(goal?.byDate ?? "");
+  const [picked, setPicked] = useState<LiftMeasure | null>(draft.start.picked);
+  const [target, setTarget] = useState(draft.start.target);
+  const [reps, setReps] = useState(draft.start.reps);
+  const [byDate, setByDate] = useState(draft.start.byDate);
+  useEffect(() => {
+    draft.keep({ name, picked, target, reps, byDate });
+  }, [draft, name, picked, target, reps, byDate]);
+  const once = useOnce();
+  // Start over took its button, which had the focus, away.
+  useEffect(() => {
+    if (startedOver) form.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+  }, [startedOver]);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
 
-  const workouts = data.workouts.filter((workout) => !hidden.has(workout.id));
-  const records = liftRecords(workouts);
-  const recordOf = (of: string) => records.find((record) => foldName(record.name) === foldName(of));
-  const kind = knownKind(data.routines, workouts, name);
+  // Years of workouts: gone through once, not at each letter.
+  const workouts = useMemo(() => data.workouts.filter((workout) => !hidden.has(workout.id)), [data, hidden]);
+  const records = useMemo(() => liftRecords(workouts), [workouts]);
+  const known = useMemo(() => {
+    const best = new Map(records.map((record) => [foldName(record.name), bestOf(record).value]));
+    return knownExercises(data.routines, workouts).map((name) => {
+      const value = best.get(foldName(name));
+      return { name, label: value && `${name}, best ${value}` };
+    });
+  }, [data.routines, workouts, records]);
+  const kind = useMemo(() => knownKind(data.routines, workouts, name), [data.routines, workouts, name]);
   const measure = picked ?? measureOf[kind ?? "weight"];
   const added = kind === "bodyweight" && measure === "weight";
   const aim = targets[measure];
   const wanted = readTarget(measure, target);
   const typedReps = parseCount(reps);
   const wantedReps = typedReps && typedReps <= fitnessLimits.reps ? typedReps : null;
-  const { best } = liftGoalProgress(
-    {
-      id: "",
-      exercise: name,
-      measure,
-      target: wanted ?? 1,
-      reps: wantedReps ?? 1,
-      byDate: null,
-      createdAt: "",
-      updatedAt: "",
-    },
-    workouts,
+  const best = useMemo(
+    () =>
+      liftGoalProgress(
+        {
+          id: "",
+          exercise: name,
+          measure,
+          target: 1,
+          reps: wantedReps ?? 1,
+          byDate: null,
+          createdAt: "",
+          updatedAt: "",
+        },
+        workouts,
+      ).best,
+    [name, measure, wantedReps, workouts],
   );
   // The lifts done lately without a goal yet, to pick one.
   const withGoal = new Set(data.liftGoals.filter((g) => !hidden.has(g.id)).map((g) => foldName(g.exercise)));
@@ -149,6 +208,10 @@ function LiftGoalFormBody({ goal, exercise, data }: { goal?: LiftGoal; exercise:
       reps: measure === "weight" ? wantedReps! : 1,
       byDate: byDate || null,
     };
+    once(() => write(fields));
+  }
+
+  function write(fields: LiftGoalFields) {
     if (goal && base) {
       const changed = Object.fromEntries(
         Object.entries(fields).filter(([key, value]) => base[key as keyof LiftGoalFields] !== value),
@@ -158,6 +221,7 @@ function LiftGoalFormBody({ goal, exercise, data }: { goal?: LiftGoal; exercise:
       const now = new Date().toISOString();
       createLiftGoal({ id: crypto.randomUUID(), ...fields, createdAt: now, updatedAt: now });
     }
+    draft.drop();
     closePanel();
   }
 
@@ -174,6 +238,15 @@ function LiftGoalFormBody({ goal, exercise, data }: { goal?: LiftGoal; exercise:
 
   return (
     <form ref={form} className={shared.form} onSubmit={save} noValidate>
+      {draft.restored && (
+        <DraftNote
+          changedSince={draft.changedSince}
+          onStartOver={() => {
+            draft.drop();
+            onStartOver();
+          }}
+        />
+      )}
       {Object.keys(errors).length > 0 && <Alert>Check the fields marked below.</Alert>}
       {goal && (
         <div className={styles.formProgress}>
@@ -195,10 +268,9 @@ function LiftGoalFormBody({ goal, exercise, data }: { goal?: LiftGoal; exercise:
         {error("exercise")}
       </label>
       <datalist id={`${id}-known`}>
-        {knownExercises(data.routines, workouts).map((known) => {
-          const record = recordOf(known);
-          return <option key={known} value={known} label={record && `${known}, best ${bestOf(record).value}`} />;
-        })}
+        {known.map(({ name, label }) => (
+          <option key={name} value={name} label={label} />
+        ))}
       </datalist>
       {!goal && !exercise && suggested.length > 0 && (
         <div className={styles.picks} role="group" aria-label="Your exercises">
@@ -313,29 +385,27 @@ function LiftGoalFormBody({ goal, exercise, data }: { goal?: LiftGoal; exercise:
         <MaskedField kind="date" label="By (optional)" value={byDate} required={false} onChange={setByDate} />
         {error("date")}
       </label>
-      <div className={ui.actions}>
-        <Button variant="primary" type="submit">
-          Save
-        </Button>
-      </div>
-      {goal && (
-        <div className={shared.deleteRow}>
+      <FormFooter>
+        {goal && (
           <Button
             variant="remove"
-            onClick={() => {
-              closePanel();
-              undo.schedule({
-                label: `Deleted the goal for “${goal.exercise}”`,
-                id: goal.id,
-                commit: () => removeLiftGoal(goal.id),
-              });
-            }}
+            onClick={() =>
+              once(() => {
+                draft.drop();
+                closePanel();
+                undo.schedule({
+                  label: `Deleted the goal for “${goal.exercise}”`,
+                  id: goal.id,
+                  commit: () => removeLiftGoal(goal.id),
+                });
+              })
+            }
           >
             <TrashIcon />
             Delete goal
           </Button>
-        </div>
-      )}
+        )}
+      </FormFooter>
     </form>
   );
 }
@@ -344,11 +414,13 @@ function LiftGoalFormBody({ goal, exercise, data }: { goal?: LiftGoal; exercise:
  * A goal for a lift, new (new-lift-goal:<exercise>, which may be empty) or one
  * to change (lift-goal:<id>): the exercise, what it counts (a weight for some
  * reps, reps, or time; as the exercise is counted, to start with), how much,
- * with a few just past the best so far to pick, and by when. Delete goal closes it with Undo.
+ * with a few just past the best so far to pick, and by when. What is typed is kept
+ * until it's saved (useFormDraft). Delete goal closes it with Undo.
  */
 export function LiftGoalForm({ id, exercise = "" }: { id?: string; exercise?: string }) {
   const { data, loadError, hidden } = useFitness();
   const { closePanel } = useAppView();
+  const [round, setRound] = useState(0);
   const goal = id && !hidden.has(id) ? data?.liftGoals.find((g) => g.id === id) : undefined;
   if (!data || (id && !goal))
     return (
@@ -356,14 +428,21 @@ export function LiftGoalForm({ id, exercise = "" }: { id?: string; exercise?: st
         {data || loadError ? (
           <p className={ui.muted}>{loadError || "It may have been deleted, on this device or another."}</p>
         ) : (
-          <Spinner label="Loading the goal…" />
+          <FormLoading label="Loading the goal…" />
         )}
       </Sheet>
     );
   return (
     <Sheet title={goal ? "Lift goal" : "New lift goal"} onClose={closePanel} keepTyped>
       <div className={styles.scope} data-metric="lifting">
-        <LiftGoalFormBody goal={goal} exercise={tidy(exercise).slice(0, fitnessLimits.name)} data={data} />
+        <LiftGoalFormBody
+          key={round}
+          goal={goal}
+          exercise={tidy(exercise).slice(0, fitnessLimits.name)}
+          data={data}
+          startedOver={round > 0}
+          onStartOver={() => setRound((n) => n + 1)}
+        />
       </div>
     </Sheet>
   );

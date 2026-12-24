@@ -9,11 +9,11 @@ import {
   ShoeIcon,
   TargetIcon,
 } from "@/components/common/icons";
-import { Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { milestoneSteps, type MilestoneFamily, type MilestoneId } from "@/lib/fitness-stats";
 import { formatNumber, shortDate } from "@/lib/fitness-types";
 import { CardHeader, GoalBar, type Metric } from "./parts";
+import { ShowAll } from "./ProgressRecords";
 import styles from "./Fitness.module.css";
 import own from "./Progress.module.css";
 
@@ -71,9 +71,11 @@ function Medal({ id, at, locked = false }: { id: MilestoneId; at: number; locked
   );
 }
 
-const medalsShown = 6;
+/** How many medals fit across, on a phone and beside each other from 48rem (Progress.module.css). */
+const medalsShown = { phone: 3, wide: 6 };
+const nextShown = 3;
 
-/** The medals reached, the latest first, and how far along the next of each family is. */
+/** The latest medals reached and the nearest ones to come, with how far along each is; the rest behind a button. */
 export function Milestones({ families, today }: { families: MilestoneFamily[]; today: string }) {
   const id = useId();
   const [all, setAll] = useState(false);
@@ -83,9 +85,11 @@ export function Milestones({ families, today }: { families: MilestoneFamily[]; t
   const next = families
     .flatMap((family) => (family.next === null ? [] : [{ ...family, at: family.next }]))
     .sort((a, b) => b.value / b.at - a.value / a.at);
-  const shown = all ? reached : reached.slice(0, medalsShown);
+  // More to show than fits: on any screen, or only on a phone.
+  const more = reached.length > medalsShown.wide || next.length > nextShown;
+  const morePhone = reached.length > medalsShown.phone;
   return (
-    <section className={`${styles.card} ${styles.wideCard}`} aria-labelledby={id}>
+    <section className={styles.card} aria-labelledby={id}>
       <CardHeader
         id={id}
         icon={<MedalIcon />}
@@ -93,8 +97,8 @@ export function Milestones({ families, today }: { families: MilestoneFamily[]; t
         action={reached.length > 0 && <span className={own.headerNote}>{reached.length} reached</span>}
       />
       {reached.length > 0 && (
-        <ul className={own.medals} aria-label="Milestones reached">
-          {shown.map((step) => (
+        <ul className={own.medals} data-few={!all || undefined} aria-label="Milestones reached">
+          {(all ? reached : reached.slice(0, medalsShown.wide)).map((step) => (
             <li key={`${step.id}:${step.at}`}>
               <Medal id={step.id} at={step.at} />
               <strong>{looks[step.id].name(step.at)}</strong>
@@ -103,18 +107,11 @@ export function Milestones({ families, today }: { families: MilestoneFamily[]; t
           ))}
         </ul>
       )}
-      {reached.length > medalsShown && (
-        <div>
-          <Button variant="quiet" onClick={() => setAll((on) => !on)}>
-            {all ? "Show fewer milestones" : `Show all ${reached.length} milestones`}
-          </Button>
-        </div>
-      )}
       {next.length > 0 && (
         <>
           <h4 className={own.group}>Next</h4>
           <ul className={own.next} aria-label="Next milestones">
-            {next.map((step) => (
+            {(all ? next : next.slice(0, nextShown)).map((step) => (
               <li key={step.id} data-metric={looks[step.id].metric}>
                 <span className={own.nextIcon} aria-hidden="true">
                   {looks[step.id].icon}
@@ -130,6 +127,15 @@ export function Milestones({ families, today }: { families: MilestoneFamily[]; t
             ))}
           </ul>
         </>
+      )}
+      {(more || morePhone) && (
+        <ShowAll
+          open={all}
+          onToggle={setAll}
+          more="Show all milestones"
+          less="Show fewer milestones"
+          phoneOnly={!more}
+        />
       )}
     </section>
   );

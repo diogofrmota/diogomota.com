@@ -4,7 +4,7 @@
 // workout from a routine, personal records, and the series the charts draw.
 // No server or browser APIs here, so it is unit tested (test/).
 
-import { dateLabel, datePlus } from "./calendar";
+import { dateLabel, datePlus, localParts } from "./calendar";
 
 /**
  * How an exercise's sets are counted: a weight and reps, the body's own weight
@@ -502,10 +502,21 @@ export function workoutDone(workout: Pick<Workout, "exercises">): boolean {
   return sets > 0 && done === sets;
 }
 
-/** The workout to go on with: today's latest that isn't finished. */
-export const workoutInProgress = (workouts: readonly Workout[], today: string): Workout | undefined =>
+/** How long after it was started yesterday's workout still goes on, past midnight. */
+const sessionMs = 6 * 3_600_000;
+
+/** Being done now: today's, or one started late yesterday and still going past midnight. */
+export const isLive = (workout: Pick<Workout, "date" | "createdAt">, today: string, now = Date.now()): boolean =>
+  workout.date === today ||
+  (workout.date === datePlus(today, -1) &&
+    now - Date.parse(workout.createdAt) < sessionMs &&
+    // Started then, not put on yesterday today.
+    localParts(workout.createdAt).date === workout.date);
+
+/** The workout to go on with: the latest being done now that isn't finished. */
+export const workoutInProgress = (workouts: readonly Workout[], today: string, now = Date.now()): Workout | undefined =>
   workouts
-    .filter((workout) => workout.date === today && !workoutDone(workout))
+    .filter((workout) => isLive(workout, today, now) && !workoutDone(workout))
     .reduce<Workout | undefined>((latest, w) => (latest && !before(latest, w) ? latest : w), undefined);
 
 /** A day's training done, which turns its card on Today green: a workout finished, or a run. */
@@ -788,6 +799,62 @@ export function bestOf(record: LiftRecord): { value: string; at: SetAt } {
   )!;
 }
 
+/** What an exercise has been done at so far: the most reps at each weight, and the longest set. */
+type Best = { reps: Map<number, number>; heaviest: number; seconds: number };
+
+/** Takes an exercise's sets that counted into what is known so far. */
+function remember(best: Map<string, Best>, exercise: WorkoutExercise) {
+  const sets = exercise.sets.filter(counts);
+  if (!sets.length) return;
+  const key = foldName(exercise.name);
+  const known = best.get(key) ?? { reps: new Map(), heaviest: 0, seconds: 0 };
+  for (const set of sets) {
+    if (isTimed(set, kindOf(exercise))) known.seconds = Math.max(known.seconds, set.seconds!);
+    else if (set.reps) {
+      const kg = set.weightKg ?? 0;
+      known.reps.set(kg, Math.max(known.reps.get(kg) ?? 0, set.reps));
+      known.heaviest = Math.max(known.heaviest, kg);
+    }
+  }
+  best.set(key, known);
+}
+
+/** A workout's records against what is known so far, which then has the workout in it too. */
+function recordsAgainst(workout: Workout, best: Map<string, Best>): Set<string> {
+  type Lift = { kg: number; reps: number };
+  const records = new Set<string>();
+  for (const exercise of workout.exercises) {
+    const kind = kindOf(exercise);
+    const previous = best.get(foldName(exercise.name));
+    if (previous) {
+      const isRecord = ({ kg, reps }: Lift) =>
+        // The first weight added to the body's is a record; the first weight written for a barbell isn't.
+        (kg > previous.heaviest && (previous.heaviest > 0 || (kind === "bodyweight" && previous.reps.size > 0))) ||
+        (previous.reps.has(kg) && [...previous.reps].every(([at, most]) => at < kg || most < reps));
+      let top: { index: number; lift: Lift } | null = null;
+      let longest: { index: number; seconds: number } | null = null;
+      exercise.sets.forEach((set, index) => {
+        if (!counts(set)) return;
+        if (isTimed(set, kind)) {
+          const seconds = set.seconds!;
+          if (previous.seconds > 0 && seconds > previous.seconds && seconds > (longest?.seconds ?? 0))
+            longest = { index, seconds };
+          return;
+        }
+        const lift = { kg: set.weightKg ?? 0, reps: set.reps ?? 0 };
+        if (!isRecord(lift)) return;
+        if (!top || lift.kg > top.lift.kg || (lift.kg === top.lift.kg && lift.reps > top.lift.reps))
+          top = { index, lift };
+      });
+      const found = (kind === "time" ? (longest ?? top) : (top ?? longest)) as { index: number } | null;
+      if (found) records.add(`${exercise.id}:${found.index}`);
+    }
+    // The same exercise twice in a workout: its second entry is measured against the first too.
+    remember(best, exercise);
+  }
+  return records;
+}
+
 /**
  * The sets of a workout that are personal records, as `${exerciseId}:${index}`,
  * one for each exercise at most: its heaviest set that counted, when it is
@@ -796,54 +863,29 @@ export function bestOf(record: LiftRecord): { value: string; at: SetAt } {
  * first time an exercise is done has nothing to beat.
  */
 export function recordSets(workout: Workout, workouts: readonly Workout[]): Set<string> {
-  type Lift = { kg: number; reps: number };
-  const best = new Map<string, { lifts: Lift[]; seconds: number }>();
-  const add = (exercise: WorkoutExercise) => {
-    const sets = exercise.sets.filter(counts);
-    if (!sets.length) return;
-    const key = foldName(exercise.name);
-    const known = best.get(key) ?? { lifts: [], seconds: 0 };
-    for (const set of sets) {
-      if (isTimed(set, kindOf(exercise))) known.seconds = Math.max(known.seconds, set.seconds!);
-      else if (set.reps) known.lifts.push({ kg: set.weightKg ?? 0, reps: set.reps });
-    }
-    best.set(key, known);
-  };
+  const best = new Map<string, Best>();
   for (const other of workouts)
-    if (other.id !== workout.id && before(other, workout)) for (const exercise of other.exercises) add(exercise);
+    if (other.id !== workout.id && before(other, workout))
+      for (const exercise of other.exercises) remember(best, exercise);
+  return recordsAgainst(workout, best);
+}
 
-  const records = new Set<string>();
-  for (const exercise of workout.exercises) {
-    const kind = kindOf(exercise);
-    const previous = best.get(foldName(exercise.name));
-    if (!previous) continue;
-    const heaviestBefore = Math.max(0, ...previous.lifts.map((lift) => lift.kg));
-    const isRecord = ({ kg, reps }: Lift) =>
-      // The first weight added to the body's is a record; the first weight written for a barbell isn't.
-      (kg > heaviestBefore && (heaviestBefore > 0 || (kind === "bodyweight" && previous.lifts.length > 0))) ||
-      (previous.lifts.some((lift) => lift.kg === kg) &&
-        previous.lifts.every((lift) => lift.kg < kg || lift.reps < reps));
-    let top: { index: number; lift: Lift } | null = null;
-    let longest: { index: number; seconds: number } | null = null;
-    exercise.sets.forEach((set, index) => {
-      if (!counts(set)) return;
-      if (isTimed(set, kind)) {
-        const seconds = set.seconds!;
-        if (previous.seconds > 0 && seconds > previous.seconds && seconds > (longest?.seconds ?? 0))
-          longest = { index, seconds };
-        return;
-      }
-      const lift = { kg: set.weightKg ?? 0, reps: set.reps ?? 0 };
-      if (!isRecord(lift)) return;
-      if (!top || lift.kg > top.lift.kg || (lift.kg === top.lift.kg && lift.reps > top.lift.reps))
-        top = { index, lift };
-    });
-    const found = (kind === "time" ? (longest ?? top) : (top ?? longest)) as { index: number } | null;
-    if (found) records.add(`${exercise.id}:${found.index}`);
-    // The same exercise twice in a workout: its second entry is measured against the first too.
-    add(exercise);
-  }
-  return records;
+const recordsKept = new WeakMap<readonly Workout[], Map<string, ReadonlySet<string>>>();
+
+/**
+ * Every workout's records (recordSets), by its id: worked out in one pass, oldest
+ * first, and kept for as long as the list is the same one. For lists of workouts:
+ * asking for each on its own goes through all of them each time.
+ */
+export function recordsByWorkout(workouts: readonly Workout[]): ReadonlyMap<string, ReadonlySet<string>> {
+  const kept = recordsKept.get(workouts);
+  if (kept) return kept;
+  const best = new Map<string, Best>();
+  const found = new Map<string, ReadonlySet<string>>();
+  const oldestFirst = [...workouts].sort((a, b) => (before(a, b) ? -1 : before(b, a) ? 1 : 0));
+  for (const workout of oldestFirst) found.set(workout.id, recordsAgainst(workout, best));
+  recordsKept.set(workouts, found);
+  return found;
 }
 
 /** What an exercise's chart can show: a day's best of each. */

@@ -1,7 +1,8 @@
 "use client";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import {
   CheckIcon,
+  ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   DropIcon,
@@ -10,7 +11,7 @@ import {
   ScaleIcon,
   StepsIcon,
 } from "@/components/common/icons";
-import { Button } from "@/components/common/ui";
+import { Button, SrOnly } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { datePlus } from "@/lib/calendar";
 import {
@@ -47,8 +48,9 @@ const listOf = new Intl.ListFormat("en-GB", { type: "conjunction" });
 
 /**
  * The day shown: ‹ and › to the one before and after (not past today), Back to
- * today, and its week, Monday to Sunday, each day with how much of its goals was
- * met and a flame when it counts for the streak.
+ * today in the place of its date, so nothing under it moves, and its week, Monday
+ * to Sunday, each day with how much of its goals was met and a flame when it counts
+ * for the streak.
  */
 export function DayPicker({
   day,
@@ -61,10 +63,16 @@ export function DayPicker({
   data: FitnessData | null;
   onChange: (day: string | null) => void;
 }) {
+  const week = useRef<HTMLOListElement>(null);
   const pick = (date: string) => onChange(date >= today ? null : date);
+  // Back on today, the button pressed is gone or can't be pressed any more: the focus goes to the day itself.
+  const toToday = () => {
+    onChange(null);
+    requestAnimationFrame(() => week.current?.querySelector<HTMLElement>("[aria-current]")?.focus());
+  };
   return (
     <div className={look.picker}>
-      <div className={styles.dayBar}>
+      <div className={`${styles.dayBar} ${look.dayBar}`}>
         <button
           type="button"
           className={styles.dayStep}
@@ -73,26 +81,28 @@ export function DayPicker({
         >
           <ChevronLeftIcon />
         </button>
-        <div className={styles.dayLabel} aria-live="polite">
-          <h2>{dayName(day, today)}</h2>
-          <p>{longDate(day)}</p>
+        <div className={`${styles.dayLabel} ${look.dayLabel}`}>
+          <div aria-live="polite">
+            <h2>{dayName(day, today)}</h2>
+            {day === today ? <p>{longDate(day)}</p> : <SrOnly>{longDate(day)}</SrOnly>}
+          </div>
+          {day !== today && (
+            <Button variant="quiet" className={look.backToToday} onClick={toToday}>
+              Back to today
+            </Button>
+          )}
         </div>
         <button
           type="button"
           className={styles.dayStep}
           aria-label="Next day"
           disabled={day >= today}
-          onClick={() => pick(datePlus(day, 1))}
+          onClick={() => (datePlus(day, 1) >= today ? toToday() : pick(datePlus(day, 1)))}
         >
           <ChevronRightIcon />
         </button>
-        {day !== today && (
-          <Button variant="quiet" className={styles.backToToday} onClick={() => onChange(null)}>
-            Back to today
-          </Button>
-        )}
       </div>
-      <ol className={look.week} aria-label="Week">
+      <ol ref={week} className={look.week} aria-label="Week">
         {weekOf(day).map((date, i) => {
           const score = data && date <= today ? dayScore(data, date) : null;
           const said = score?.total ? `, ${score.done} of ${countOf(score.total, "goal")} met` : "";
@@ -129,13 +139,13 @@ export function DayPicker({
 
 /** The day's goals as rings, one in another, the first outermost. Decorative: the list by it says them. */
 function GoalRings({ goals, children }: { goals: DayGoal[]; children: React.ReactNode }) {
-  const size = 176;
-  const width = 11;
+  const size = 128;
+  const width = 9;
   return (
     <div className={look.rings}>
       <svg viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
         {goals.map((goal, i) => {
-          const ring = { cx: size / 2, cy: size / 2, r: size / 2 - width / 2 - i * (width + 3), strokeWidth: width };
+          const ring = { cx: size / 2, cy: size / 2, r: size / 2 - width / 2 - i * (width + 2), strokeWidth: width };
           return (
             <g key={goal.id} data-metric={goal.id}>
               <circle className={look.track} {...ring} />
@@ -180,75 +190,83 @@ function leftLine({ goals, perfect, counts }: DayScore, isToday: boolean): strin
   return `${listOf.format(left)} to go.`;
 }
 
-/** The days in a row that count, the best, and what makes today one. */
+/** The days in a row that count; opened, what makes today one, how a day counts, and the best. */
 function Streak({ data, today }: { data: FitnessData; today: string }) {
   const streak = useMemo(() => streakOf(data, today), [data, today]);
   const { done, total } = dayScore(data, today);
   const needed = countOf(Math.ceil(total / 2) - done, done ? "more goal" : "goal");
   return (
-    <div className={look.streak} data-on={streak.today || undefined}>
-      <span className={look.flame} aria-hidden="true">
-        <FlameIcon />
-      </span>
-      <div>
-        <p className={look.streakDays}>
+    <details className={look.streak} data-on={streak.today || undefined}>
+      <summary>
+        <span className={look.flame} aria-hidden="true">
+          <FlameIcon />
+        </span>
+        <span className={look.streakDays}>
           {streak.current ? `${countOf(streak.current, "day")} in a row` : "Start a streak today"}
-        </p>
-        <p className={styles.cardNote}>
-          {!streak.today && `${needed} today ${streak.current ? `makes it ${streak.current + 1}` : "starts it"}. `}A day
-          counts when at least half its goals are met.
-          {streak.best > 1 && ` Best: ${countOf(streak.best, "day")}.`}
-        </p>
-      </div>
-    </div>
+        </span>
+        <ChevronDownIcon />
+      </summary>
+      <p className={styles.cardNote}>
+        {!streak.today && `${needed} today ${streak.current ? `makes it ${streak.current + 1}` : "starts it"}. `}A day
+        counts when at least half its goals are met.
+        {streak.best > 1 && ` Best: ${countOf(streak.best, "day")}.`}
+      </p>
+    </details>
   );
 }
 
-/** The day at a glance: a ring for each of its goals, how many are met, what is left, and the streak. */
+/**
+ * The day at a glance: a ring for each of its goals, how many are met, and under
+ * them the streak (for a day gone by, whether it counts). What is left is said in
+ * words only where there is room: the numbers are already beside the rings.
+ */
 export function DayHero({ day, today, data }: { day: string; today: string; data: FitnessData }) {
   const score = dayScore(data, day);
   const { goals, done, total } = score;
   const { weightKg } = dayOf(data.days, day);
   if (!total) return null;
+  const isToday = day === today;
   const untouched = goals.every((goal) => !goal.value);
   return (
     <section className={`${styles.card} ${look.hero}`} aria-label="Goals of the day">
-      <GoalRings goals={goals}>
-        <strong>{untouched ? total : done}</strong>
-        <span>{untouched ? (total === 1 ? "goal" : "goals") : `of ${total}`}</span>
-        {!untouched && <span className={ui.srOnly}> goals met</span>}
-      </GoalRings>
-      <ul className={look.legend}>
-        {goals.map((goal) => {
-          const [value, of] = goalText(goal, weightKg);
-          return (
-            <li key={goal.id} data-metric={goal.id}>
-              <span className={look.legendIcon} aria-hidden="true">
-                {goalIcons[goal.id]}
-              </span>
-              <span className={look.legendText}>
-                <span className={look.legendName}>
-                  {dayGoalLabels[goal.id]}
-                  {goal.done && (
-                    <span className={look.met}>
-                      <CheckIcon />
-                      <span className={ui.srOnly}>, met</span>
-                    </span>
-                  )}
+      <div className={look.heroBody}>
+        <GoalRings goals={goals}>
+          <strong>{untouched ? total : done}</strong>
+          <span>{untouched ? (total === 1 ? "goal" : "goals") : `of ${total}`}</span>
+          {!untouched && <SrOnly> goals met</SrOnly>}
+        </GoalRings>
+        <ul className={look.legend}>
+          {goals.map((goal) => {
+            const [value, of] = goalText(goal, weightKg);
+            return (
+              <li key={goal.id} data-metric={goal.id}>
+                <span className={look.legendIcon} aria-hidden="true">
+                  {goalIcons[goal.id]}
                 </span>
-                <span className={look.legendValue}>
-                  {value && <strong>{value}</strong>} {of}
+                <span className={look.legendText}>
+                  <span className={look.legendName}>
+                    {dayGoalLabels[goal.id]}
+                    {goal.done && (
+                      <span className={look.met}>
+                        <CheckIcon />
+                        <SrOnly>, met</SrOnly>
+                      </span>
+                    )}
+                  </span>
+                  <span className={look.legendValue}>
+                    {value && <strong>{value}</strong>} {of}
+                  </span>
                 </span>
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-      <div className={look.heroText}>
-        <p className={look.left} aria-live="polite">
-          {leftLine(score, day === today)}
-        </p>
-        <Streak data={data} today={today} />
+              </li>
+            );
+          })}
+        </ul>
+        <div className={look.heroText}>
+          <p className={look.left} data-past={!isToday || undefined}>
+            {leftLine(score, isToday)}
+          </p>
+          {isToday && <Streak data={data} today={today} />}
+        </div>
       </div>
     </section>
   );

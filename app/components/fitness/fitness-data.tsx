@@ -297,8 +297,14 @@ export const setupFitness = (client: QueryClient) => setupChanges(client, fitnes
 function useToday(): string {
   const [today, setToday] = useState(() => localParts(new Date()).date);
   useEffect(() => {
-    const timer = setInterval(() => setToday(localParts(new Date()).date), 60_000);
-    return () => clearInterval(timer);
+    const look = () => setToday(localParts(new Date()).date);
+    const timer = setInterval(look, 60_000);
+    // A phone woken in the morning: at once, not up to a minute later, with yesterday's day still on screen.
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", look);
+    };
   }, []);
   return today;
 }
@@ -311,6 +317,8 @@ export const setUndoId = (exerciseId: string) => `set:${exerciseId}`;
 export const supplementUndoId = (supplementId: string) => `supplement:${supplementId}`;
 
 export type FitnessContextValue = {
+  /** Whose it is: what is typed in a form is kept under it (useFormDraft). */
+  userId: string;
   /** Everything, newest workouts and runs first; null until it has loaded. */
   data: FitnessData | null;
   /** Today in Lisbon. */
@@ -382,13 +390,16 @@ export function useStartWorkout() {
   };
 }
 
-/** Today's workout that isn't finished: Continue rather than Start. */
+/** The workout going on, not finished: Continue rather than Start. */
 export function useWorkoutInProgress() {
   const { data, today, hidden } = useFitness();
-  return workoutInProgress(data?.workouts.filter((workout) => !hidden.has(workout.id)) ?? [], today);
+  return useMemo(
+    () => workoutInProgress(data?.workouts.filter((workout) => !hidden.has(workout.id)) ?? [], today),
+    [data, today, hidden],
+  );
 }
 
-export function FitnessProvider({ children }: { children: React.ReactNode }) {
+export function FitnessProvider({ userId, children }: { userId: string; children: React.ReactNode }) {
   const query = useQuery({
     queryKey: fitnessKey,
     queryFn: ({ signal }) => fitnessRequest<FitnessData>("", { signal }),
@@ -400,6 +411,7 @@ export function FitnessProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<FitnessContextValue>(() => {
     return {
+      userId,
       data,
       today,
       loadError: query.error?.message ?? "",
@@ -438,7 +450,7 @@ export function FitnessProvider({ children }: { children: React.ReactNode }) {
       undo,
       hidden,
     };
-  }, [data, latest, today, query.error, error, dismissError, reload, change, undo, hidden]);
+  }, [userId, data, latest, today, query.error, error, dismissError, reload, change, undo, hidden]);
 
   return <FitnessContext value={value}>{children}</FitnessContext>;
 }

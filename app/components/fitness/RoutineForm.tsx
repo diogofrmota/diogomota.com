@@ -1,12 +1,12 @@
 "use client";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { ChevronDownIcon, ChevronUpIcon, CloseIcon, PlusIcon, TrashIcon } from "@/components/common/icons";
-import { Spinner } from "@/components/common/Spinner";
 import { Alert, Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { useAppView } from "@/hooks/useAppView";
 import {
   defaultTarget,
+  exerciseKinds,
   fitnessLimits,
   foldName,
   kindOf,
@@ -23,21 +23,43 @@ import {
 } from "@/lib/fitness-types";
 import { KindSelect } from "./ExerciseForm";
 import { useFitness } from "./fitness-data";
-import { selectOnFocus } from "./parts";
+import { useFormDraft, useOnce } from "./form-guards";
+import { DraftNote, FormFooter, selectOnFocus } from "./parts";
+import { FormLoading } from "./RunParts";
 import { Sheet } from "./Sheet";
 import styles from "./Fitness.module.css";
+import lifting from "./Lifting.module.css";
 
 /** An exercise's row as typed; `was`: its name as the routine had it, to notice it is renamed. */
 type Row = { key: string; was?: string; name: string; kind: ExerciseKind; sets: string; reps: string; seconds: string };
 
-const newRow = (): Row => ({
-  key: crypto.randomUUID(),
+const emptyRow = (): Omit<Row, "key"> => ({
   name: "",
   kind: "weight",
   sets: String(defaultTarget.sets),
   reps: String(defaultTarget.reps),
   seconds: String(defaultTarget.seconds),
 });
+const newRow = (): Row => ({ key: crypto.randomUUID(), ...emptyRow() });
+
+/** What is typed in the form, as it is kept until it is saved (useFormDraft). */
+type RoutineDraft = { name: string; notes: string; rows: Omit<Row, "key">[] };
+
+function isRoutineDraft(value: unknown): value is RoutineDraft {
+  const draft = value as RoutineDraft | null;
+  const texts = (all: unknown[]) => all.every((text) => typeof text === "string");
+  return (
+    typeof draft === "object" &&
+    draft !== null &&
+    texts([draft.name, draft.notes]) &&
+    Array.isArray(draft.rows) &&
+    draft.rows.length > 0 &&
+    draft.rows.every(
+      (row) =>
+        !!row && texts([row.name, row.sets, row.reps, row.seconds, row.was ?? ""]) && exerciseKinds.includes(row.kind),
+    )
+  );
+}
 
 type Errors = { name?: string; exercises?: string; rows?: Record<string, string> };
 
@@ -219,7 +241,7 @@ function RenameQuestion({
         {from}” keeps its history.
       </p>
       <div className={ui.actions}>
-        <Button variant="primary" onClick={() => onAnswer(true)}>
+        <Button variant="primary" className={styles.go} onClick={() => onAnswer(true)}>
           {joins ? "Put them together" : "The same exercise"}
         </Button>
         <Button onClick={() => onAnswer(false)}>A different one</Button>
@@ -231,28 +253,65 @@ function RenameQuestion({
   );
 }
 
-function RoutineFormBody({ routine }: { routine?: Routine }) {
+function RoutineFormBody({
+  routine,
+  startedOver,
+  onStartOver,
+}: {
+  routine?: Routine;
+  /** Start over was pressed: it starts again, with the focus in it. */
+  startedOver: boolean;
+  onStartOver: () => void;
+}) {
   const { data, createRoutine, updateRoutine, updateExercise, removeRoutine, undo } = useFitness();
   const { closePanel } = useAppView();
   // As it was when the form opened: only what is changed from it is saved, not what another device changed since.
   const [base] = useState(routine);
-  const [rows, setRows] = useState<Row[]>(() =>
-    routine
-      ? routine.exercises.map((exercise) => ({
-          key: crypto.randomUUID(),
-          was: exercise.name,
-          name: exercise.name,
-          kind: kindOf(exercise),
-          sets: String(exercise.sets),
-          reps: String(exercise.reps),
-          seconds: String(exercise.seconds ?? defaultTarget.seconds),
-        }))
-      : [newRow()],
+  const draft = useFormDraft(
+    "routine",
+    routine?.id ?? "new",
+    {
+      name: routine?.name ?? "",
+      notes: routine?.notes ?? "",
+      rows: routine
+        ? routine.exercises.map((exercise) => ({
+            was: exercise.name,
+            name: exercise.name,
+            kind: kindOf(exercise),
+            sets: String(exercise.sets),
+            reps: String(exercise.reps),
+            seconds: String(exercise.seconds ?? defaultTarget.seconds),
+          }))
+        : [emptyRow()],
+    },
+    isRoutineDraft,
   );
+  const [name, setName] = useState(draft.start.name);
+  const [notes, setNotes] = useState(draft.start.notes);
+  const [rows, setRows] = useState<Row[]>(() => draft.start.rows.map((row) => ({ ...row, key: crypto.randomUUID() })));
+  useEffect(() => {
+    draft.keep({
+      name,
+      notes,
+      rows: rows.map(({ was, name, kind, sets, reps, seconds }) => ({
+        ...(was === undefined ? {} : { was }),
+        name,
+        kind,
+        sets,
+        reps,
+        seconds,
+      })),
+    });
+  }, [draft, name, notes, rows]);
+  const once = useOnce();
   const [errors, setErrors] = useState<Errors>({});
   const form = useRef<HTMLFormElement>(null);
   const id = useId();
-  const known = knownExercises(data?.routines ?? [], data?.workouts ?? []);
+  // Start over took its button, which had the focus, away.
+  useEffect(() => {
+    if (startedOver) form.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+  }, [startedOver]);
+  const known = useMemo(() => knownExercises(data?.routines ?? [], data?.workouts ?? []), [data]);
   const kindFor = (name: string) => knownKind(data?.routines ?? [], data?.workouts ?? [], name);
   // Exercises whose name changed, asked about one at a time before saving: the
   // same exercise under a new name, or another one in its place.
@@ -271,13 +330,11 @@ function RoutineFormBody({ routine }: { routine?: Routine }) {
 
   function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const formData = new FormData(e.currentTarget);
-    const name = tidy(String(formData.get("name") ?? ""));
-    const notes = String(formData.get("notes") ?? "").trim();
+    const tidied = tidy(name);
     const read = readRows(rows);
     const found: Errors = { rows: read.rows };
-    if (!name) found.name = "Enter a name, like Push day.";
-    else if (name.length > fitnessLimits.name) found.name = `Keep the name to ${fitnessLimits.name} characters.`;
+    if (!tidied) found.name = "Enter a name, like Push day.";
+    else if (tidied.length > fitnessLimits.name) found.name = `Keep the name to ${fitnessLimits.name} characters.`;
     if (read.error) found.exercises = read.error;
     setErrors(found);
     if (found.name || found.exercises || Object.keys(read.rows).length) {
@@ -285,14 +342,16 @@ function RoutineFormBody({ routine }: { routine?: Routine }) {
       requestAnimationFrame(() => form.current?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus());
       return;
     }
-    const fields: RoutineFields = { name, exercises: read.exercises, notes };
+    const fields: RoutineFields = { name: tidied, exercises: read.exercises, notes: notes.trim() };
     const renames = renamesIn();
     if (renames.length) setAsking({ fields, left: renames, same: [] });
     else finish(fields, []);
   }
 
   /** Saves the routine, after the exercises renamed everywhere. */
-  function finish(fields: RoutineFields, same: ExerciseChange[]) {
+  const finish = (fields: RoutineFields, same: ExerciseChange[]) => once(() => write(fields, same));
+
+  function write(fields: RoutineFields, same: ExerciseChange[]) {
     for (const exercise of same) updateExercise(exercise);
     if (routine && base) {
       const changed = Object.fromEntries(
@@ -305,6 +364,7 @@ function RoutineFormBody({ routine }: { routine?: Routine }) {
       const now = new Date().toISOString();
       createRoutine({ id: crypto.randomUUID(), ...fields, createdAt: now, updatedAt: now });
     }
+    draft.drop();
     closePanel();
   }
 
@@ -343,12 +403,22 @@ function RoutineFormBody({ routine }: { routine?: Routine }) {
         onSubmit={save}
         noValidate
       >
+        {draft.restored && (
+          <DraftNote
+            changedSince={draft.changedSince}
+            onStartOver={() => {
+              draft.drop();
+              onStartOver();
+            }}
+          />
+        )}
         {failed && <Alert>Check the fields marked below.</Alert>}
         <label className={styles.field}>
           Name
           <input
             name="name"
-            defaultValue={routine?.name}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
             placeholder="Push day"
             maxLength={fitnessLimits.name}
             autoComplete="off"
@@ -392,6 +462,7 @@ function RoutineFormBody({ routine }: { routine?: Routine }) {
           )}
           <div>
             <Button
+              className={styles.soft}
               disabled={rows.length >= fitnessLimits.exercises}
               onClick={() => setRows((current) => [...current, newRow()])}
             >
@@ -406,34 +477,33 @@ function RoutineFormBody({ routine }: { routine?: Routine }) {
             name="notes"
             rows={2}
             maxLength={fitnessLimits.notes}
-            defaultValue={routine?.notes}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
             placeholder="Warm-up, rest between sets"
           />
         </label>
         {/* No Cancel: the × at the top closes it without saving. */}
-        <div className={ui.actions}>
-          <Button variant="primary" type="submit">
-            Save
-          </Button>
-        </div>
-        {routine && (
-          <div className={styles.deleteRow}>
+        <FormFooter>
+          {routine && (
             <Button
               variant="remove"
-              onClick={() => {
-                closePanel();
-                undo.schedule({
-                  label: `Deleted “${routine.name}”`,
-                  id: routine.id,
-                  commit: () => removeRoutine(routine.id),
-                });
-              }}
+              onClick={() =>
+                once(() => {
+                  draft.drop();
+                  closePanel();
+                  undo.schedule({
+                    label: `Deleted “${routine.name}”`,
+                    id: routine.id,
+                    commit: () => removeRoutine(routine.id),
+                  });
+                })
+              }
             >
               <TrashIcon />
               Delete routine
             </Button>
-          </div>
-        )}
+          )}
+        </FormFooter>
       </form>
     </>
   );
@@ -442,12 +512,14 @@ function RoutineFormBody({ routine }: { routine?: Routine }) {
 /**
  * A routine's form: New routine (new-routine) or Edit routine (routine:<id>).
  * Its name, its exercises in order (each its sets × reps, moved up and down),
- * and notes; Save checks them as the API does and closes. Delete routine closes
- * it with Undo; the workouts started from it stay.
+ * and notes. What is typed is kept until it's saved (useFormDraft). Save checks them
+ * as the API does and closes. Delete routine closes it with Undo; the workouts
+ * started from it stay.
  */
 export function RoutineForm({ id }: { id?: string }) {
   const { data, loadError, hidden } = useFitness();
   const { closePanel } = useAppView();
+  const [round, setRound] = useState(0);
   const routine = id && !hidden.has(id) ? data?.routines.find((r) => r.id === id) : undefined;
   if (id && !routine)
     return (
@@ -455,13 +527,27 @@ export function RoutineForm({ id }: { id?: string }) {
         {data || loadError ? (
           <p className={ui.muted}>{loadError || "It may have been deleted, on this device or another."}</p>
         ) : (
-          <Spinner label="Loading the routine…" />
+          <FormLoading label="Loading the routine…" />
         )}
+      </Sheet>
+    );
+  // What was typed before is in this browser only, so a new one waits for it too: the server's page hasn't got it.
+  if (!data && !loadError)
+    return (
+      <Sheet title="New routine" onClose={closePanel}>
+        <FormLoading label="Loading your exercises…" />
       </Sheet>
     );
   return (
     <Sheet title={routine ? "Edit routine" : "New routine"} onClose={closePanel} keepTyped>
-      <RoutineFormBody routine={routine} />
+      <div className={lifting.scope} data-metric="lifting">
+        <RoutineFormBody
+          key={round}
+          routine={routine}
+          startedOver={round > 0}
+          onStartOver={() => setRound((n) => n + 1)}
+        />
+      </div>
     </Sheet>
   );
 }

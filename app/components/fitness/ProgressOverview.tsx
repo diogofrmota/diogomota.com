@@ -1,7 +1,8 @@
 "use client";
-import { useId, useMemo, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import {
   CalendarIcon,
+  ChevronRightIcon,
   DropIcon,
   DumbbellIcon,
   PillIcon,
@@ -10,7 +11,7 @@ import {
   StepsIcon,
   TargetIcon,
 } from "@/components/common/icons";
-import { Button } from "@/components/common/ui";
+import ui from "@/components/common/ui.module.css";
 import { streakOf } from "@/lib/fitness-goals";
 import {
   comparedLabel,
@@ -21,7 +22,9 @@ import {
   paceChange,
   percentChange,
   periodStats,
+  rangeLabel,
   type Change,
+  type Range,
 } from "@/lib/fitness-stats";
 import { countOf, formatDuration, formatKg, formatNumber } from "@/lib/fitness-types";
 import { DayCalendar } from "./ProgressCalendar";
@@ -29,10 +32,19 @@ import { Milestones } from "./ProgressMilestones";
 import { Records } from "./ProgressRecords";
 import type { ProgressScope, Section } from "./ProgressView";
 import { CardHeader, GoalBar, type Metric } from "./parts";
+import { remember } from "./progress-cache";
 import styles from "./Fitness.module.css";
 import own from "./Progress.module.css";
 
-/** One number: what it is, the number and its unit, how it changed, and what it is of. */
+/** How a number changed: "+12%", with what that is on for screen readers (a line over the numbers says it once). */
+type Said = { text: string; rest?: string };
+function said(change: Change | null, than: string): Said | null {
+  if (!change) return null;
+  const words = change.text.split(" ");
+  return { text: words.slice(0, -1).join(" "), rest: `${words.at(-1)} ${than}` };
+}
+
+/** One number: what it is, the number and its unit, and how it changed. */
 function Stat({
   label,
   icon,
@@ -40,7 +52,6 @@ function Stat({
   value,
   unit,
   change,
-  note,
 }: {
   label: string;
   icon?: ReactNode;
@@ -48,8 +59,7 @@ function Stat({
   /** Null: nothing to say in this time. */
   value: string | null;
   unit?: string;
-  change?: string | null;
-  note?: string | null;
+  change?: Said | null;
 }) {
   return (
     <div className={own.stat} data-metric={metric}>
@@ -62,26 +72,50 @@ function Stat({
           {value ?? "–"}
           {value !== null && unit && <span className={own.unit}> {unit}</span>}
         </span>
-        {change && <span className={own.change}>{change}</span>}
-        {note && <span className={own.note}>{note}</span>}
+        {value !== null && change && (
+          <span className={own.change}>
+            {change.text}
+            {change.rest && <span className={ui.srOnly}> {change.rest}</span>}
+          </span>
+        )}
       </dd>
     </div>
   );
 }
 
-/** The heading of a card of numbers, with the way to its charts. */
-function Header({ id, icon, title, onCharts }: { id: string; icon: ReactNode; title: string; onCharts: () => void }) {
+/** A card of numbers; anywhere on it goes to its charts. */
+function Summary({
+  icon,
+  title,
+  metric,
+  none,
+  onCharts,
+  children,
+}: {
+  icon: ReactNode;
+  title: string;
+  metric?: Metric;
+  /** Said in the numbers' place, with nothing logged in this time. */
+  none: string | null;
+  onCharts: () => void;
+  children: ReactNode;
+}) {
+  const id = useId();
   return (
-    <CardHeader
-      id={id}
-      icon={icon}
-      title={title}
-      action={
-        <Button variant="quiet" className={styles.cardAction} aria-label={`${title} charts`} onClick={onCharts}>
-          Charts
-        </Button>
-      }
-    />
+    <section className={`${styles.card} ${own.summary}`} data-metric={metric} aria-labelledby={id}>
+      <CardHeader
+        id={id}
+        icon={icon}
+        title={title}
+        action={
+          <button type="button" className={own.open} aria-label={`${title} charts`} onClick={onCharts}>
+            Charts
+            <ChevronRightIcon />
+          </button>
+        }
+      />
+      {none ? <p className={styles.empty}>{none}</p> : <dl className={own.stats}>{children}</dl>}
+    </section>
   );
 }
 
@@ -94,67 +128,95 @@ function hours(seconds: number): { value: string; unit: string } {
 
 /** Kilograms, or tonnes once they are many. */
 const volume = (kg: number) =>
-  kg >= 100_000
+  kg >= 10_000
     ? { value: formatNumber(Math.round(kg / 100) / 10), unit: "t" }
     : { value: formatNumber(kg), unit: "kg" };
 
-/** The period in numbers, each with the one before's, the days that counted, the milestones and the records. */
+/** How a share changed, in points: from 90% to 100% is "+10 points", not +11%. */
+function sharePoints(now: number, then: number, than: string): Said {
+  const more = Math.round(now * 100) - Math.round(then * 100);
+  if (!more) return { text: "Same", rest: `as ${than}` };
+  return { text: `${more > 0 ? "+" : "−"}${countOf(Math.abs(more), "point")}`, rest: `on ${than}` };
+}
+
+/** The period in numbers, each with how it changed on the one before; the days that counted, the records and the milestones. */
 export function Overview({ scope, onSection }: { scope: ProgressScope; onSection: (section: Section) => void }) {
-  const { data, scores, period, today, show } = scope;
+  const { data, scores, period, today, first, show } = scope;
   const id = useId();
-  const stats = useMemo(() => periodStats(data, scores, period, today), [data, scores, period, today]);
-  const before = useMemo(() => {
-    const range = comparedWith(period, today);
-    return range && periodStats(data, scores, range, today);
-  }, [data, scores, period, today]);
-  const streak = useMemo(() => streakOf(data, today), [data, today]);
-  const families = useMemo(
-    () => milestones(data, scores, today).filter((family) => family.id !== "streak" || show.days),
-    [data, scores, today, show.days],
+  const statsOf = (range: Range) =>
+    remember(data, `stats:${today}:${range.from}:${range.to}`, () => periodStats(data, scores, range, today));
+  const stats = statsOf(period);
+  const range = comparedWith(period, today);
+  const before = range && range.to >= first ? statsOf(range) : null;
+  const streak = remember(data, `streak:${today}`, () => streakOf(data, today));
+  const families = remember(data, `milestones:${today}`, () => milestones(data, scores, today)).filter(
+    (family) => family.id !== "streak" || show.days,
   );
   const than = comparedLabel(period, today);
-  const said = (change: Change | null) => change && `${change.text} ${than}`;
-  const count = (now: number, then?: number) => said(countChange(now, then ?? 0));
-  const percent = (now: number | null, then: number | null | undefined) => said(percentChange(now, then ?? null));
-  const logged = (days: number) => (days ? `Average of ${countOf(days, "day")} logged` : "Nothing logged");
+  const count = (now: number, then = 0) => said(countChange(now, then), than);
+  const percent = (now: number | null, then: number | null = null) => said(percentChange(now, then), than);
   const { goals } = data;
   const weekly = period.kind === "week";
+  const lifted = volume(stats.volumeKg);
+  const counted = before && before.days > 0 ? countChange(stats.counted, before.counted) : null;
+  const inTime = period.kind === "all" ? "in all" : period.to >= today ? `this ${period.kind}` : `that ${period.kind}`;
 
   return (
-    <>
+    <div className={own.content}>
       {show.days && (
         <section className={`${styles.card} ${own.hero}`} aria-labelledby={`${id}-days`}>
           <CardHeader id={`${id}-days`} icon={<CalendarIcon />} title="Days that counted" />
-          <div className={own.heroTop}>
-            <div className={own.heroNumber}>
+          {stats.days || stats.counted ? (
+            <div className={own.heroTop}>
               <p className={styles.amount}>
-                <span className={own.huge}>{stats.days ? stats.counted : "–"}</span>
-                {stats.days > 0 && <span className={styles.of}>of {countOf(stats.days, "day")}</span>}
+                <span className={styles.big}>{stats.counted}</span>
+                <span className={styles.of}>of {countOf(stats.days, "day")}</span>
               </p>
-              {stats.days > 0 && <GoalBar value={stats.counted} goal={stats.days} />}
-              {stats.days > 0 && before && before.days > 0 && (
-                <p className={styles.cardNote}>{count(stats.counted, before.counted)}</p>
-              )}
+              <dl className={own.streaks}>
+                <div>
+                  <dt>In a row</dt>
+                  <dd>{countOf(streak.current, "day")}</dd>
+                </div>
+                <div>
+                  <dt>Best</dt>
+                  <dd>{countOf(streak.best, "day")}</dd>
+                </div>
+              </dl>
+              <div className={own.heroBar}>
+                <GoalBar value={stats.counted} goal={stats.days} />
+                {counted && (
+                  <p className={styles.cardNote}>
+                    {counted.text} {than}
+                  </p>
+                )}
+              </div>
             </div>
-            <dl className={own.streaks}>
-              <div>
-                <dt>In a row now</dt>
-                <dd>{countOf(streak.current, "day")}</dd>
-              </div>
-              <div>
-                <dt>Best</dt>
-                <dd>{countOf(streak.best, "day")}</dd>
-              </div>
-            </dl>
-          </div>
-          <DayCalendar scores={scores} end={elapsed(period, today).to} today={today} />
+          ) : (
+            <p className={styles.empty}>
+              None yet: a day counts with half its goals met. How many do, and how many in a row, shows here.
+            </p>
+          )}
+          {scores.size > 0 && (
+            <DayCalendar scores={scores} first={first} end={elapsed(period, today).to} today={today} />
+          )}
         </section>
       )}
-      <div className={own.summaries}>
-        {show.habits && (
-          <section className={`${styles.card} ${own.summary}`} aria-labelledby={`${id}-habits`}>
-            <Header id={`${id}-habits`} icon={<TargetIcon />} title="Habits" onCharts={() => onSection("habits")} />
-            <dl className={own.stats}>
+      <div className={own.compared}>
+        {before && range && (
+          <p className={own.against}>Compared with {rangeLabel(range, range.from.slice(0, 4) !== today.slice(0, 4))}</p>
+        )}
+        <div className={own.summaries}>
+          {show.habits && (
+            <Summary
+              icon={<TargetIcon />}
+              title="Habits"
+              onCharts={() => onSection("habits")}
+              none={
+                stats.stepsDays || stats.waterDays || stats.supplements !== null || stats.weight
+                  ? null
+                  : "None logged in this time."
+              }
+            >
               {show.steps && (
                 <Stat
                   label="Steps a day"
@@ -162,7 +224,6 @@ export function Overview({ scope, onSection }: { scope: ProgressScope; onSection
                   metric="steps"
                   value={stats.steps === null ? null : formatNumber(Math.round(stats.steps))}
                   change={percent(stats.steps, before?.steps)}
-                  note={logged(stats.stepsDays)}
                 />
               )}
               {show.water && (
@@ -173,7 +234,6 @@ export function Overview({ scope, onSection }: { scope: ProgressScope; onSection
                   value={stats.waterMl === null ? null : formatNumber(Math.round(stats.waterMl / 10) * 10)}
                   unit="ml"
                   change={percent(stats.waterMl, before?.waterMl)}
-                  note={logged(stats.waterDays)}
                 />
               )}
               {show.supplements && (
@@ -182,12 +242,12 @@ export function Overview({ scope, onSection }: { scope: ProgressScope; onSection
                   icon={<PillIcon />}
                   metric="supplements"
                   value={stats.supplements === null ? null : `${Math.round(stats.supplements * 100)}%`}
+                  unit="taken"
                   change={
                     stats.supplements !== null && before && before.supplements !== null
-                      ? `${Math.round(before.supplements * 100)}% ${than}`
+                      ? sharePoints(stats.supplements, before.supplements, than)
                       : null
                   }
-                  note={stats.supplements === null ? "None due" : "Taken, of those due"}
                 />
               )}
               {show.weight && (
@@ -195,79 +255,73 @@ export function Overview({ scope, onSection }: { scope: ProgressScope; onSection
                   label="Body weight"
                   icon={<ScaleIcon />}
                   metric="weight"
-                  value={
-                    stats.weight &&
-                    (stats.weight.changeKg
-                      ? `${stats.weight.changeKg > 0 ? "+" : "−"}${formatNumber(Math.abs(stats.weight.changeKg))}`
-                      : "0")
-                  }
+                  value={stats.weight && formatNumber(stats.weight.to)}
                   unit="kg"
-                  note={
-                    stats.weight
-                      ? `${formatNumber(stats.weight.from)} to ${formatKg(stats.weight.to)}`
-                      : "Needs two weigh-ins"
+                  change={
+                    stats.weight && {
+                      text: stats.weight.changeKg
+                        ? `${stats.weight.changeKg > 0 ? "+" : "−"}${formatKg(Math.abs(stats.weight.changeKg))} ${inTime}`
+                        : `Same ${inTime}`,
+                    }
                   }
                 />
               )}
-            </dl>
-          </section>
-        )}
-        <section className={`${styles.card} ${own.summary}`} data-metric="lifting" aria-labelledby={`${id}-lifting`}>
-          <Header id={`${id}-lifting`} icon={<DumbbellIcon />} title="Lifting" onCharts={() => onSection("lifting")} />
-          <dl className={own.stats}>
+            </Summary>
+          )}
+          <Summary
+            icon={<DumbbellIcon />}
+            title="Lifting"
+            metric="lifting"
+            onCharts={() => onSection("lifting")}
+            none={stats.workouts ? null : "No workouts in this time."}
+          >
             <Stat
               label="Workouts"
-              value={stats.workouts ? formatNumber(stats.workouts) : null}
+              value={formatNumber(stats.workouts)}
               unit={weekly ? `of ${goals.workoutsWeek}` : undefined}
               change={count(stats.workouts, before?.workouts)}
-              note={stats.workouts ? null : "None in this time"}
             />
+            <Stat label="Sets" value={formatNumber(stats.sets)} change={percent(stats.sets, before?.sets)} />
+            {stats.volumeKg > 0 && (
+              <Stat
+                label="Volume"
+                value={lifted.value}
+                unit={lifted.unit}
+                change={percent(stats.volumeKg, before?.volumeKg)}
+              />
+            )}
+          </Summary>
+          <Summary
+            icon={<ShoeIcon />}
+            title="Running"
+            metric="running"
+            onCharts={() => onSection("running")}
+            none={stats.runs ? null : "No runs in this time."}
+          >
             <Stat
-              label="Sets"
-              value={stats.sets ? formatNumber(stats.sets) : null}
-              change={percent(stats.sets, before?.sets)}
-            />
-            <Stat
-              label="Volume lifted"
-              value={stats.volumeKg ? volume(stats.volumeKg).value : null}
-              unit={volume(stats.volumeKg).unit}
-              change={percent(stats.volumeKg, before?.volumeKg)}
-              note={stats.volumeKg ? "Weight times reps" : null}
-            />
-          </dl>
-        </section>
-        <section className={`${styles.card} ${own.summary}`} data-metric="running" aria-labelledby={`${id}-running`}>
-          <Header id={`${id}-running`} icon={<ShoeIcon />} title="Running" onCharts={() => onSection("running")} />
-          <dl className={own.stats}>
-            <Stat
-              label="Distance run"
-              value={stats.runs ? formatNumber(Math.round(stats.distanceM / 100) / 10) : null}
+              label="Distance"
+              value={formatNumber(Math.round(stats.distanceM / 100) / 10)}
               unit={weekly && goals.runWeekM ? `of ${formatNumber(goals.runWeekM / 1000)} km` : "km"}
               change={percent(stats.distanceM, before?.distanceM)}
-              note={stats.runs ? null : "None in this time"}
             />
-            <Stat
-              label="Runs"
-              value={stats.runs ? formatNumber(stats.runs) : null}
-              change={count(stats.runs, before?.runs)}
-            />
+            <Stat label="Runs" value={formatNumber(stats.runs)} change={count(stats.runs, before?.runs)} />
             <Stat
               label="Average pace"
               value={stats.paceS === null ? null : formatDuration(stats.paceS)}
               unit="/km"
-              change={said(paceChange(stats.paceS, before?.paceS ?? null))}
+              change={said(paceChange(stats.paceS, before?.paceS ?? null), than)}
             />
             <Stat
               label="Time"
-              value={stats.runs ? hours(stats.durationS).value : null}
+              value={hours(stats.durationS).value}
               unit={hours(stats.durationS).unit}
               change={percent(stats.durationS, before?.durationS)}
             />
-          </dl>
-        </section>
+          </Summary>
+        </div>
       </div>
-      <Milestones families={families} today={today} />
       <Records data={data} today={today} />
-    </>
+      <Milestones families={families} today={today} />
+    </div>
   );
 }

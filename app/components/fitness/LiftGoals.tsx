@@ -1,5 +1,5 @@
 "use client";
-import { useId } from "react";
+import { memo, useId, useMemo } from "react";
 import { CheckIcon, ChevronRightIcon, PlusIcon, TargetIcon } from "@/components/common/icons";
 import { Button } from "@/components/common/ui";
 import { useAppView } from "@/hooks/useAppView";
@@ -14,10 +14,12 @@ import {
   shortDate,
   type LiftGoal,
   type LiftMeasure,
+  type Routine,
   type Workout,
 } from "@/lib/fitness-types";
 import { useFitness } from "./fitness-data";
 import { GoalBar } from "./parts";
+import shared from "./Fitness.module.css";
 import styles from "./Lifting.module.css";
 
 /** An amount of what a goal counts: "80 kg", "15 reps", "2:00". */
@@ -39,7 +41,7 @@ export function leftText(goal: Pick<LiftGoal, "measure" | "target" | "reps">, { 
 
 /** An exercise's goal in the workout: "Goal 80 kg × 5 · 10 kg to go", as the sets are ticked off. */
 export function GoalLine({ goal, workouts, added }: { goal: LiftGoal; workouts: readonly Workout[]; added: boolean }) {
-  const progress = liftGoalProgress(goal, workouts);
+  const progress = useMemo(() => liftGoalProgress(goal, workouts), [goal, workouts]);
   const reached = progress.reachedOn !== null;
   return (
     <p className={styles.goalLine} data-reached={reached || undefined}>
@@ -67,7 +69,7 @@ export function GoalProgress({
   added: boolean;
 }) {
   const { today } = useFitness();
-  const progress = liftGoalProgress(goal, workouts);
+  const progress = useMemo(() => liftGoalProgress(goal, workouts), [goal, workouts]);
   const { best, reachedOn } = progress;
   const shown =
     best === null
@@ -114,16 +116,34 @@ export function GoalProgress({
 }
 
 /** The goals for the lifts, those still to reach first; without any, what one looks like. */
-export function LiftGoals({ workouts }: { workouts: readonly Workout[] }) {
-  const { data, hidden } = useFitness();
+export const LiftGoals = memo(function LiftGoals({
+  goals: kept,
+  routines,
+  workouts,
+  hidden,
+}: {
+  goals: readonly LiftGoal[];
+  routines: readonly Routine[];
+  workouts: readonly Workout[];
+  /** What waits for its Undo. */
+  hidden: ReadonlySet<string>;
+}) {
   const { openPanel } = useAppView();
   const id = useId();
-  const goals = (data?.liftGoals ?? [])
-    .filter((goal) => !hidden.has(goal.id))
-    .map((goal) => ({ goal, reached: liftGoalProgress(goal, workouts).reachedOn !== null }))
-    .sort((a, b) => Number(a.reached) - Number(b.reached));
+  const goals = useMemo(
+    () =>
+      kept
+        .filter((goal) => !hidden.has(goal.id))
+        .map((goal) => ({
+          goal,
+          reached: liftGoalProgress(goal, workouts).reachedOn !== null,
+          added: knownKind(routines, workouts, goal.exercise) === "bodyweight",
+        }))
+        .sort((a, b) => Number(a.reached) - Number(b.reached)),
+    [kept, routines, hidden, workouts],
+  );
   const add = (
-    <Button className={styles.soft} onClick={() => openPanel("new-lift-goal:")}>
+    <Button className={shared.soft} onClick={() => openPanel("new-lift-goal:")}>
       <PlusIcon />
       Add goal
     </Button>
@@ -136,7 +156,7 @@ export function LiftGoals({ workouts }: { workouts: readonly Workout[] }) {
       </div>
       {goals.length ? (
         <ul className={styles.goalGrid}>
-          {goals.map(({ goal, reached }) => (
+          {goals.map(({ goal, reached, added }) => (
             <li key={goal.id}>
               <button
                 type="button"
@@ -145,14 +165,10 @@ export function LiftGoals({ workouts }: { workouts: readonly Workout[] }) {
                 onClick={() => openPanel(`lift-goal:${goal.id}`)}
               >
                 <span className={styles.goalName}>
-                  <span>{goal.exercise}</span>
+                  <span className={styles.clamp}>{goal.exercise}</span>
                   <ChevronRightIcon />
                 </span>
-                <GoalProgress
-                  goal={goal}
-                  workouts={workouts}
-                  added={knownKind(data!.routines, workouts, goal.exercise) === "bodyweight"}
-                />
+                <GoalProgress goal={goal} workouts={workouts} added={added} />
               </button>
             </li>
           ))}
@@ -175,4 +191,4 @@ export function LiftGoals({ workouts }: { workouts: readonly Workout[] }) {
       )}
     </section>
   );
-}
+});

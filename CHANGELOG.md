@@ -4,6 +4,20 @@ What changed for the people who use the site, newest first, under the version it
 
 **When you add to this file:** write under `## Unreleased`. In the commit you are about to push, put the version in its place: `## vX.Y.Z — YYYY-MM-DD`. It is the newest tag (`git fetch --tags`, then `git tag --sort=-v:refname | head -n 1`) with one more at the end, or `app/package.json`'s own version if you just raised that. A deploy that fails doesn't use its number up, so the heading stays right for the next try.
 
+## v2.0.35 — 2026-12-24
+
+**Fitness: a new look, with the next set first**
+
+- **A workout opens on your next set**, with − and + for the weight and the reps, or the seconds, so you can log a set without the keyboard. Tick a set at another weight and the sets still to do take it too.
+- **Finished exercises fold to one line**, and you can finish early without the sets you didn't do, with Undo.
+- **The rest timer has its own place** below the sets, and follows you to the other pages while it runs. Tap it to go back to your workout.
+- **Today starts with what you're in the middle of**: your workout, or a race waiting for its result. Then your day against your goals. It is about a quarter shorter on a phone.
+- **Undo is beside what you changed**, and takes back all of several quick taps.
+- **What you type in a form is kept** if you go back or the page reloads, until you save it. Body weight and supplements are never kept this way.
+- **Running** has your next race, your expected times and every run in one short page, and shows what you just saved, with your pace against your goal.
+- **Progress is shorter**, says what each number is compared with, and its charts tell a goal met from one missed without needing the colour.
+- **Fixed**: tapping twice on Save logged a run twice, or started two workouts. A workout that went past midnight lost its Continue. The rest timer went on after its set was undone. A second quick tap on Remove set lost a set for good. With large text, there was no room to type the weight and the reps.
+
 ## v2.0.34 — 2026-12-24
 
 - **The front page's pictures** show the apps as they look now.

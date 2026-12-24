@@ -1,30 +1,28 @@
 "use client";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type RefObject } from "react";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/common/icons";
-import { scrollToTop, SegmentThumb } from "@/components/common/motion";
 import { Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { useAppView } from "@/hooks/useAppView";
 import { dayScore, type DayScore } from "@/lib/fitness-goals";
 import {
-  comparedWith,
   firstDay,
   periodKinds,
   periodLabels,
   periodOf,
   periodTitle,
-  rangeLabel,
   scoreDays,
   shiftPeriod,
   type Period,
   type PeriodKind,
 } from "@/lib/fitness-stats";
-import { shortDate, type FitnessData } from "@/lib/fitness-types";
+import type { FitnessData } from "@/lib/fitness-types";
 import { useFitness } from "./fitness-data";
 import { Habits, Lifting, Running } from "./ProgressCharts";
 import { FirstMedals } from "./ProgressMilestones";
 import { Overview } from "./ProgressOverview";
-import { ChangeError, LoadError, Skeleton } from "./parts";
+import { ChangeError, LoadError, Segments } from "./parts";
+import { remember } from "./progress-cache";
 import styles from "./Fitness.module.css";
 import own from "./Progress.module.css";
 
@@ -91,168 +89,181 @@ function shownOf(data: FitnessData, today: string): ProgressScope["show"] {
   };
 }
 
-/** The time everything is about: a week, a month, a year or all of it, and the one before or after. */
-function PeriodBar({
+const kindOptions = periodKinds.map((id) => ({ id, label: periodLabels[id] }));
+
+/** What is shown and over which time: a week, a month, a year or all of it, and the one before or after. */
+function Controls({
+  picker,
+  offered,
+  section,
   period,
-  title,
   today,
   first,
-  compares,
+  onSection,
   onPeriod,
 }: {
+  picker: RefObject<HTMLDivElement | null>;
+  offered: readonly { id: Section; label: string }[];
+  section: Section;
   period: Period;
-  title: string;
   today: string;
-  first: string;
-  /** Whether what is shown is compared with the period before: the overview's numbers, not the charts. */
-  compares: boolean;
+  /** Null while it loads: there is nowhere to go back to yet. */
+  first: string | null;
+  onSection: (section: Section) => void;
   onPeriod: (kind: PeriodKind, date: string) => void;
 }) {
-  const before = comparedWith(period, today);
   const now = period.to >= today;
   const move = (by: -1 | 1) => {
     const next = shiftPeriod(period, by);
     // Back to where today is, so a change from Month to Week there is this week.
     onPeriod(period.kind, next.from <= today && next.to >= today ? today : next.to);
   };
-  const compared = before && before.to >= first;
   return (
-    <div className={own.period}>
-      <div className={own.kinds} role="group" aria-label="Period">
-        {periodKinds.map((kind) => (
-          <button
-            key={kind}
-            type="button"
-            aria-pressed={kind === period.kind}
-            onClick={() => onPeriod(kind, now ? today : period.to)}
-          >
-            {periodLabels[kind]}
-            {kind === period.kind && <SegmentThumb layoutId="progress-period" className={own.thumb} />}
-          </button>
-        ))}
-      </div>
-      <div className={own.periodTitle}>
-        {period.kind !== "all" && (
-          <button
-            type="button"
-            className={own.step}
-            aria-label={`Previous ${period.kind}`}
-            disabled={period.from <= first}
-            onClick={() => move(-1)}
-          >
-            <ChevronLeftIcon />
-          </button>
-        )}
-        <div aria-live="polite">
-          <h2>{title}</h2>
-          <p>
-            {period.kind === "all"
-              ? `Since ${shortDate(first, today)}`
-              : !compares
-                ? now
-                  ? `This ${period.kind}`
-                  : `Up to ${shortDate(period.to, today)}`
-                : compared
-                  ? `Compared with ${rangeLabel(before, before.from.slice(0, 4) !== today.slice(0, 4))}`
-                  : "Nothing before it to compare with"}
-          </p>
+    <div className={own.controls}>
+      <div className={own.controlsRow}>
+        <div ref={picker} className={own.sections}>
+          <Segments label="Show" layoutId="progress-section" options={offered} value={section} onChange={onSection} />
         </div>
-        {period.kind !== "all" && (
-          <button
-            type="button"
-            className={own.step}
-            aria-label={`Next ${period.kind}`}
-            disabled={now}
-            onClick={() => move(1)}
-          >
-            <ChevronRightIcon />
-          </button>
-        )}
+        <Segments
+          small
+          label="Period"
+          layoutId="progress-period"
+          options={kindOptions}
+          value={period.kind}
+          onChange={(kind) => onPeriod(kind, now ? today : period.to)}
+        />
+        <div className={own.periodTitle}>
+          {period.kind !== "all" && (
+            <button
+              type="button"
+              className={own.step}
+              aria-label={`Previous ${period.kind}`}
+              disabled={!first || period.from <= first}
+              onClick={() => move(-1)}
+            >
+              <ChevronLeftIcon />
+            </button>
+          )}
+          <h2 aria-live="polite">{periodTitle(period)}</h2>
+          {period.kind !== "all" && (
+            <button
+              type="button"
+              className={own.step}
+              aria-label={`Next ${period.kind}`}
+              disabled={now}
+              onClick={() => move(1)}
+            >
+              <ChevronRightIcon />
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
 }
 
-/** Progress with something logged: which part of it, over which time. */
-function Progress({ data, first }: { data: FitnessData; first: string }) {
-  const { today } = useFitness();
-  const [section, setSection] = useState<Section>("overview");
-  const [kind, setKind] = useState<PeriodKind>("month");
-  // The day whose period it is; null for today's, also once that is tomorrow.
-  const [at, setAt] = useState<string | null>(null);
-  const picker = useRef<HTMLDivElement>(null);
-  const scores = useMemo(() => scoreDays(data, today), [data, today]);
-  const show = useMemo(() => shownOf(data, today), [data, today]);
-  const period = useMemo(() => periodOf(kind, kind === "all" ? today : (at ?? today), first), [kind, at, today, first]);
-  const title = periodTitle(period);
-  const scope: ProgressScope = { data, scores, period, title, today, first, show };
-  const offered = sections.filter(({ id }) => id !== "habits" || show.habits);
-
-  /** From a card of the overview: its section, from its top, the focus on its name in the picker. */
-  function open(next: Section) {
-    setSection(next);
-    scrollToTop();
-    picker.current?.querySelector<HTMLButtonElement>(`[data-section="${next}"]`)?.focus({ preventScroll: true });
-  }
-
-  return (
-    <>
-      <div className={own.controls}>
-        <div ref={picker} className={own.sections} role="group" aria-label="Show">
-          {offered.map(({ id, label }) => (
-            <button
-              key={id}
-              type="button"
-              data-section={id}
-              aria-pressed={id === section}
-              onClick={() => setSection(id)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <PeriodBar
-          period={period}
-          title={title}
-          today={today}
-          first={first}
-          compares={section === "overview"}
-          onPeriod={(next, date) => {
-            setKind(next);
-            setAt(date === today ? null : date);
-          }}
-        />
+/** The view while it loads: grey shapes where its cards will be, as tall as they are. */
+function Loading({ section }: { section: Section }) {
+  const shape = (name: string) => <span className={`${styles.skeleton} ${name}`} />;
+  return section === "overview" ? (
+    <div className={own.content} aria-hidden="true">
+      <div className={`${styles.card} ${own.loadingHero}`}>
+        {shape(own.loadingTitle)}
+        {shape(own.loadingBlock)}
       </div>
-      {section === "overview" && <Overview scope={scope} onSection={open} />}
-      {section === "habits" && <Habits scope={scope} />}
-      {section === "lifting" && <Lifting scope={scope} />}
-      {section === "running" && <Running scope={scope} />}
-    </>
+      <div className={own.summaries}>
+        {[0, 1, 2].map((i) => (
+          <div key={i} className={`${styles.card} ${own.loadingSummary}`}>
+            {shape(own.loadingTitle)}
+            {shape(own.loadingBlock)}
+          </div>
+        ))}
+      </div>
+    </div>
+  ) : (
+    <div className={`${own.content} ${own.charts}`} aria-hidden="true">
+      {[0, 1].map((i) => (
+        <div key={i} className={`${styles.card} ${own.loadingChart}`}>
+          {shape(own.loadingTitle)}
+          {shape(own.loadingBlock)}
+        </div>
+      ))}
+    </div>
   );
 }
 
 /**
  * Progress: a week, a month, a year or all of it in numbers, against the one
- * before; the days that counted, the milestones and the personal records; and
+ * before; the days that counted, the personal records and the milestones; and
  * the charts of the habits, lifting and running.
  */
 export function ProgressView() {
   const { data: kept, loadError, hidden, today } = useFitness();
   const { setView, openPanel } = useAppView();
+  const [picked, setSection] = useState<Section>("overview");
+  const [kind, setKind] = useState<PeriodKind>("month");
+  // The day whose period it is; null for today's, also once that is tomorrow.
+  const [at, setAt] = useState<string | null>(null);
+  const picker = useRef<HTMLDivElement>(null);
   const data = useMemo(() => kept && withoutHidden(kept, hidden), [kept, hidden]);
   const first = useMemo(() => {
     const day = data && firstDay(data);
     return day && day > today ? today : day;
   }, [data, today]);
+  const period = useMemo(
+    () => periodOf(kind, kind === "all" ? today : (at ?? today), first ?? today),
+    [kind, at, today, first],
+  );
+  const scope = useMemo<ProgressScope | null>(
+    () =>
+      data && first
+        ? {
+            data,
+            scores: remember(data, `scores:${today}`, () => scoreDays(data, today)),
+            period,
+            title: periodTitle(period),
+            today,
+            first,
+            show: remember(data, `shown:${today}`, () => shownOf(data, today)),
+          }
+        : null,
+    [data, first, period, today],
+  );
+  const offered = scope ? sections.filter(({ id }) => id !== "habits" || scope.show.habits) : sections;
+  const section = offered.some(({ id }) => id === picked) ? picked : "overview";
+
+  /** From a card of the overview: its section, from its top, the focus on its name in the picker. */
+  function open(next: Section) {
+    setSection(next);
+    // At once: what would be scrolled past is no longer there.
+    window.scrollTo({ top: 0, behavior: "instant" });
+    const index = offered.findIndex(({ id }) => id === next);
+    picker.current?.querySelectorAll("button")[index]?.focus({ preventScroll: true });
+  }
+
+  const empty = data !== null && !first;
   return (
     <div className={styles.view}>
       {/* The tab shows which view this is. */}
       <h1 className={ui.srOnly}>Progress</h1>
       <ChangeError />
       <LoadError />
-      {!data ? (
-        !loadError && <Skeleton count={4} />
-      ) : !first ? (
+      {(data ? !empty : !loadError) && (
+        <Controls
+          picker={picker}
+          offered={offered}
+          section={section}
+          period={period}
+          today={today}
+          first={first}
+          onSection={setSection}
+          onPeriod={(next, date) => {
+            setKind(next);
+            setAt(date === today ? null : date);
+          }}
+        />
+      )}
+      {empty && (
         <section className={`${styles.card} ${own.start}`}>
           <FirstMedals />
           <h2>Your progress, over time</h2>
@@ -261,15 +272,20 @@ export function ProgressView() {
             first is one workout away.
           </p>
           <div className={own.startButtons}>
-            <Button variant="primary" onClick={() => setView("today")}>
+            <Button variant="primary" className={styles.go} onClick={() => setView("today")}>
               Log today
             </Button>
-            <Button onClick={() => openPanel("goals")}>Set your goals</Button>
+            <Button className={styles.soft} onClick={() => openPanel("goals")}>
+              Set your goals
+            </Button>
           </div>
         </section>
-      ) : (
-        <Progress data={data} first={first} />
       )}
+      {!data && !loadError && <Loading section={section} />}
+      {scope && section === "overview" && <Overview scope={scope} onSection={open} />}
+      {scope && section === "habits" && <Habits scope={scope} />}
+      {scope && section === "lifting" && <Lifting scope={scope} />}
+      {scope && section === "running" && <Running scope={scope} />}
     </div>
   );
 }

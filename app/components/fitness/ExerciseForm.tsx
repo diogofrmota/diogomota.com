@@ -1,7 +1,7 @@
 "use client";
 import { useId, useState, type FormEvent } from "react";
 import { ChevronDownIcon } from "@/components/common/icons";
-import { Button, Confirm } from "@/components/common/ui";
+import { Confirm } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { useAppView } from "@/hooks/useAppView";
 import {
@@ -14,6 +14,7 @@ import {
   type ExerciseKind,
 } from "@/lib/fitness-types";
 import { useFitness } from "./fitness-data";
+import { FormFooter } from "./parts";
 import { Sheet } from "./Sheet";
 import styles from "./Fitness.module.css";
 
@@ -73,7 +74,7 @@ function ExerciseFormBody({ from, wasKind }: { from: string; wasKind: ExerciseKi
   }
 
   return (
-    <form className={styles.form} onSubmit={save} noValidate>
+    <form className={styles.form} data-metric="lifting" onSubmit={save} noValidate>
       <p className={styles.sheetLead}>
         Changes it in all your workouts and routines, so its history and records stay with it.
       </p>
@@ -126,11 +127,7 @@ function ExerciseFormBody({ from, wasKind }: { from: string; wasKind: ExerciseKi
           </Confirm>
         </div>
       ) : (
-        <div className={ui.actions}>
-          <Button variant="primary" type="submit">
-            Save
-          </Button>
-        </div>
+        <FormFooter />
       )}
     </form>
   );

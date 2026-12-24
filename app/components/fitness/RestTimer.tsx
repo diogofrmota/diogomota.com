@@ -1,15 +1,18 @@
 "use client";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { ClockIcon } from "@/components/common/icons";
 import { Button, SrOnly } from "@/components/common/ui";
-import { formatDuration } from "@/lib/fitness-types";
-import { useFitness } from "./fitness-data";
+import { useAppView } from "@/hooks/useAppView";
+import { formatDuration, type Workout } from "@/lib/fitness-types";
+import { workoutOfSet } from "@/lib/fitness-workout";
+import { exerciseUndoId, useFitness } from "./fitness-data";
 import styles from "./Fitness.module.css";
 import lifting from "./Lifting.module.css";
 
 // The rest between sets, timed from ticking one off. What is kept is when it
 // ends, in this browser, so it goes on through a reload or the phone closing the
-// page. RestAlarm (always there) says when it is over; RestBar shows it.
+// page. RestAlarm (always there) says when it is over, and ends it with its set;
+// RestBar shows it in its workout, RestPill wherever else the user is.
 
 type Rest = {
   /** When it ends, in ms since 1970. */
@@ -73,18 +76,40 @@ function useRest(): Rest | null {
   return useMemo(() => parse(raw), [raw]);
 }
 
+/** The set the rest going on is after, when it is one of this workout's. */
+export function useRestIn(workout: Pick<Workout, "id" | "exercises">): string | null {
+  const rest = useRest();
+  return rest && workoutOfSet(rest.set, [workout]) ? rest.set : null;
+}
+
+/** What is left of a rest, in seconds, four times a second. */
+function useLeft(rest: Rest | null) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!rest) return;
+    const timer = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(timer);
+  }, [rest]);
+  if (!rest) return { left: 0, over: true };
+  const left = Math.min(rest.seconds, Math.max(0, Math.ceil((rest.endsAt - now) / 1000)));
+  return { left, over: rest.rung || left === 0 };
+}
+
 let audio: AudioContext | null = null;
 
-/** Starts a rest, from the tap on a set's tick: browsers let a page make a sound only once it was tapped. */
-export function startRest(seconds: number, set: string, sound: boolean) {
-  if (sound) {
-    try {
-      audio ??= new AudioContext();
-      void audio.resume().catch(() => {});
-    } catch {
-      // No sound here.
-    }
+/** Makes the sound ready, in a tap or a key pressed: browsers let a page make one only then. */
+function readySound() {
+  try {
+    audio ??= new AudioContext();
+    void audio.resume().catch(() => {});
+  } catch {
+    // No sound here.
   }
+}
+
+/** Starts a rest, from the tap on a set's tick. */
+export function startRest(seconds: number, set: string, sound: boolean) {
+  if (sound) readySound();
   write({ endsAt: Date.now() + seconds * 1000, seconds, set });
 }
 
@@ -125,16 +150,45 @@ function ring() {
   }
 }
 
-/** Says when the rest is over, whichever view is open. Shows nothing. */
+/** Whether something waits for its Undo: its rest is over with it. */
+function useGone() {
+  const { hidden } = useFitness();
+  return useCallback(
+    (exerciseId: string, workoutId: string) => hidden.has(exerciseUndoId(exerciseId)) || hidden.has(workoutId),
+    [hidden],
+  );
+}
+
+/** Says when the rest is over, whichever view is open, and ends it when its set is removed. Shows nothing. */
 export function RestAlarm() {
   const rest = useRest();
   const { data } = useFitness();
+  const gone = useGone();
   const sound = data?.settings.restSound ?? false;
+  const going = !!rest && !rest.rung;
+  const found = !!rest && !!data && !!workoutOfSet(rest.set, data.workouts, gone);
+  // Only a set that was here and went: one just added in another tab isn't here yet.
+  const [seen, setSeen] = useState<string | null>(null);
+  if (found && seen !== rest.set) setSeen(rest.set);
+  const orphan = !!rest && !!data && !found && seen === rest.set;
+  useEffect(() => {
+    if (orphan) stopRest();
+  }, [orphan]);
+  // Loaded again meanwhile, the page can't make a sound until it is touched: ready from the next touch on.
+  useEffect(() => {
+    if (!going || !sound || audio?.state === "running") return;
+    document.addEventListener("click", readySound, { capture: true, once: true });
+    document.addEventListener("keydown", readySound, { capture: true, once: true });
+    return () => {
+      document.removeEventListener("click", readySound, { capture: true });
+      document.removeEventListener("keydown", readySound, { capture: true });
+    };
+  }, [going, sound]);
   useEffect(() => {
     if (!rest) return;
-    const gone = rest.endsAt + lingerMs - Date.now();
-    if (rest.rung || gone <= 0) {
-      const timer = setTimeout(() => write(null), Math.max(0, gone));
+    const left = rest.endsAt + lingerMs - Date.now();
+    if (rest.rung || left <= 0) {
+      const timer = setTimeout(() => write(null), Math.max(0, left));
       return () => clearTimeout(timer);
     }
     const timer = setTimeout(
@@ -152,50 +206,94 @@ export function RestAlarm() {
   return null;
 }
 
-/** The rest going on: what is left of it, 15 seconds less or more, and Skip; "Rest over" for a while once it is. */
-export function RestBar() {
+/**
+ * The rest going on, at the foot of its workout: what is left of it, 15 seconds
+ * less or more, and Skip; "Rest over" for a while once it is. Tab goes from the
+ * tick that started it to here, and on to the set to do next (`onLeave`).
+ */
+export function RestBar({ onLeave }: { onLeave: (to: "tick" | "next") => void }) {
   const rest = useRest();
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!rest) return;
-    const timer = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(timer);
-  }, [rest]);
+  const { left, over } = useLeft(rest);
   if (!rest) return null;
-  const left = Math.min(rest.seconds, Math.max(0, Math.ceil((rest.endsAt - now) / 1000)));
-  const over = rest.rung || left === 0;
+  function leave(e: KeyboardEvent<HTMLElement>) {
+    if (e.key !== "Tab" || e.ctrlKey || e.altKey || e.metaKey) return;
+    const buttons = e.currentTarget.querySelectorAll("button");
+    if (document.activeElement !== buttons[e.shiftKey ? 0 : buttons.length - 1]) return;
+    e.preventDefault();
+    onLeave(e.shiftKey ? "tick" : "next");
+  }
   return (
-    <div
-      className={`${styles.rest} ${lifting.rest}`}
+    <section
+      className={lifting.restBar}
       role="group"
       aria-label="Rest timer"
+      data-metric="lifting"
+      data-place="rest"
       data-over={over || undefined}
+      onKeyDown={leave}
     >
-      <span className={styles.restIcon} aria-hidden="true">
-        <ClockIcon />
+      <span className={lifting.restTrack} aria-hidden="true">
+        <span style={{ scale: `${over ? 1 : 1 - left / rest.seconds} 1` }} />
       </span>
-      {over ? (
-        <span className={styles.restLeft}>Rest over</span>
-      ) : (
-        <span className={styles.restLeft} role="timer" aria-label="Rest left">
-          {formatDuration(left)}
-        </span>
-      )}
+      <span className={lifting.restNow}>
+        <ClockIcon />
+        {over ? (
+          <span className={lifting.restLeft}>Rest over</span>
+        ) : (
+          <span className={lifting.restLeft} role="timer" aria-label="Rest left">
+            {formatDuration(left)}
+          </span>
+        )}
+      </span>
       <span role="status">{over && <SrOnly>Rest over, on to the next set.</SrOnly>}</span>
-      <span className={styles.restButtons}>
+      <span className={lifting.restButtons}>
         {!over && (
-          <Button aria-label="15 seconds less" onClick={() => moveRest(-15)}>
+          <Button variant="quiet" aria-label="15 seconds less" onClick={() => moveRest(-15)}>
             −15
           </Button>
         )}
-        <Button aria-label="15 seconds more" onClick={() => moveRest(15)}>
+        <Button variant="quiet" aria-label="15 seconds more" onClick={() => moveRest(15)}>
           +15
         </Button>
-        <Button onClick={() => stopRest()}>{over ? "OK" : "Skip"}</Button>
+        <Button className={styles.soft} onClick={() => stopRest()}>
+          {over ? "OK" : "Skip"}
+        </Button>
       </span>
-      <span className={styles.restTrack} aria-hidden="true">
-        <span style={{ inlineSize: `${over ? 100 : (1 - left / rest.seconds) * 100}%` }} />
-      </span>
+    </section>
+  );
+}
+
+/**
+ * The rest going on, wherever its workout isn't open: what is left and which
+ * workout, over the tab bar; a tap goes back to it. `raised`: over the Undo at
+ * the bottom of the page.
+ */
+export function RestPill({ raised }: { raised: boolean }) {
+  const rest = useRest();
+  const { data } = useFitness();
+  const { panels, openPanel } = useAppView();
+  const gone = useGone();
+  const workout = rest && data ? workoutOfSet(rest.set, data.workouts, gone) : undefined;
+  const shown = workout && !panels.includes(`workout:${workout.id}`) ? rest : null;
+  const { left, over } = useLeft(shown);
+  if (!shown || !workout) return null;
+  return (
+    <div className={`${styles.view} ${lifting.pillPlace}`} data-raised={raised || undefined}>
+      <button
+        type="button"
+        className={lifting.pill}
+        data-metric="lifting"
+        data-over={over || undefined}
+        onClick={() => openPanel(`workout:${workout.id}`)}
+      >
+        <ClockIcon />
+        <span className={lifting.pillLeft}>{over ? "Rest over" : formatDuration(left)}</span>
+        <span className={lifting.pillName}>
+          <SrOnly>{over ? ", back to " : " of rest left, back to "}</SrOnly>
+          {workout.name}
+        </span>
+      </button>
+      <span role="status">{over && <SrOnly>Rest over, on to the next set.</SrOnly>}</span>
     </div>
   );
 }

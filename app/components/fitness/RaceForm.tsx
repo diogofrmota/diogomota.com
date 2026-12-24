@@ -1,7 +1,6 @@
 "use client";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { FlagIcon, TrashIcon } from "@/components/common/icons";
-import { Spinner } from "@/components/common/Spinner";
 import { Alert, Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { DateField } from "@/components/planner/DateField";
@@ -20,19 +19,22 @@ import {
   type RaceFields,
 } from "@/lib/fitness-types";
 import { useFitness } from "./fitness-data";
-import { selectOnFocus } from "./parts";
+import { useFormDraft, useOnce } from "./form-guards";
+import { DraftNote, FormFooter, Segments, selectOnFocus } from "./parts";
 import {
   DistanceChips,
   forecastText,
+  FormLoading,
   isBlankTime,
+  isTypedTime,
   PaceField,
   paceText,
   readDistance,
   readPace,
   readTime,
-  Segments,
   TimeFields,
   typedTime,
+  type TypedTime,
 } from "./RunParts";
 import { Sheet } from "./Sheet";
 import styles from "./Fitness.module.css";
@@ -48,21 +50,71 @@ const kinds = [
 /** The time a pace takes over a distance, in whole seconds. */
 const timeAt = (paceS: number, metres: number) => Math.round((paceS * metres) / 1000);
 
-function RaceFormBody({ race }: { race?: Race }) {
+/** What is typed in the form, as it is kept until it is saved (useFormDraft). */
+type RaceDraft = {
+  name: string;
+  kind: Race["kind"];
+  day: string;
+  distance: string;
+  /** The goal is what was typed last, a time or a pace; the other field follows it, and the distance. */
+  by: "time" | "pace";
+  time: TypedTime;
+  pace: string;
+  notes: string;
+};
+
+function isRaceDraft(value: unknown): value is RaceDraft {
+  const draft = value as RaceDraft | null;
+  return (
+    typeof draft === "object" &&
+    draft !== null &&
+    kinds.some(({ id }) => id === draft.kind) &&
+    (draft.by === "time" || draft.by === "pace") &&
+    [draft.name, draft.day, draft.distance, draft.pace, draft.notes].every((text) => typeof text === "string") &&
+    (draft.day === "" || isDay(draft.day)) &&
+    isTypedTime(draft.time)
+  );
+}
+
+function RaceFormBody({
+  race,
+  startedOver,
+  onStartOver,
+}: {
+  race?: Race;
+  startedOver: boolean;
+  onStartOver: () => void;
+}) {
   const { data, today, hidden, createRace, updateRace, removeRace, undo } = useFitness();
   const { closePanel, replacePanel } = useAppView();
   const id = useId();
   const form = useRef<HTMLFormElement>(null);
+  const once = useOnce();
   // As it was when the form opened: only what is changed from it is saved.
   const [base] = useState(race);
-  const [name, setName] = useState(race?.name ?? "");
-  const [kind, setKind] = useState<Race["kind"]>(race?.kind ?? "official");
-  const [day, setDay] = useState(race?.date ?? "");
-  const [distance, setDistance] = useState(race ? String(race.distanceM / 1000) : "");
-  // The goal is what was typed last, a time or a pace; the other field follows it, and the distance.
-  const [by, setBy] = useState<"time" | "pace">("time");
-  const [typed, setTyped] = useState(() => typedTime(race?.goalS ?? null));
-  const [typedPace, setTypedPace] = useState("");
+  const draft = useFormDraft<RaceDraft>(
+    "race",
+    race?.id ?? "new",
+    {
+      name: race?.name ?? "",
+      kind: race?.kind ?? "official",
+      day: race?.date ?? "",
+      distance: race ? String(race.distanceM / 1000) : "",
+      by: "time",
+      time: typedTime(race?.goalS ?? null),
+      pace: "",
+      notes: race?.notes ?? "",
+    },
+    isRaceDraft,
+  );
+  const [name, setName] = useState(draft.start.name);
+  const [kind, setKind] = useState(draft.start.kind);
+  const [day, setDay] = useState(draft.start.day);
+  const [distance, setDistance] = useState(draft.start.distance);
+  const [by, setBy] = useState(draft.start.by);
+  const [typed, setTyped] = useState(draft.start.time);
+  const [typedPace, setTypedPace] = useState(draft.start.pace);
+  const [notes, setNotes] = useState(draft.start.notes);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
 
   const metres = readDistance(distance);
@@ -75,9 +127,14 @@ function RaceFormBody({ race }: { race?: Race }) {
   const result = race && runs.find((run) => run.raceId === race.id);
   const forecast = metres && !result ? raceForecast(runs, metres, today) : null;
 
+  useEffect(() => draft.keep({ name, kind, day, distance, by, time: typed, pace: typedPace, notes }));
+  // Start over took its button, which had the focus, away.
+  useEffect(() => {
+    if (startedOver) form.current?.querySelector<HTMLElement>("input")?.focus();
+  }, [startedOver]);
+
   function save() {
     const element = form.current!;
-    const notes = String(new FormData(element).get("notes") ?? "").trim();
     const found: Partial<Record<Field, string>> = {};
     if (!tidy(name)) found.name = "Enter the race's name.";
     const dayInput = element.querySelector<HTMLInputElement>("input[aria-label='Day']");
@@ -98,7 +155,15 @@ function RaceFormBody({ race }: { race?: Race }) {
       requestAnimationFrame(() => form.current?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus());
       return;
     }
-    const fields: RaceFields = { name: tidy(name), kind, date: day, distanceM: metres!, goalS, notes };
+    const fields: RaceFields = { name: tidy(name), kind, date: day, distanceM: metres!, goalS, notes: notes.trim() };
+    once(() => {
+      write(fields);
+      draft.drop();
+      closePanel();
+    });
+  }
+
+  function write(fields: RaceFields) {
     if (race && base) {
       const changed = Object.fromEntries(
         Object.entries(fields).filter(([key, value]) => base[key as keyof RaceFields] !== value),
@@ -108,7 +173,6 @@ function RaceFormBody({ race }: { race?: Race }) {
       const now = new Date().toISOString();
       createRace({ id: crypto.randomUUID(), ...fields, createdAt: now, updatedAt: now });
     }
-    closePanel();
   }
 
   const invalid = (field: Field) => ({
@@ -133,6 +197,15 @@ function RaceFormBody({ race }: { race?: Race }) {
       }}
       noValidate
     >
+      {draft.restored && (
+        <DraftNote
+          changedSince={draft.changedSince}
+          onStartOver={() => {
+            draft.drop();
+            onStartOver();
+          }}
+        />
+      )}
       {Object.keys(errors).length > 0 && <Alert>Check the fields marked below.</Alert>}
       {race && result && (
         <div className={own.panelAction}>
@@ -140,7 +213,7 @@ function RaceFormBody({ race }: { race?: Race }) {
             <strong>{formatDuration(result.durationS)}</strong>
             <span>{runLine(result)}</span>
           </p>
-          <Button className={own.soft} onClick={() => replacePanel(`run:${result.id}`)}>
+          <Button className={`${styles.soft} ${own.panelButton}`} onClick={() => replacePanel(`run:${result.id}`)}>
             Open the result
           </Button>
         </div>
@@ -151,7 +224,10 @@ function RaceFormBody({ race }: { race?: Race }) {
             <strong>{race.date === today ? "Race day" : "How did it go?"}</strong>
             <span>See your time against your goal.</span>
           </p>
-          <Button variant="primary" className={own.go} onClick={() => replacePanel(`new-run:${race.date}:${race.id}`)}>
+          <Button
+            className={`${styles.soft} ${own.panelButton}`}
+            onClick={() => replacePanel(`new-run:${race.date}:${race.id}`)}
+          >
             <FlagIcon />
             Log the result
           </Button>
@@ -171,7 +247,7 @@ function RaceFormBody({ race }: { race?: Race }) {
         />
         {error("name")}
       </label>
-      <Segments label="Kind of race" options={kinds} value={kind} onChange={setKind} />
+      <Segments label="Kind of race" layoutId={`${id}-kind`} options={kinds} value={kind} onChange={setKind} small />
       <div className={styles.field} data-invalid={!!errors.date || undefined}>
         <span aria-hidden="true">Day</span>
         <DateField label="Day" value={day} onChange={setDay} className={own.raceDay} />
@@ -241,7 +317,7 @@ function RaceFormBody({ race }: { race?: Race }) {
                 </p>
                 {goalS !== forecast && (
                   <Button
-                    className={own.soft}
+                    className={`${styles.soft} ${own.panelButton}`}
                     onClick={() => {
                       setBy("time");
                       setTyped(typedTime(forecast));
@@ -260,32 +336,30 @@ function RaceFormBody({ race }: { race?: Race }) {
       <label className={styles.field}>
         Notes
         <textarea
-          name="notes"
           rows={2}
           maxLength={fitnessLimits.notes}
-          defaultValue={race?.notes}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
           placeholder="Start time, course, bib"
         />
       </label>
-      <div className={ui.actions}>
-        <Button variant="primary" type="submit">
-          Save
-        </Button>
-      </div>
-      {race && (
-        <div className={styles.deleteRow}>
+      <FormFooter>
+        {race && (
           <Button
             variant="remove"
-            onClick={() => {
-              closePanel();
-              undo.schedule({ label: "Deleted the race", id: race.id, commit: () => removeRace(race.id) });
-            }}
+            onClick={() =>
+              once(() => {
+                draft.drop();
+                closePanel();
+                undo.schedule({ label: "Deleted the race", id: race.id, commit: () => removeRace(race.id) });
+              })
+            }
           >
             <TrashIcon />
             Delete race
           </Button>
-        </div>
-      )}
+        )}
+      </FormFooter>
     </form>
   );
 }
@@ -293,12 +367,13 @@ function RaceFormBody({ race }: { race?: Race }) {
 /**
  * Plan a race (new-race) or a race's form (race:<id>): its name, official or
  * casual, its day, its distance, and the goal as a time or a pace, each worked
- * out from the other, with what recent runs say it would take. Once its day has
- * come, Log the result; Delete race closes it with Undo (its result stays, as a run).
+ * out from the other, with what recent runs say it would take. What is typed is
+ * kept until it's saved (useFormDraft). Once its day has come, Log the result; Delete race closes it with Undo (its result stays, as a run).
  */
 export function RaceForm({ id }: { id?: string }) {
   const { data, loadError, hidden } = useFitness();
   const { closePanel } = useAppView();
+  const [round, setRound] = useState(0);
   const race = id && !hidden.has(id) ? data?.races.find((r) => r.id === id) : undefined;
   if (id && !race)
     return (
@@ -306,13 +381,20 @@ export function RaceForm({ id }: { id?: string }) {
         {data || loadError ? (
           <p className={ui.muted}>{loadError || "It may have been deleted, on this device or another."}</p>
         ) : (
-          <Spinner label="Loading the race…" />
+          <FormLoading label="Loading the race…" />
         )}
+      </Sheet>
+    );
+  // What was typed before is on this device only: read once the page is up, not in the server's first copy of it.
+  if (!data && !loadError)
+    return (
+      <Sheet title="Plan a race" onClose={closePanel}>
+        <FormLoading label="Loading…" />
       </Sheet>
     );
   return (
     <Sheet title={race ? "Race" : "Plan a race"} onClose={closePanel} keepTyped>
-      <RaceFormBody race={race} />
+      <RaceFormBody key={round} race={race} startedOver={round > 0} onStartOver={() => setRound((n) => n + 1)} />
     </Sheet>
   );
 }

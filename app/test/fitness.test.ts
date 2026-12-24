@@ -32,6 +32,7 @@ import {
   parsePace,
   parseSeconds,
   previousWeight,
+  recordsByWorkout,
   recordSets,
   roundTo,
   routineLine,
@@ -232,6 +233,19 @@ describe("a workout", () => {
     expect(workoutInProgress([empty, early], "2026-11-17")).toBe(empty);
   });
 
+  test("one started late goes on past midnight, for a few hours", () => {
+    const late = { ...workout("2026-11-16", [["Squat", [planned(60, 8)]]]), createdAt: "2026-11-16T23:30:00.000Z" };
+    const at = (time: string) => Date.parse(`2026-11-17T${time}:00.000Z`);
+    expect(workoutInProgress([late], "2026-11-17", at("00:20"))).toBe(late);
+    expect(workoutInProgress([late], "2026-11-17", at("06:00"))).toBeUndefined();
+    // Put on yesterday today, to have it logged: nobody is doing it now.
+    const logged = { ...late, createdAt: "2026-11-17T09:00:00.000Z" };
+    expect(workoutInProgress([logged], "2026-11-17", at("09:05"))).toBeUndefined();
+    // One of today's comes before it.
+    const now = { ...workout("2026-11-17", []), createdAt: "2026-11-17T00:10:00.000Z" };
+    expect(workoutInProgress([now, late], "2026-11-17", at("00:20"))).toBe(now);
+  });
+
   test("an exercise renamed everywhere it is, whatever its case; one with the new name joins it", () => {
     const exercises = [{ name: "bench press" }, { name: "Squat" }, { name: "Flat Bench", kind: "time" as const }];
     expect(changeExercise(exercises, { from: "Bench Press", to: "Flat bench" })).toEqual([
@@ -404,6 +418,28 @@ describe("records and progress", () => {
     const strong = workout("2026-11-12", [["Squat", [done(100, 8)]]]);
     const now = workout("2026-11-17", [["Squat", [done(80, 6)]]]);
     expect(recordSets(now, [now, strong, before]).size).toBe(0);
+  });
+
+  test("every workout's records at once are what each one's are on its own", () => {
+    const list = Array.from({ length: 40 }, (_, i) => {
+      const day = `2026-${String(1 + Math.floor(i / 20)).padStart(2, "0")}-${String(1 + (i % 20)).padStart(2, "0")}`;
+      const lift = workout(day, [
+        ["Squat", [done(60 + ((i * 7) % 25), 3 + ((i * 5) % 6)), planned(200, 1), done(60, 5 + (i % 4))]],
+        ["squat", [done(70 + (i % 9), 5)]],
+      ]);
+      const other = i % 2 ? ofKind(workout(day, [["Plank", [held(30 + ((i * 11) % 40))]]]), "time") : null;
+      return [lift, ...(other ? [other] : [])].map((w, j) => ({
+        ...w,
+        id: `w${i}-${j}`,
+        createdAt: `${day}T1${j}:00:00.000Z`,
+      }));
+    })
+      .flat()
+      .reverse();
+    const all = recordsByWorkout(list);
+    for (const w of list) expect(all.get(w.id), w.id).toEqual(recordSets(w, list));
+    expect([...all.values()].some((records) => records.size > 0)).toBe(true);
+    expect(recordsByWorkout(list)).toBe(all);
   });
 
   test("records of body weight and timed exercises: reps, the first weight added, the longest", () => {

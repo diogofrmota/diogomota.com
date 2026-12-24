@@ -1,7 +1,9 @@
 "use client";
 import { useRef, useState, type FocusEvent, type ReactNode, type RefObject } from "react";
 import { ChevronDownIcon, ChevronUpIcon } from "@/components/common/icons";
-import { Alert } from "@/components/common/ui";
+import { SegmentThumb } from "@/components/common/motion";
+import { Alert, Button } from "@/components/common/ui";
+import { FailedState } from "@/components/trackers/ViewStates";
 import { useFitness } from "./fitness-data";
 import styles from "./Fitness.module.css";
 
@@ -32,10 +34,79 @@ export function ChangeError() {
   );
 }
 
-/** The load failed: why, with Retry (what was kept from before stays on screen). */
+/** The load failed: why, with Retry; a line over what was kept from before, or in the place of a view with nothing to show. */
 export function LoadError() {
-  const { loadError, reload } = useFitness();
-  return loadError ? <Alert onRetry={reload}>{loadError}</Alert> : null;
+  const { data, loadError, reload } = useFitness();
+  if (!loadError) return null;
+  return data ? <Alert onRetry={reload}>{loadError}</Alert> : <FailedState message={loadError} onRetry={reload} />;
+}
+
+/**
+ * A few options side by side, the one on raised on a thumb that slides to the
+ * one picked. `small` for a second one under another (a period under a section).
+ */
+export function Segments<T extends string>({
+  label,
+  layoutId,
+  options,
+  value,
+  onChange,
+  small = false,
+}: {
+  label: string;
+  /** This control's own (SegmentThumb). */
+  layoutId: string;
+  options: readonly { id: T; label: string; icon?: ReactNode }[];
+  value: T;
+  onChange: (id: T) => void;
+  small?: boolean;
+}) {
+  return (
+    <div className={styles.segments} role="group" aria-label={label} data-small={small || undefined}>
+      {options.map((option) => (
+        <button key={option.id} type="button" aria-pressed={value === option.id} onClick={() => onChange(option.id)}>
+          {option.icon}
+          <span>{option.label}</span>
+          {value === option.id && <SegmentThumb layoutId={layoutId} className={styles.thumb} />}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The end of a form: Save, across the sheet and always in reach of a thumb, and
+ * under it what else can be done (Delete), quieter. In a data-metric, Save has its color.
+ */
+export function FormFooter({ save = "Save", children }: { save?: string; children?: ReactNode }) {
+  return (
+    <>
+      <div className={styles.formFooter}>
+        <Button type="submit" variant="primary" className={styles.go}>
+          {save}
+        </Button>
+      </div>
+      {children && <div className={styles.formMore}>{children}</div>}
+    </>
+  );
+}
+
+/**
+ * Said over a form that has what was typed in it before (useFormDraft), with the way
+ * to start again. `changedSince`: the thing itself was changed meanwhile.
+ */
+export function DraftNote({ changedSince, onStartOver }: { changedSince: boolean; onStartOver: () => void }) {
+  return (
+    <p className={styles.draftNote}>
+      <span>
+        Kept from before, not saved yet.
+        {changedSince && " It was changed somewhere else since: check it before you save."}
+      </span>
+      <Button variant="quiet" onClick={onStartOver}>
+        Start over
+      </Button>
+    </p>
+  );
 }
 
 /** A card's heading: its icon, its title, and an action on the right (Edit, the goal, Show less). */
@@ -179,19 +250,5 @@ export function Ring({
       </svg>
       {children !== undefined && <span className={styles.ringBody}>{children}</span>}
     </span>
-  );
-}
-
-/** Grey cards while the data loads for the first time. */
-export function Skeleton({ count = 4 }: { count?: number }) {
-  return (
-    <div className={styles.cards} aria-hidden="true">
-      {Array.from({ length: count }, (_, i) => (
-        <div key={i} className={`${styles.card} ${styles.skeletonCard}`}>
-          <span className={`${styles.skeleton} ${styles.skeletonLine}`} />
-          <span className={`${styles.skeleton} ${styles.skeletonBlock}`} />
-        </div>
-      ))}
-    </div>
   );
 }

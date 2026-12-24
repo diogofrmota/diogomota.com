@@ -10,6 +10,7 @@ import { useFitness } from "./fitness-data";
 import { CardHeader } from "./parts";
 import { Sheet } from "./Sheet";
 import styles from "./Fitness.module.css";
+import look from "./Today.module.css";
 
 /**
  * In place of Today's Body weight and Supplements until the user allows them to be
@@ -17,11 +18,11 @@ import styles from "./Fitness.module.css";
  * Someone who logged them before this was asked can delete them instead.
  */
 export function HealthConsent({ data }: { data: FitnessData }) {
-  const { setHealthConsent } = useFitness();
+  const { setHealthConsent, undo } = useFitness();
   const id = useId();
   const logged = hasHealthData(data);
   return (
-    <section className={`${styles.card} ${styles.wideCard}`} aria-labelledby={id}>
+    <section className={`${styles.card} ${look.card}`} data-metric="weight" aria-labelledby={id}>
       <CardHeader id={id} icon={<ScaleIcon />} title="Body weight and supplements" />
       <p className={styles.cardNote}>
         Log your weight, set a goal weight and tick off what you take each day. They can say something about your
@@ -32,11 +33,17 @@ export function HealthConsent({ data }: { data: FitnessData }) {
         <p className={styles.cardNote}>You logged some before this was asked. They stay hidden until you choose.</p>
       )}
       <div className={styles.cardActions}>
-        <Button variant="primary" onClick={() => setHealthConsent(true)}>
+        <Button className={styles.soft} onClick={() => setHealthConsent(true)}>
           Allow
         </Button>
         {logged && (
-          <Button variant="remove" onClick={() => setHealthConsent(false)}>
+          <Button
+            variant="remove"
+            onClick={() => {
+              undo.commit();
+              setHealthConsent(false);
+            }}
+          >
             Delete what I logged
           </Button>
         )}
@@ -64,7 +71,7 @@ export function TodayFooter({ health }: { health: boolean }) {
 
 /** Health data (panel health): what was allowed, and stopping, which deletes it. */
 export function HealthDataDialog() {
-  const { data, setHealthConsent } = useFitness();
+  const { data, setHealthConsent, undo } = useFitness();
   const { closePanel } = useAppView();
   if (!data?.healthConsent) return null;
   return (
@@ -77,6 +84,8 @@ export function HealthDataDialog() {
         <Button
           variant="danger"
           onClick={() => {
+            // What waits for its Undo can't come back after this.
+            undo.commit();
             setHealthConsent(false);
             closePanel();
           }}

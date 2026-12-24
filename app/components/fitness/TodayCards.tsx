@@ -1,9 +1,8 @@
 "use client";
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { DropIcon, MinusIcon, PillIcon, PlusIcon, ScaleIcon, StepsIcon } from "@/components/common/icons";
 import { successPulse } from "@/components/common/motion";
-import { Button } from "@/components/common/ui";
-import ui from "@/components/common/ui.module.css";
+import { Button, SrOnly } from "@/components/common/ui";
 import { useAppView } from "@/hooks/useAppView";
 import { shareOf, weightProgress } from "@/lib/fitness-goals";
 import {
@@ -18,9 +17,12 @@ import {
   roundTo,
   shortDate,
   waterAmounts,
+  type Day,
+  type DayFields,
   type FitnessData,
 } from "@/lib/fitness-types";
-import { useFitness } from "./fitness-data";
+import { supplementUndoId, useFitness } from "./fitness-data";
+import { InlineUndo } from "./InlineUndo";
 import { CardHeader, FoldButton, FoldedCard, GoalBar, selectOnFocus, useFold } from "./parts";
 import styles from "./Fitness.module.css";
 import look from "./Today.module.css";
@@ -33,105 +35,223 @@ function celebrate(id: string) {
   requestAnimationFrame(() => successPulse(document.getElementById(id)?.closest("section")));
 }
 
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** What the last Undo offered puts back: taps in a row share one, back to before the first of them. */
+let offered: { id: string; value: unknown; also?: () => void } | null = null;
+
+/**
+ * Changes one field of a day, at once, and offers its Undo in its card (`undo`,
+ * to put where there is room for it). It puts back that field of that day only.
+ * `heading` is the card's: once undone from the keyboard, the focus goes to the
+ * card's control marked data-after-undo. `still` is what of a value can still be
+ * put back.
+ */
+function useDayChange<Field extends keyof DayFields>(
+  day: string,
+  field: Field,
+  heading: string,
+  still: (value: Day[Field]) => Day[Field] = (value) => value,
+) {
+  const { updateDay, undo } = useFitness();
+  const id = `day:${field}:${day}`;
+  const pending = undo.pending?.id === id;
+  const put = (value: Day[Field]) => updateDay(day, () => ({ [field]: value }) as DayFields);
+  /** `also` is what else has to be put back. */
+  function change(
+    next: (day: Day) => Day[Field],
+    label: (before: Day[Field], now: Day[Field]) => string,
+    also?: () => void,
+  ) {
+    let was: { before: Day[Field]; now: Day[Field] } | undefined;
+    updateDay(day, (d) => {
+      was = { before: d[field], now: next(d) };
+      return { [field]: was.now } as DayFields;
+    });
+    if (!was) return;
+    const { now } = was;
+    const first = pending && offered?.id === id ? offered : null;
+    const before = still(first ? (first.value as Day[Field]) : was.before);
+    const alsoBack = first?.also ?? also;
+    // Tapped back to where it was: nothing to undo.
+    if (same(before, now)) {
+      if (pending) undo.commit();
+      return;
+    }
+    offered = { id, value: before, also: alsoBack };
+    undo.schedule({
+      id,
+      label: label(before, now),
+      commit: () => {},
+      onUndo: () => {
+        put(before);
+        alsoBack?.();
+        requestAnimationFrame(() => {
+          if (document.activeElement !== document.body) return;
+          const card = document.getElementById(heading)?.closest("section");
+          card?.querySelector<HTMLElement>("[data-after-undo]:not(:disabled)")?.focus({ preventScroll: true });
+        });
+      },
+    });
+  }
+  return { change, pending, undo: <InlineUndo id={id}>{undo.pending?.label}.</InlineUndo> };
+}
+
+/** How long, in ms, a card just done stays as it is before it folds: the tick is seen, and a second tap lands on nothing. */
+const settleMs = 400;
+
+/** `settle` runs what it is given in a moment; `settling` until then. */
+function useSettle() {
+  const [settling, setSettling] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return {
+    settling,
+    settle: (then: () => void) => {
+      clearTimeout(timer.current);
+      setSettling(true);
+      timer.current = setTimeout(() => {
+        setSettling(false);
+        then();
+      }, settleMs);
+    },
+  };
+}
+
+/** A folded card, with the Undo of what folded it over its end: the line keeps its height. */
+function FoldedWithUndo({ undo, pending, children }: { undo: ReactNode; pending: boolean; children: ReactNode }) {
+  return (
+    <div className={look.foldBox} data-undo={pending || undefined}>
+      {children}
+      {pending && <div className={look.foldUndo}>{undo}</div>}
+    </div>
+  );
+}
+
 /** The goal, a tap away from the card it is for. */
-function GoalButton({ children }: { children: React.ReactNode }) {
+function GoalButton({ children, ...props }: { children: ReactNode; "aria-label"?: string }) {
   const { openPanel } = useAppView();
   return (
-    <Button variant="quiet" className={styles.cardAction} onClick={() => openPanel("goals")}>
+    <Button variant="quiet" className={styles.cardAction} onClick={() => openPanel("goals")} {...props}>
       {children}
     </Button>
   );
 }
 
 /** What is left of a goal, or that it is met. */
-const toGo = (left: number, format: (value: number) => string) =>
-  left > 0 ? `${format(left)} to go` : left < 0 ? `Goal met, and ${format(-left)} more` : "Goal met";
+const toGo = (left: number, format: (value: number) => string) => (left > 0 ? `${format(left)} to go` : "Goal met");
 
-/** Steps: the day's total against the goal, typed as the phone or watch says it, or added to with a tap. */
+/**
+ * Steps: the day's total against the goal. The big number is the field: typed as
+ * the phone or watch says it, then Save, which is only there once it changed; or
+ * added to with a tap.
+ */
 export function Steps({ day, data }: { day: string; data: FitnessData }) {
-  const { updateDay } = useFitness();
   const id = useId();
+  const { change, pending, undo } = useDayChange(day, "steps", id);
   const logged = dayOf(data.days, day).steps;
   const steps = logged ?? 0;
   const goal = data.goals.steps;
-  const [text, setText] = useState(logged === null ? "" : String(logged));
+  const written = logged === null ? "" : formatNumber(logged);
+  const [text, setText] = useState(written);
   const [error, setError] = useState("");
   // What is logged changed (a chip, another device): the field follows.
   const [shown, setShown] = useState(logged);
   if (shown !== logged) {
     setShown(logged);
-    setText(logged === null ? "" : String(logged));
+    setText(written);
     setError("");
   }
-  const celebrateIf = (next: number) => {
-    if (steps < goal && next >= goal) celebrate(id);
+  const count = text.trim() ? parseCount(text) : null;
+  const wrong = !!text.trim() && (count === null || count > fitnessLimits.steps);
+  const changed = wrong || count !== logged;
+  const log = (next: (steps: number) => number | null) => {
+    change(
+      (d) => next(d.steps ?? 0),
+      (before, now) =>
+        now === null
+          ? "Cleared the steps"
+          : now > (before ?? 0)
+            ? `Added ${formatNumber(now - (before ?? 0))} steps`
+            : `Steps set to ${formatNumber(now)}`,
+    );
+    if (steps < goal && (next(steps) ?? 0) >= goal) celebrate(id);
   };
   function save(e: FormEvent) {
     e.preventDefault();
-    const typed = text.trim() ? parseCount(text) : null;
-    if (text.trim() && (typed === null || typed > fitnessLimits.steps)) {
+    if (wrong) {
       setError(`Enter a whole number up to ${formatNumber(fitnessLimits.steps)}, like 8,500.`);
       return;
     }
     setError("");
-    setText(typed === null ? "" : String(typed));
-    updateDay(day, () => ({ steps: typed }));
-    celebrateIf(typed ?? 0);
+    if (changed) log(() => count);
   }
   return (
-    <section className={styles.card} data-metric="steps" data-done={steps >= goal || undefined} aria-labelledby={id}>
+    <section
+      className={`${styles.card} ${look.card}`}
+      data-metric="steps"
+      data-done={steps >= goal || undefined}
+      aria-labelledby={id}
+    >
       <CardHeader
         id={id}
         icon={<StepsIcon />}
         title="Steps"
         action={<GoalButton>Goal {formatNumber(goal)}</GoalButton>}
       />
-      <p className={styles.amount}>
-        <data className={styles.big} value={steps}>
-          {formatNumber(steps)}
-        </data>{" "}
-        <span className={styles.of}>of {formatNumber(goal)}</span>
-      </p>
-      <GoalBar value={steps} goal={goal} />
-      <p className={styles.cardNote}>
-        {logged === null ? "Copy the total from your phone or watch." : toGo(goal - steps, formatNumber)}
-      </p>
-      <form className={styles.entry} onSubmit={save} noValidate>
-        <span className={styles.entryField}>
+      <form className={look.amountRow} onSubmit={save} noValidate>
+        <p className={look.amount}>
           <input
+            className={look.number}
             aria-label="Steps"
             aria-invalid={!!error || undefined}
             aria-describedby={error ? `${id}-error` : undefined}
             value={text}
-            placeholder="The day's total"
+            placeholder="0"
+            size={Math.max(3, text.length)}
             inputMode="numeric"
             autoComplete="off"
             enterKeyHint="done"
             onFocus={selectOnFocus}
-            onChange={(e) => setText(e.target.value)}
+            onBlur={() => !changed && setText(written)}
+            onChange={(e) => {
+              setText(e.target.value);
+              setError("");
+            }}
           />
-        </span>
-        <Button type="submit" disabled={text.trim() === (logged === null ? "" : String(logged))}>
-          Save
-        </Button>
+          <span className={styles.of}>
+            {/* The field has the number, which isn't read as text. */}
+            <SrOnly>{formatNumber(steps)} </SrOnly>of {formatNumber(goal)}
+          </span>
+        </p>
+        <div className={look.slot} data-saving={changed || undefined}>
+          {undo}
+          {changed ? (
+            <Button type="submit" className={styles.soft}>
+              Save
+            </Button>
+          ) : (
+            !pending && <span className={look.left}>{toGo(goal - steps, formatNumber)}</span>
+          )}
+        </div>
         {error && (
           <p id={`${id}-error`} className={styles.fieldError}>
             {error}
           </p>
         )}
       </form>
+      <GoalBar value={steps} goal={goal} />
       <div className={look.quickRow}>
-        {stepAmounts.map((more) => (
+        {stepAmounts.map((more, i) => (
           <button
             key={more}
             type="button"
             className={look.quick}
             aria-label={`Add ${formatNumber(more)} steps`}
+            data-after-undo={i === 0 || undefined}
             disabled={steps + more > fitnessLimits.steps}
-            onClick={() => {
-              updateDay(day, (d) => ({ steps: Math.min(fitnessLimits.steps, (d.steps ?? 0) + more) }));
-              celebrateIf(steps + more);
-            }}
+            // Over a number typed and not saved yet, it adds to that one.
+            onClick={() => log((now) => Math.min(fitnessLimits.steps, (changed && !wrong ? (count ?? 0) : now) + more))}
           >
             <PlusIcon />
             {formatNumber(more)}
@@ -164,24 +284,39 @@ function Glass({ water, goal }: { water: number; goal: number }) {
 
 /** Water: the day's, against the goal, with a glass or a bottle more (or less) a tap away. */
 export function Water({ day, data }: { day: string; data: FitnessData }) {
-  const { updateDay } = useFitness();
   const id = useId();
+  const { change, pending, undo } = useDayChange(day, "waterMl", id);
   const water = dayOf(data.days, day).waterMl;
   const goal = data.goals.waterMl;
   const [glass] = waterAmounts;
+  const pour = (by: number) => {
+    change(
+      (d) => Math.max(0, Math.min(fitnessLimits.waterMl, d.waterMl + by)),
+      (before, now) => (now > before ? `Added ${formatMl(now - before)}` : `Took off ${formatMl(before - now)}`),
+    );
+    if (water < goal && water + by >= goal) celebrate(id);
+  };
   return (
-    <section className={styles.card} data-metric="water" data-done={water >= goal || undefined} aria-labelledby={id}>
-      <CardHeader id={id} icon={<DropIcon />} title="Water" action={<GoalButton>Goal {formatMl(goal)}</GoalButton>} />
-      <div className={look.waterBody}>
-        <div className={look.waterText}>
-          <p className={styles.amount}>
-            <data className={styles.big} value={water}>
-              {formatNumber(water)}
-            </data>{" "}
-            <span className={styles.of}>of {formatMl(goal)}</span>
-          </p>
-          <p className={styles.cardNote}>{toGo(goal - water, formatMl)}</p>
-        </div>
+    <section
+      className={`${styles.card} ${look.card}`}
+      data-metric="water"
+      data-done={water >= goal || undefined}
+      aria-labelledby={id}
+    >
+      <CardHeader
+        id={id}
+        icon={<DropIcon />}
+        title="Water"
+        action={<span className={look.end}>{pending ? undo : <GoalButton>Goal {formatMl(goal)}</GoalButton>}</span>}
+      />
+      <div className={look.amountRow}>
+        <p className={look.amount}>
+          <data className={look.number} value={water}>
+            {formatNumber(water)}
+          </data>{" "}
+          <span className={styles.of}>of {formatMl(goal)}</span>
+        </p>
+        <span className={`${look.left} ${look.waterLeft}`}>{toGo(goal - water, formatMl)}</span>
         <Glass water={water} goal={goal} />
       </div>
       <div className={look.quickRow}>
@@ -190,20 +325,18 @@ export function Water({ day, data }: { day: string; data: FitnessData }) {
           className={`${look.quick} ${look.less}`}
           aria-label={`${glass} ml less`}
           disabled={water <= 0}
-          onClick={() => updateDay(day, (d) => ({ waterMl: Math.max(0, d.waterMl - glass) }))}
+          onClick={() => pour(-glass)}
         >
           <MinusIcon />
         </button>
-        {waterAmounts.map((ml) => (
+        {waterAmounts.map((ml, i) => (
           <button
             key={ml}
             type="button"
             className={look.quick}
+            data-after-undo={i === 0 || undefined}
             disabled={water + ml > fitnessLimits.waterMl}
-            onClick={() => {
-              if (water < goal && water + ml >= goal) celebrate(id);
-              updateDay(day, (d) => ({ waterMl: Math.min(fitnessLimits.waterMl, d.waterMl + ml) }));
-            }}
+            onClick={() => pour(ml)}
           >
             <PlusIcon />
             {formatMl(ml)}
@@ -223,22 +356,25 @@ const readWeight = (text: string) => {
 
 /**
  * The day's weight: it starts at what is logged, or at the last weigh-in, a tenth
- * more or less a tap away. Emptied, Save clears what was logged. Keyed by the
- * day and the value, so it starts again when either changes.
+ * more or less a tap away. With none logged, one tap logs what the field says;
+ * with one, Save takes the place of `note` once it changed (emptied, it clears
+ * it). Keyed by the day and the value, so it starts again when either changes.
  */
 function WeightEntry({
   weight,
   previous,
+  note,
   onSave,
 }: {
   weight: number | null;
   previous: number | null;
+  note: ReactNode;
   onSave: (kg: number | null) => void;
 }) {
-  const saved = weight === null ? "" : String(weight);
-  const [text, setText] = useState(saved || (previous === null ? "" : String(previous)));
+  const [text, setText] = useState(String(weight ?? previous ?? ""));
   const [error, setError] = useState("");
   const id = useId();
+  const empty = !text.trim();
   const kg = readWeight(text);
   const step = (by: number) => {
     const next = kg === null ? null : readWeight(String(roundTo(kg + by, 0.1)));
@@ -248,20 +384,27 @@ function WeightEntry({
   };
   function save(e: FormEvent) {
     e.preventDefault();
-    if (text.trim() && kg === null) {
+    if (kg === null && (!empty || weight === null)) {
       setError(`Enter a weight from ${fitnessLimits.bodyWeightMin} to ${fitnessLimits.bodyWeightMax} kg, like 78.4.`);
       return;
     }
     setError("");
-    onSave(kg);
+    if (kg !== weight) onSave(kg);
   }
   return (
     <form className={look.weigh} onSubmit={save} noValidate>
-      <button type="button" aria-label="0.1 kg less" disabled={kg === null} onClick={() => step(-0.1)}>
+      <button
+        type="button"
+        aria-label="0.1 kg less"
+        data-after-undo=""
+        disabled={kg === null}
+        onClick={() => step(-0.1)}
+      >
         <MinusIcon />
       </button>
       <span className={look.weighField}>
         <input
+          className={look.number}
           aria-label="Body weight in kg"
           aria-invalid={!!error || undefined}
           aria-describedby={error ? `${id}-error` : undefined}
@@ -272,7 +415,10 @@ function WeightEntry({
           autoComplete="off"
           enterKeyHint="done"
           onFocus={selectOnFocus}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setText(e.target.value);
+            setError("");
+          }}
         />
         <span aria-hidden="true">kg</span>
       </span>
@@ -284,9 +430,22 @@ function WeightEntry({
           {error}
         </p>
       )}
-      <Button type="submit" className={look.weighSave} disabled={text.trim() === saved}>
-        Save
-      </Button>
+      <div className={look.weighEnd} data-log={weight === null || undefined}>
+        {weight === null ? (
+          <>
+            {note}
+            <Button type="submit" className={styles.soft}>
+              {kg === null ? "Log weight" : `Log ${formatKg(kg)}`}
+            </Button>
+          </>
+        ) : kg !== weight ? (
+          <Button type="submit" className={styles.soft}>
+            Save
+          </Button>
+        ) : (
+          note
+        )}
+      </div>
     </form>
   );
 }
@@ -297,9 +456,10 @@ function WeightEntry({
  * same color up or down: which of them is good is the user's to say.
  */
 export function BodyWeight({ day, data }: { day: string; data: FitnessData }) {
-  const { updateDay, updateGoals, today } = useFitness();
-  const { openPanel } = useAppView();
+  const { updateGoals, today } = useFitness();
   const id = useId();
+  const log = useDayChange(day, "weightKg", id);
+  const { settling, settle } = useSettle();
   const weight = dayOf(data.days, day).weightKg;
   const previous = previousWeight(data.days, day);
   const change = weight !== null && previous ? roundTo(weight - previous.weightKg, 0.1) : null;
@@ -311,100 +471,165 @@ export function BodyWeight({ day, data }: { day: string; data: FitnessData }) {
   );
   const left = progress && (progress.reached ? "Goal reached" : `${formatKg(progress.leftKg)} to go`);
   const fold = useFold(weight !== null);
-  if (fold.folded)
+  if (fold.folded && !settling)
     return (
-      <FoldedCard id={id} icon={<ScaleIcon />} title="Body weight" toggle={fold.toggle} onOpen={fold.unfold}>
-        <span className={styles.foldedAmount}>{formatKg(weight!)}</span>
-        {change !== null && (
-          <span className={styles.change}>
-            {signed}
-            <span className={ui.srOnly}> since {shortDate(previous!.date, today)}</span>
-          </span>
-        )}
-      </FoldedCard>
+      <FoldedWithUndo undo={log.undo} pending={log.pending}>
+        <FoldedCard id={id} icon={<ScaleIcon />} title="Body weight" toggle={fold.toggle} onOpen={fold.unfold}>
+          <span className={styles.foldedAmount}>{formatKg(weight!)}</span>
+          {change !== null && (
+            <span className={styles.change}>
+              {signed}
+              <SrOnly> since {shortDate(previous!.date, today)}</SrOnly>
+            </span>
+          )}
+        </FoldedCard>
+      </FoldedWithUndo>
     );
+  function save(kg: number | null) {
+    // A goal set before the first weigh-in: this is where it starts from.
+    // That one corrected or cleared, while it is the only one: the start goes with it.
+    const start = data.goals.weightStartKg;
+    const only = !data.days.some((other) => other.date !== day && other.weightKg !== null);
+    const starts = data.goals.weightKg !== null && kg !== start && (start === null || (only && start === weight));
+    log.change(
+      () => kg,
+      (_, now) => (now === null ? "Cleared the weight" : `Logged ${formatKg(now)}`),
+      starts ? () => updateGoals({ weightStartKg: start }) : undefined,
+    );
+    if (starts) updateGoals({ weightStartKg: kg });
+    if (kg === null) return;
+    settle(() => {
+      fold.fold();
+      if (weight === null) celebrate(id);
+    });
+  }
+  const since =
+    weight === null
+      ? previous
+        ? `Last: ${formatKg(previous.weightKg)} on ${shortDate(previous.date, today)}`
+        : "Weigh yourself at the same time each day, for a steady line."
+      : change === null
+        ? "Your first weigh-in."
+        : change === 0
+          ? `The same as on ${shortDate(previous!.date, today)}`
+          : `${signed} since ${shortDate(previous!.date, today)}`;
   return (
-    <section className={styles.card} data-metric="weight" data-done={weight !== null || undefined} aria-labelledby={id}>
+    <section
+      className={`${styles.card} ${look.card}`}
+      data-metric="weight"
+      data-done={weight !== null || undefined}
+      data-settling={settling || undefined}
+      aria-labelledby={id}
+    >
       <CardHeader
         id={id}
         icon={<ScaleIcon />}
         title="Body weight"
         action={
-          fold.open && (
-            <span className={look.end}>
-              <FoldButton toggle={fold.toggle} onFold={fold.fold} />
-            </span>
-          )
+          <span className={look.end}>
+            {log.undo}
+            {!log.pending &&
+              (data.goals.weightKg === null ? (
+                <GoalButton aria-label="Set a goal weight">Set a goal</GoalButton>
+              ) : (
+                <GoalButton>Goal {formatKg(data.goals.weightKg)}</GoalButton>
+              ))}
+            {fold.open && <FoldButton toggle={fold.toggle} onFold={fold.fold} />}
+          </span>
         }
       />
       <WeightEntry
         key={`${day}:${weight}`}
         weight={weight}
         previous={previous?.weightKg ?? null}
-        onSave={(kg) => {
-          updateDay(day, () => ({ weightKg: kg }));
-          if (kg === null) return;
-          // A goal set before the first weigh-in: this is where it starts from.
-          if (data.goals.weightKg !== null && data.goals.weightStartKg === null) updateGoals({ weightStartKg: kg });
-          fold.fold();
-          if (weight === null) celebrate(id);
-        }}
+        onSave={save}
+        note={
+          <p className={styles.cardNote}>
+            {since}
+            {weight !== null && left && ` · ${left}`}
+          </p>
+        }
       />
-      <p className={`${styles.cardNote} ${look.weighNote}`}>
-        {weight === null
-          ? previous
-            ? `Last: ${formatKg(previous.weightKg)} on ${shortDate(previous.date, today)}`
-            : "Weigh yourself at the same time each day, for a steady line."
-          : change === null
-            ? "Your first weigh-in."
-            : change === 0
-              ? `The same as on ${shortDate(previous!.date, today)}`
-              : `${signed} since ${shortDate(previous!.date, today)}`}
-      </p>
-      {progress && <GoalBar value={progress.share} goal={1} />}
-      <div className={look.goalRow}>
-        {left && <span>{left}</span>}
-        <Button variant="quiet" onClick={() => openPanel("goals")}>
-          {data.goals.weightKg === null ? "Set a goal weight" : `Goal ${formatKg(data.goals.weightKg)}`}
-        </Button>
-      </div>
+      {weight !== null && progress && <GoalBar value={progress.share} goal={1} />}
     </section>
   );
 }
 
 /** The supplements, ticked off for the day, or all at once; Edit (or Add supplements) opens the list of them. */
 export function Supplements({ day, data }: { day: string; data: FitnessData }) {
-  const { data: all, updateDay } = useFitness();
+  const { data: all, hidden } = useFitness();
   const { openPanel } = useAppView();
   const id = useId();
   const { supplements } = data;
-  // One waiting for its Undo isn't shown, but its tick is kept, in case it comes back.
   const known = new Set(all?.supplements.map((s) => s.id));
+  // A tick's Undo takes the place of that of a supplement just removed, which then goes for good, and its ticks with it.
+  const stays = (t: string) => known.has(t) && !hidden.has(supplementUndoId(t));
+  const { change, pending, undo } = useDayChange(day, "taken", id, (ids) => ids.filter(stays));
+  const { settling, settle } = useSettle();
   const taken = new Set(dayOf(data.days, day).taken);
   const count = supplements.filter((s) => taken.has(s.id)).length;
-  const allTaken = supplements.length > 0 && count === supplements.length;
+  const left = supplements.length - count;
+  const allTaken = supplements.length > 0 && !left;
+  const said = allTaken ? "All taken." : `${count} of ${supplements.length} taken`;
   const fold = useFold(allTaken);
   const tick = (ids: string[], on: boolean) => {
-    updateDay(day, (d) => ({
-      taken: [...d.taken.filter((t) => !ids.includes(t) && known.has(t)), ...(on ? ids : [])],
-    }));
+    change(
+      (d) => [...d.taken.filter((t) => !ids.includes(t) && stays(t)), ...(on ? ids : [])],
+      () => {
+        const names = supplements.filter((s) => ids.includes(s.id)).map((s) => s.name);
+        return `${on ? "Ticked" : "Unticked"} ${names.length === 1 ? names[0] : "all"}`;
+      },
+    );
     // The last one taken: the card folds to its line.
-    if (on && supplements.every((s) => taken.has(s.id) || ids.includes(s.id))) {
-      fold.fold();
-      celebrate(id);
-    }
+    if (on && supplements.every((s) => taken.has(s.id) || ids.includes(s.id)))
+      settle(() => {
+        fold.fold();
+        celebrate(id);
+      });
   };
-  if (fold.folded)
-    return <FoldedCard id={id} icon={<PillIcon />} title="Supplements" toggle={fold.toggle} onOpen={fold.unfold} />;
+  if (fold.folded && !settling)
+    return (
+      <FoldedWithUndo undo={undo} pending={pending}>
+        <FoldedCard id={id} icon={<PillIcon />} title="Supplements" toggle={fold.toggle} onOpen={fold.unfold} />
+      </FoldedWithUndo>
+    );
   return (
-    <section className={styles.card} data-metric="supplements" data-done={allTaken || undefined} aria-labelledby={id}>
+    <section
+      className={`${styles.card} ${look.card}`}
+      data-metric="supplements"
+      data-done={allTaken || undefined}
+      data-settling={settling || undefined}
+      aria-labelledby={id}
+    >
       <CardHeader
         id={id}
         icon={<PillIcon />}
         title="Supplements"
         action={
           supplements.length > 0 && (
-            <>
+            <span className={look.end}>
+              <span className={look.slot}>
+                {undo}
+                {!pending &&
+                  (left > 1 ? (
+                    <Button
+                      variant="quiet"
+                      onClick={() =>
+                        tick(
+                          supplements.map((s) => s.id),
+                          true,
+                        )
+                      }
+                    >
+                      Tick all
+                    </Button>
+                  ) : (
+                    <span className={look.left} aria-hidden="true">
+                      {said}
+                    </span>
+                  ))}
+              </span>
+              <SrOnly>{said}</SrOnly>
               <Button
                 variant="quiet"
                 className={styles.cardAction}
@@ -414,19 +639,20 @@ export function Supplements({ day, data }: { day: string; data: FitnessData }) {
                 Edit
               </Button>
               {fold.open && <FoldButton toggle={fold.toggle} onFold={fold.fold} />}
-            </>
+            </span>
           )
         }
       />
       {supplements.length ? (
         <>
           <ul className={look.ticks}>
-            {supplements.map((supplement) => (
+            {supplements.map((supplement, i) => (
               <li key={supplement.id}>
                 <label className={look.tick}>
                   <input
                     type="checkbox"
                     checked={taken.has(supplement.id)}
+                    data-after-undo={i === 0 || undefined}
                     onChange={(e) => tick([supplement.id], e.target.checked)}
                   />
                   <span>{supplement.name}</span>
@@ -434,28 +660,12 @@ export function Supplements({ day, data }: { day: string; data: FitnessData }) {
               </li>
             ))}
           </ul>
-          <div className={look.goalRow}>
-            <span aria-live="polite">{allTaken ? "All taken." : `${count} of ${supplements.length} taken`}</span>
-            {supplements.length - count > 1 && (
-              <Button
-                variant="quiet"
-                onClick={() =>
-                  tick(
-                    supplements.map((s) => s.id),
-                    true,
-                  )
-                }
-              >
-                Tick all
-              </Button>
-            )}
-          </div>
         </>
       ) : (
         <>
           <p className={styles.empty}>Add what you take each day, like creatine or vitamin D, to tick it off here.</p>
           <div className={styles.cardActions}>
-            <Button onClick={() => openPanel("supplements")}>
+            <Button className={styles.soft} onClick={() => openPanel("supplements")}>
               <PlusIcon />
               Add supplements
             </Button>

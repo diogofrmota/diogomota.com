@@ -1,6 +1,14 @@
 "use client";
-import { useId, useState } from "react";
-import { ChevronRightIcon, FlagIcon, PencilIcon, PlusIcon, ShoeIcon } from "@/components/common/icons";
+import { useEffect, useId, useRef, useState } from "react";
+import {
+  ChevronRightIcon,
+  CloseIcon,
+  FlagIcon,
+  PencilIcon,
+  PlusIcon,
+  ShoeIcon,
+  TrophyIcon,
+} from "@/components/common/icons";
 import { Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { useAppView } from "@/hooks/useAppView";
@@ -25,6 +33,7 @@ import {
   formatNumber,
   formatPace,
   longDate,
+  mondayOf,
   paceOf,
   runKindLabels,
   runLine,
@@ -33,51 +42,118 @@ import {
   type Run,
 } from "@/lib/fitness-types";
 import { useFitness } from "./fitness-data";
-import { Ring } from "./parts";
-import { BestBadge, bestRuns, distanceName, forecastText, GoalMet, KindBadge } from "./RunParts";
+import { Ring, Segments } from "./parts";
+import {
+  BestBadge,
+  bestRuns,
+  distanceName,
+  forecastText,
+  GoalMet,
+  raceKinds,
+  setSavedRun,
+  useSavedRun,
+} from "./RunParts";
 import styles from "./Fitness.module.css";
 import own from "./Running.module.css";
 
-const pageSize = 20;
+/** What a list shows at first, and how many more each Show more brings. */
+const first = { runs: 8, results: 5 };
+const more = 20;
 
-/** A number with its label under it, on the hero. */
-function Figure({ label, value }: { label: string; value: string }) {
+/** A list that starts short, with Show more under it, which puts the focus on the first of what it brings. */
+function useShowMore(start: number) {
+  const [limit, setLimit] = useState(start);
+  const section = useRef<HTMLElement>(null);
+  const from = useRef<number | null>(null);
+  useEffect(() => {
+    if (from.current === null) return;
+    section.current?.querySelectorAll<HTMLElement>("li > button")[from.current]?.focus({ preventScroll: true });
+    from.current = null;
+  }, [limit]);
+  const showMore = () => {
+    from.current = limit;
+    setLimit(limit + more);
+  };
+  return { limit, section, showMore };
+}
+
+/** "21.1 km · Official", kept on one line where the day before it leaves no room. */
+const together = ({ distanceM, kind }: { distanceM: number; kind: Run["kind"] }) =>
+  [formatKm(distanceM), kind !== "training" && raceKinds[kind]].filter(Boolean).join(" · ").replace(/ /g, "\u00a0");
+
+const EditRace = ({ race }: { race: Race }) => {
+  const { openPanel } = useAppView();
   return (
-    <div>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </div>
+    <button
+      type="button"
+      className={`${styles.iconButton} ${own.corner}`}
+      aria-label={`Edit ${race.name}`}
+      onClick={() => openPanel(`race:${race.id}`)}
+    >
+      <PencilIcon />
+    </button>
+  );
+};
+
+/** The races whose day has passed without a result: the latest as what to do now, any others on a line each. */
+function RacesToLog({ races, today }: { races: readonly Race[]; today: string }) {
+  const { openPanel } = useAppView();
+  const about = (race: Race) =>
+    `${shortDate(race.date, today)} · ${formatKm(race.distanceM)}${race.goalS === null ? "" : ` · goal ${formatDuration(race.goalS)}`}`;
+  return (
+    <ul className={own.toLog} aria-label="Races to log">
+      {races.map((race, i) => (
+        <li key={race.id} className={i ? own.alsoToLog : `${styles.lead} ${own.due}`}>
+          <div className={own.toLogText}>
+            {i === 0 && <p className={styles.eyebrow}>How did it go?</p>}
+            <h2 className={i ? own.toLogName : `${styles.leadName} ${own.clamp}`}>{race.name}</h2>
+            <p className={own.label}>{about(race)}</p>
+          </div>
+          <Button
+            variant={i ? undefined : "primary"}
+            className={i ? styles.soft : styles.go}
+            aria-label={`Log the result of ${race.name}`}
+            onClick={() => openPanel(`new-run:${race.date}:${race.id}`)}
+          >
+            Log the result
+          </Button>
+          <EditRace race={race} />
+        </li>
+      ))}
+    </ul>
   );
 }
 
 /** The next race: how long until it, its goal, and what recent runs say it would take. */
-function NextRace({ race, runs, today }: { race: Race; runs: readonly Run[]; today: string }) {
+function NextRace({
+  race,
+  runs,
+  today,
+  main,
+}: {
+  race: Race;
+  runs: readonly Run[];
+  today: string;
+  /** Whether, on its day, logging its result is the one thing to do. */
+  main: boolean;
+}) {
   const { openPanel } = useAppView();
   const id = useId();
   const days = daysUntil(race.date, today);
   const goalPace = goalPaceOf(race);
   const forecast = raceForecast(runs, race.distanceM, today);
   return (
-    <section className={own.hero} aria-labelledby={id}>
-      <div className={own.heroTop}>
-        <span className={own.eyebrow}>
-          <FlagIcon />
-          {days === 0 ? "Race day" : "Next race"}
-        </span>
-        <KindBadge kind={race.kind} />
-        <button
-          type="button"
-          className={own.heroEdit}
-          aria-label={`Edit ${race.name}`}
-          onClick={() => openPanel(`race:${race.id}`)}
-        >
-          <PencilIcon />
-        </button>
-      </div>
-      <div className={own.heroMain}>
+    <section className={`${styles.lead} ${own.next}`} aria-labelledby={id}>
+      <p className={styles.eyebrow}>
+        {days === 0 ? "Race day" : "Next race"} · {raceKinds[race.kind]}
+      </p>
+      <EditRace race={race} />
+      <div className={own.nextMain}>
         <div>
-          <h2 id={id}>{race.name}</h2>
-          <p>{longDate(race.date)}</p>
+          <h2 id={id} className={`${styles.leadName} ${own.clamp}`}>
+            {race.name}
+          </h2>
+          <p className={own.label}>{longDate(race.date)}</p>
         </div>
         <p className={own.countdown}>
           {days > 1 ? (
@@ -85,48 +161,57 @@ function NextRace({ race, runs, today }: { race: Race; runs: readonly Run[]; tod
               <strong>{formatNumber(days)}</strong> <span>days to go</span>
             </>
           ) : (
-            <strong>{countdown(race.date, today)}</strong>
+            <strong data-word>{countdown(race.date, today)}</strong>
           )}
         </p>
       </div>
       <dl className={own.figures}>
-        <Figure label="Distance" value={formatKm(race.distanceM)} />
-        {race.goalS !== null && <Figure label="Goal time" value={formatDuration(race.goalS)} />}
-        {goalPace !== null && <Figure label="Goal pace" value={formatPace(goalPace)} />}
-      </dl>
-      {days === 0 ? (
-        <Button className={own.heroButton} onClick={() => openPanel(`new-run:${race.date}:${race.id}`)}>
-          Log the result
-        </Button>
-      ) : (
-        <div className={own.forecast}>
-          {forecast ? (
-            <>
-              <p>
-                On form for <strong>{formatDuration(forecast)}</strong>,{" "}
-                {formatPace(paceOf({ distanceM: race.distanceM, durationS: forecast }))}
-              </p>
-              <small>
-                {race.goalS !== null && `${forecastText(forecast, race.goalS)}. `}Estimated from your recent runs.
-              </small>
-            </>
-          ) : (
-            <small>
-              Log a run of {formatKm(Math.max(1000, race.distanceM / 4))} or more to see what you are on form for.
-            </small>
-          )}
+        <div>
+          <dt>Distance</dt>
+          <dd>{formatKm(race.distanceM)}</dd>
         </div>
-      )}
-      {race.goalS === null && days > 0 && (
-        <Button className={own.heroButton} onClick={() => openPanel(`race:${race.id}`)}>
-          Set a goal time
+        {race.goalS !== null && (
+          <div>
+            <dt>Goal</dt>
+            <dd>{formatDuration(race.goalS)}</dd>
+          </div>
+        )}
+        {goalPace !== null && (
+          <div>
+            <dt>Goal pace</dt>
+            <dd>{formatPace(goalPace)}</dd>
+          </div>
+        )}
+        {race.goalS === null && days > 0 && (
+          <button type="button" className={own.link} onClick={() => openPanel(`race:${race.id}`)}>
+            Set a goal time
+          </button>
+        )}
+      </dl>
+      <p className={own.forecast}>
+        {forecast ? (
+          <>
+            Recent runs say <strong>{formatDuration(forecast)}</strong>
+            {race.goalS !== null && `, ${forecastText(forecast, race.goalS).replace(/^R/, "r")}`}
+          </>
+        ) : (
+          `Run ${formatKm(Math.max(1000, race.distanceM / 4))} or more to see what you are on form for.`
+        )}
+      </p>
+      {days === 0 && (
+        <Button
+          variant={main ? "primary" : undefined}
+          className={main ? styles.go : styles.soft}
+          onClick={() => openPanel(`new-run:${race.date}:${race.id}`)}
+        >
+          Log the result
         </Button>
       )}
     </section>
   );
 }
 
-/** No race to come: what planning one gives, with the user's own form or an example. */
+/** No race to come: what planning one gives, with what recent runs say of the usual distances. */
 function NoRace({ runs, today }: { runs: readonly Run[]; today: string }) {
   const { openPanel } = useAppView();
   const id = useId();
@@ -135,39 +220,101 @@ function NoRace({ runs, today }: { runs: readonly Run[]; today: string }) {
     return time ? [{ distanceM, time }] : [];
   });
   return (
-    <section className={own.hero} aria-labelledby={id}>
-      <div className={own.heroTop}>
-        <span className={own.eyebrow}>
-          <FlagIcon />
-          Next race
-        </span>
-      </div>
-      <div className={own.heroMain}>
-        <div>
-          <h2 id={id}>Give your runs a finish line</h2>
-          <p>Plan a race, official or among friends, and see the pace to hold and the days to go.</p>
-        </div>
-      </div>
-      <div className={own.example}>
-        <small>{onForm.length ? "On form for, estimated from your recent runs" : "For example"}</small>
+    <section className={`${styles.lead} ${own.noRace}`} aria-labelledby={id}>
+      <h2 id={id} className={styles.leadName}>
+        Give your runs a finish line
+      </h2>
+      <p className={own.forecast}>
+        {onForm.length
+          ? "Your recent runs say you are on form for:"
+          : "Plan a race, official or among friends, and see the pace to hold and the days to go."}
+      </p>
+      {onForm.length > 0 && (
         <dl className={own.figures}>
-          {onForm.length ? (
-            onForm.map(({ distanceM, time }) => (
-              <Figure key={distanceM} label={distanceName(distanceM)} value={formatDuration(time)} />
-            ))
-          ) : (
-            <>
-              <Figure label="Distance" value="10 km" />
-              <Figure label="Goal time" value="55:00" />
-              <Figure label="Goal pace" value="5:30 /km" />
-            </>
-          )}
+          {onForm.map(({ distanceM, time }) => (
+            <div key={distanceM}>
+              <dt>{distanceName(distanceM)}</dt>
+              <dd>{formatDuration(time)}</dd>
+            </div>
+          ))}
         </dl>
-      </div>
-      <Button className={own.heroButton} onClick={() => openPanel("new-race")}>
+      )}
+      <Button className={styles.soft} onClick={() => openPanel("new-race")}>
         <PlusIcon />
         Plan a race
       </Button>
+    </section>
+  );
+}
+
+/** What the run just logged came to: its pace, against the one aimed for, and whether it is a best. */
+function SavedRun({
+  run,
+  runs,
+  today,
+  onClose,
+}: {
+  run: Run;
+  runs: readonly Run[];
+  today: string;
+  onClose: () => void;
+}) {
+  const id = useId();
+  const title = useRef<HTMLHeadingElement>(null);
+  const [said, setSaid] = useState("");
+  const gap = paceGap(run);
+  const best = bestRuns(runs).has(run.id) ? `Personal best: your fastest ${distanceName(run.distanceM)}` : "";
+  const week = weekOf(today).includes(run.date)
+    ? `${formatKm(runs.reduce((sum, r) => (mondayOf(r.date) === mondayOf(today) ? sum + r.distanceM : sum), 0))} this week`
+    : "";
+  const what = `${formatKm(run.distanceM)} in ${formatDuration(run.durationS)}`;
+  const line = [what, formatPace(paceOf(run)), gap === null ? "" : paceGapText(gap), best || week]
+    .filter(Boolean)
+    .join(". ");
+  // Once its form has closed: under an open dialog nothing is read out, and focus isn't back yet.
+  const atFirst = useRef(line);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.querySelector("dialog[open]")) return;
+      clearInterval(timer);
+      setSaid(atFirst.current);
+      // The button that opened the form went with the race it was for.
+      if (!document.activeElement || document.activeElement === document.body) {
+        title.current?.focus({ preventScroll: true });
+      }
+      title.current?.scrollIntoView({ block: "nearest" });
+    }, 100);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <section className={`${styles.card} ${own.saved}`} aria-labelledby={id}>
+      <h2 id={id} ref={title} tabIndex={-1} className={styles.eyebrow}>
+        {run.kind === "training" ? "Run saved" : "Result saved"}
+      </h2>
+      <button type="button" className={`${styles.iconButton} ${own.corner}`} aria-label="Dismiss" onClick={onClose}>
+        <CloseIcon />
+      </button>
+      <div className={own.savedMain}>
+        <p className={own.savedPace}>
+          {formatDuration(paceOf(run))} <small>/km</small>
+        </p>
+        <div>
+          {run.name && <p className={`${own.savedName} ${own.clamp}`}>{run.name}</p>}
+          <p>{what}</p>
+          {gap !== null && <p>{gap <= 0 ? <GoalMet>{paceGapText(gap)}</GoalMet> : paceGapText(gap)}</p>}
+          {best ? (
+            <p className={own.best}>
+              <TrophyIcon />
+              <span>{best}</span>
+            </p>
+          ) : (
+            week && <p className={own.label}>{week}</p>
+          )}
+        </div>
+      </div>
+      <p role="status" className={ui.srOnly}>
+        {said}
+      </p>
     </section>
   );
 }
@@ -195,10 +342,12 @@ function Week({ runs }: { runs: readonly Run[] }) {
         </button>
       </div>
       <div className={own.weekBody}>
-        <Ring share={goal === null ? 0 : shareOf(week.distanceM, goal)} size={112} width={11}>
-          <span className={own.ringValue}>{km}</span>
-          <span className={own.label}>km</span>
-        </Ring>
+        <span className={own.weekRing}>
+          <Ring share={goal === null ? 0 : shareOf(week.distanceM, goal)} size={112} width={11}>
+            <span className={own.ringValue}>{km}</span>
+            <span className={own.label}>km</span>
+          </Ring>
+        </span>
         <div className={own.weekText}>
           <p className={own.weekLead}>
             {goal === null ? (
@@ -251,19 +400,18 @@ function ResultRow({ run, best, today }: { run: Run; best: boolean; today: strin
   return (
     <li>
       <button type="button" className={`${styles.row} ${own.result}`} onClick={() => openPanel(`run:${run.id}`)}>
-        <span className={own.resultName}>{run.name || runKindLabels[run.kind]}</span>
+        <span className={`${own.resultName} ${own.clamp}`}>{run.name || runKindLabels[run.kind]}</span>
         <span className={own.resultTime}>{formatDuration(run.durationS)}</span>
-        <span className={own.resultMeta}>
-          {shortDate(run.date, today)} · {formatKm(run.distanceM)}
-        </span>
+        <span className={own.resultMeta}>{`${shortDate(run.date, today)} · ${together(run)}`}</span>
         <span className={own.resultPace}>{formatPace(paceOf(run))}</span>
-        <span className={own.resultMarks}>
-          {run.kind !== "training" && <KindBadge kind={run.kind} />}
-          {best && <BestBadge />}
-          {gap !== null && (
-            <span className={own.gap}>{gap <= 0 ? <GoalMet>{paceGapText(gap)}</GoalMet> : paceGapText(gap)}</span>
-          )}
-        </span>
+        {(best || gap !== null) && (
+          <span className={own.resultMarks}>
+            {gap !== null && (
+              <span className={own.gap}>{gap <= 0 ? <GoalMet>{paceGapText(gap)}</GoalMet> : paceGapText(gap)}</span>
+            )}
+            {best && <BestBadge />}
+          </span>
+        )}
       </button>
     </li>
   );
@@ -276,46 +424,40 @@ const filters = [
 ] as const;
 
 function Results({ runs, today }: { runs: readonly Run[]; today: string }) {
-  const [filter, setFilter] = useState<(typeof filters)[number]["id"]>("all");
-  const [limit, setLimit] = useState(pageSize);
+  const [picked, setFilter] = useState<(typeof filters)[number]["id"]>("all");
+  const { limit, section, showMore } = useShowMore(first.results);
   const id = useId();
   const races = raceResults(runs);
   if (!races.length) return null;
   const best = bestRuns(runs);
+  // Only something to pick with both kinds there.
+  const both = races.some((run) => run.kind === "official") && races.some((run) => run.kind === "casual");
+  const filter = both ? picked : "all";
   const shown = races.filter((run) => filter === "all" || run.kind === filter);
   return (
-    <section className={styles.section} aria-labelledby={id}>
+    <section ref={section} className={styles.section} aria-labelledby={id}>
       <div className={styles.sectionHeader}>
         <h2 id={id}>Race results</h2>
       </div>
-      <div className={styles.chips} role="group" aria-label="Show races">
-        {filters.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            aria-pressed={filter === f.id}
-            onClick={() => {
-              setFilter(f.id);
-              setLimit(pageSize);
-            }}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
-      {shown.length ? (
-        <div className={own.list}>
-          <ul className={styles.rows} aria-label="Race results">
-            {shown.slice(0, limit).map((run) => (
-              <ResultRow key={run.id} run={run} best={best.has(run.id)} today={today} />
-            ))}
-          </ul>
-        </div>
-      ) : (
-        <p className={styles.empty}>No {filter} races yet.</p>
+      {both && (
+        <Segments
+          label="Show races"
+          layoutId={`${id}-filter`}
+          options={filters}
+          value={filter}
+          onChange={setFilter}
+          small
+        />
       )}
+      <div className={own.list}>
+        <ul className={styles.rows} aria-label="Race results">
+          {shown.slice(0, limit).map((run) => (
+            <ResultRow key={run.id} run={run} best={best.has(run.id)} today={today} />
+          ))}
+        </ul>
+      </div>
       {shown.length > limit && (
-        <Button className={styles.showMore} onClick={() => setLimit((n) => n + pageSize)}>
+        <Button className={`${styles.soft} ${styles.showMore}`} onClick={showMore}>
           Show more races
         </Button>
       )}
@@ -324,13 +466,18 @@ function Results({ runs, today }: { runs: readonly Run[]; today: string }) {
 }
 
 /** A run of the list: its distance first, then its time, its pace, and whether that met its goal. */
-function RunRow({ run }: { run: Run }) {
+function RunRow({ run, saved }: { run: Run; saved: boolean }) {
   const { openPanel } = useAppView();
   const gap = paceGap(run);
   const name = run.kind === "training" ? "Run" : run.name || runKindLabels[run.kind];
   return (
     <li>
-      <button type="button" className={styles.row} onClick={() => openPanel(`run:${run.id}`)}>
+      <button
+        type="button"
+        className={`${styles.row} ${own.runRow}`}
+        data-saved={saved || undefined}
+        onClick={() => openPanel(`run:${run.id}`)}
+      >
         {/* In a sentence for screen readers, in place of what is drawn. */}
         <span
           className={ui.srOnly}
@@ -364,8 +511,8 @@ function RunRow({ run }: { run: Run }) {
   );
 }
 
-function Runs({ runs }: { runs: readonly Run[] }) {
-  const [limit, setLimit] = useState(pageSize);
+function Runs({ runs, saved }: { runs: readonly Run[]; saved: string | null }) {
+  const { limit, section, showMore } = useShowMore(first.runs);
   const id = useId();
   const months: { label: string; metres: number; runs: Run[] }[] = [];
   runs.forEach((run, i) => {
@@ -376,7 +523,7 @@ function Runs({ runs }: { runs: readonly Run[] }) {
     if (i < limit) months.at(-1)!.runs.push(run);
   });
   return (
-    <section className={styles.section} aria-labelledby={id}>
+    <section ref={section} className={styles.section} aria-labelledby={id}>
       <div className={styles.sectionHeader}>
         <h2 id={id}>All runs</h2>
       </div>
@@ -389,9 +536,13 @@ function Runs({ runs }: { runs: readonly Run[] }) {
                 <h3>{month.label}</h3>
                 <span>{formatKm(month.metres)}</span>
               </div>
-              <ul className={styles.rows} aria-label={`Runs in ${month.label}`}>
+              <ul
+                className={`${styles.rows} ${own.runs}`}
+                data-many={month.runs.length > 1 || undefined}
+                aria-label={`Runs in ${month.label}`}
+              >
                 {month.runs.map((run) => (
-                  <RunRow key={run.id} run={run} />
+                  <RunRow key={run.id} run={run} saved={run.id === saved} />
                 ))}
               </ul>
             </div>
@@ -405,7 +556,7 @@ function Runs({ runs }: { runs: readonly Run[] }) {
         </div>
       )}
       {runs.length > limit && (
-        <Button className={styles.showMore} onClick={() => setLimit((n) => n + pageSize)}>
+        <Button className={`${styles.soft} ${styles.showMore}`} onClick={showMore}>
           Show more runs
         </Button>
       )}
@@ -413,105 +564,111 @@ function Runs({ runs }: { runs: readonly Run[] }) {
   );
 }
 
+/** Its own shapes while the data loads for the first time: the next race, what to do, the week, the runs. */
+function RunningSkeleton() {
+  return (
+    <div className={own.running} data-metric="running" aria-hidden="true">
+      <div className={own.top} data-race>
+        <span className={`${styles.skeleton} ${own.nextSkeleton}`} />
+        <div className={own.actions}>
+          <span className={styles.skeleton} />
+          <span className={styles.skeleton} />
+        </div>
+        <span className={`${styles.skeleton} ${own.weekSkeleton}`} />
+      </div>
+      <span className={`${styles.skeleton} ${own.runsSkeleton}`} />
+    </div>
+  );
+}
+
 /**
- * Workouts' Running side: the next race with its countdown, goal and what the
- * user is on form for; the week's distance; the races whose result isn't logged,
- * those to come and the results; then every run, by month.
+ * Workouts' Running side: a race whose result isn't logged, then the next one with
+ * its countdown, goal and what recent runs say of it; Log a run; the week's
+ * distance; the other races to come and the results; then every run, by month.
+ * One button is filled: the result to log, or else Log a run.
  */
 export function RunningSection() {
   const { data, today, hidden } = useFitness();
   const { openPanel } = useAppView();
   const id = useId();
-  if (!data) return null;
+  const savedId = useSavedRun();
+  const logRun = useRef<HTMLButtonElement>(null);
+  if (!data) return <RunningSkeleton />;
   // What waits for its Undo is gone from here: a race whose result was deleted is open again.
   const runs = data.runs.filter((run) => !hidden.has(run.id));
   const races = data.races.filter((race) => !hidden.has(race.id));
   const { coming, toLog } = plannedRaces({ runs, races }, today);
   const [next, ...later] = coming;
+  const saved = runs.find((run) => run.id === savedId);
+  const resultDue = toLog.length > 0 || next?.date === today;
   return (
     <div className={own.running} data-metric="running">
-      <div className={own.top}>
-        {next ? <NextRace race={next} runs={runs} today={today} /> : <NoRace runs={runs} today={today} />}
+      <div className={own.top} data-race={next ? true : undefined}>
+        {saved && (
+          <SavedRun
+            key={saved.id}
+            run={saved}
+            runs={runs}
+            today={today}
+            onClose={() => {
+              setSavedRun(null);
+              logRun.current?.focus({ preventScroll: true });
+            }}
+          />
+        )}
+        {toLog.length > 0 && <RacesToLog races={toLog} today={today} />}
+        {next && <NextRace race={next} runs={runs} today={today} main={!toLog.length} />}
         <div className={own.actions}>
-          <Button variant="primary" className={own.go} onClick={() => openPanel(`new-run:${today}`)}>
+          <Button
+            ref={logRun}
+            variant={resultDue ? undefined : "primary"}
+            className={resultDue ? styles.soft : styles.go}
+            onClick={() => openPanel(`new-run:${today}`)}
+          >
             <ShoeIcon />
             Log a run
           </Button>
           {next && (
-            <Button className={own.soft} onClick={() => openPanel("new-race")}>
+            <Button className={styles.soft} onClick={() => openPanel("new-race")}>
               <PlusIcon />
               Plan a race
             </Button>
           )}
         </div>
         <Week runs={runs} />
+        {!next && <NoRace runs={runs} today={today} />}
       </div>
-      {toLog.length > 0 && (
-        <ul className={own.toLog} aria-label="Races to log">
-          {toLog.map((race) => (
-            <li key={race.id}>
-              <div>
-                <h3>How did {race.name} go?</h3>
-                <p>
-                  {shortDate(race.date, today)} · {formatKm(race.distanceM)}
-                  {race.goalS !== null && ` · goal ${formatDuration(race.goalS)}`}
-                </p>
-              </div>
-              <div className={own.toLogActions}>
-                <Button
-                  variant="primary"
-                  className={own.go}
-                  aria-label={`Log the result of ${race.name}`}
-                  onClick={() => openPanel(`new-run:${race.date}:${race.id}`)}
-                >
-                  Log the result
-                </Button>
-                <Button
-                  className={own.soft}
-                  aria-label={`Edit ${race.name}`}
-                  onClick={() => openPanel(`race:${race.id}`)}
-                >
-                  Edit
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      {later.length > 0 && (
-        <section className={styles.section} aria-labelledby={id}>
-          <div className={styles.sectionHeader}>
-            <h2 id={id}>Races to come</h2>
-          </div>
-          <div className={own.list}>
-            <ul className={styles.rows} aria-label="Races to come">
-              {later.map((race) => (
-                <li key={race.id}>
-                  <button
-                    type="button"
-                    className={`${styles.row} ${own.result}`}
-                    onClick={() => openPanel(`race:${race.id}`)}
-                  >
-                    <span className={own.resultName}>{race.name}</span>
-                    <span className={own.resultTime}>{countdown(race.date, today)}</span>
-                    <span className={own.resultMeta}>
-                      {shortDate(race.date, today)} · {formatKm(race.distanceM)}
-                    </span>
-                    <span className={own.resultPace}>
-                      {race.goalS === null ? "No goal yet" : `Goal ${formatDuration(race.goalS)}`}
-                    </span>
-                    <span className={own.resultMarks}>
-                      <KindBadge kind={race.kind} />
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
-      )}
-      <Results runs={runs} today={today} />
-      <Runs runs={runs} />
+      <div className={own.races}>
+        {later.length > 0 && (
+          <section className={styles.section} aria-labelledby={id}>
+            <div className={styles.sectionHeader}>
+              <h2 id={id}>Races to come</h2>
+            </div>
+            <div className={own.list}>
+              <ul className={styles.rows} aria-label="Races to come">
+                {later.map((race) => (
+                  <li key={race.id}>
+                    <button
+                      type="button"
+                      className={`${styles.row} ${own.result}`}
+                      onClick={() => openPanel(`race:${race.id}`)}
+                    >
+                      <span className={`${own.resultName} ${own.clamp}`}>{race.name}</span>
+                      <span className={own.resultTime}>{countdown(race.date, today)}</span>
+                      <span className={own.resultMeta}>{`${shortDate(race.date, today)} · ${together(race)}`}</span>
+                      <span className={own.resultPace}>
+                        {race.goalS === null ? "No goal yet" : `Goal ${formatDuration(race.goalS)}`}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        )}
+        <Results runs={runs} today={today} />
+      </div>
+      <Runs runs={runs} saved={saved?.id ?? null} />
     </div>
   );
 }

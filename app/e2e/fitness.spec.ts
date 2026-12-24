@@ -125,7 +125,7 @@ test("a routine: made, started at the gym, its sets logged with the last time's 
 
   // Add set copies the last; Remove set takes it off.
   await bench.getByRole("button", { name: "Add set to Bench press" }).click();
-  await expect(bench.getByLabel("Set 4 weight in kg")).toHaveValue("60");
+  await expect(bench.getByLabel("Set 4 weight in kg")).toHaveValue("62.5");
   await bench.getByRole("button", { name: "Remove set from Bench press" }).click();
   await expect(bench.getByLabel("Set 4 weight in kg")).toHaveCount(0);
 
@@ -161,7 +161,9 @@ test("a routine: made, started at the gym, its sets logged with the last time's 
 
   // Today has it, and Progress the record.
   await tab(page, "Today").click();
-  await expect(page.getByRole("button", { name: /^Push day\s*3 exercises · 2 of 6 sets · 980 kg/ })).toBeVisible();
+  const going = page.getByRole("region", { name: "Push day" });
+  await expect(going).toContainText("2 of 6 sets");
+  await expect(going.getByRole("button", { name: "Continue workout" })).toBeVisible();
   await tab(page, "Progress").click();
   const records = page.getByRole("list", { name: "Lifts" });
   await expect(records.getByRole("button", { name: /^Bench press\s*62\.5 kg × 8/ })).toBeVisible();
@@ -372,7 +374,7 @@ test("Today: water, body weight and supplements, day by day; home counts what's 
   const weight = page.getByRole("region", { name: "Body weight" });
   await expect(weight).toContainText("Weigh yourself at the same time each day");
   await weight.getByLabel("Body weight in kg").fill("78,4");
-  await weight.getByRole("button", { name: "Save" }).click();
+  await weight.getByRole("button", { name: "Log 78.4 kg" }).click();
   // Logged, the card folds to a line, green, focus on it; opened, all of it, until Show less.
   const folded = weight.getByRole("button", { name: /^Body weight/, expanded: false });
   await expect(folded).toHaveText(/^Body weight\s*78\.4 kg$/);
@@ -388,7 +390,7 @@ test("Today: water, body weight and supplements, day by day; home counts what's 
   await expect(page.getByRole("heading", { level: 2, name: "Yesterday" })).toBeVisible();
   await expect(water).toContainText("0 of 2,000 ml");
   await weight.getByLabel("Body weight in kg").fill("79");
-  await weight.getByRole("button", { name: "Save" }).click();
+  await weight.getByRole("button", { name: "Log 79 kg" }).click();
   await expect(page.getByRole("button", { name: "Next day" })).toBeEnabled();
   await page.getByRole("button", { name: "Back to today" }).click();
   await expect(page.getByRole("button", { name: "Next day" })).toBeDisabled();
@@ -791,7 +793,9 @@ test("body weight and supplements: hidden until allowed, for who logged them bef
   const card = page.getByRole("region", { name: "Body weight and supplements" });
   await expect(card).toContainText("You logged some before this was asked.");
   await expect(page.getByRole("checkbox", { name: "Creatine" })).toHaveCount(0);
+  const allowed = changeSent(page, "PATCH", /^\/api\/fitness\/health-consent$/);
   await card.getByRole("button", { name: "Allow", exact: true }).click();
+  expect((await allowed).status()).toBe(200);
   await expect(page.getByRole("checkbox", { name: "Creatine" })).toBeVisible();
 
   await page.getByRole("button", { name: "Health data", exact: true }).click();
@@ -806,4 +810,94 @@ test("body weight and supplements: hidden until allowed, for who logged them bef
   const data = await serverData(page);
   expect(data).toMatchObject({ healthConsent: false, supplements: [] });
   expect(data.days).toEqual([expect.objectContaining({ waterMl: 500, weightKg: null, taken: [] })]);
+});
+
+test("a set changed without the keyboard, the rest followed from another view, and a workout finished early with Undo", async ({
+  page,
+}) => {
+  await openFitness(page, "/fitness/workouts");
+  const set = { reps: 8, weightKg: 60, done: false };
+  const { id } = await post(page.request, "/workouts", {
+    date: lisbonToday(),
+    name: "Push day",
+    exercises: [
+      { id: crypto.randomUUID(), name: "Bench press", sets: [set, set, set] },
+      { id: crypto.randomUUID(), name: "Dips", sets: [{ ...set, weightKg: null }] },
+    ],
+  });
+  const sets = async () =>
+    (await serverData(page)).workouts
+      .find((w: { id: string }) => w.id === id)
+      .exercises.map((e: { sets: { weightKg: number | null; reps: number; done: boolean }[] }) =>
+        e.sets.map((s) => `${s.weightKg}x${s.reps}${s.done ? " done" : ""}`),
+      );
+  await page.goto(`/fitness/workouts?p=workout:${id}`);
+  const workout = page.getByRole("dialog", { name: "Push day" });
+  const bench = workout.getByRole("region", { name: "Bench press" });
+  await bench.getByRole("button", { name: "2.5 kg more" }).click();
+  await bench.getByRole("button", { name: "1 rep less" }).click();
+  await expect(bench.getByLabel("Set 1 weight in kg")).toHaveValue("62.5");
+  await bench.getByRole("button", { name: "Set 1 done" }).click();
+  // The sets still to do, planned with the same weight, take the new one; their reps stay.
+  await expect(bench.getByLabel("Set 2 weight in kg")).toHaveValue("62.5");
+  await expect.poll(sets).toEqual([["62.5x7 done", "62.5x8", "62.5x8"], ["nullx8"]]);
+
+  // The rest goes on over every view, and is the way back.
+  await workout.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(workout).toBeHidden();
+  await tab(page, "Progress").click();
+  await page.getByRole("button", { name: /of rest left, back to Push day$/ }).click();
+  await expect(bench.getByRole("button", { name: "Set 1 done" })).toHaveAttribute("aria-pressed", "true");
+
+  // Finished early: what wasn't done goes, and Undo brings it back as it was.
+  await workout.getByRole("button", { name: "Finish without the 3 sets left" }).click();
+  await expect.poll(sets).toEqual([["62.5x7 done"]]);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(sets).toEqual([["62.5x7 done", "62.5x8", "62.5x8"], ["nullx8"]]);
+});
+
+test("fast taps: one workout started, one run saved, and one Undo for the water of all of them", async ({ page }) => {
+  await openFitness(page);
+  const water = page.getByRole("region", { name: "Water" });
+  for (const amount of ["250 ml", "500 ml", "250 ml"])
+    await water.getByRole("button", { name: amount, exact: true }).click();
+  await expect(water).toContainText("1,000 of 2,000 ml");
+  await water.getByRole("button", { name: "Undo" }).click();
+  await expect(water).toContainText("0 of 2,000 ml");
+
+  await page.getByRole("button", { name: "Start workout" }).click();
+  await page.getByRole("dialog", { name: "Start a workout" }).getByRole("button", { name: "Empty workout" }).dblclick();
+  await expect(page.getByRole("dialog", { name: "Workout", exact: true })).toBeVisible();
+
+  await page.goto("/fitness?p=new-run:" + lisbonToday());
+  const form = page.getByRole("dialog", { name: "Log a run" });
+  await form.getByLabel("Distance in km").fill("5");
+  await form.getByLabel("Minutes").fill("25");
+  await form.getByRole("button", { name: "Save" }).dblclick();
+  await expect(form).toBeHidden();
+  await expect.poll(async () => (await serverData(page)).runs.length).toBe(1);
+  const { workouts, runs, days } = await serverData(page);
+  expect([workouts.length, runs.length]).toEqual([1, 1]);
+  expect(days.filter((day: { waterMl: number }) => day.waterMl > 0)).toEqual([]);
+});
+
+test("a run half typed is there again after Back and a reload, until it is saved", async ({ page }) => {
+  await openFitness(page);
+  await page.getByRole("button", { name: "Log a run" }).click();
+  const form = page.getByRole("dialog", { name: "Log a run" });
+  const distance = form.getByLabel("Distance in km");
+  await distance.fill("7,5");
+  await page.goBack();
+  await expect(form).toBeHidden();
+  await page.reload();
+  await page.getByRole("button", { name: "Log a run" }).click();
+  await expect(distance).toHaveValue("7,5");
+  await form.getByRole("button", { name: "Start over" }).click();
+  await expect(distance).toHaveValue("");
+  await distance.fill("8");
+  await form.getByLabel("Minutes").fill("40");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form).toBeHidden();
+  await page.getByRole("button", { name: "Log a run" }).click();
+  await expect(distance).toHaveValue("");
 });

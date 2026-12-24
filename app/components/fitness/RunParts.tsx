@@ -1,7 +1,6 @@
 "use client";
-import { useId, type ReactNode } from "react";
-import { CheckIcon, MedalIcon, TrophyIcon, UsersIcon } from "@/components/common/icons";
-import { SegmentThumb } from "@/components/common/motion";
+import { useSyncExternalStore, type ReactNode } from "react";
+import { CheckIcon, TrophyIcon } from "@/components/common/icons";
 import { raceDistances } from "@/lib/fitness-goals";
 import {
   durationOf,
@@ -16,11 +15,12 @@ import {
   type Run,
 } from "@/lib/fitness-types";
 import { selectOnFocus } from "./parts";
+import ui from "@/components/common/ui.module.css";
 import styles from "./Fitness.module.css";
 import own from "./Running.module.css";
 
 // What a run's form, a race's form and the Running side share: the fields for a
-// distance, a time and a pace, the choice of what a run was, and a race's marks.
+// distance, a time and a pace, a race's marks, and the run just saved.
 
 // --- Reading what is typed --------------------------------------------------------
 
@@ -55,6 +55,17 @@ export const typedTime = (seconds: number | null): TypedTime => ({
   typed: [],
 });
 
+/** Whether a value is a TypedTime: a form's draft, read back from the browser. */
+export function isTypedTime(value: unknown): value is TypedTime {
+  const time = value as TypedTime | null;
+  return (
+    typeof time === "object" &&
+    time !== null &&
+    timeParts.every((part) => typeof time[part] === "string") &&
+    Array.isArray(time.typed)
+  );
+}
+
 export const isBlankTime = (time: TypedTime) => timeParts.every((part) => !time[part].trim());
 
 /** The seconds typed; a whole time typed in one field ("75:30") takes the place of what the form had in the others. */
@@ -74,12 +85,15 @@ export function TimeFields({
   value,
   onChange,
   invalid,
+  large = false,
   children,
 }: {
   legend: string;
   value: TypedTime;
   onChange: (value: TypedTime) => void;
   invalid?: Invalid;
+  /** What the form is mostly for: in bigger numbers. */
+  large?: boolean;
   /** What is wrong with it. */
   children?: ReactNode;
 }) {
@@ -89,6 +103,7 @@ export function TimeFields({
         aria-label={label}
         value={value[part]}
         inputMode="numeric"
+        enterKeyHint={large && part !== "seconds" ? "next" : undefined}
         // Room for a whole time in one field: "75:30", "1:15:30".
         maxLength={8}
         autoComplete="off"
@@ -112,7 +127,7 @@ export function TimeFields({
     </label>
   );
   return (
-    <fieldset className={styles.fieldset}>
+    <fieldset className={`${styles.fieldset} ${own.time} ${large ? own.large : ""}`}>
       <legend>{legend}</legend>
       <span className={styles.timeParts}>
         {field("hours", "Hours", "h")}
@@ -181,31 +196,15 @@ export function DistanceChips({ metres, onPick }: { metres: number | null; onPic
   );
 }
 
-/** One of a few, side by side, the one picked raised. */
-export function Segments<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: readonly { id: T; label: string }[];
-  value: T;
-  onChange: (value: T) => void;
-}) {
-  const layoutId = `segments:${useId()}`;
+/** A form still loading, about as tall as it will be, so the sheet doesn't jump when it comes. */
+export function FormLoading({ label }: { label: string }) {
   return (
-    <div className={own.segments} role="group" aria-label={label}>
-      {options.map((option) => (
-        <button
-          key={option.id}
-          type="button"
-          aria-pressed={option.id === value}
-          onClick={() => option.id !== value && onChange(option.id)}
-        >
-          {option.label}
-          {option.id === value && <SegmentThumb layoutId={layoutId} className={own.thumb} />}
-        </button>
+    <div className={own.formLoading}>
+      <p role="status" className={ui.srOnly}>
+        {label}
+      </p>
+      {Array.from({ length: 6 }, (_, i) => (
+        <span key={i} className={styles.skeleton} aria-hidden="true" />
       ))}
     </div>
   );
@@ -213,19 +212,11 @@ export function Segments<T extends string>({
 
 // --- A race's marks -------------------------------------------------------------------
 
-/** Official or Casual: its word and icon, not only its look. */
-export function KindBadge({ kind }: { kind: Race["kind"] }) {
-  return (
-    <span className={own.badge} data-kind={kind}>
-      {kind === "official" ? <MedalIcon /> : <UsersIcon />}
-      {kind === "official" ? "Official" : "Casual"}
-    </span>
-  );
-}
+export const raceKinds: Record<Race["kind"], string> = { official: "Official", casual: "Casual" };
 
 export function BestBadge() {
   return (
-    <span className={own.badge} data-kind="best">
+    <span className={own.badge}>
       <TrophyIcon />
       Personal best
     </span>
@@ -248,16 +239,23 @@ export function distanceName(metres: number): string {
   return usual?.label ?? formatKm(Math.round(metres / 100) * 100);
 }
 
-/** The ids of the runs that are the fastest at their distance, training included (the first, at the same pace). */
+/**
+ * The ids of the runs that are the fastest at their distance, training included
+ * (the first, at the same pace). Only of a distance run more than once: with
+ * nothing to beat, every odd distance would be a best.
+ */
 export function bestRuns(runs: readonly Run[]): ReadonlySet<string> {
-  const best = new Map<string, Run>();
+  const best = new Map<string, { run: Run; count: number }>();
   // Newest first, as runs are: from the end, the first to run a pace keeps it.
   for (const run of [...runs].reverse()) {
     const name = distanceName(run.distanceM);
-    const fastest = best.get(name);
-    if (!fastest || paceOf(run) < paceOf(fastest)) best.set(name, run);
+    const so = best.get(name);
+    best.set(name, {
+      run: !so || paceOf(run) < paceOf(so.run) ? run : so.run,
+      count: (so?.count ?? 0) + 1,
+    });
   }
-  return new Set([...best.values()].map((run) => run.id));
+  return new Set([...best.values()].filter(({ count }) => count > 1).map(({ run }) => run.id));
 }
 
 /** "1:40 off your goal", "0:30 inside your goal": a time worked out, against the one aimed for. */
@@ -265,3 +263,31 @@ export const forecastText = (forecastS: number, goalS: number) =>
   forecastS === goalS
     ? "Right on your goal"
     : `${formatDuration(Math.abs(forecastS - goalS))} ${forecastS < goalS ? "inside" : "off"} your goal`;
+
+// --- The run just saved ----------------------------------------------------------------
+
+/** Its id, from the form's Save until Running is left or it is dismissed there. */
+let saved: string | null = null;
+const listeners = new Set<() => void>();
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+    if (!listeners.size) saved = null;
+  };
+}
+
+/** Says a run was just logged, for Running to show what it came to. Nothing where Running isn't what is under the form. */
+export function setSavedRun(id: string | null) {
+  if (!listeners.size) return;
+  saved = id;
+  for (const listener of listeners) listener();
+}
+
+export const useSavedRun = () =>
+  useSyncExternalStore(
+    subscribe,
+    () => saved,
+    () => null,
+  );
