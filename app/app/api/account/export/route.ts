@@ -68,7 +68,10 @@ export async function GET() {
          us.completed_episodes AS "completedEpisodes", us.finished_on::text AS "finishedOn",
          (SELECT coalesce(json_agg(json_build_object('season', w.season, 'episode', w.episode, 'watchedOn', w.watched_on)
              ORDER BY w.season, w.episode), '[]')
-           FROM episode_watches w WHERE w.user_show_id = us.id) AS "episodesWatched",
+           FROM episode_watches w WHERE w.user_show_id = us.id
+             -- Those past the progress are only kept for an Undo (lib/shows.ts, updateLibraryEntry).
+             AND (w.season, w.episode) <= (coalesce(us.current_season, 0), coalesce(us.current_episode, 0))
+         ) AS "episodesWatched",
          us.updated_at AS "updatedAt"
        FROM user_shows us JOIN shows s ON s.id = us.show_id WHERE us.user_id = $1 ORDER BY us.updated_at DESC`,
       [userId],

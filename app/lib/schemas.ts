@@ -327,6 +327,8 @@ export const libraryPatch = z.object({
   finishedOn: watchedDay.nullable().optional(),
   /** With a progress: the day that episode was watched. */
   watchedOn: watchedDay.optional(),
+  /** With a progress: it is an Undo, back to what it was. */
+  undo: z.literal(true).optional(),
   isFavourite: z.boolean({ error: "Mark it as a favourite or not." }).optional(),
   thumb: thumb.optional(),
   hidden: hiddenFromFriends.optional(),

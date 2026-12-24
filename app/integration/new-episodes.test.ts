@@ -67,6 +67,20 @@ it("the days episodes were watched and a show was finished are kept, and only th
   // A clock that is ahead doesn't watch anything in the future.
   expect(await watched()).toEqual(["1/1 2026-01-02", `1/5 ${today()}`]);
   // Undone.
+  await patch({ currentSeason: 1, currentEpisode: 4, undo: true });
+  expect(await watched()).toEqual(["1/1 2026-01-02"]);
+
+  // Gone back by mistake (sent twice, by a retry), and undone: the days are all there.
+  await patch({ currentSeason: 1, currentEpisode: 5, watchedOn: "2026-01-03" });
+  await patch({ currentSeason: null, currentEpisode: null });
+  await patch({ currentSeason: null, currentEpisode: null });
+  await patch({ currentSeason: 1, currentEpisode: 5, undo: true });
+  expect(await watched()).toEqual(["1/1 2026-01-02", "1/5 2026-01-03"]);
+  // Gone back, and on from there: what was after it wasn't watched; the next one is, on its own day.
+  await patch({ currentSeason: 1, currentEpisode: 3 });
+  await patch({ currentSeason: 1, currentEpisode: 4, watchedOn: "2026-01-04" });
+  expect(await watched()).toEqual(["1/1 2026-01-02", "1/4 2026-01-04"]);
+  await patch({ currentSeason: 1, currentEpisode: 3 });
   await patch({ currentSeason: 1, currentEpisode: 4 });
   expect(await watched()).toEqual(["1/1 2026-01-02"]);
 

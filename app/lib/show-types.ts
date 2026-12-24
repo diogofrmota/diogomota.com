@@ -64,6 +64,8 @@ export type SharedEntry = Omit<LibraryEntry, "id" | "finishedOn">;
 export type LibraryChange = Partial<Omit<LibraryEntry, "id" | "completedEpisodes">> & {
   /** With a progress that is an episode just watched (not one picked from the list): the day it was. */
   watchedOn?: string;
+  /** With a progress: it is an Undo, back to what it was, with the days of the episodes watched since. */
+  undo?: true;
 };
 
 /** How long a title is, from the shows table (the TMDB cache). */
@@ -134,8 +136,9 @@ export type DiscoverSection =
   | "friends";
 
 /**
- * Discover's sections for TV shows and for movies, in their order: the
- * friends' first (Recommended by Friends, Added by Friends: what makes Shows
+ * Discover's sections for TV shows and for movies, in their order after Trending
+ * This Week, which Discover opens on (components/shows/Discover.tsx): the
+ * friends' (Recommended by Friends, Added by Friends: what makes Shows
  * different), then TMDB's lists; the ones after Top Rated are genres. For You
  * is only there with titles of that type in the library: it is made from them.
  */
@@ -336,9 +339,10 @@ export function changeEntry(
   item: Pick<LibraryItem, "episodesPerSeason" | "upcoming" | "library">,
   change: LibraryChange,
 ) {
-  // The day an episode was watched isn't the entry's.
+  // The day an episode was watched isn't the entry's, nor that it is an Undo.
   const fields = { ...change };
   delete fields.watchedOn;
+  delete fields.undo;
   const entry: LibraryEntry = { ...item.library, ...fields };
   if (fields.status) entry.completedEpisodes = fields.status === "completed" ? completedNow(item) : null;
   if (entry.status !== "completed") entry.finishedOn = null;

@@ -435,13 +435,22 @@ export async function updateLibraryEntry(
     }
     set("current_season", season);
     set("current_episode", episode);
-    // What was watched after it wasn't, after all; it was, on the day sent with it.
     const [s, e] = [values.length - 1, values.length];
+    const now = `(coalesce($${s}::int, 0), coalesce($${e}::int, 0))`;
+    const before = "(coalesce(old.current_season, 0), coalesce(old.current_episode, 0))";
+    const watchedOn = season !== null ? body.watchedOn : undefined;
+    // Going back leaves the days of what was watched after it, past the progress, where nothing
+    // reads them: its Undo has them again. The next change from there takes them out: they weren't
+    // watched, after all. Sent twice (a retry), a change does nothing the second time.
+    const gone = body.undo
+      ? `(w.season, w.episode) > ${now}`
+      : `(w.season, w.episode) > ${before} AND ${before} <> ${now}`;
+    // The one watched now is put in below, on its day.
+    const kept = watchedOn ? ` AND (w.season, w.episode) <> ${now}` : "";
     episodes = `, unwatched AS (
-       DELETE FROM episode_watches w USING old
-       WHERE w.user_show_id = old.id AND (w.season, w.episode) > (coalesce($${s}::int, 0), coalesce($${e}::int, 0)))`;
-    if (season !== null && body.watchedOn) {
-      values.push(notAhead(body.watchedOn));
+       DELETE FROM episode_watches w USING old WHERE w.user_show_id = old.id AND ${gone}${kept})`;
+    if (watchedOn) {
+      values.push(notAhead(watchedOn));
       episodes += `, watched AS (
        INSERT INTO episode_watches (user_show_id, season, episode, watched_on)
        SELECT old.id, $${s}::int, $${e}::int, $${values.length}::date FROM old
@@ -452,7 +461,8 @@ export async function updateLibraryEntry(
 
   const { rows } = await query<LibraryEntry & { showId: string; was: LibraryStatus; wasFavourite: boolean }>(
     `WITH old AS (
-       SELECT us.id, us.show_id, us.status, us.is_favourite FROM user_shows us JOIN shows s ON s.id = us.show_id
+       SELECT us.id, us.show_id, us.status, us.is_favourite, us.current_season, us.current_episode
+       FROM user_shows us JOIN shows s ON s.id = us.show_id
        WHERE us.user_id = $1 AND s.type = $2 AND s.tmdb_id = $3 FOR UPDATE OF us)${episodes}
      UPDATE user_shows us SET ${columns.join(", ")}, updated_at = now() FROM old WHERE us.id = old.id
      RETURNING ${usEntryColumns}, old.show_id AS "showId", old.status AS was, old.is_favourite AS "wasFavourite"`,
