@@ -75,7 +75,10 @@ test("a recipe's form keeps what was typed, closed or loaded again, until it's s
   await edit.getByLabel("Notes").fill("Better with chouriço");
   await page.goBack();
   await expect(edit).toBeHidden();
-  const { id } = (await (await page.request.get("/api/recipes")).json()).data[0];
+  // Shown before the server has it.
+  const saved = async () => (await (await page.request.get("/api/recipes")).json()).data;
+  await expect.poll(async () => (await saved()).length).toBe(1);
+  const { id } = (await saved())[0];
   expect((await page.request.patch(`/api/recipes/${id}`, { data: { title: "Green soup" } })).ok()).toBe(true);
   await page.reload();
   await page.getByRole("dialog", { name: "Green soup" }).getByRole("button", { name: "Edit" }).click();
