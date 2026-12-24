@@ -109,11 +109,11 @@ test("Discover shows TMDB's lists, three genres and Added by Friends, for TV sho
   );
   await loadSections(page);
   await expect(section(page, "Added by Friends")).toContainText("No TV shows from friends yet.");
-  // In this order: the friends' first, then TMDB's. For You is made from the library's titles: none without any.
+  // In this order: what's trending leads, then the friends', then TMDB's others. For You is made from the library's titles: none without any.
   const headings = page.getByRole("main").getByRole("heading", { level: 2 });
   await expect(headings).toHaveText([
-    "Added by Friends",
     "Trending This Week",
+    "Added by Friends",
     "Popular",
     "Top Rated",
     "Comedy",
@@ -154,8 +154,8 @@ test("Discover shows TMDB's lists, three genres and Added by Friends, for TV sho
     "Orbit Nine, 2026, rated 7.7 out of 10",
   );
   await expect(headings).toHaveText([
-    "Added by Friends",
     "Trending This Week",
+    "Added by Friends",
     "Popular",
     "Coming Soon",
     "Top Rated",
@@ -254,7 +254,11 @@ test("search is typed into Discover's own field (not the top bar, no popup), wai
   await expect.poll(() => searches.filter((q) => q === "tmdb-down").length).toBe(2);
   await expect(alert).toContainText("TMDB isn't answering right now.");
 
-  // Escape in it clears it, and Discover's lists are back.
+  // Its × clears it and keeps the focus in it; so does Escape, and Discover's lists are back.
+  await page.getByRole("main").getByRole("button", { name: "Clear search" }).click();
+  await expect(input).toHaveValue("");
+  await expect(input).toBeFocused();
+  await input.fill("Harbor");
   await input.press("Escape");
   await expect(input).toHaveValue("");
   await expect(results).toHaveCount(0);
@@ -276,8 +280,8 @@ test.describe("on a phone", () => {
     await card(grid(page, "Popular TV shows"), "Harbor Lights").tap();
     const detail = page.getByRole("dialog", { name: "Harbor Lights" });
     await expect(detail).toBeVisible();
-    await expect(detail).toContainText("TV show · 2021 · ★ 7.8");
-    await expect(detail).toContainText("2 seasons · 18 episodes");
+    await expect(detail).toContainText("2021 · 2 seasons · 18 episodes");
+    await expect(detail).toContainText("★ 7.8");
     await expect(detail).not.toContainText("min episodes");
     await expect(detail).toContainText("Overview of Harbor Lights.");
     await expect(detail.getByRole("region", { name: "Seasons" }).getByRole("listitem")).toHaveText([
@@ -331,8 +335,8 @@ test.describe("on a phone", () => {
     await expect(typeSwitch(page, "Movies")).toHaveAttribute("aria-current", "page");
     await card(grid(page, "Top Rated movies"), "Paper Moons").tap();
     const movie = page.getByRole("dialog", { name: "Paper Moons" });
-    await expect(movie).toContainText("Movie · 1994 · ★ 8.9");
-    await expect(movie).toContainText("2h 8m");
+    await expect(movie).toContainText("Movie · 1994 · 2h 8m");
+    await expect(movie).toContainText("★ 8.9");
     await movie.getByRole("group", { name: "Add to Library" }).getByRole("button", { name: "Planned" }).tap();
     await expect(movie.getByRole("status")).toHaveText("In your library");
     await expect(movie.getByRole("group", { name: "Status" }).getByRole("button", { name: "Planned" })).toHaveAttribute(
@@ -526,8 +530,8 @@ test("For You recommends titles like the ones in the library, leaving out the on
   await expect(list.getByRole("button").first()).toHaveAccessibleName("Lanterns at Dusk, 2019, rated 8.4 out of 10");
   await expect(card(list, "The Quiet Orchard")).toHaveCount(0);
   await expect(card(list, "Top Rated Series 2")).toHaveCount(0);
-  // First after the friends' sections (Recommended by Friends only shows with something in it).
-  await expect(page.getByRole("main").getByRole("heading", { level: 2 }).nth(1)).toHaveText("For You");
+  // After what's trending and the friends' (Recommended by Friends only shows with something in it).
+  await expect(page.getByRole("main").getByRole("heading", { level: 2 }).nth(2)).toHaveText("For You");
   for (const tmdbId of [mockBase + 1, mockBase + 2])
     expect(await tmdbRequests(page, `/tv/${tmdbId}/recommendations`)).not.toHaveLength(0);
 

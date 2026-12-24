@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { withDatabase } from "./db";
 import { expect, test } from "./fixtures";
 import {
@@ -43,6 +43,7 @@ test("a library title's mobile popup fits its controls with wider font metrics",
   // The Linux CI font is wider than Windows' system font. Exercise a wider
   // fallback too, so the test does not depend on the host's font metrics.
   await page.addStyleTag({ content: "[data-theme] { font-family: Verdana, sans-serif; }" });
+  await panel.getByText("Set the episode").click();
   for (const width of [320, 375, 390]) {
     await page.setViewportSize({ width, height: 844 });
     expect(
@@ -59,9 +60,17 @@ test("a library title's mobile popup fits its controls with wider font metrics",
     await panel.getByLabel("Episode", { exact: true }).selectOption("8");
     await expect(panel.getByLabel("Episode", { exact: true })).toHaveValue("8");
   }
+  // Text twice as large: the poster over the title, the statuses two and two; nothing sideways, no word cut in two.
+  await page.addStyleTag({ content: "html { font-size: 200%; }" });
+  const box = async (locator: Locator) => (await locator.boundingBox())!;
+  const status = panel.getByRole("group", { name: "Status", exact: true }).getByRole("button");
+  await expect.poll(async () => (await box(status.nth(2))).y - (await box(status.nth(0))).y).toBeGreaterThan(40);
+  expect((await box(status.nth(1))).y).toBe((await box(status.nth(0))).y);
+  expect((await box(panel.getByRole("heading", { level: 2 }))).width).toBeGreaterThan(300);
+  expect(await panel.evaluate(({ firstElementChild: body }) => body!.scrollWidth - body!.clientWidth)).toBe(0);
 });
 
-test("a title fills the screen, with Favourite and Remove side by side, and More like this after the seasons", async ({
+test("a title fills the screen, with Favourite by its progress and Remove last, and More like this after the seasons", async ({
   page,
 }) => {
   await openShows(page);
@@ -90,12 +99,15 @@ test("a title fills the screen, with Favourite and Remove side by side, and More
     await expect(panel.getByRole("button", { name: "Recommend to a friend" })).toHaveCount(0);
     await expect(similar).toHaveCSS("scrollbar-width", "thin");
     await expect(panel.getByRole("button", { name: /^Scroll (left|right)$/ })).toHaveCount(0);
-    // Favourite and Remove share a row, half each.
+    // Favourite is right under the progress, in a row of its own kind; Remove, seldom wanted, is well away
+    // from it: further down on a phone, in the column beside it on a wide screen.
     const favourite = (await panel.getByRole("button", { name: "Favourite" }).boundingBox())!;
     const remove = (await panel.getByRole("button", { name: "Remove from library" }).boundingBox())!;
-    expect(Math.abs(favourite.y - remove.y)).toBeLessThanOrEqual(1);
-    expect(Math.abs(favourite.width - remove.width)).toBeLessThanOrEqual(1);
-    expect(remove.x).toBeGreaterThan(favourite.x);
+    const recommend = (await panel.getByRole("button", { name: "Recommend", exact: true }).boundingBox())!;
+    expect(Math.abs(favourite.y - recommend.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(favourite.width - recommend.width)).toBeLessThanOrEqual(1);
+    if (width < 1000) expect(remove.y).toBeGreaterThan(favourite.y + favourite.height);
+    else expect(remove.x).toBeGreaterThan(recommend.x + recommend.width);
     // Pulled past its top, no bare panel shows: it doesn't bounce, and where a browser bounces
     // anyway, the poster's blur reaches above the top. TMDB's notice right under More like this,
     // with no line between them.
@@ -378,6 +390,43 @@ test("a card's tick marks the next episode watched, with Undo; after the last, t
   await panel.getByLabel("Finish date", { exact: true }).fill("");
   await panel.getByRole("button", { name: "Save" }).click();
   await expect(panel).toContainText("Finish date Not known");
+
+  // A movie being watched has one too, for the whole of it, with Undo.
+  await add(page, { type: "movie", tmdbId: mockBase + 201 }, "watching");
+  await page.goto("/movies");
+  await section(page, "Watching").getByRole("button", { name: "Mark Paper Moons as completed" }).click();
+  await expect(card(section(page, "Completed"), "Paper Moons")).toBeVisible();
+  await page
+    .getByRole("status")
+    .filter({ hasText: "Completed “Paper Moons”" })
+    .getByRole("button", { name: "Undo" })
+    .click();
+  await expect(card(section(page, "Watching"), "Paper Moons")).toBeVisible();
+});
+
+test("a tick leaves its show where it is: the next tap in the same place is for the same show", async ({ page }) => {
+  const user = await openShows(page);
+  await add(page, harbor, "watching");
+  await add(page, orchard, "watching");
+  await page.reload();
+  const cards = grid(section(page, "Watching"), "Watching TV shows").getByRole("listitem");
+  // Last changed first.
+  await expect(cards).toHaveText([/^The Quiet Orchard/, /^Harbor Lights/]);
+  const second = cards.nth(1);
+  await second.getByRole("button", { name: "Mark S1 E1 of Harbor Lights as watched" }).click();
+  await expect(second).toContainText("2021 · S1 E1");
+  // Longer than a double tap (library.tsx, sameTapMs).
+  await page.waitForTimeout(700);
+  await second.getByRole("button", { name: /^Mark / }).click();
+  await expect(second).toContainText("2021 · S1 E2");
+  await expect(cards).toHaveText([/^The Quiet Orchard/, /^Harbor Lights/]);
+  await expect
+    .poll(async () => (await libraryRows(user.username)).map((title) => title.current_episode))
+    .toEqual([null, 2]);
+  // Back from another view, it is the last one changed.
+  await tab(page, "Discover").click();
+  await tab(page, "Library").click();
+  await expect(cards).toHaveText([/^Harbor Lights/, /^The Quiet Orchard/]);
 });
 
 test("a show on air says when its next episode is, rather than offering it", async ({ page }) => {

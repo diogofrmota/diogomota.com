@@ -114,7 +114,7 @@ export async function socialActivity(userId: string, limit = 200): Promise<Activ
        SELECT friend_id AS id FROM friendships WHERE user_id = $1 AND status = 'accepted'
        UNION ALL SELECT user_id FROM friendships WHERE friend_id = $1 AND status = 'accepted'
      ), a AS (
-       (SELECT a.id, a.kind, a.data || jsonb_strip_nulls(jsonb_build_object('catalogId', b.catalog_id)) AS data,
+       (SELECT a.id, a.kind, a.data || jsonb_strip_nulls(jsonb_build_object('catalogId', b.catalog_id, 'coverId', b.cover_id)) AS data,
           a.created_at, a.user_id, a.show_id FROM activity a
           LEFT JOIN user_shows us ON us.user_id = a.user_id AND us.show_id = a.show_id
           LEFT JOIN books b ON b.id = a.book_id AND b.user_id = a.user_id
@@ -126,7 +126,8 @@ export async function socialActivity(userId: string, limit = 200): Promise<Activ
         ORDER BY a.created_at DESC, a.id LIMIT $2)
        UNION ALL
        (SELECT r.id, CASE WHEN r.show_id IS NULL THEN 'book-recommended' ELSE 'recommended' END,
-          jsonb_strip_nulls(jsonb_build_object('note', r.note, 'title', r.book_title, 'catalogId', r.catalog_id)),
+          jsonb_strip_nulls(jsonb_build_object('note', r.note, 'title', r.book_title, 'catalogId', r.catalog_id,
+            'coverId', r.book_cover_id)),
           r.created_at, r.from_user, r.show_id FROM recommendations r
         WHERE r.to_user = $1 AND r.from_user IN (SELECT id FROM friends)
           AND r.created_at > now() - interval '${keepFor}'

@@ -1,10 +1,11 @@
 "use client";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { BookIcon, BookmarkIcon, DoneIcon, StoppedIcon } from "@/components/common/icons";
 import { SegmentThumb } from "@/components/common/motion";
 import attributionStyles from "@/components/trackers/Attribution.module.css";
 import cardStyles from "@/components/trackers/Cards.module.css";
 import controlStyles from "@/components/trackers/Controls.module.css";
+import { useRefocus } from "@/components/trackers/refocus";
 import {
   coverUrl,
   shareRead,
@@ -104,23 +105,29 @@ export function ReadLine({ book }: { book: Pick<Book, "shelf" | "totalPages" | "
 }
 
 /**
- * Want to Read | Reading | Finished | Stopped (or only `options`), the current one pressed (with icons in a
- * book's panel): its thumb slides to the one chosen, as Shows' status picker's.
+ * Want to Read | Reading | Finished | Stopped (or only `options`), each with its
+ * icon, the current one pressed: its thumb slides to the one chosen, as Shows'
+ * status picker's.
  */
 export function ShelfPicker({
   shelf,
   onChange,
-  icons = false,
   options = shelves,
 }: {
   shelf: Shelf;
   options?: readonly Shelf[];
   onChange: (shelf: Shelf) => void;
-  icons?: boolean;
 }) {
   const layoutId = `shelf-picker:${useId()}`;
+  const group = useRef<HTMLDivElement>(null);
+  useRefocus(group, shelf);
   return (
-    <div className={controlStyles.statusPicker} role="group" aria-label="Shelf">
+    <div
+      ref={group}
+      className={`${controlStyles.statusPicker} ${controlStyles.shelfPicker}`}
+      role="group"
+      aria-label="Shelf"
+    >
       {options.map((option) => {
         const Icon = shelfIcons[option];
         return (
@@ -133,7 +140,7 @@ export function ShelfPicker({
               if (option !== shelf) onChange(option);
             }}
           >
-            {icons && <Icon />}
+            <Icon />
             {shelfShortLabels[option]}
             {option === shelf && <SegmentThumb layoutId={layoutId} className={controlStyles.thumb} />}
           </button>

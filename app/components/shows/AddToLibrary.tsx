@@ -79,10 +79,10 @@ export function useTitleStatus(title: TitleSummary, { toggle = false } = {}): Ti
 }
 
 /**
- * A title's status on its poster, at the top left: all but Planned on
- * every poster of a title in the library (Discover, search, the Watchlist, the
- * guide); Planned only where statuses are mixed (LibraryGrid). Decorative: the
- * card's label says the status.
+ * A title's status on its poster, at the top left, for one Watching, Completed
+ * or Stopped: on the posters of titles to find (Discover, More like this, the
+ * guide). Not for Planned, which the tick says; and not in the Library, whose
+ * sections are the statuses. Decorative: the card's label says it.
  */
 export function StatusBadge({ status }: { status: LibraryStatus }) {
   return (
@@ -119,13 +119,14 @@ export function ProgressLine({
 
 /**
  * The mark at a poster's bottom right: + to add, a tick once in the library, a
- * ring while adding, each crossfading into the next (IconSwap); added, the
- * accent fills it from the middle (Chooser.module.css). Decorative.
+ * ring while adding, each crossfading into the next (IconSwap). The accent
+ * fills it from the middle (Chooser.module.css) as soon as a status is chosen,
+ * not when the server has answered. Decorative.
  */
 export function AddMark({ added, busy }: { added: boolean; busy: boolean }) {
   const state = busy ? "busy" : added ? "added" : "add";
   return (
-    <span className={chooserStyles.addMark} data-added={added} aria-hidden="true">
+    <span className={chooserStyles.addMark} data-added={added || busy} aria-hidden="true">
       <IconSwap swapKey={state}>
         {busy ? <span className={chooserStyles.addRing} /> : added ? <CheckIcon /> : <PlusIcon />}
       </IconSwap>

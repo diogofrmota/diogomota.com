@@ -44,6 +44,53 @@
   font-size: var(--text-sm);
 }
 
+/* In Trackers a line has a cover at its end: hairlines keep one with its line. */
+.trackers {
+  gap: 0;
+}
+.trackers li {
+  /* With large text, the line goes under the picture. */
+  flex-wrap: wrap;
+  padding: var(--space-3) 0;
+}
+.trackers li + li {
+  border-top: 1px solid var(--border);
+}
+.trackers p {
+  flex: 1 1 9rem;
+  font-size: var(--text-sm);
+}
+.trackers .when {
+  margin-top: 0.125rem;
+  font-size: var(--text-xs);
+}
+
+/* The posters of what it is about, the second half behind the first. */
+.covers {
+  display: flex;
+  flex: none;
+}
+.cover {
+  width: 2rem;
+  height: 3rem;
+  border-radius: var(--radius-xs);
+  background: var(--hover);
+  object-fit: cover;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.cover:first-child {
+  z-index: 1;
+}
+.cover + .cover {
+  margin-left: -1.25rem;
+}
+
+/* Whose line it is, which opens their profile: by its weight, as the titles are by their color. */
+.person {
+  font-weight: var(--weight-bold);
+  text-decoration: none;
+}
+
 /* A title, which opens its panel. */
 .title {
   padding: 0;
@@ -57,7 +104,8 @@
 }
 
 @media (hover: hover) {
-  .title:hover {
+  .title:hover,
+  .person:hover {
     text-decoration: underline;
   }
 }

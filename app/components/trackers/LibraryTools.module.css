@@ -1,44 +1,135 @@
-/* A library's search field, with how it is sorted (and what else) beside it, or
-   under it where there is no room. */
+/* Over a library, on one row at every width: its search field, then how it is
+   sorted and what else is done from there, as round buttons beside it on a
+   phone, with their words on a wider screen. With text so large that the field
+   would have no room for any, the buttons go under it. */
 .tools {
+  --tool: 3rem;
+
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem 1rem;
+  gap: var(--space-2);
 }
-/* The sections under it have their own gap above. */
+/* What it is over starts close under it. */
+.tools.tools + section {
+  margin-top: var(--space-4);
+}
 .tools + p {
-  margin-top: 1.5rem;
+  margin-top: var(--space-5);
 }
 .tools.tools > form {
-  flex: 1 1 18rem;
+  flex: 1 1 9rem;
+  min-width: 0;
   margin: 0;
 }
-.options {
+.tools.tools form svg {
+  left: 0.875rem;
+}
+.tools.tools form input {
+  min-width: 0;
+  min-height: var(--tool);
+  padding: 0 var(--space-3) 0 calc(0.875rem + var(--icon-md) + var(--space-2));
+  box-shadow: none;
+  text-overflow: ellipsis;
+}
+
+/* Sort by and Add: the same round button. */
+.sort,
+.action.action {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
   align-items: center;
-  gap: 0.75rem;
-  min-width: 0;
-}
-.sort {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.sort label {
-  color: var(--muted);
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: var(--tool);
+  height: var(--tool);
+  padding: 0;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--text);
   font-size: var(--text-sm);
-  white-space: nowrap;
+  font-weight: var(--weight-medium);
 }
+.sort svg,
+.action svg {
+  flex: none;
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+/* Sorted another way than it comes: said in the accent, and in words where they fit. */
+.sort[data-changed] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+/* The menu itself is the browser's, over all of the button (its border too:
+   44px to tap) and see-through. */
 .sort select {
-  min-width: 0;
-  min-height: 44px;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  position: absolute;
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  margin: 0;
+  opacity: 0;
   background: var(--surface);
   color: var(--text);
   font: inherit;
   font-size: var(--text-md); /* 16px, so iOS doesn't zoom in on it */
+  cursor: pointer;
+}
+.sort:has(select:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .sort:not([data-changed]):hover {
+    background: var(--hover);
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .sort label,
+  .actionLabel,
+  .sort:not([data-changed]) .value {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .sort[data-changed] {
+    padding-inline: var(--space-3);
+  }
+}
+/* No room for the order's name beside the field: the accent alone says it isn't the usual one. */
+@media (max-width: 23.5rem) {
+  .sort[data-changed] {
+    padding: 0;
+  }
+  .sort .value {
+    display: none;
+  }
+}
+@media (min-width: 48rem) {
+  .tools {
+    gap: var(--space-3);
+  }
+  .tools.tools > form {
+    max-width: 30rem;
+    margin-right: auto;
+  }
+  .sort,
+  .action.action {
+    padding-inline: var(--space-4);
+  }
+  .sort label {
+    color: var(--muted);
+    font-weight: normal;
+  }
+  .sort[data-changed] label {
+    color: inherit;
+  }
 }

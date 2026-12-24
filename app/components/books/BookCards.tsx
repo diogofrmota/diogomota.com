@@ -3,15 +3,16 @@ import { useEffect, useId, useRef, useState } from "react";
 import { MoreIcon } from "@/components/common/icons";
 import { flyTo, successPulse } from "@/components/common/motion";
 import ui from "@/components/common/ui.module.css";
-import { AddMark } from "@/components/shows/AddToLibrary";
 import { useLongPress } from "@/components/shows/LibraryGrid";
 import type { Anchor } from "@/components/shows/QuickActions";
 import cardStyles from "@/components/trackers/Cards.module.css";
 import chooserStyles from "@/components/trackers/Chooser.module.css";
-import { useDragScroll } from "@/components/shows/TitleGrid";
+import discoverStyles from "@/components/trackers/Discover.module.css";
+import { MediaCard, type CardLook } from "@/components/trackers/MediaCard";
+import { leadCount, RowScroller } from "@/components/shows/TitleGrid";
 import { useAppView } from "@/hooks/useAppView";
 import {
-  pagesText,
+  coverUrl,
   firstShelves,
   shelfLabels,
   shelfShortLabels,
@@ -22,7 +23,6 @@ import {
 import type { RecommendedBook } from "@/lib/social-types";
 import { catalogInput, useOpenBook, useShelves } from "./books-data";
 import { Cover, ReadLine, ShelfBadge, shelfIcons, shelfStatus } from "./BookParts";
-import styles from "./Books.module.css";
 
 // The cards of Books, as Shows' (TitleGrid, LibraryGrid): a cover and the
 // title, the author under them; a card's button covers all of it.
@@ -41,14 +41,16 @@ export function useOpenBookActions() {
   };
 }
 
-/** A book on one of the shelves, in Library: its panel on a tap, its quick actions on ⋯, a long press or a right click. */
+/**
+ * A book on one of the shelves, in Library: its panel on a tap, its quick actions on ⋯, a long press or a
+ * right click. One being read has a wide card of its own (Library.tsx, ReadingCard).
+ */
 export function BookCard({ book }: { book: Book }) {
   const openBook = useOpenBook();
   const openActions = useOpenBookActions();
   const longPress = useLongPress((x, y) => openActions(book, { left: x, right: x, top: y, bottom: y }));
-  const reading = book.shelf === "currently-reading";
   const author = book.author || "Unknown author";
-  const label = [book.title, author, shelfLabels[book.shelf], reading && pagesText(book)].filter(Boolean).join(", ");
+  const label = [book.title, author, shelfLabels[book.shelf]].join(", ");
   return (
     <div className={cardStyles.libraryCard}>
       <button
@@ -60,12 +62,12 @@ export function BookCard({ book }: { book: Book }) {
       >
         <span className={cardStyles.posterFrame}>
           <Cover book={book} />
-          <ReadLine book={book} />
+          {/* On Finished it would be full on every one, and the heading says it. */}
+          {book.shelf === "stopped" && <ReadLine book={book} />}
         </span>
         <span className={cardStyles.cardTitle}>{book.title}</span>
       </button>
       <span className={cardStyles.cardMeta}>{author}</span>
-      {reading && <span className={cardStyles.cardMeta}>{pagesText(book)}</span>}
       <button
         type="button"
         className={cardStyles.cardMenu}
@@ -145,12 +147,7 @@ function ShelfChooser({
     };
   }, []);
   return (
-    <div
-      ref={group}
-      className={`${chooserStyles.chooser} ${styles.shelfChooser}`}
-      role="group"
-      aria-labelledby={headingId}
-    >
+    <div ref={group} className={chooserStyles.chooser} role="group" aria-labelledby={headingId}>
       <p id={headingId} className={chooserStyles.chooserHeading}>
         {current ? title : `Add ${title} as`}
       </p>
@@ -160,7 +157,7 @@ function ShelfChooser({
           <button
             key={shelf}
             type="button"
-            className={`${chooserStyles.chooserOption} ${styles.shelfOption}`}
+            className={chooserStyles.chooserOption}
             data-status={shelfStatus[shelf]}
             aria-pressed={current === shelf}
             style={{ "--i": i } as React.CSSProperties}
@@ -185,15 +182,17 @@ function ShelfChooser({
 }
 
 /**
- * A book from the catalogue (Discover, search): its panel on a tap. At the
- * cover's bottom right, + puts it on a shelf (the chooser over the cover);
- * once it's on one, a tick, which opens its quick actions, and Reading,
- * Finished or Stopped at the top left. Cards fade in one after another (--i).
+ * A book from the catalogue (Discover, search), in one of the looks
+ * (MediaCard.tsx): its panel on a tap. + puts it on a shelf (the chooser over
+ * the cover, or over all of a wide card); once it's on one, a tick, which opens
+ * its quick actions, and which shelf that is.
  */
 export function CatalogCard({
   book,
+  look = "poster",
   index,
 }: {
+  look?: CardLook;
   /** With who recommended it and what they said, in Recommended by Friends. */
   book: CatalogBook & Partial<Pick<RecommendedBook, "note" | "message">>;
   index: number;
@@ -213,26 +212,35 @@ export function CatalogCard({
   const author = book.author || "Unknown author";
   const label = [book.title, author, onShelf && shelfLabels[onShelf.shelf]].filter(Boolean).join(", ");
   return (
-    <li className={cardStyles.cardItem} style={{ "--i": index } as React.CSSProperties}>
-      <button
-        type="button"
-        className={cardStyles.card}
-        aria-label={label}
-        onClick={() => {
-          if (choosing) setChoosing(false);
-          else openBook(book);
-        }}
-      >
-        <Cover book={book} />
-        <span className={cardStyles.cardTitle}>{book.title}</span>
-      </button>
-      <span className={cardStyles.cardMeta}>{author}</span>
-      {book.note && <span className={cardStyles.cardNote}>{book.note}</span>}
-      {book.message && <span className={cardStyles.cardNote}>{book.message}</span>}
-      <span className={chooserStyles.posterSpot}>
-        {onShelf && !choosing && <ReadLine book={onShelf} />}
-        {onShelf && onShelf.shelf !== "want-to-read" && !choosing && <ShelfBadge shelf={onShelf.shelf} />}
-        {choosing ? (
+    <MediaCard
+      look={look}
+      index={index}
+      label={label}
+      title={book.title}
+      facts={author}
+      status={onShelf && shelfShortLabels[onShelf.shelf]}
+      note={book.note}
+      message={book.message}
+      picture={<Cover book={book} />}
+      backdrop={book.coverId ? coverUrl(book.coverId, "M") : null}
+      onPoster={
+        <>
+          {onShelf && <ReadLine book={onShelf} />}
+          {onShelf && onShelf.shelf !== "want-to-read" && <ShelfBadge shelf={onShelf.shelf} />}
+        </>
+      }
+      add={{
+        ref: addButton,
+        label: onShelf ? `Quick actions for ${book.title}` : `Add ${book.title} to your shelves`,
+        added: !!onShelf,
+        busy: false,
+        onPress: (button) => {
+          if (onShelf) openActions(onShelf, button.getBoundingClientRect());
+          else setChoosing(true);
+        },
+      }}
+      chooser={
+        choosing && (
           <ShelfChooser
             title={book.title}
             current={onShelf?.shelf}
@@ -240,49 +248,50 @@ export function CatalogCard({
             onClose={() => setChoosing(false)}
             returnFocus={() => addButton.current}
           />
-        ) : (
-          <button
-            ref={addButton}
-            type="button"
-            className={chooserStyles.addButton}
-            aria-label={onShelf ? `Quick actions for ${book.title}` : `Add ${book.title} to your shelves`}
-            aria-haspopup={onShelf ? "dialog" : undefined}
-            aria-expanded={onShelf ? undefined : false}
-            onClick={(e) => {
-              if (onShelf) openActions(onShelf, e.currentTarget.getBoundingClientRect());
-              else setChoosing(true);
-            }}
-          >
-            <AddMark added={!!onShelf} busy={false} />
-          </button>
-        )}
-      </span>
-    </li>
+        )
+      }
+      onOpen={() => {
+        if (choosing) setChoosing(false);
+        else openBook(book);
+      }}
+    />
   );
 }
 
-/** Catalogue cards in a grid, as many across as fit (search results). */
-export function CatalogGrid({ books, label }: { books: readonly CatalogBook[]; label: string }) {
+/** What a search found, a line each, in as many columns as fit. */
+export function CatalogLines({ books, label }: { books: readonly CatalogBook[]; label: string }) {
   return (
-    <ul className={cardStyles.grid} aria-label={label}>
+    <ul className={discoverStyles.lines} aria-label={label}>
       {books.map((book, i) => (
-        <CatalogCard key={book.catalogId} book={book} index={i} />
+        <CatalogCard key={book.catalogId} book={book} look="line" index={i} />
       ))}
     </ul>
   );
 }
 
-/** Catalogue cards in one row that scrolls sideways (Discover's lists), as Shows' TitleRow. */
-export function CatalogRow({ books, label }: { books: readonly CatalogBook[]; label: string }) {
-  const drag = useDragScroll();
+/**
+ * Catalogue cards in one row that scrolls sideways (Discover's lists), as Shows'
+ * TitleRow, with the same looks.
+ */
+export function CatalogRow({
+  books,
+  label,
+  look = "poster",
+}: {
+  books: readonly CatalogBook[];
+  label: string;
+  look?: "poster" | "lead" | "message";
+}) {
   return (
-    <div className={cardStyles.row}>
-      {/* data-scrolls-sideways: on purpose (e2e/checks.ts). */}
-      <ul className={cardStyles.rowList} aria-label={label} data-scrolls-sideways {...drag}>
-        {books.map((book, i) => (
-          <CatalogCard key={book.catalogId} book={book} index={i} />
-        ))}
-      </ul>
-    </div>
+    <RowScroller label={label}>
+      {books.map((book, i) => (
+        <CatalogCard
+          key={book.catalogId}
+          book={book}
+          look={look === "lead" && i >= leadCount ? "poster" : look}
+          index={i}
+        />
+      ))}
+    </RowScroller>
   );
 }

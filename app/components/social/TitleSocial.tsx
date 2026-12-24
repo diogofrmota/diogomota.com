@@ -3,16 +3,26 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useId, useState } from "react";
 import { Avatar } from "@/components/common/Avatar";
-import { EyeOffIcon, SendIcon, ThumbDownIcon, ThumbUpIcon } from "@/components/common/icons";
+import { HeartIcon, SendIcon, ThumbDownIcon, ThumbUpIcon } from "@/components/common/icons";
+import { IconSwap, successPulse } from "@/components/common/motion";
 import { PersonName } from "@/components/common/PersonName";
 import { Alert, Button, Notice } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { useShelves } from "@/components/books/books-data";
 import { useLibrary } from "@/components/shows/library";
+import controlStyles from "@/components/trackers/Controls.module.css";
+import titlePageStyles from "@/components/trackers/TitlePage.module.css";
 import { seenTitle } from "@/components/shows/shows-data";
 import type { Book, CatalogBook, Shelf } from "@/lib/book-types";
-import { memberName } from "@/lib/names";
-import { titleKey, type LibraryItem, type Thumb, type TitleSummary } from "@/lib/show-types";
+import { memberName, type Named } from "@/lib/names";
+import {
+  titleKey,
+  type FriendWithTitle,
+  type LibraryItem,
+  type LibraryStatus,
+  type Thumb,
+  type TitleSummary,
+} from "@/lib/show-types";
 import { recommendNoteMax, type FriendWithBook } from "@/lib/social-types";
 import { socialRequest } from "./social-data";
 import { useFriends } from "./useFriends";
@@ -98,47 +108,69 @@ function RecommendForm({ about, onDone }: { about: Recommended; onDone: (sentTo:
   );
 }
 
+/** Made one: said with a ring from the button, as its icon fills. */
+const celebrate = (made: boolean, button: HTMLElement) => {
+  if (made) successPulse(button);
+};
+
 /**
- * You and your friends, about a title or a book: what the one who recommended it
- * said, your thumb up or down (once you've started it), hiding it from them, and
- * recommending it to the ones you pick.
+ * What is done with a title or a book besides its status, as a row of tiles
+ * under it: Favourite (Shows only), your thumb up or down (once you've started
+ * it), and recommending it to the friends you pick, whose form opens under them.
  */
-function Social({
+function Tiles({
   mine,
   canThumb,
   onChange,
+  favourite,
   about,
-  said,
 }: {
   /** Yours, when it is in your library. */
-  mine?: { thumb?: Thumb; hidden?: boolean };
+  mine?: { thumb?: Thumb };
   canThumb: boolean;
-  onChange: (change: { thumb?: Thumb; hidden?: boolean }) => void;
+  onChange: (change: { thumb: Thumb }) => void;
+  favourite?: { on: boolean; toggle: () => void };
   /** Null for a book of your own, which isn't in the catalogue your friends could open it in. */
   about: Recommended | null;
-  said?: string;
 }) {
-  const headingId = useId();
   const [recommending, setRecommending] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
-  if (!mine && !about) return null;
+  const thumbs = !!mine && canThumb;
+  if (!favourite && !thumbs && !about) return null;
   const thumb = mine?.thumb ?? null;
   const thumbButton = (value: 1 | -1, label: string, Icon: typeof ThumbUpIcon) => (
     <button
       type="button"
       aria-pressed={thumb === value}
-      onClick={() => onChange({ thumb: thumb === value ? null : value })}
+      onClick={(event) => {
+        celebrate(value === 1 && thumb !== value, event.currentTarget);
+        onChange({ thumb: thumb === value ? null : value });
+      }}
     >
       <Icon filled={thumb === value} />
       {label}
     </button>
   );
   return (
-    <section className={styles.social} aria-labelledby={headingId}>
-      <h3 id={headingId}>Sharing</h3>
-      {said && <p className={styles.said}>{said}</p>}
-      <div className={styles.actions}>
-        {mine && canThumb && (
+    <>
+      <div className={controlStyles.tiles}>
+        {favourite && (
+          <button
+            type="button"
+            className={controlStyles.favourite}
+            aria-pressed={favourite.on}
+            onClick={(event) => {
+              celebrate(!favourite.on, event.currentTarget);
+              favourite.toggle();
+            }}
+          >
+            <IconSwap swapKey={favourite.on ? "full" : "empty"}>
+              <HeartIcon filled={favourite.on} />
+            </IconSwap>
+            Favourite
+          </button>
+        )}
+        {thumbs && (
           <>
             {thumbButton(1, "I liked it", ThumbUpIcon)}
             {thumbButton(-1, "Not for me", ThumbDownIcon)}
@@ -157,18 +189,7 @@ function Social({
             Recommend
           </button>
         )}
-        {mine && (
-          <button type="button" aria-pressed={!!mine.hidden} onClick={() => onChange({ hidden: !mine.hidden })}>
-            <EyeOffIcon />
-            Hide from friends
-          </button>
-        )}
       </div>
-      {mine?.hidden && (
-        <p className={ui.muted}>
-          Friends don&rsquo;t see that you have it: not on your profile, in its numbers, or in their activity.
-        </p>
-      )}
       {recommending && about && (
         <RecommendForm
           about={about}
@@ -179,12 +200,12 @@ function Social({
         />
       )}
       {sentTo && <Notice focus>Sent to {sentTo}.</Notice>}
-    </section>
+    </>
   );
 }
 
-/** Social's part of a title's panel (components/shows/TitleDialog). */
-export function TitleSocial({
+/** A title's tiles, in its panel (components/shows/TitleDialog). */
+export function TitleTiles({
   title: { type, tmdbId },
   item,
 }: {
@@ -193,49 +214,75 @@ export function TitleSocial({
 }) {
   const library = useLibrary();
   const ref = { type, tmdbId };
+  const entry = item?.library;
   return (
-    <Social
-      mine={item?.library}
-      canThumb={item?.library.status !== "planned"}
+    <Tiles
+      mine={entry}
+      canThumb={entry?.status !== "planned"}
       onChange={(change) => library.change(ref, change)}
+      favourite={
+        entry && { on: entry.isFavourite, toggle: () => library.change(ref, { isFavourite: !entry.isFavourite }) }
+      }
       about={ref}
-      said={seenTitle(titleKey(ref))?.message}
     />
   );
 }
 
-const shelfWords: Record<Shelf, string> = {
-  "want-to-read": "Wants to read it",
-  "currently-reading": "Reading it",
-  finished: "Finished it",
-  stopped: "Stopped reading it",
-};
-
-/** Your friends who have a book of the catalogue, and how far they are. Nothing while it loads, or can't. */
-function FriendsWithBook({ catalogId }: { catalogId: string }) {
-  const id = useId();
-  const { data } = useQuery({
-    queryKey: ["social", `/books/${catalogId}`],
-    queryFn: ({ signal }) => socialRequest<FriendWithBook[]>(`/books/${catalogId}`, { signal }),
-    staleTime: 0,
-    gcTime: 0,
-    retry: false,
-  });
-  if (!data?.length) return null;
+/** A book's tiles, in its panel (components/books/BookDialog): `book` on your shelves, `catalog` as Open Library has it. */
+export function BookTiles({ book, catalog }: { book: Book | undefined; catalog: CatalogBook | undefined }) {
+  const { setForFriends } = useShelves();
+  const shown = catalog?.catalogId ? catalog : book?.catalogId ? book : null;
   return (
-    <section className={styles.social} aria-labelledby={id}>
+    <Tiles
+      mine={book}
+      canThumb={book?.shelf !== "want-to-read"}
+      onChange={(change) => book && setForFriends(book, change)}
+      about={
+        shown?.catalogId
+          ? {
+              type: "book",
+              catalogId: shown.catalogId,
+              title: shown.title,
+              author: shown.author,
+              coverId: shown.coverId,
+            }
+          : null
+      }
+    />
+  );
+}
+
+/** What the friend who recommended it said, first thing on its page: it's why you're here. */
+const Said = ({ said }: { said: string | undefined }) => (said ? <p className={titlePageStyles.said}>{said}</p> : null);
+export const TitleSaid = ({ title }: { title: Pick<TitleSummary, "type" | "tmdbId"> }) => (
+  <Said said={seenTitle(titleKey(title))?.message} />
+);
+export const BookSaid = ({ catalogId }: { catalogId: string | null }) => (
+  <Said said={catalogId ? saidOf.get(catalogId) : undefined} />
+);
+
+/** Your friends who have it: each one's picture, name (a link to their profile) and how far they are. */
+function Friends({
+  friends,
+  profiles,
+}: {
+  friends: readonly (Named & { id: string; avatarUrl: string | null; where: string; thumb: Thumb })[];
+  profiles: string;
+}) {
+  const id = useId();
+  if (!friends.length) return null;
+  return (
+    <section aria-labelledby={id}>
       <h3 id={id}>Friends</h3>
       <ul className={styles.have}>
-        {data.map((friend) => (
+        {friends.map((friend) => (
           <li key={friend.id}>
             <Avatar username={friend.username} name={friend.name} url={friend.avatarUrl} className={styles.avatar} />
             <span>
-              <Link href={`/books/profile/${friend.id}`}>
+              <Link href={`${profiles}/${friend.id}`}>
                 <PersonName person={friend} />
               </Link>
-              <span className={styles.where}>
-                {[shelfWords[friend.shelf], thumbText(friend.thumb)].filter(Boolean).join(", ")}
-              </span>
+              <span className={styles.where}>{[friend.where, thumbText(friend.thumb)].filter(Boolean).join(", ")}</span>
             </span>
           </li>
         ))}
@@ -244,27 +291,33 @@ function FriendsWithBook({ catalogId }: { catalogId: string }) {
   );
 }
 
-/** Social's part of a book's panel (components/books/BookDialog): `book` on your shelves, `catalog` as Open Library has it. */
-export function BookSocial({ book, catalog }: { book: Book | undefined; catalog: CatalogBook | undefined }) {
-  const { setForFriends } = useShelves();
-  const shown = catalog?.catalogId ? catalog : book?.catalogId ? book : null;
-  const catalogId = shown?.catalogId ?? null;
-  return (
-    <>
-      {catalogId && <FriendsWithBook catalogId={catalogId} />}
-      <Social
-        mine={book}
-        canThumb={book?.shelf !== "want-to-read"}
-        onChange={(change) => book && setForFriends(book, change)}
-        about={
-          shown && catalogId
-            ? { type: "book", catalogId, title: shown.title, author: shown.author, coverId: shown.coverId }
-            : null
-        }
-        said={catalogId ? saidOf.get(catalogId) : undefined}
-      />
-    </>
-  );
+const statusWords: Record<LibraryStatus, string> = {
+  watching: "Watching",
+  completed: "Watched it",
+  planned: "Wants to watch it",
+  stopped: "Stopped watching",
+};
+export const FriendsWithTitle = ({ friends }: { friends: readonly FriendWithTitle[] }) => (
+  <Friends friends={friends.map((f) => ({ ...f, where: statusWords[f.status] }))} profiles="/shows/profile" />
+);
+
+const shelfWords: Record<Shelf, string> = {
+  "want-to-read": "Wants to read it",
+  "currently-reading": "Reading it",
+  finished: "Finished it",
+  stopped: "Stopped reading it",
+};
+/** The same for a book of the catalogue. Nothing while it loads, or can't. */
+export function FriendsWithBook({ catalogId }: { catalogId: string }) {
+  const { data } = useQuery({
+    queryKey: ["social", `/books/${catalogId}`],
+    queryFn: ({ signal }) => socialRequest<FriendWithBook[]>(`/books/${catalogId}`, { signal }),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+  if (!data) return null;
+  return <Friends friends={data.map((f) => ({ ...f, where: shelfWords[f.shelf] }))} profiles="/books/profile" />;
 }
 
 // What was said of the books recommended, as Discover showed them.

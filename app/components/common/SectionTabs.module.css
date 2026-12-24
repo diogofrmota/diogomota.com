@@ -1,24 +1,26 @@
 /* An app's parts (SectionTabs: Trackers' Movies, TV Shows and Books), over
    its views: their names side by side in the middle, each the same width, the
-   one open raised in the accent's soft color; a spinner over the name of the
-   one loading. */
+   one open on a raised thumb; a spinner over the name of the one loading.
+   As slim as its links' 44px allow: the thumb is drawn inside them. */
 .sections {
+  container-type: inline-size;
   display: flex;
   justify-content: center;
-  margin-bottom: var(--space-5);
+  margin: calc(-1 * var(--space-2)) 0 var(--space-3);
 }
 
 .sections ul {
+  /* Its own stacking context: the thumb (z-index -1) goes over its background
+     and under the names. */
+  isolation: isolate;
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
-  gap: var(--space-1);
-  width: min(100%, 28rem);
+  width: min(100%, 26rem);
   margin: 0;
-  padding: var(--space-1);
-  border: 1px solid var(--border);
+  padding: 0;
   border-radius: var(--radius-full);
-  background: var(--surface);
+  background: var(--hover);
   list-style: none;
 }
 
@@ -33,8 +35,10 @@
   white-space: nowrap;
   border-radius: var(--radius-full);
   color: var(--muted);
+  font-size: 0.9375rem;
   font-weight: var(--weight-medium);
   text-decoration: none;
+  transition: color var(--duration-fast) var(--ease-out);
 }
 
 /* The narrowest phones: "TV Shows" whole, on one line. */
@@ -45,15 +49,32 @@
   }
 }
 
+/* Text set much larger: "TV Shows" on two lines, rather than over its neighbours. */
+@container (max-width: 17rem) {
+  .section {
+    padding-inline: 0;
+    font-size: 0.8125rem;
+    line-height: var(--leading-tight);
+    text-align: center;
+    white-space: normal;
+  }
+}
+
 .section[aria-current="page"] {
-  background: var(--accent-soft);
   color: var(--accent);
   font-weight: var(--weight-semibold);
 }
 
+/* One object that slides from the part left to the one opened (SegmentThumb).
+   Raised is lighter than what it is on, in the dark too. */
+.section .thumb {
+  inset: 4px;
+  background: light-dark(var(--surface), color-mix(in srgb, var(--accent) 20%, var(--surface)));
+  box-shadow: var(--shadow-sm);
+}
+
 @media (hover: hover) {
   .section:not([aria-current="page"]):hover {
-    background: var(--hover);
     color: var(--text);
   }
 }
@@ -67,4 +88,16 @@
 .section:has(> [data-pending]) {
   --spinner-color: var(--accent);
   color: transparent;
+}
+
+@media (min-width: 48rem) {
+  .sections {
+    margin-bottom: var(--space-5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .section {
+    transition: none;
+  }
 }

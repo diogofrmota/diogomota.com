@@ -1,5 +1,6 @@
 .tmdbLink {
   display: inline-flex;
+  flex: none;
   align-items: center;
   min-height: var(--control-height);
 }

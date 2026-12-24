@@ -1,7 +1,15 @@
 "use client";
 import { Button } from "@/components/common/ui";
 import { useEffect, useId, useRef, useState } from "react";
-import { CheckIcon, SearchIcon } from "@/components/common/icons";
+import {
+  CheckIcon,
+  ChevronRightIcon,
+  CompassIcon,
+  PlayIcon,
+  SearchIcon,
+  SendIcon,
+  UsersIcon,
+} from "@/components/common/icons";
 import {
   addStatuses,
   statusNames,
@@ -20,13 +28,15 @@ import {
   StatusChooser,
   useTitleStatus,
 } from "./AddToLibrary";
+import { SearchField } from "./Discover";
 import { useLibrary } from "./library";
 import { useDebounced } from "@/hooks/useDebounced";
 import { discoverList, showsPath, useShowsData, useShowsType } from "./shows-data";
 import { cardSizes, LoadError, Poster, SkeletonGrid, titleFacts } from "./TitleGrid";
 import cardStyles from "@/components/trackers/Cards.module.css";
 import chooserStyles from "@/components/trackers/Chooser.module.css";
-import viewStyles from "@/components/trackers/View.module.css";
+import { EmptyState } from "@/components/trackers/Empty";
+import { OfflineState } from "@/components/trackers/ViewStates";
 import styles from "./Onboarding.module.css";
 
 // The guide's steps: TV shows and movies, the ones of the tab it was opened on
@@ -34,7 +44,7 @@ import styles from "./Onboarding.module.css";
 // what was added.
 type TitlesStep = { kind: "titles"; type: MediaType; label: string; heading: string; lead: string };
 type Step = TitlesStep | { kind: "friends"; label: string; heading: string; lead: string };
-const firstLead = "Tap a poster, then pick where it goes. Search if yours isn’t here.";
+const titlesLead = "Tap a poster, then pick where it goes.";
 const stepsFrom = (first: MediaType): Step[] => [
   ...(first === "tv" ? (["tv", "movie"] as const) : (["movie", "tv"] as const)).map((type, i): TitlesStep =>
     type === "tv"
@@ -43,21 +53,21 @@ const stepsFrom = (first: MediaType): Step[] => [
           type,
           label: "TV shows",
           heading: i ? "And which TV shows?" : "Which TV shows do you watch?",
-          lead: i ? "The same for TV shows: tap a poster, then pick where it goes." : firstLead,
+          lead: titlesLead,
         }
       : {
           kind: "titles",
           type,
           label: "Movies",
           heading: i ? "And which movies?" : "Which movies do you like?",
-          lead: i ? "The same for movies: tap a poster, then pick where it goes." : firstLead,
+          lead: titlesLead,
         },
   ),
   {
     kind: "friends",
     label: "Friends",
     heading: "Watch together",
-    lead: "Add your friends to see what they’re watching and what they’ve finished, and their titles show up in Discover.",
+    lead: "What to watch next is better with someone to ask.",
   },
 ];
 
@@ -91,7 +101,7 @@ function PickCard({ title, index, withType }: { title: TitleSummary; index: numb
           if (!busy) setChoosing(!choosing);
         }}
       >
-        <Poster title={title} sizes={cardSizes} className={item ? styles.picked : ""} />
+        <Poster title={title} sizes={cardSizes} className={item || busy ? styles.picked : ""} />
         <span className={cardStyles.cardTitle}>{title.title}</span>
       </button>
       {status.error ? (
@@ -99,7 +109,9 @@ function PickCard({ title, index, withType }: { title: TitleSummary; index: numb
           {status.error}
         </span>
       ) : (
-        <span className={item ? styles.pickAdded : cardStyles.cardMeta}>{busy ? "Adding…" : added || facts.text}</span>
+        <span className={item || busy ? styles.pickAdded : cardStyles.cardMeta}>
+          {busy ? "Adding…" : added || facts.text}
+        </span>
       )}
       <span className={chooserStyles.posterSpot}>
         {item && !choosing && <ProgressLine item={item} />}
@@ -158,36 +170,35 @@ function Titles({ step }: { step: TitlesStep }) {
         ...new Map([...trending.data, ...(popular.data ?? [])].map((title) => [titleKey(title), title])).values(),
       ];
   const loading = searched ? search.loading : trending.loading;
+  const offline = searched ? search.offline : trending.offline;
   const failed = searched ? search : trending.error ? trending : null;
 
   return (
     <>
       <Legend />
-      <form role="search" className={styles.pickSearch} onSubmit={(event) => event.preventDefault()}>
-        <SearchIcon />
-        <input
-          type="search"
-          aria-label={`Search for a ${kindOf(step.type, 1)}`}
+      <div className={styles.pickSearch}>
+        <SearchField
+          label={`Search for a ${kindOf(step.type, 1)}`}
           placeholder={`Search for a ${kindOf(step.type, 1)}`}
           value={query}
-          maxLength={100}
-          autoComplete="off"
-          spellCheck={false}
-          enterKeyHint="search"
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={setQuery}
         />
-      </form>
-      <div aria-busy={loading || text !== searched}>
-        {loading || text !== searched ? (
+      </div>
+      <div aria-busy={(loading && !offline) || text !== searched}>
+        {offline ? (
+          <OfflineState what={`The ${kind} load`} />
+        ) : loading || text !== searched ? (
           <SkeletonGrid count={12} label={searched || text ? "Searching…" : `Loading ${kind}…`} />
         ) : failed?.error ? (
           <LoadError message={failed.error} onRetry={failed.retry} />
         ) : !titles?.length ? (
-          <p className={viewStyles.empty}>
-            {searched ? `No ${kind} found for “${searched}”.` : `TMDB has no ${kind} here right now.`}
-          </p>
+          <EmptyState
+            icon={<SearchIcon />}
+            text={searched ? `No ${kind} found for “${searched}”.` : `TMDB has no ${kind} here right now.`}
+            hint="You can add titles from Discover at any time."
+          />
         ) : (
-          <ul className={cardStyles.grid} aria-label={label}>
+          <ul className={`${cardStyles.grid} ${styles.picks}`} aria-label={label}>
             {titles.map((title, i) => (
               <PickCard key={titleKey(title)} title={title} index={i} withType={false} />
             ))}
@@ -202,10 +213,28 @@ function Titles({ step }: { step: TitlesStep }) {
 function Friends() {
   const path = showsPath(useShowsType());
   return (
-    <p className={viewStyles.empty}>
-      Find friends in <Link href={`${path}/profile`}>your profile</Link> to share your watching and reading. Their shows
-      still appear in Discover.
-    </p>
+    <div className={styles.friends}>
+      <span className={styles.friendsIcon} aria-hidden="true">
+        <UsersIcon />
+      </span>
+      <ul className={styles.friendsPoints}>
+        <li>
+          <SendIcon />
+          Send each other what’s worth watching.
+        </li>
+        <li>
+          <PlayIcon />
+          See what they’re in the middle of, and what they finished.
+        </li>
+        <li>
+          <CompassIcon />
+          What they add shows up in Discover.
+        </li>
+      </ul>
+      <p className={styles.friendsWhere}>
+        Find them by username in <Link href={`${path}/profile`}>your profile</Link>, now or whenever you like.
+      </p>
+    </div>
   );
 }
 
@@ -281,12 +310,20 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   const finished = index === steps.length;
   const step = steps[Math.min(index, steps.length - 1)];
   const items = library.items ?? [];
-  const ofType = step.kind === "titles" ? items.filter((item) => item.type === step.type).length : 0;
+  const ofType = step.kind === "titles" ? items.filter((item) => item.type === step.type) : [];
+  // Their posters, beside how many: this step's, or all of them.
+  const picked = ofType.length ? ofType : items;
 
   // A new step: its heading takes focus (not on the first, which the page opened on).
   useEffect(() => {
     if (moved.current) heading.current?.focus({ preventScroll: true });
   }, [index]);
+  // The guide goes, and what had the focus with it: the Library it leaves takes it.
+  const leave = () => {
+    onDone();
+    window.scrollTo({ top: 0 });
+    requestAnimationFrame(() => document.querySelector("main")?.focus({ preventScroll: true }));
+  };
   const go = (by: 1 | -1) => {
     moved.current = true;
     window.scrollTo({ top: 0 });
@@ -301,19 +338,17 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           {finished ? "Set up your library" : `Set up your library · Step ${index + 1} of ${steps.length}`}
         </p>
         {!finished && (
-          <button type="button" className={styles.textLink} onClick={onDone}>
+          <button type="button" className={styles.textLink} onClick={leave}>
             Skip
           </button>
         )}
       </div>
-      <ol className={styles.stepper} aria-hidden="true">
+      {/* How far: the line over it says so in words. */}
+      <div className={styles.stepper} aria-hidden="true">
         {steps.map((s, i) => (
-          <li key={s.label} data-state={i < index ? "done" : i === index ? "current" : "next"}>
-            <span className={styles.stepNumber}>{i < index ? <CheckIcon /> : i + 1}</span>
-            <span className={styles.stepLabel}>{s.label}</span>
-          </li>
+          <span key={s.label} data-state={i < index ? "done" : i === index ? "current" : "next"} />
         ))}
-      </ol>
+      </div>
       {/* Keyed: a new step is a new element, which slides in. */}
       <div
         key={index}
@@ -321,7 +356,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
         data-direction={index > 0 || direction === "back" ? direction : undefined}
       >
         {finished ? (
-          <AllSet items={items} headingId={headingId} heading={heading} onDone={onDone} />
+          <AllSet items={items} headingId={headingId} heading={heading} onDone={leave} />
         ) : (
           <>
             <h2 id={headingId} ref={heading} tabIndex={-1} className={styles.onboardingHeading}>
@@ -336,22 +371,30 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
 
       {!finished && (
         <div className={styles.onboardingNav}>
-          {index > 0 ? (
-            <button type="button" onClick={() => go(-1)}>
+          {index > 0 && (
+            <button type="button" className={styles.back} onClick={() => go(-1)}>
               Back
             </button>
-          ) : (
-            <span />
           )}
-          <p className={styles.onboardingCount} aria-live="polite">
-            {step.kind === "titles" && ofType
-              ? `${ofType} ${kindOf(step.type, ofType)} added`
-              : items.length
-                ? `${items.length} title${items.length === 1 ? "" : "s"} in your library`
-                : ""}
-          </p>
-          <Button variant="primary" onClick={() => go(1)}>
+          <div className={styles.pickedSoFar}>
+            {picked.length > 0 && (
+              <span className={styles.pickedPosters} aria-hidden="true">
+                {picked.slice(0, 3).map((item) => (
+                  <Poster key={titleKey(item)} title={item} sizes="32px" className={styles.pickedPoster} />
+                ))}
+              </span>
+            )}
+            <p className={styles.onboardingCount} aria-live="polite">
+              {step.kind === "titles" && ofType.length
+                ? `${ofType.length} ${kindOf(step.type, ofType.length)} added`
+                : items.length
+                  ? `${items.length} title${items.length === 1 ? "" : "s"} in your library`
+                  : step.kind === "titles" && "Pick as many as you like"}
+            </p>
+          </div>
+          <Button variant="primary" className={styles.next} onClick={() => go(1)}>
             {index === steps.length - 1 ? "Finish" : "Next"}
+            {index < steps.length - 1 && <ChevronRightIcon />}
           </Button>
         </div>
       )}

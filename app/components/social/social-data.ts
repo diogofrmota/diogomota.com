@@ -13,10 +13,11 @@ export function socialRequest<T>(
 }
 
 // No offline persistence or stale profile fallback: an authorization failure hides previous data.
-export function useSocialData<T>(path: string) {
+export function useSocialData<T>(path: string, enabled = true) {
   const result = useQuery({
     queryKey: ["social", path],
     queryFn: ({ signal }) => socialRequest<T>(path, { signal }),
+    enabled,
     staleTime: 0,
     gcTime: 0,
     retry: false,
@@ -25,6 +26,8 @@ export function useSocialData<T>(path: string) {
     data: result.error ? undefined : result.data,
     error: result.error,
     loading: result.isPending,
+    /** Nothing to show, and it waits for the connection to load, by itself. */
+    offline: result.isPending && result.fetchStatus === "paused",
     retry: () => void result.refetch(),
   };
 }

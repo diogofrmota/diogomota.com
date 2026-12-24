@@ -1,6 +1,274 @@
-/* What is in a title's or a book's panel: the poster and its facts on one side,
-   the overview and the rest on the other. Its frame is Dialog.module.css's
-   .titleDialog. */
+/* What is in a title's or a book's panel (TitleDialog, BookDialog). Its frame is
+   Dialog.module.css's .titleDialog.
+
+   On a phone, one column: the poster beside the title and its facts, then what
+   to do (.action: add it, or its status and progress), what it is about (.main),
+   where to watch it, friends and the rest (.side), and more like it (.more).
+   On a wide screen the poster is in a column of its own, in view as the rest
+   scrolls; on a wider one, .side is a third column. With hardly any room (large
+   text on a phone) it is over the title. By the panel's own room, in rem
+   (Dialog.module.css). A part with nothing in it leaves no gap: each has its own
+   margin over it, not the grid's. */
+.titlePage.titlePage {
+  max-width: 70rem;
+  margin-inline: auto;
+}
+.titlePage {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  grid-template-areas:
+    "poster head"
+    "action action"
+    "main main"
+    "side side"
+    "more more";
+  gap: 0 1rem;
+}
+/* One size of heading for every section, whichever component it is in. */
+.titlePage h3 {
+  margin: 0 0 0.625rem;
+  font-size: var(--text-lg);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+}
+
+/* Behind the top, the poster again, blurred, under a veil of the panel's color:
+   thick enough that the title and its facts read over any poster, white or
+   black. It reaches 20rem above the page's top too, out of reach of scrolling:
+   where a browser still bounces when pulled past the top (overscroll-behavior
+   isn't honoured everywhere), the blur shows there, not the bare panel. */
+.titleBackdrop {
+  position: absolute;
+  top: -20rem;
+  left: 0;
+  right: 0;
+  z-index: -1;
+  height: 46rem;
+  overflow: hidden;
+  pointer-events: none;
+  mask-image: linear-gradient(to bottom, #000 55%, #0008 78%, transparent);
+}
+.titleBackdrop img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+  box-shadow: none;
+  object-fit: cover;
+  filter: blur(56px) saturate(1.8);
+  transform: scale(1.5);
+}
+.titleBackdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: light-dark(
+    color-mix(in srgb, var(--surface) 64%, transparent),
+    color-mix(in srgb, var(--surface) 70%, transparent)
+  );
+}
+
+.titlePoster {
+  grid-area: poster;
+  min-width: 0;
+}
+.detailPoster.detailPoster {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+/* Down to the poster's foot, on a phone: the room kept over it is the ×'s. */
+.titleHead {
+  grid-area: head;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 0.3rem;
+  min-width: 0;
+}
+.titleHead::before {
+  content: "";
+  flex: none;
+  height: 2.25rem;
+}
+.titleHead h2 {
+  margin: 0 0 0.15rem;
+  font-size: var(--text-xl);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-tight);
+  overflow-wrap: anywhere;
+}
+/* In the text's own color, not the muted one: over a poster's blur. */
+.titleFacts {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+/* A book's author, between its title and its facts. */
+.author {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+/* Only the star in its colour, as an icon is (3:1): the number, over any poster's
+   blur, in the text's. */
+.star {
+  color: light-dark(#8a3a0c, #fbbf24);
+}
+/* The title, while nothing is known of it yet, and its two lines of facts. */
+.titleSkeleton,
+.factsSkeleton {
+  display: block;
+  border-radius: var(--radius-xs);
+}
+.titleSkeleton {
+  width: min(80%, 16rem);
+  height: 1em;
+  margin: 0.1em 0;
+}
+.factsSkeleton {
+  width: min(95%, 14rem);
+  height: 0.8rem;
+  margin: 0.225rem 0;
+}
+.factsSkeleton + .factsSkeleton {
+  width: min(65%, 9rem);
+}
+.titlePoster [aria-busy] {
+  box-shadow: none;
+}
+
+/* One column no wider than the panel in each part: an auto one would grow to
+   fit a row of posters, which scrolls sideways on its own. */
+.action,
+.main,
+.side,
+.more {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  min-width: 0;
+}
+.action {
+  grid-area: action;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+.main,
+.side,
+.more {
+  margin-top: 2rem;
+}
+.main {
+  grid-area: main;
+  gap: 2rem;
+}
+.side {
+  grid-area: side;
+  gap: 2rem;
+}
+.more {
+  grid-area: more;
+  gap: 1.25rem;
+}
+/* A part with nothing in it takes no room. */
+.main:empty,
+.side:empty,
+.more:empty {
+  display: none;
+}
+/* Three grey tiles, as Add to Library's, and as tall with its heading. */
+.actionSkeleton {
+  display: grid;
+  padding-top: 2.25rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.actionSkeleton > span {
+  height: 4.75rem;
+  border-radius: var(--radius-lg);
+}
+
+@container (max-width: 15.99rem) {
+  .titlePage {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "poster" "head" "action" "main" "side" "more";
+  }
+  .titlePoster {
+    width: min(7rem, 100% - 3rem);
+  }
+  .titleHead {
+    margin-top: 1rem;
+  }
+  .titleHead::before {
+    display: none;
+  }
+}
+@container (min-width: 45rem) {
+  .titlePage {
+    grid-template-columns: 13rem minmax(0, 1fr);
+    grid-template-areas:
+      "poster head"
+      "poster action"
+      "poster main"
+      "poster side"
+      "more more";
+    grid-template-rows: auto auto auto 1fr auto;
+    column-gap: 2.25rem;
+    /* Under the ×'s bar, from the start. */
+    margin-top: 1.75rem;
+  }
+  .titlePoster {
+    position: sticky;
+    top: 1.75rem;
+    align-self: start;
+  }
+  .titleHead {
+    justify-content: flex-start;
+  }
+  .titleHead::before {
+    display: none;
+  }
+  .titleHead h2 {
+    font-size: var(--text-3xl);
+  }
+  .titleFacts {
+    font-size: var(--text-md);
+  }
+  .main {
+    gap: 2.25rem;
+  }
+}
+@container (min-width: 69rem) {
+  .titlePage {
+    grid-template-columns: 15rem minmax(0, 1fr) 17.5rem;
+    grid-template-areas:
+      "poster head head"
+      "poster action side"
+      "poster main side"
+      "more more more";
+    grid-template-rows: auto auto 1fr auto;
+    column-gap: 2.5rem;
+  }
+  /* Beside the action, over the poster's blur too: its quiet text less so. */
+  .side {
+    --muted: color-mix(in srgb, var(--text) 88%, var(--surface));
+
+    margin-top: 1.25rem;
+  }
+}
+/* The × is beside the page: it starts at the top. */
+@container (min-width: 75rem) {
+  .titlePage {
+    margin-top: 0;
+  }
+  .titlePoster {
+    top: 0;
+  }
+}
+
 .textButton.textButton {
   flex-shrink: 0;
   border-color: transparent;
@@ -8,110 +276,13 @@
   color: var(--accent);
   font-weight: var(--weight-semibold);
 }
-.titlePage.titlePage {
-  max-width: 60rem;
-  margin-inline: auto;
-}
-/* It reaches 20rem above the page's top too, out of reach of scrolling: where
-   a browser still bounces when pulled past the top (overscroll-behavior isn't
-   honoured everywhere), the poster's blur shows there, not the bare panel. Seen
-   from the top: solid for its first 5rem, then fading out by 20rem, as before. */
-.titleBackdrop {
-  position: absolute;
-  top: -20rem;
-  left: 0;
-  right: 0;
-  z-index: -1;
-  height: 40rem;
-  overflow: hidden;
-  pointer-events: none;
-  mask-image: linear-gradient(to bottom, #000 62.5%, transparent);
-}
-.titleBackdrop img {
-  width: 100%;
-  height: 100%;
-  aspect-ratio: auto;
-  border-radius: 0;
-  box-shadow: none;
-  object-fit: cover;
-  opacity: 0.28;
-  filter: blur(36px) saturate(1.4);
-  transform: scale(1.3);
-}
-.titlePage {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1.25rem;
-  align-items: start;
-}
-.titleAside {
-  display: grid;
-  grid-template-columns: 6.5rem minmax(0, 1fr);
-  gap: 1rem;
-  align-items: start;
-  min-width: 0;
-}
-.titlePoster {
-  min-width: 0;
-}
-.detailPoster.detailPoster {
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-md);
-}
-/* Clear of the × beside it. */
-.titleHead {
-  display: grid;
-  gap: 0.3rem;
-  min-width: 0;
-  padding-right: 3rem;
-}
-.titleHead h2 {
-  margin: 0 0 0.2rem;
-  font-size: var(--text-xl);
-  line-height: 1.2;
-  letter-spacing: var(--tracking-tight);
-  overflow-wrap: anywhere;
-}
-.titleFacts {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
-  font-variant-numeric: tabular-nums;
-}
-/* One column no wider than the panel: an auto one would grow to fit More like
-   this's whole row of posters, which scrolls sideways on its own. */
-.titleMain {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1.5rem;
-  min-width: 0;
-}
-@media (min-width: 48rem) {
-  .titlePage {
-    grid-template-columns: 13rem minmax(0, 1fr);
-    gap: 1.75rem;
-  }
-  .titleAside {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .titleHead {
-    padding-right: 0;
-  }
-  /* The synopsis (or what stands for it) is at the top, beside the ×: clear of it. */
-  .titleMain > :first-child {
-    padding-right: 3rem;
-  }
-}
-/* The poster's column stays in view as the rest scrolls, where the panel is
-   tall enough to show all of it (with the status, it's some 40rem). */
-@media (min-width: 48rem) and (min-height: 52rem) {
-  .titleAside {
-    position: sticky;
-    top: 0;
+@media (hover: hover) {
+  .textButton.textButton:hover {
+    background: none;
+    text-decoration: underline;
   }
 }
 .synopsis {
-  display: grid;
   min-width: 0;
 }
 .overviewBlock {
@@ -119,6 +290,7 @@
   justify-items: start;
 }
 .overview {
+  max-width: var(--measure);
   margin: 0;
   line-height: 1.6;
   white-space: pre-line;
@@ -131,23 +303,61 @@
   overflow: hidden;
 }
 .overviewBlock.overviewBlock .textButton {
+  min-width: 2.75rem;
   padding-inline: 0;
+  text-align: left;
+  justify-content: flex-start;
 }
+/* As tall as the four lines to come. */
 .overviewSkeleton {
   margin: 0;
 }
-.synopsis h3 {
-  margin: 0 0 0.5rem;
-  font-size: var(--text-md);
+.overviewSkeleton > span {
+  height: 0.9rem;
+  margin: 0.35rem 0 0.7rem;
 }
-/* In a title's page, right under More like this: the page's gap is enough. */
-.titleMain > footer {
-  margin-top: 0;
+.overviewSkeleton > span:last-child {
+  width: 60%;
 }
 
-/* A title's genres, under its facts: "Drama · Comedy". */
-.genres {
+/* What friends said, sending it: "Ana: the last hour!". */
+.said {
   margin: 0;
+  padding: 0.7rem 0.9rem;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 10%, transparent);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+/* Offline, with nothing kept of it: why the rest isn't here. */
+.offline {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
   color: var(--muted);
   font-size: var(--text-sm);
+}
+.offline svg {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+/* More like this: from edge to edge on a phone, the first poster in line with
+   the page. (ul.: over the row's own, whichever stylesheet comes first.) */
+@container (max-width: 44.99rem) {
+  .moreLikeThis ul[data-scrolls-sideways] {
+    margin-inline: calc(-1 * var(--pad));
+    padding-inline: var(--pad);
+    scroll-padding-inline: var(--pad);
+  }
+}
+/* The attribution right under it: the page's gap is enough. */
+.more > footer {
+  margin-top: 0;
 }

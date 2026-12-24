@@ -1,11 +1,111 @@
-/* A line of facts in a panel that can be set right: what it is and Change, and
-   its field under it (EditRow.tsx). */
+/* What is seldom done with a title or a book, at the end of its panel: a card of
+   lines (EditRow.tsx). A fact that can be set right, its field under it; a
+   switch; and Remove, last. */
+.rows {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  /* Readable over a title's backdrop, beside the progress card on a wide screen. */
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  font-size: var(--text-sm);
+}
+.rows > * + * {
+  border-top: 1px solid var(--border);
+}
+.editable {
+  padding: 0 0.875rem;
+}
 .fact {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+  min-height: 2.875rem;
   font-variant-numeric: tabular-nums;
+}
+.rowButton.rowButton {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 2.875rem;
+  padding: 0.5rem 0.875rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  text-align: start;
+}
+.rows > :first-child .rowButton,
+.rows > .rowButton:first-child {
+  border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0;
+}
+.rows > .rowButton:last-child {
+  border-radius: 0 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px);
+}
+.rows > .rowButton:only-child {
+  border-radius: calc(var(--radius-lg) - 1px);
+}
+.rows > .rowButton.rowButton:not(:first-child) {
+  border-top: 1px solid var(--border);
+}
+.rowButton:focus-visible {
+  outline-offset: -3px;
+}
+.rowButton svg {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  color: var(--muted);
+}
+.quietRow.quietRow {
+  color: var(--muted);
+}
+@media (hover: hover) {
+  .rowButton.rowButton:hover {
+    background: color-mix(in srgb, var(--text) 5%, transparent);
+  }
+  .quietRow.quietRow:hover,
+  .quietRow:hover svg {
+    color: var(--danger);
+  }
+}
+/* On or off: the button around it says it (aria-pressed). */
+.switch {
+  flex: none;
+  width: 2.375rem;
+  height: 1.375rem;
+  margin-left: auto;
+  padding: 2px;
+  border-radius: var(--radius-full);
+  background: var(--control-border);
+  transition: background-color var(--duration-fast);
+}
+.switch::before {
+  content: "";
+  display: block;
+  width: calc(1.375rem - 4px);
+  height: calc(1.375rem - 4px);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: var(--shadow-sm);
+  transition: translate var(--duration-fast) var(--ease-in-out);
+}
+[aria-pressed="true"] > .switch {
+  background: var(--accent);
+}
+[aria-pressed="true"] > .switch::before {
+  background: light-dark(#fff, var(--bg));
+  translate: 1rem 0;
+}
+.rowNote {
+  margin: 0;
+  padding: 0 0.875rem 0.75rem 2.625rem;
+  color: var(--muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .switch,
+  .switch::before {
+    transition: none;
+  }
 }
 .factLabel {
   margin-right: 0.5rem;
@@ -14,15 +114,17 @@
 .fact.fact button {
   margin-right: -0.5rem;
   padding-inline: 0.5rem;
+  font-size: var(--text-sm);
 }
 .form {
   display: grid;
   gap: 0.25rem;
   min-width: 0;
-  margin-top: 0.25rem;
+  padding-bottom: 0.75rem;
 }
 .row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   min-width: 0;

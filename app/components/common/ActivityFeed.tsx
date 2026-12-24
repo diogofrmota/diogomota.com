@@ -6,8 +6,9 @@ import { Avatar } from "@/components/common/Avatar";
 import ui from "@/components/common/ui.module.css";
 import { groupSentence, runSentence } from "@/lib/activity-text";
 import { groupActivity, type ActivityItem } from "@/lib/activity-types";
+import { coverUrl } from "@/lib/book-types";
 import { memberName } from "@/lib/names";
-import { titleKey, type TitleSummary } from "@/lib/show-types";
+import { titleKey, tmdbImageUrl, type TitleSummary } from "@/lib/show-types";
 import styles from "./ActivityFeed.module.css";
 
 const relative = new Intl.RelativeTimeFormat("en-GB", { numeric: "auto" });
@@ -24,11 +25,16 @@ export function timeAgo(instant: string, now = Date.now()): string {
 }
 
 /** What a line of Trackers is about: a title of Shows, or a book. */
-type Subject = { key: string; name: string; open?: () => void; href?: string };
+type Subject = { key: string; name: string; cover?: string; open?: () => void; href?: string };
 
 /** A name: a button when it opens its panel, a link when it is to be seen on another page. */
-function SubjectName({ name, open, href }: Subject) {
-  if (href) return <Link href={href}>{name}</Link>;
+function SubjectName({ subject: { name, open, href } }: { subject: Subject }) {
+  if (href)
+    return (
+      <Link href={href} className={styles.title}>
+        {name}
+      </Link>
+    );
   return open ? (
     <button type="button" className={styles.title} onClick={open}>
       {name}
@@ -50,7 +56,7 @@ function Subjects({ subjects }: { subjects: readonly Subject[] }) {
   return shown.map((subject, i) => (
     <Fragment key={subject.key}>
       {i > 0 && (i === shown.length - 1 && !more ? " and " : ", ")}
-      <SubjectName {...subject} />
+      <SubjectName subject={subject} />
       {!!more && i === shown.length - 1 && (
         <>
           {" and "}
@@ -63,7 +69,26 @@ function Subjects({ subjects }: { subjects: readonly Subject[] }) {
   ));
 }
 
-type OpenBook = (book: { catalogId: string; title: string }) => void;
+/** The poster or cover of what a line is about, at its end; decorative (the line names it), and gone if it doesn't load. */
+function Cover({ src }: { src: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  return (
+    // Straight from TMDB or Open Library, already small.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      draggable={false}
+      className={styles.cover}
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+type OpenBook = (book: { catalogId: string; title: string; coverId: number | null }) => void;
 
 /** What a run of items is about, each once. `profile`: whose book, added by hand, has no page of its own. */
 function subjectsOf(
@@ -76,15 +101,22 @@ function subjectsOf(
   for (const { title, data } of run) {
     if (title) {
       const key = titleKey(title);
-      subjects.set(key, { key, name: title.title, open: onOpenTitle && (() => onOpenTitle(title)) });
+      subjects.set(key, {
+        key,
+        name: title.title,
+        cover: title.posterPath ? tmdbImageUrl(title.posterPath, 92) : undefined,
+        open: onOpenTitle && (() => onOpenTitle(title)),
+      });
     } else if ("title" in data) {
       const name = data.title;
       const catalogId = "catalogId" in data ? data.catalogId : undefined;
+      const coverId = ("coverId" in data && data.coverId) || null;
       const key = catalogId ?? name;
       subjects.set(key, {
         key,
         name,
-        open: catalogId && onOpenBook ? () => onOpenBook({ catalogId, title: name }) : undefined,
+        cover: coverId ? coverUrl(coverId, "M") : undefined,
+        open: catalogId && onOpenBook ? () => onOpenBook({ catalogId, title: name, coverId }) : undefined,
         href: catalogId ? undefined : profile,
       });
     }
@@ -130,7 +162,7 @@ function sentence(run: readonly ActivityItem[], names: React.ReactNode, several:
 /**
  * An activity feed (lib/activity.ts): what the group's members, or the user's
  * friends, did lately, newest first, a run of the same thing as one line. In
- * Trackers, a title or a book opens its panel. With `limit`, the first that many lines,
+ * Trackers, a title or a book opens its panel, and its cover is at the line's end. With `limit`, the first that many lines,
  * then Show more for the rest.
  */
 export function ActivityFeed({
@@ -158,10 +190,11 @@ export function ActivityFeed({
   const shown = limit && !all ? lines.slice(0, limit) : lines;
   return (
     <>
-      <ol className={styles.feed}>
+      <ol className={social ? `${styles.feed} ${styles.trackers}` : styles.feed}>
         {shown.map((run, index) => {
           const item = run[0];
           const subjects = subjectsOf(run, onOpenTitle, onOpenBook, social && `${social}/profile/${item.person.id}`);
+          const covers = subjects.flatMap(({ cover }) => cover ?? []).slice(0, 2);
           return (
             <li key={item.id} style={{ "--i": index } as React.CSSProperties}>
               <Avatar
@@ -172,8 +205,8 @@ export function ActivityFeed({
               />
               <p>
                 {social ? (
-                  <Link href={`${social}/profile/${item.person.id}`}>
-                    <strong>{memberName(item.person)}</strong>
+                  <Link href={`${social}/profile/${item.person.id}`} className={styles.person}>
+                    {memberName(item.person)}
                   </Link>
                 ) : (
                   <strong>{memberName(item.person)}</strong>
@@ -183,6 +216,13 @@ export function ActivityFeed({
                   {[timeAgo(item.createdAt), where?.(item)].filter(Boolean).join(" · ")}
                 </time>
               </p>
+              {covers.length > 0 && (
+                <span className={styles.covers} aria-hidden="true">
+                  {covers.map((src) => (
+                    <Cover key={src} src={src} />
+                  ))}
+                </span>
+              )}
             </li>
           );
         })}

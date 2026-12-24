@@ -17,8 +17,16 @@ const friendsQuery = queryOptions({
 });
 
 export function useFriends() {
-  const { data, error, refetch } = useQuery(friendsQuery);
-  return { state: data, loadError: data ? "" : (error?.message ?? ""), load: () => void refetch() };
+  const { data, error, fetchStatus, isFetched, refetch } = useQuery(friendsQuery);
+  return {
+    state: data,
+    loadError: data ? "" : (error?.message ?? ""),
+    /** Answered once, if only with an error: it stays so while it is asked for again. */
+    answered: isFetched,
+    /** Nothing to show, and it waits for the connection to load, by itself. */
+    offline: !data && !error && fetchStatus === "paused",
+    load: () => void refetch(),
+  };
 }
 
 /**

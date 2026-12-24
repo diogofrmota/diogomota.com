@@ -11,112 +11,10 @@ span.blankCover {
   border-color: color-mix(in oklch, var(--accent) 22%, var(--border));
 }
 
-/* The author, under the title in a book's panel. */
-.author {
-  margin: 0;
-  font-weight: var(--weight-medium);
-  overflow-wrap: anywhere;
-}
-
-/* Pages read: the number, "of 300" and Save on one line. 16px text, so iOS doesn't zoom in. */
-.pagesForm {
-  display: grid;
-  gap: 0.25rem;
-  min-width: 0;
-}
-.pagesForm label {
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-/* What is typed, and the way to the other: pages or percentage. */
-.pagesLabel {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-.pagesLabel.pagesLabel button {
-  padding-inline: 0.5rem;
-  margin-right: -0.5rem;
-  font-size: var(--text-sm);
-}
-.pagesRow {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
-}
-.pagesRow input {
-  width: 7rem;
-  min-width: 0;
-  min-height: 44px;
-  padding: 0.6rem 0.75rem;
-  font: inherit;
-  font-size: var(--text-md);
-  font-variant-numeric: tabular-nums;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-}
-.ofPages {
-  flex: 1;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.fieldError {
-  margin: 0;
-  color: var(--danger);
-  font-size: var(--text-sm);
-}
-.pagesRow [aria-invalid="true"],
-.form [aria-invalid="true"] {
-  border-color: var(--danger);
-}
-/* Quick actions: the pages under the shelf. */
-.pagesForm:not(:first-child) {
-  margin-top: 0.25rem;
-}
-
-.pagesRow > button {
-  margin-left: auto;
-}
-
-/* Moved to another shelf, with Undo: no room taken while there is nothing to say. */
-.moved:empty {
-  display: none;
-}
-
-/* What can be set right about a book: a line each, its field under it. */
-.facts {
-  display: grid;
-  gap: 0.25rem;
-}
-
 /* The blurred copy behind a panel's top is only ever a picture: not a cover
    that failed to load, drawn as a card. */
 .backdropCover:not(img) {
   display: none;
-}
-
-.addError {
-  margin-top: 0.75rem;
-}
-
-/* Remove, under the shelf in a book's panel: the whole row, as Shows has
-   Favourite beside it. (div.: over Shows' .libraryActions, whichever
-   stylesheet comes first.) */
-div.shelfActions {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-/* Search's way to a book Open Library doesn't have. */
-.addYourself {
-  margin: 1.5rem 0 0;
-  color: var(--muted);
-}
-.addYourself button {
-  padding-inline: 0.25rem;
 }
 
 /* Add a book and Edit details. (dialog.: over Shows' .dialog, whichever
@@ -126,8 +24,25 @@ dialog.formDialog {
   width: min(30rem, calc(100% - 2rem));
 }
 .form {
+  /* The shelf picker is laid out by the room it has here (trackers/Controls.module.css). */
+  container-type: inline-size;
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-5);
+}
+.group {
+  display: grid;
+  gap: var(--space-3);
+}
+/* The pages read beside the number of pages, their fields in line; one under
+   the other where there is no room for two. */
+.pagesGroup {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  align-items: end;
+  gap: var(--space-3);
+}
+button.save {
+  justify-self: stretch;
 }
 .form label,
 .field {
@@ -136,6 +51,9 @@ dialog.formDialog {
   min-width: 0;
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
+}
+.form [aria-invalid="true"] {
+  border-color: var(--danger);
 }
 .form input {
   width: 100%;
@@ -149,6 +67,7 @@ dialog.formDialog {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
+  appearance: textfield; /* no little arrows: a number of pages is typed */
 }
 .form .hint {
   color: var(--muted);
@@ -159,28 +78,4 @@ dialog.formDialog {
 }
 .fieldLabel {
   display: block;
-}
-
-/* Quick actions: a little wider than Shows', for "Want to Read". (dialog.: over
-   Shows' .menuDialog, whichever stylesheet comes first; a phone's popups are
-   as wide as the screen, Dialog.module.css.) */
-dialog.menu {
-  width: min(24rem, calc(100% - 2rem));
-}
-
-/* On a narrow cover (a phone), the shelves over it are their words alone,
-   smaller, on two lines if they must, rather than cut off ("Want t…"). */
-@container (max-width: 9rem) {
-  div.shelfChooser button.shelfOption {
-    padding-inline: 0.25rem;
-    font-size: var(--text-xs);
-    line-height: 1.2;
-  }
-  div.shelfChooser button.shelfOption svg {
-    display: none;
-  }
-  div.shelfChooser button.shelfOption span {
-    white-space: normal;
-    text-overflow: clip;
-  }
 }

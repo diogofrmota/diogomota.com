@@ -1,13 +1,14 @@
 /* TMDB's logo and notice (TmdbAttribution), at the bottom of Discover and of a
-   title's panel: small and grey, under everything else. */
+   title's panel: one small grey line (two on a phone) under everything else,
+   but legible, as TMDB's terms ask. */
 .attribution {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2) var(--space-4);
+  gap: var(--space-3);
   margin-top: var(--space-8);
   color: var(--muted);
   font-size: var(--text-xs);
+  line-height: var(--leading-snug);
 }
 
 .attribution p {

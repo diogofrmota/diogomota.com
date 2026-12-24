@@ -18,9 +18,16 @@ async function openProfile(page: Page, app: "shows" | "books" = "books") {
   await expect(page).toHaveURL(`/${app}/profile`, { timeout: 30000 });
   return { ...me, id: await userId(me.username) };
 }
-async function book(page: Page, title: string, shelf = "want-to-read", pagesRead = 0, totalPages: number | null = 200) {
+async function book(
+  page: Page,
+  title: string,
+  shelf = "want-to-read",
+  pagesRead = 0,
+  totalPages: number | null = 200,
+  coverId: number | null = null,
+) {
   const response = await page.request.post("/api/books", {
-    data: { title, shelf, pagesRead, totalPages, author: "A. Reader" },
+    data: { title, shelf, pagesRead, totalPages, coverId, author: "A. Reader" },
   });
   expect(response.status()).toBe(201);
   return (await response.json()).data;
@@ -59,9 +66,13 @@ test("friend lifecycle in the Books profile: requests, decline, cancellation, cr
     await page.getByRole("button", { name: `Accept ${friend.user.username}` }).click();
     await expect(page.getByRole("list", { name: "Your friends" })).toContainText(friend.user.username);
     const remove = page.getByRole("button", { name: `Remove ${friend.user.username}` });
+    await expect(remove).toHaveCount(0);
+    await page.getByRole("button", { name: "Edit friends" }).click();
     await remove.click();
+    // The row went with its button: the focus goes on from there, and back to it with the friend.
+    await expect(page.getByRole("heading", { name: "Friends", exact: true })).toBeFocused();
     await page.getByRole("button", { name: "Undo", exact: true }).click();
-    await expect(remove).toBeVisible();
+    await expect(remove).toBeFocused();
     expect((await profile(page, friend.id)).status()).toBe(200);
     await remove.click();
     await page.mouse.move(0, 0);
@@ -85,7 +96,7 @@ test("friend lifecycle in the Books profile: requests, decline, cancellation, cr
   }
 });
 
-test("friend requests are at the top of your profile, and counted on its tab in all of Trackers until answered", async ({
+test("friend requests are over what you watch on your profile, and counted on its tab in all of Trackers until answered", async ({
   page,
   browser,
 }) => {
@@ -105,9 +116,9 @@ test("friend requests are at the top of your profile, and counted on its tab in 
 
     await profileTab.click();
     const requests = page.getByRole("region", { name: "Friend requests", exact: true });
-    const statistics = page.getByRole("term").first();
+    const friends = page.getByRole("region", { name: "Friends", exact: true });
     await expect(requests.getByRole("listitem")).toHaveCount(2);
-    expect((await requests.boundingBox())!.y).toBeLessThan((await statistics.boundingBox())!.y);
+    expect((await requests.boundingBox())!.y).toBeLessThan((await friends.boundingBox())!.y);
 
     // Answered here, the count follows without a reload, and Friends has the new one.
     await requests.getByRole("button", { name: `Accept ${first.user.username}` }).click();
@@ -191,12 +202,12 @@ test("Trackers' profile shares planned shows, shelves, stats and progress only w
     await expect(page.getByRole("term")).toHaveText([
       "Movies watched",
       "TV shows completed",
-      "Episodes watched",
-      "Hours watched",
       "Books finished",
+      "Hours watched",
+      "Episodes watched",
       "Pages read",
     ]);
-    await expect(stats).toHaveText(["0", "1", "20", "15.2", "2", "410"]);
+    await expect(stats).toHaveText(["0", "1", "2", "15.2", "20", "410"]);
     // Each shelf's heading, then how many it has.
     await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText([
       /^Watching & reading\s*2$/,
@@ -278,12 +289,13 @@ test("Books activity follows shelf changes, stays private, exports, and cascades
   const me = await openProfile(page);
   const friend = await otherPerson(browser);
   try {
-    const saved = await book(friend.page, "Feed book");
+    const saved = await book(friend.page, "Feed book", "want-to-read", 0, 200, 8231856);
     const feed = async () => (await (await page.request.get("/api/social/activity")).json()).data;
     expect(await feed()).toEqual([]);
     await page.request.post("/api/social/friends", { data: { username: friend.user.username } });
     await friend.page.request.post(`/api/social/friends/${me.id}/accept`, { data: {} });
     expect((await feed()).map((item: { kind: string }) => item.kind)).toEqual(["book-planned"]);
+    expect((await feed())[0].data).toEqual({ title: "Feed book", coverId: 8231856 });
     // A private Planner-style activity row must never appear in friends' activity.
     await withDatabase((db) =>
       db.query("INSERT INTO activity (user_id, kind, data) VALUES ($1, 'event-added', $2)", [
@@ -356,6 +368,18 @@ test("a failed Books activity write rolls back the shelf change and preserves ea
       await db.query(`DROP FUNCTION IF EXISTS ${trigger}()`);
     });
   }
+});
+
+test("your profile opened offline says so, and loads by itself once connected", async ({ page }) => {
+  const me = await openProfile(page, "shows");
+  await expect(page.getByRole("heading", { name: me.name, level: 1 })).toBeVisible();
+  await appTab(page, "Movies & TV Shows", "Library").click();
+  await expect(page).toHaveURL("/shows");
+  await page.context().setOffline(true);
+  await appTab(page, "Movies & TV Shows", "Profile").click();
+  await expect(page.getByText("You’re offline. This loads once you’re connected.")).toBeVisible();
+  await page.context().setOffline(false);
+  await expect(page.getByRole("heading", { name: me.name, level: 1 })).toBeVisible();
 });
 
 test("Shows refreshes friend discovery after friendships change", async ({ page, browser }) => {

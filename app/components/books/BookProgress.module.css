@@ -1,0 +1,111 @@
+/* How far a book is (BookProgress.tsx): the number, "of 300" and Save on one
+   line, and the steps that move it at once under it. Inside a .dialog, whose
+   rules for every button the doubled classes win over. */
+.reading {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.form {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+/* What is typed, and the way to the other: pages or percentage. */
+.way {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 0.5rem;
+  margin-block: -0.375rem -0.25rem;
+}
+.way label {
+  margin-right: auto;
+}
+.way label {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.way.way > button {
+  margin-left: auto;
+}
+.way.way button {
+  margin-right: calc(-0.5rem - 1px);
+  padding-inline: 0.5rem;
+  font-size: var(--text-sm);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+}
+/* At least 16px text, so iOS doesn't zoom in. */
+.row input {
+  width: 5.75rem;
+  min-width: 0;
+  height: 3rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+}
+.row input::-webkit-inner-spin-button,
+.row input::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+.row [aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.of {
+  flex: 1;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.row.row > button {
+  min-height: 3rem;
+  margin-left: auto;
+  padding-inline: 1.5rem;
+  border-radius: var(--radius-lg);
+}
+.steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.375rem;
+}
+.steps.steps button {
+  padding: 0;
+  border-color: transparent;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+.steps.steps button:disabled {
+  cursor: default;
+}
+@media (hover: hover) {
+  .steps.steps button:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--accent) 20%, transparent);
+  }
+}
+.error {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
+/* Moved to another shelf, with Undo: no room taken while there is nothing to say. */
+.moved:empty {
+  display: none;
+}

@@ -1,9 +1,59 @@
 "use client";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { EyeOffIcon, TrashIcon } from "@/components/common/icons";
 import { Button } from "@/components/common/ui";
+import ui from "@/components/common/ui.module.css";
 import { dateLabel, localParts } from "@/lib/calendar";
 import titlePageStyles from "./TitlePage.module.css";
 import styles from "./EditRow.module.css";
+
+/**
+ * The last of a title's or a book's panel, in a card: what can be set right
+ * about it, whether friends see it, and Remove. `label` is its region's name.
+ */
+export function Rows({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <section className={styles.rows} aria-label={label}>
+      {children}
+    </section>
+  );
+}
+
+/** Hide from friends: a switch, saying what it does once it is on. */
+export function HideRow({ hidden, onChange }: { hidden: boolean; onChange: (hidden: boolean) => void }) {
+  return (
+    <div>
+      <button
+        type="button"
+        className={styles.rowButton}
+        data-press="wide"
+        aria-pressed={hidden}
+        onClick={() => onChange(!hidden)}
+      >
+        <EyeOffIcon />
+        Hide from friends
+        <span className={styles.switch} aria-hidden="true" />
+      </button>
+      {hidden && (
+        <p className={styles.rowNote}>
+          Friends don&rsquo;t see that you have it: not on your profile, in its numbers, or in their activity.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Remove, the last line and the quietest: done at once, with Undo where it was. */
+export function RemoveRow({ from, onRemove }: { from: string; onRemove: () => void }) {
+  return (
+    <button type="button" className={`${styles.rowButton} ${styles.quietRow}`} data-press="wide" onClick={onRemove}>
+      <TrashIcon />
+      <span>
+        Remove<span className={ui.srOnly}> from {from}</span>
+      </span>
+    </button>
+  );
+}
 
 /**
  * A fact of a book or a title that can be set right: what it is now, with Change (Add, when
@@ -46,7 +96,7 @@ export function EditRow({
     if (!wrong) setOpen(false);
   }
   return (
-    <div>
+    <div className={styles.editable}>
       <div className={styles.fact}>
         <span>
           <span className={styles.factLabel}>{label}</span> {value ?? "Not known"}

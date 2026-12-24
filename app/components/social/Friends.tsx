@@ -1,19 +1,19 @@
 "use client";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Avatar } from "@/components/common/Avatar";
-import { TrashIcon } from "@/components/common/icons";
-import { PersonName } from "@/components/common/PersonName";
+import { ChevronRightIcon, UsersIcon } from "@/components/common/icons";
 import { Button, Confirm, Notice as NoticeText } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { UndoToast, useUndo } from "@/components/common/Undo";
+import type { ActivityItem } from "@/lib/activity-types";
+import { memberName } from "@/lib/names";
 import { usernameOf, type Person } from "@/lib/social-types";
 import Link from "next/link";
 import { AddFriend, requestSentText } from "./AddFriend";
-import type { SocialApp } from "./social-data";
+import { useSocialData, type SocialApp } from "./social-data";
 import { useFriends, useSendFriends } from "./useFriends";
 import { LoadError } from "../shows/TitleGrid";
 import cardStyles from "@/components/trackers/Cards.module.css";
-import viewStyles from "@/components/trackers/View.module.css";
 import styles from "./Friends.module.css";
 import social from "./Social.module.css";
 
@@ -41,8 +41,8 @@ function useFriendActions() {
       setBusy(false);
     }
   }
-  const act = (path: string, method: "POST" | "DELETE", done: string) =>
-    run(true, async () => {
+  const act = (path: string, method: "POST" | "DELETE", done: string, focus = true) =>
+    run(focus, async () => {
       await send(path, method, method === "POST" ? {} : undefined);
       return done;
     });
@@ -65,27 +65,68 @@ function NoticeLine({ notice }: { notice: Notice | null }) {
   );
 }
 
-function FriendRow({ person, app, onRemove }: { person: Person; app: SocialApp; onRemove: () => void }) {
+/** Someone in a list: their picture, their name, and under it their username and `more`. */
+function PersonLine({ person, more }: { person: Person; more?: string }) {
   return (
-    <li>
-      <div className={styles.personRow}>
-        {/* The whole row opens their profile; "Check profile" on its right says so. */}
-        <Link className={styles.personLink} href={`/${app}/profile/${person.id}`}>
-          <Avatar username={person.username} name={person.name} url={person.avatarUrl} className={styles.avatar} />
-          <PersonName person={person} className={styles.personName} />{" "}
-          <span className={styles.checkProfile}>Check profile</span>
-        </Link>
-        <button type="button" className={styles.removeIcon} aria-label={`Remove ${person.username}`} onClick={onRemove}>
-          <TrashIcon />
-        </button>
-      </div>
+    <>
+      <Avatar username={person.username} name={person.name} url={person.avatarUrl} className={styles.avatar} />
+      <span className={styles.who}>
+        <strong>{person.name ?? `@${person.username}`}</strong>
+        {person.name && <span> @{person.username}</span>}
+        {more && <span> {more}</span>}
+      </span>
+    </>
+  );
+}
+
+/** A friend: the whole row opens their profile. While the list is edited, Remove is at its end. */
+function FriendRow({
+  person,
+  app,
+  latest,
+  editing,
+  onRemove,
+}: {
+  person: Person;
+  app: SocialApp;
+  latest?: string;
+  editing: boolean;
+  onRemove: () => void;
+}) {
+  return (
+    <li className={styles.personRow} data-friend={person.id}>
+      <Link className={styles.personLink} href={`/${app}/profile/${person.id}`}>
+        <PersonLine person={person} more={latest} />
+        {!editing && <ChevronRightIcon />}
+      </Link>
+      {editing && (
+        <Button className={styles.remove} aria-label={`Remove ${person.username}`} onClick={onRemove}>
+          Remove
+        </Button>
+      )}
     </li>
   );
 }
 
 /**
- * The friend requests waiting for an answer, at the top of your profile (its
- * tab counts them): nothing when there are none, but for what the last answer did.
+ * What each friend started last, by their id: "Started Harbor Lights". From the
+ * activity the profile shows anyway (the same request), so a friend with none
+ * lately has none here.
+ */
+function useLatest(): ReadonlyMap<string, string> {
+  const { data } = useSocialData<ActivityItem[]>("/activity");
+  const latest = new Map<string, string>();
+  for (const { kind, person, title, data: about } of data ?? []) {
+    if (kind !== "watching" && kind !== "book-reading") continue;
+    const name = title?.title ?? ("title" in about ? about.title : null);
+    if (name && !latest.has(person.id)) latest.set(person.id, `Started ${name}`);
+  }
+  return latest;
+}
+
+/**
+ * The friend requests waiting for an answer, under your numbers (Profile's tab
+ * counts them): nothing when there are none, but for what the last answer did.
  */
 export function FriendRequests() {
   const { state } = useFriends();
@@ -96,22 +137,27 @@ export function FriendRequests() {
   const incoming = state?.incoming ?? [];
   if (!incoming.length && !notice) return null;
   return (
-    <div className={`${viewStyles.view} ${social.requests}`}>
-      <section className={viewStyles.section} aria-labelledby={requestsId}>
-        <h2 id={requestsId}>Friend requests</h2>
-        <NoticeLine notice={notice} />
-        {incoming.length > 0 && (
-          <ul className={styles.people} aria-labelledby={requestsId}>
-            {incoming.map((person) => (
-              <li key={person.id} className={`${styles.personRow} ${styles.request}`}>
-                <Avatar
-                  username={person.username}
-                  name={person.name}
-                  url={person.avatarUrl}
-                  className={styles.avatar}
-                />
-                <PersonName person={person} className={styles.personName} />
-                <span className={styles.personActions}>
+    <section className={`${social.requests} ${styles.requests}`} aria-labelledby={requestsId}>
+      <h2 id={requestsId}>Friend requests</h2>
+      <NoticeLine notice={notice} />
+      {incoming.length > 0 && (
+        <ul aria-labelledby={requestsId}>
+          {incoming.map((person) => (
+            <li key={person.id}>
+              <div className={styles.personRow}>
+                <PersonLine person={person} />
+              </div>
+              {blocking === person.id ? (
+                <Confirm
+                  confirmLabel="Block"
+                  busy={busy}
+                  onCancel={() => setBlocking(null)}
+                  onConfirm={() => void block(person.username).then(() => setBlocking(null))}
+                >
+                  {blockText(person.username)}
+                </Confirm>
+              ) : (
+                <div className={styles.answers}>
                   <Button
                     variant="primary"
                     disabled={busy}
@@ -122,8 +168,7 @@ export function FriendRequests() {
                   >
                     Accept
                   </Button>
-                  <button
-                    type="button"
+                  <Button
                     disabled={busy}
                     aria-label={`Decline ${person.username}`}
                     onClick={() =>
@@ -131,34 +176,22 @@ export function FriendRequests() {
                     }
                   >
                     Decline
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
+                    variant="quiet"
                     disabled={busy}
                     aria-label={`Block ${person.username}`}
-                    aria-expanded={blocking === person.id}
-                    onClick={() => setBlocking(blocking === person.id ? null : person.id)}
+                    onClick={() => setBlocking(person.id)}
                   >
                     Block
-                  </button>
-                </span>
-                {blocking === person.id && (
-                  <Confirm
-                    className={styles.confirmBlock}
-                    confirmLabel="Block"
-                    busy={busy}
-                    onCancel={() => setBlocking(null)}
-                    onConfirm={() => void block(person.username).then(() => setBlocking(null))}
-                  >
-                    {blockText(person.username)}
-                  </Confirm>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </div>
+                  </Button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -182,7 +215,7 @@ export function BlockFriend({ person, onBlocked }: { person: Person; onBlocked: 
           {blockText(person.username)}
         </Confirm>
       ) : (
-        <Button variant="remove" onClick={() => setAsking(true)}>
+        <Button variant="quiet" className={styles.blockButton} onClick={() => setAsking(true)}>
           Block {person.username}
         </Button>
       )}
@@ -209,21 +242,14 @@ function BlockedPeople({ blocked }: { blocked: readonly Person[] }) {
           <ul className={styles.people} aria-label="Blocked people">
             {blocked.map((person) => (
               <li key={person.id} className={styles.personRow}>
-                <Avatar
-                  username={person.username}
-                  name={person.name}
-                  url={person.avatarUrl}
-                  className={styles.avatar}
-                />
-                <PersonName person={person} className={styles.personName} />
-                <button
-                  type="button"
+                <PersonLine person={person} />
+                <Button
                   disabled={busy}
                   aria-label={`Unblock ${person.username}`}
                   onClick={() => act(`/blocks/${person.id}`, "DELETE", `Unblocked ${person.username}.`)}
                 >
                   Unblock
-                </button>
+                </Button>
               </li>
             ))}
           </ul>
@@ -234,10 +260,10 @@ function BlockedPeople({ blocked }: { blocked: readonly Person[] }) {
             if (await block(usernameOf(value))) setValue("");
           }}
         >
-          <label htmlFor={inputId} className={styles.addFriendLabel}>
+          <label htmlFor={inputId} className={styles.label}>
             Block someone
           </label>
-          <div className={styles.addFriendRow}>
+          <div className={styles.fieldRow}>
             <input
               id={inputId}
               value={value}
@@ -262,117 +288,155 @@ function BlockedPeople({ blocked }: { blocked: readonly Person[] }) {
 /** How many friends show before Show all, so what is under them stays near. */
 const friendsShown = 6;
 
+/** The heading of Friends: where the header's button goes (ProfileHeader). */
+export const friendsHeadingId = "friends-heading";
+
 /** Your friends, adding one, the requests you sent and who you blocked: the same in every part of Trackers. */
 export function Friends({ app, username }: { app: SocialApp; username: string }) {
-  const { state, loadError, load } = useFriends();
+  const { state, loadError, offline, load } = useFriends();
   const { notice, busy, act, add } = useFriendActions();
+  const latest = useLatest();
   const sentId = useId();
   const [all, setAll] = useState(false);
-  const friendsId = useId();
+  // Whether each row has its Remove.
+  const [editing, setEditing] = useState(false);
   // A friend removed, until their Undo goes (only then is it sent).
   const undo = useUndo();
   // The ones on their way out stay hidden, so they aren't back for a moment as it's sent.
   const [removed, setRemoved] = useState<readonly string[]>([]);
   const friends = state?.friends.filter((person) => person.id !== undo.pending?.id && !removed.includes(person.id));
+  const list = useRef<HTMLUListElement>(null);
+  /** The focus on a friend's row: its Remove, or its link. */
+  const focusOn = (id: string) => {
+    const row = list.current?.querySelector(`[data-friend="${id}"]`);
+    (row?.querySelector("button") ?? row?.querySelector("a"))?.focus();
+  };
+  // Undone, the friend is back, and has the focus if it went with the message's Undo.
+  const pending = undo.pending?.id;
+  const waited = useRef<string>(undefined);
+  useEffect(() => {
+    const before = waited.current;
+    waited.current = pending;
+    if (!before || pending) return;
+    const focused = document.activeElement;
+    if (!focused || focused === document.body || focused.closest("[role=status]")) focusOn(before);
+  }, [pending]);
+  const remove = (person: Person) => {
+    // The row goes, and its button with it: to the next friend, else the one before, else the heading.
+    const at = friends?.indexOf(person) ?? -1;
+    const next = friends?.[at + 1] ?? friends?.[at - 1];
+    if (next && list.current?.querySelector(`[data-friend="${next.id}"]`)) focusOn(next.id);
+    else document.getElementById(friendsHeadingId)?.focus();
+    undo.schedule({
+      id: person.id,
+      label: `Removed ${memberName(person)} from your friends`,
+      commit: () => {
+        setRemoved((ids) => [...ids, person.id]);
+        // Long after it was pressed: the focus stays where it is by then.
+        void act(`/friends/${person.id}`, "DELETE", `Removed ${person.username} from your friends.`, false).then(() =>
+          setRemoved((ids) => ids.filter((id) => id !== person.id)),
+        );
+      },
+    });
+  };
   return (
-    <div className={`${viewStyles.view} ${styles.profile}`}>
-      <section className={viewStyles.section} aria-labelledby={friendsId} aria-busy={!state && !loadError}>
-        <div className={viewStyles.sectionHeader}>
-          <h2 id={friendsId}>Friends</h2>
+    <div>
+      <section className={styles.friends} aria-labelledby={friendsHeadingId} aria-busy={!state && !loadError}>
+        <div className={styles.heading}>
+          <h2 id={friendsHeadingId} tabIndex={-1}>
+            Friends
+          </h2>
           {!!friends?.length && (
-            <span className={viewStyles.count} aria-hidden="true">
-              {friends.length}
-            </span>
+            <>
+              <span className={styles.count} aria-hidden="true">
+                {friends.length}
+              </span>
+              <Button
+                variant="quiet"
+                className={styles.edit}
+                aria-label={editing ? "Done editing friends" : "Edit friends"}
+                onClick={() => setEditing(!editing)}
+              >
+                {editing ? "Done" : "Edit"}
+              </Button>
+            </>
           )}
         </div>
-        <AddFriend busy={busy} username={username} onAdd={add} />
-        <NoticeLine notice={notice} />
         {!state || !friends ? (
           loadError ? (
             <LoadError message={loadError} onRetry={load} />
+          ) : offline ? (
+            <p className={ui.muted}>You&rsquo;re offline. Your friends load once you&rsquo;re connected.</p>
           ) : (
             <div className={styles.people}>
               <p role="status" className={ui.srOnly}>
                 Loading your friends…
               </p>
               {[1, 2].map((line) => (
-                <span key={line} className={`${cardStyles.skeletonLine} ${cardStyles.skeleton}`} />
+                <div key={line} className={`${styles.personRow} ${styles.loading}`} aria-hidden="true">
+                  <span className={cardStyles.skeleton} />
+                  <span className={cardStyles.skeleton} />
+                </div>
               ))}
             </div>
           )
-        ) : (
+        ) : friends.length > 0 ? (
           <>
-            {friends.length > 0 ? (
-              <ul className={styles.people} aria-label="Your friends">
-                {(all ? friends : friends.slice(0, friendsShown)).map((person) => (
-                  <FriendRow
-                    key={person.id}
-                    person={person}
-                    app={app}
-                    onRemove={() =>
-                      undo.schedule({
-                        id: person.id,
-                        label: `Removed ${person.name ?? person.username} from your friends`,
-                        commit: () => {
-                          setRemoved((ids) => [...ids, person.id]);
-                          void act(
-                            `/friends/${person.id}`,
-                            "DELETE",
-                            `Removed ${person.username} from your friends.`,
-                          ).then(() => setRemoved((ids) => ids.filter((id) => id !== person.id)));
-                        },
-                      })
-                    }
-                  />
-                ))}
-              </ul>
-            ) : (
-              <p className={viewStyles.empty}>
-                No friends yet. Add one by their username, or send them your link, to see each other&rsquo;s libraries.
-              </p>
-            )}
+            <ul ref={list} className={styles.people} aria-label="Your friends">
+              {(all ? friends : friends.slice(0, friendsShown)).map((person) => (
+                <FriendRow
+                  key={person.id}
+                  person={person}
+                  app={app}
+                  latest={latest.get(person.id)}
+                  editing={editing}
+                  onRemove={() => remove(person)}
+                />
+              ))}
+            </ul>
             {!all && friends.length > friendsShown && (
-              <button type="button" className={styles.showAll} onClick={() => setAll(true)}>
-                Show all {friends.length} friends
-              </button>
+              <Button onClick={() => setAll(true)}>Show all {friends.length} friends</Button>
             )}
-            {state.outgoing.length > 0 && (
-              <>
-                <h3 id={sentId} className={styles.subheading}>
-                  Sent requests
-                </h3>
-                <ul className={styles.people} aria-labelledby={sentId}>
-                  {state.outgoing.map((person) => (
-                    <li key={person.id} className={styles.personRow}>
-                      <Avatar
-                        username={person.username}
-                        name={person.name}
-                        url={person.avatarUrl}
-                        className={styles.avatar}
-                      />
-                      <PersonName person={person} className={styles.personName} />
-                      <button
-                        type="button"
-                        disabled={busy}
-                        aria-label={`Cancel request to ${person.username}`}
-                        onClick={() =>
-                          act(
-                            `/friends/${person.id}/cancel`,
-                            "POST",
-                            `Cancelled your friend request to ${person.username}.`,
-                          )
-                        }
-                      >
-                        Cancel
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-            <BlockedPeople blocked={state.blocked} />
           </>
+        ) : (
+          <div className={styles.none}>
+            <UsersIcon />
+            <p>
+              No friends yet. Send someone your link, or add them by their username, to see each other&rsquo;s
+              libraries.
+            </p>
+          </div>
         )}
+        <NoticeLine notice={notice} />
+        <AddFriend busy={busy} username={username} onAdd={add} />
+        {state && state.outgoing.length > 0 && (
+          <div>
+            <h3 id={sentId} className={styles.subheading}>
+              Sent requests
+            </h3>
+            <ul className={styles.people} aria-labelledby={sentId}>
+              {state.outgoing.map((person) => (
+                <li key={person.id} className={styles.personRow}>
+                  <PersonLine person={person} />
+                  <Button
+                    disabled={busy}
+                    aria-label={`Cancel request to ${person.username}`}
+                    onClick={() =>
+                      act(
+                        `/friends/${person.id}/cancel`,
+                        "POST",
+                        `Cancelled your friend request to ${person.username}.`,
+                      )
+                    }
+                  >
+                    Cancel
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {state && <BlockedPeople blocked={state.blocked} />}
       </section>
       <UndoToast undo={undo} />
     </div>

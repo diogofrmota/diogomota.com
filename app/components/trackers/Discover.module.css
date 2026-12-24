@@ -1,0 +1,709 @@
+/* Discover and search, of Movies, TV Shows and Books: the sections and their
+   headings, the wide cards that lead (MediaCard.tsx), the buttons at a row's
+   ends (TitleGrid.tsx, RowScroller), the results, and what shows when there is
+   nothing (Empty.tsx, EmptyState). Posters, their grids and rows are Cards.module.css.
+
+   Every button in a view has .view button's look (View.module.css), so a rule
+   for one here repeats its class. */
+
+/* --- Sections --- */
+.section {
+  margin-top: 1.75rem;
+  min-width: 0;
+}
+/* The page's first, right under the search field; under a line about the connection, clear of it. */
+.section:first-of-type {
+  margin-top: var(--space-2);
+}
+p + .section.section {
+  margin-top: var(--space-5);
+}
+.section h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.015em;
+}
+.section .note {
+  margin: calc(-1 * var(--space-1)) 0 var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+@media (min-width: 48rem) {
+  .section {
+    margin-top: 2.75rem;
+  }
+  .section h2 {
+    font-size: var(--text-xl);
+  }
+}
+
+/* --- A row's ends: ‹ › with a mouse, over the posters' middle, while the
+   pointer is over the row and there is more that way; and the posters there
+   fade, so what is cut off reads as more to see. Touch screens swipe: the
+   poster peeking in at the edge says it there. --- */
+.scroller {
+  container: cards / inline-size;
+  position: relative;
+  min-width: 0;
+}
+/* A phone's cards a little narrower than Cards.module.css has them, so the
+   fourth shows at the edge now that the row starts and ends at the screen's. */
+@media (max-width: 47.99rem) {
+  .scroller.scroller,
+  .scroller.scroller > ul,
+  .rowSkeleton.rowSkeleton {
+    --card-w: clamp(6.25rem, 27vw, 9.5rem);
+  }
+}
+.arrow {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .arrow.arrow {
+    position: absolute;
+    z-index: 3;
+    top: calc(var(--row-middle, 7.5rem) - 1.375rem);
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    min-height: 0;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: var(--surface);
+    box-shadow: var(--shadow-md);
+    color: var(--text);
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity var(--duration-fast) var(--ease-out),
+      visibility var(--duration-fast),
+      scale var(--duration-fast) var(--ease-out);
+  }
+  .arrow.arrow:hover {
+    background: var(--hover);
+  }
+  .arrow svg {
+    width: var(--icon-md);
+    height: var(--icon-md);
+  }
+  .arrow[data-way="left"] {
+    left: -1.375rem;
+  }
+  .arrow[data-way="right"] {
+    right: -1.375rem;
+  }
+  /* In a narrow window the row goes to its edges, and they stay inside them. */
+  @media (max-width: 47.99rem) {
+    .arrow[data-way="left"] {
+      left: -0.75rem;
+    }
+    .arrow[data-way="right"] {
+      right: -0.75rem;
+    }
+  }
+  .scroller:hover .arrow[data-more="true"],
+  .scroller:focus-within .arrow[data-more="true"] {
+    opacity: 1;
+    visibility: visible;
+  }
+  .scroller > ul {
+    --fade-left: 0px;
+    --fade-right: 0px;
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--fade-left),
+      #000 calc(100% - var(--fade-right)),
+      transparent
+    );
+  }
+  .scroller[data-left="true"] > ul {
+    --fade-left: 3rem;
+  }
+  .scroller[data-right="true"] > ul {
+    --fade-right: 3rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arrow.arrow {
+    transition: none;
+  }
+}
+
+/* --- The wide cards: a page's lead, and what a friend sent. The button (poster
+   and title) and what is beside the poster under the title are two layers in
+   one cell, as the facts can't be in the button (MediaCard.tsx). --- */
+.feature.feature {
+  --feature-poster: 8.5rem;
+  --feature-pad: 0.75rem;
+
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: 1fr;
+  grid-template-columns: minmax(0, 1fr);
+  width: min(82vw, 21rem);
+  border-radius: var(--radius-xl);
+  overflow: clip;
+  scroll-snap-align: start;
+}
+/* As tall as the posters after them with a title on two lines (and as their
+   skeletons), so the row is the same height whatever the titles. */
+.feature[data-look="lead"],
+.leadSkeleton > span {
+  min-height: var(--lead-height);
+}
+.scroller,
+.rowSkeleton {
+  --lead-height: 14.25rem;
+}
+.feature[data-look="lead"] {
+  background: #26272c;
+  color: #fff;
+  box-shadow: var(--shadow-sm);
+}
+/* The poster's own colors, out of focus and darkened, so white text is legible
+   (4.5:1 and more) over any of them. */
+.backdrop {
+  position: absolute;
+  z-index: -1;
+  inset: -2rem;
+  background-position: center;
+  background-size: cover;
+  filter: blur(28px) saturate(1.5);
+}
+.feature[data-look="lead"]::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  background: linear-gradient(100deg, rgb(14 14 18 / 0.6), rgb(14 14 18 / 0.76));
+  pointer-events: none;
+}
+.featureButton.featureButton {
+  position: static;
+  grid-area: 1 / 1;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: var(--feature-poster) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-3);
+  height: 100%;
+  padding: var(--feature-pad);
+  border-radius: inherit;
+}
+.featureButton:focus-visible {
+  outline: none;
+}
+.featureButton:focus-visible::after {
+  z-index: 2;
+  border-radius: var(--radius-xl);
+  box-shadow: inset 0 0 0 3px var(--accent);
+}
+.feature[data-look="lead"] .featureButton:focus-visible::after {
+  box-shadow: inset 0 0 0 3px #fff;
+}
+.featureTitle {
+  display: -webkit-box;
+  margin-top: var(--space-1);
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.015em;
+  line-height: var(--leading-tight);
+  text-wrap: balance;
+}
+.featureAside {
+  grid-area: 1 / 1;
+  z-index: 1;
+  align-self: end;
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--feature-pad);
+  padding-left: calc(var(--feature-poster) + var(--feature-pad) + var(--space-3));
+  pointer-events: none;
+}
+.featureFacts {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.feature[data-look="lead"] .featureFacts {
+  color: rgb(255 255 255 / 0.86);
+}
+.feature[data-look="lead"] :global([role="alert"]) {
+  color: #ffc9c9;
+}
+.featureAction {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+/* 44px to aim at, 36px drawn. */
+.featureAdd.featureAdd {
+  z-index: 3;
+  display: grid;
+  place-items: center start;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  pointer-events: auto;
+}
+.addFace {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2.25rem;
+  padding: 0 1rem 0 0.75rem;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: var(--bg);
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+.feature[data-look="lead"] .addFace {
+  background: #fff;
+  color: #16161a;
+}
+.addFace svg {
+  width: 1.05rem;
+  height: 1.05rem;
+  stroke-width: 2.4;
+}
+@media (hover: hover) {
+  .featureAdd.featureAdd:hover {
+    background: none;
+  }
+  .featureAdd:hover .addFace {
+    opacity: 0.88;
+  }
+}
+.featureAdd:focus-visible {
+  outline: none;
+}
+.featureAdd:focus-visible > span {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.feature[data-look="message"] .featureAdd:focus-visible > span {
+  outline-color: var(--accent);
+}
+/* The tick, a 32px circle in the middle of its 44px: lined up with the text over it. */
+.featureAdd:has(> [data-added]) {
+  margin-inline: -0.375rem -0.375rem;
+  place-items: center;
+}
+
+/* What a friend sent: who, what they said as a bubble, then what it is about. */
+.feature[data-look="message"] {
+  --feature-poster: 5.5rem;
+  --feature-pad: 0.875rem;
+
+  grid-template-rows: auto 1fr;
+  width: min(84vw, 24rem);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.feature[data-look="message"] :is(.featureButton, .featureAside) {
+  grid-row: 2;
+}
+/* Alone, it is as wide as the page allows. */
+.feature[data-look="message"]:only-child {
+  width: min(100%, 30rem);
+}
+.feature[data-look="message"] .featureTitle {
+  -webkit-line-clamp: 2;
+}
+.said {
+  grid-row: 1;
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  padding: var(--feature-pad) var(--feature-pad) 0;
+}
+.from {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+/* Their initial, as their picture's place has it (Avatar). */
+.from::before {
+  content: attr(data-initial) / "";
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+}
+.quote {
+  padding: 0.5rem 0.875rem;
+  border-radius: 0.25rem var(--radius-xl) var(--radius-xl) var(--radius-xl);
+  background: var(--accent-soft);
+  font-size: var(--text-md);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 22.49rem) {
+  .feature[data-look="lead"] {
+    --feature-poster: 7.25rem;
+  }
+}
+@media (min-width: 48rem) {
+  .scroller,
+  .rowSkeleton {
+    --lead-height: 18.5rem;
+  }
+  .feature[data-look="lead"] {
+    --feature-poster: 10.75rem;
+    --feature-pad: 1.125rem;
+
+    width: 26rem;
+  }
+  .feature[data-look="lead"] .featureTitle {
+    margin-top: var(--space-2);
+    font-size: var(--text-xl);
+  }
+  .feature[data-look="lead"] :is(.featureButton) {
+    gap: 1.125rem;
+  }
+  .feature[data-look="lead"] .featureAside {
+    padding-left: calc(var(--feature-poster) + 2 * var(--feature-pad));
+  }
+}
+
+/* Text twice as large on a phone: the title and the rest under the poster, not beside it. */
+@container cards (max-width: 14rem) {
+  .feature.feature.feature {
+    --feature-poster: 5rem;
+
+    grid-template-rows: auto auto auto;
+  }
+  .feature .featureButton.featureButton {
+    grid-template-columns: minmax(0, 1fr);
+    padding-bottom: 0;
+  }
+  .feature .featureButton > :first-child {
+    width: var(--feature-poster);
+  }
+  .feature.feature.feature .featureAside {
+    grid-row: 3;
+    padding-left: var(--feature-pad);
+  }
+  .feature.feature .featureTitle {
+    -webkit-line-clamp: 4;
+  }
+}
+
+/* --- Search: what was found, a line each, the same for movies, TV shows and
+   books: as many columns as fit. --- */
+.results {
+  min-height: 12rem;
+}
+.results .section {
+  margin-top: var(--space-8);
+}
+.resultsHead {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-1);
+}
+.resultsHead h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.015em;
+}
+.count {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.lines {
+  container: lines / inline-size;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  column-gap: 2.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.line.line {
+  --line-poster: 3.5rem;
+
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  border-bottom: 1px solid var(--border);
+}
+.lineButton.lineButton {
+  position: static;
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template-columns: var(--line-poster) minmax(0, 1fr);
+  grid-template-rows: 1fr 1fr;
+  gap: 0 0.875rem;
+  padding: 0.625rem 3.25rem 0.625rem 0;
+  border-radius: 0;
+}
+.lineButton > :first-child {
+  grid-row: 1 / 3;
+  border-radius: var(--radius-sm);
+  font-size: 0; /* one without a poster: its title is right beside it */
+}
+.lineTitle {
+  align-self: end;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-weight: var(--weight-semibold);
+  line-height: 1.25;
+}
+.lineAside {
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  padding: 0.625rem 3.25rem 0.625rem calc(var(--line-poster) + 0.875rem);
+  pointer-events: none;
+}
+.lineAside > * {
+  grid-row: 2;
+}
+.lineFacts {
+  margin-top: 0.1875rem;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
+.lineStatus {
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+.lineStatus::before {
+  content: " · " / "";
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+.lineAdd.lineAdd {
+  top: 50%;
+  right: -0.375rem;
+  bottom: auto;
+  translate: 0 -50%;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+}
+@container lines (max-width: 14rem) {
+  .line.line {
+    --line-poster: 2rem;
+  }
+  .lineButton.lineButton {
+    gap: 0 0.5rem;
+    padding-right: 2.125rem;
+  }
+  .lineTitle {
+    -webkit-line-clamp: 5;
+  }
+  .lineAside {
+    padding-right: 2.125rem;
+    padding-left: calc(var(--line-poster) + 0.5rem);
+  }
+}
+.lineMore {
+  position: absolute;
+  top: 50%;
+  right: 0.375rem;
+  translate: 0 -50%;
+  color: var(--muted);
+}
+.lineMore svg {
+  display: block;
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+@media (hover: hover) {
+  .line:hover .lineTitle {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+}
+
+/* --- The search field's ×, in the place of the browser's own. --- */
+.input.input.input:not(:placeholder-shown) {
+  padding-right: 3rem;
+}
+.input,
+.input::placeholder {
+  text-overflow: ellipsis;
+}
+.input::-webkit-search-cancel-button {
+  display: none;
+}
+.clear.clear {
+  position: absolute;
+  top: 0;
+  right: 0.125rem;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: max(44px, 2rem);
+  height: 44px;
+  min-height: 0;
+  margin: auto 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  animation: clear-in var(--duration-fast) var(--ease-out);
+}
+.clearMark {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--hover);
+  color: var(--muted);
+}
+.clear.clear .clearMark svg {
+  position: static;
+  width: 0.875rem;
+  height: 0.875rem;
+  color: inherit;
+  stroke-width: 2.5;
+}
+@media (hover: hover) {
+  .clear.clear:hover {
+    background: none;
+  }
+  .clear:hover .clearMark {
+    color: var(--text);
+  }
+}
+@keyframes clear-in {
+  from {
+    opacity: 0;
+    scale: 0.8;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .clear.clear {
+    animation: none;
+  }
+}
+
+/* --- Nothing here: an icon, a line, and what to do. --- */
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  padding: var(--space-6) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  text-align: center;
+}
+.emptyIcon {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  margin-bottom: var(--space-2);
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.emptyIcon svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.emptyText.emptyText {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+.emptyHint.emptyHint {
+  max-width: 26rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.retry.retry {
+  justify-self: center;
+  margin-top: var(--space-2);
+  border-radius: var(--radius-full);
+}
+.typing {
+  margin: var(--space-6) 0;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* Under a search of books: the way to one Open Library doesn't have. */
+.yourself.yourself {
+  margin: var(--space-6) 0 0;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* --- While loading, in the shape of what is coming. --- */
+.headingSkeleton {
+  width: 10rem;
+  height: 1.25rem;
+  margin: 0 0 var(--space-3);
+}
+.leadSkeleton.leadSkeleton {
+  display: block;
+  width: min(82vw, 21rem);
+}
+.leadSkeleton > span {
+  display: block;
+  border-radius: var(--radius-xl);
+}
+@media (min-width: 48rem) {
+  .leadSkeleton.leadSkeleton {
+    width: 26rem;
+  }
+}
+.lineSkeleton {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr);
+  align-content: center;
+  gap: 0 0.875rem;
+  padding: 0.625rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.lineSkeleton > :first-child {
+  grid-row: 1 / 3;
+  border-radius: var(--radius-sm);
+}
+.lineSkeleton > :nth-child(2) {
+  align-self: end;
+  width: 70%;
+}
+.lineSkeleton > :nth-child(3) {
+  align-self: start;
+  width: 45%;
+}

@@ -1,15 +1,27 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { LibraryIcon, PlayIcon, SearchIcon } from "@/components/common/icons";
 import { Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { useAppView } from "@/hooks/useAppView";
 import { byText, matchesSearch } from "@/lib/library-tools";
-import { newEpisodes, statusNames, type LibraryItem, type LibraryStatus, type MediaType } from "@/lib/show-types";
+import {
+  newEpisodes,
+  statusNames,
+  titleKey,
+  type LibraryItem,
+  type LibraryStatus,
+  type MediaType,
+} from "@/lib/show-types";
 import { useShowsType } from "./shows-data";
 import { ChangeError, useLibrary } from "./library";
-import { LibrarySection } from "./LibraryGrid";
+import { statusIcons } from "./AddToLibrary";
+import { isWaiting, LibraryCard, WatchingCard } from "./LibraryGrid";
 import { Onboarding } from "./Onboarding";
 import { LoadError } from "./TitleGrid";
+import { useKeptSort, useSteadyOrder } from "@/components/trackers/library-order";
+import { EmptyNote, LoadFailed, Welcome } from "@/components/trackers/Empty";
+import { LibrarySection, LibrarySkeleton } from "@/components/trackers/LibrarySection";
 import { LibraryTools } from "@/components/trackers/LibraryTools";
 import viewStyles from "@/components/trackers/View.module.css";
 
@@ -24,41 +36,36 @@ function DiscoverLink({ children }: { children: React.ReactNode }) {
 
 function Empty({ status, type }: { status: LibraryStatus; type: MediaType }) {
   const kind = type === "tv" ? "shows" : "movies";
-  return status === "watching" ? (
-    <>
-      You&rsquo;re not watching any {kind} yet — <DiscoverLink>explore Discover!</DiscoverLink>
-    </>
-  ) : status === "planned" ? (
-    <>
-      No {kind} planned yet — <DiscoverLink>explore Discover!</DiscoverLink>
-    </>
-  ) : status === "completed" ? (
-    `No ${kind} completed yet. Finished one? Mark it as Completed from its card.`
-  ) : null;
+  const Icon = statusIcons[status];
+  return (
+    <EmptyNote icon={<Icon />}>
+      {status === "completed" ? (
+        `No ${kind} completed yet. Finished one? Mark it as Completed from its card.`
+      ) : (
+        <>
+          {status === "watching" ? <>You&rsquo;re not watching any {kind} yet</> : `No ${kind} planned yet`} —{" "}
+          <DiscoverLink>explore Discover!</DiscoverLink>
+        </>
+      )}
+    </EmptyNote>
+  );
 }
 
-// The section's heading says the status, so its posters don't (LibraryGrid,
-// statusBadges): every one of them is of it.
-function Section({
-  status,
-  type,
-  items,
-}: {
-  status: LibraryStatus;
-  type: MediaType;
-  items: readonly LibraryItem[] | null;
-}) {
+// Watching is a wide card each, with where the user is and the next step; the
+// rest are posters. The section's heading says the status, so its cards don't.
+function Section({ status, type, items }: { status: LibraryStatus; type: MediaType; items: readonly LibraryItem[] }) {
   const heading = statusNames[status];
   const kind = type === "tv" ? "TV shows" : "movies";
+  const wide = status === "watching";
   return (
     <LibrarySection
       heading={heading}
       label={`${heading} ${kind}`}
-      loadingLabel={`Loading your ${heading.toLowerCase()} ${kind}…`}
       items={items}
+      keyOf={titleKey}
+      renderItem={(item) => (wide ? <WatchingCard item={item} /> : <LibraryCard item={item} />)}
       empty={<Empty status={status} type={type} />}
-      plannedBadge={false}
-      statusBadges={false}
+      wide={wide}
     />
   );
 }
@@ -75,9 +82,8 @@ const sorts = [
 ] as const;
 type Sort = (typeof sorts)[number]["id"];
 
-/** As sorted: the titles come last changed first. One without the year, rating or date goes after those with it. */
-function sortTitles(items: readonly LibraryItem[], sort: Sort): readonly LibraryItem[] {
-  if (sort === "changed") return items;
+/** As sorted, other than last changed first, as they come. One without the year, rating or date goes after those with it. */
+function sortTitles(items: readonly LibraryItem[], sort: Exclude<Sort, "changed">): readonly LibraryItem[] {
   const byTitle = (a: LibraryItem, b: LibraryItem) => byText(a.title, b.title);
   return [...items].sort(
     sort === "title"
@@ -88,23 +94,64 @@ function sortTitles(items: readonly LibraryItem[], sort: Sort): readonly Library
   );
 }
 
+// Completed, and then more came out: said at the top, not left among the finished ones.
+const sectionOf = (item: LibraryItem) => (newEpisodes(item) ? "new" : item.library.status);
+/** A title in its section, for its place there (useSteadyOrder). */
+const placeOf = (item: LibraryItem) => `${sectionOf(item)}/${titleKey(item)}`;
+
+/** The shows with an episode to watch, then those waiting for one to air, each as they came. */
+const readyFirst = (items: readonly LibraryItem[]) => [
+  ...items.filter((item) => !isWaiting(item)),
+  ...items.filter(isWaiting),
+];
+
 // An empty library once the guide is skipped or done, or emptied again.
-function Welcome({ type, onSetUp }: { type: MediaType; onSetUp: () => void }) {
+function EmptyLibrary({ type, onSetUp }: { type: MediaType; onSetUp: () => void }) {
   const { setView } = useAppView();
   return (
-    <div className={viewStyles.welcome}>
-      <h2>Start by discovering {type === "tv" ? "TV shows" : "movies"}!</h2>
-      <p>
-        Add TV shows and movies to your library from Discover or search, then keep track of what you&rsquo;re watching,
-        what&rsquo;s planned and what you&rsquo;ve finished.
-      </p>
-      <div className={viewStyles.offerButtons}>
-        <Button variant="primary" onClick={() => setView("discover")}>
-          Go to Discover
-        </Button>
-        <Button onClick={onSetUp}>Set up step by step</Button>
-      </div>
-    </div>
+    <Welcome
+      icon={<PlayIcon />}
+      heading={`Start by discovering ${type === "tv" ? "TV shows" : "movies"}!`}
+      actions={
+        <>
+          <Button variant="primary" onClick={() => setView("discover")}>
+            Go to Discover
+          </Button>
+          <Button onClick={onSetUp}>Set up step by step</Button>
+        </>
+      }
+    >
+      Add TV shows and movies to your library from Discover or search, then keep track of what you&rsquo;re watching,
+      what&rsquo;s planned and what you&rsquo;ve finished.
+    </Welcome>
+  );
+}
+
+/** What of the library there is to show, by section. */
+function Sections({ type, found, searched }: { type: MediaType; found: readonly LibraryItem[]; searched: boolean }) {
+  const withNew = found.filter((item) => sectionOf(item) === "new");
+  return (
+    <>
+      {withNew.length > 0 && (
+        <LibrarySection
+          heading="New episodes"
+          label="TV shows with new episodes"
+          items={withNew}
+          keyOf={titleKey}
+          renderItem={(item) => <WatchingCard item={item} />}
+          empty={null}
+          wide
+        />
+      )}
+      {sectionOrder.map((status) => {
+        const items = found.filter((item) => sectionOf(item) === status);
+        if (!items.length && (searched || status === "stopped")) return null;
+        // A movie is usually watched in one go: Movies has no Watching
+        // section unless one is being watched (the status is still there).
+        if (type === "movie" && status === "watching" && !items.length) return null;
+        return <Section key={status} status={status} type={type} items={items} />;
+      })}
+    </>
   );
 }
 
@@ -112,7 +159,10 @@ function Welcome({ type, onSetUp }: { type: MediaType; onSetUp: () => void }) {
  * Library, the user's library: a search in it and how it is sorted, then the
  * completed TV shows with new episodes since, if any, then Watching, Planned and
  * Completed (and Stopped, with something in it), of the tab's TV shows or movies
- * (Watching, for movies, only with one being watched). Searched, only the
+ * (Watching, for movies, only with one being watched). In Watching, last changed
+ * first, what can be watched now is before what waits for an episode; sorted
+ * another way, it is only that way. The order stands still while it is being
+ * used (useSteadyOrder). Searched, only the
  * sections with a match. A library that is empty when the app opens gets the guide
  * (Onboarding) instead.
  */
@@ -122,7 +172,7 @@ export function Watchlist() {
   const type = useShowsType();
   const kind = type === "tv" ? "TV shows" : "movies";
   const [typed, setTyped] = useState("");
-  const [sort, setSort] = useState<Sort>("changed");
+  const [sort, setSort] = useKeptSort<Sort>(type, sorts);
   const search = typed.trim();
   // Whether the guide shows: decided once the library first loads (from the
   // server: one kept in this browser may be from before titles were added), then until
@@ -144,30 +194,25 @@ export function Watchlist() {
     };
   }, []);
   const ofType = items?.filter((item) => item.type === type) ?? null;
-  const found =
-    ofType &&
-    sortTitles(
-      ofType.filter((item) => matchesSearch(search, item.title)),
-      sort,
-    );
-  // Completed, and then more came out: said at the top, not left among the finished ones.
-  const withNew = found?.filter((item) => newEpisodes(item));
+  const matching = ofType?.filter((item) => matchesSearch(search, item.title)) ?? null;
+  const { ordered, hold } = useSteadyOrder(matching && readyFirst(matching), placeOf, `${sort}/${search}`);
+  const found = sort === "changed" ? ordered : matching && sortTitles(matching, sort);
   return (
-    <div className={viewStyles.view}>
+    <div className={viewStyles.view} {...hold}>
       {/* The Library tab shows which view this is. */}
       <h1 className={ui.srOnly}>Library</h1>
       <ChangeError className={viewStyles.viewError} />
       {items && loadError && <LoadError message={loadError} onRetry={reload} />}
       {!items && loadError ? (
-        <LoadError message={loadError} onRetry={reload} />
+        <LoadFailed icon={<LibraryIcon />} message={loadError} onRetry={reload} />
       ) : items && guide ? (
         <Onboarding onDone={() => setGuide(false)} />
       ) : items?.length === 0 ? (
-        <Welcome type={type} onSetUp={() => setGuide(true)} />
+        <EmptyLibrary type={type} onSetUp={() => setGuide(true)} />
       ) : (
         <>
-          {/* Nothing of this tab's yet: nothing to search in or sort. */}
-          {ofType?.length !== 0 && (
+          {/* Nothing of this tab's yet: nothing to search in or sort (but what is typed stays, to clear). */}
+          {(typed || ofType?.length !== 0) && (
             <LibraryTools
               label={`Search your ${kind}`}
               search={typed}
@@ -178,28 +223,15 @@ export function Watchlist() {
             />
           )}
           {search && found?.length === 0 && (
-            <p className={viewStyles.empty} role="status">
+            <EmptyNote icon={<SearchIcon />} role="status">
               None of your {kind} match &ldquo;{search}&rdquo;. <DiscoverLink>Look in Discover</DiscoverLink>.
-            </p>
+            </EmptyNote>
           )}
-          {!!withNew?.length && (
-            <LibrarySection
-              heading="New episodes"
-              label="TV shows with new episodes"
-              loadingLabel=""
-              items={withNew}
-              empty={null}
-              statusBadges={false}
-            />
+          {!found ? (
+            <LibrarySkeleton label={`Loading your ${kind}…`} wide={type === "tv"} />
+          ) : (
+            <Sections type={type} found={found} searched={!!search} />
           )}
-          {sectionOrder.map((status) => {
-            const items = found && found.filter((item) => item.library.status === status && !withNew?.includes(item));
-            if (!items?.length && (search || status === "stopped")) return null;
-            // A movie is usually watched in one go: Movies has no Watching
-            // section unless one is being watched (the status is still there).
-            if (type === "movie" && status === "watching" && !items?.length) return null;
-            return <Section key={`${type}/${status}`} status={status} type={type} items={items} />;
-          })}
         </>
       )}
     </div>

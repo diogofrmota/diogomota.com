@@ -169,8 +169,9 @@ test("a book added yourself: its pages from quick actions, finished, removed and
   await page.reload();
   await expect(reading).toContainText("75 of 200 pages · 38%");
 
-  // Quick actions (⋯): the last page finishes it.
-  await reading.getByRole("button", { name: "Quick actions for A reading journey" }).click();
+  // Update, on its card, opens its quick actions (as ⋯ does): the last page finishes it.
+  await expect(reading.getByRole("button", { name: "Quick actions for A reading journey" })).toBeVisible();
+  await reading.getByRole("button", { name: "Update your place in A reading journey" }).click();
   const actions = page.getByRole("dialog", { name: "A reading journey" });
   const shelf = actions.getByRole("group", { name: "Shelf" });
   // Finished by a stray tap, and back to Reading: at the page it was on.
@@ -337,6 +338,12 @@ test("a book's page: Undo after Want to Read, its page count, percentage, finish
   await count.press("Enter");
   await expect(panel).toContainText("75 of 300 pages read");
   await expect(panel.getByRole("button", { name: "Change the number of pages" })).toBeFocused();
+
+  // A step is saved at once, with Undo.
+  await panel.getByRole("button", { name: "+10 pages" }).click();
+  await expect(panel).toContainText("85 of 300 pages read");
+  await panel.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(panel).toContainText("75 of 300 pages read");
 
   // By percentage, which the book remembers.
   await panel.getByRole("button", { name: "Use percentage" }).click();

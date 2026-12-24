@@ -123,7 +123,7 @@ export function tickOf(item: LibraryItem): Tick | null {
   };
 }
 
-/** A second tap this soon after a tick is the same one, on whatever card has moved under the finger by then. */
+/** A second tap this soon after one is the same tap (Library's `once`). */
 const sameTapMs = 600;
 
 export type Library = {
@@ -144,6 +144,12 @@ export type Library = {
   change: (title: TitleRef, fields: LibraryChange) => void;
   /** The tick on its card (tickOf): done at once, with Undo for a few seconds. */
   tick: (title: TitleRef) => void;
+  /**
+   * What one tap on a card does: `run`, unless it is the second tap of a double one. A title
+   * that `run` takes out of its section (`leaves`) leaves another under the finger, so
+   * then no title takes that second tap.
+   */
+  once: (title: TitleRef, run: () => void, leaves?: boolean) => void;
   /** Takes a title out, with Undo for a few seconds before it's sent. */
   remove: (title: TitleSummary) => void;
   undo: ReturnType<typeof useUndo>;
@@ -169,7 +175,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   const { shown, latest, change, error, dismissError, reload, undo, hidden } = useChanges(libraryChanges, query.data);
   const { mutateAsync: addTitle } = useMutation<unknown, Error, Add>({ mutationKey: libraryAdds.changeKey });
 
-  const ticked = useRef(0);
+  const tapped = useRef({ key: "", at: 0, leaves: false });
 
   const library = useMemo<Library>(() => {
     const changeTitle = (title: TitleRef, fields: LibraryChange) => {
@@ -177,6 +183,13 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       // The day it was done, sent with it: kept offline, it can be days before the server has it.
       const finished = fields.status === "completed" && was !== "completed" && { finishedOn: today() };
       change({ kind: "change", title: refOf(title), fields: { ...finished, ...fields } });
+    };
+    const once: Library["once"] = (title, run, leaves = true) => {
+      const key = titleKey(title);
+      const last = tapped.current;
+      if ((last.leaves || last.key === key) && Date.now() - last.at < sameTapMs) return;
+      tapped.current = { key, at: Date.now(), leaves };
+      run();
     };
     const items = shown?.filter((item) => !hidden.has(titleKey(item))) ?? null;
     return {
@@ -208,17 +221,27 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       tick: (title) => {
         const item = latest.current?.find((i) => same(i, title));
         const tick = item && tickOf(item);
-        if (!tick || Date.now() - ticked.current < sameTapMs) return;
-        ticked.current = Date.now();
+        if (!tick) return;
         const { status, currentSeason, currentEpisode } = item.library;
-        changeTitle(title, tick.fields);
-        undo.schedule({
-          label: tick.done,
-          // Done already: nothing is left for when the Undo goes.
-          commit: () => {},
-          onUndo: () => changeTitle(title, { ...(tick.fields.status && { status }), currentSeason, currentEpisode }),
-        });
+        const back: LibraryChange = {
+          ...(tick.fields.status && { status }),
+          currentSeason,
+          currentEpisode,
+          undo: true,
+        };
+        const run = () => {
+          changeTitle(title, tick.fields);
+          undo.schedule({
+            label: tick.done,
+            // Done already: nothing is left for when the Undo goes.
+            commit: () => {},
+            onUndo: () => changeTitle(title, back),
+          });
+        };
+        // With an episode ticked its card stays where it is; with the show completed, it goes.
+        once(title, run, !!tick.fields.status);
       },
+      once,
       remove: (title) => {
         dismissError();
         undo.schedule({

@@ -50,6 +50,8 @@ export const grid = (scope: Page | Locator, name: string) => scope.getByRole("li
 export async function loadSections(page: Page) {
   const sections = page.getByRole("main").getByRole("region");
   await expect(sections.first()).toBeVisible();
+  // The lists under the friends' wait to know what the friends' are.
+  await expect(page.locator("[data-held]")).toHaveCount(0);
   for (const each of await sections.all()) await each.scrollIntoViewIfNeeded();
   await expect(page.getByTestId("skeleton").filter({ visible: true })).toHaveCount(0);
   await sections.first().scrollIntoViewIfNeeded();

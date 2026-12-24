@@ -1,19 +1,18 @@
 "use client";
 import { useId, useState } from "react";
 import { Dialog } from "@/components/common/Dialog";
-import { CloseIcon } from "@/components/common/icons";
 import { Spinner } from "@/components/common/Spinner";
 import { Alert } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
-import { placement } from "@/components/shows/QuickActions";
+import { MenuHeader, placement } from "@/components/shows/QuickActions";
 import controlStyles from "@/components/trackers/Controls.module.css";
 import dialogStyles from "@/components/trackers/Dialog.module.css";
 import { useAppView } from "@/hooks/useAppView";
+import { pagesText } from "@/lib/book-types";
 import { actionsAnchor } from "./BookCards";
 import { MovedNotice, ProgressForm } from "./BookProgress";
 import { ChangeError, useShelves } from "./books-data";
-import { ShelfPicker } from "./BookParts";
-import styles from "./Books.module.css";
+import { Cover, ShelfPicker } from "./BookParts";
 
 /**
  * A book's quick actions (panel "actions:<id>"), from its card's ⋯, a long
@@ -30,7 +29,7 @@ export function BookActions({ id }: { id: string }) {
   const [style] = useState(() => placement(anchor));
   return (
     <Dialog
-      className={`${dialogStyles.dialog} ${dialogStyles.menuDialog} ${styles.menu} ${style ? dialogStyles.anchored : ""}`}
+      className={`${dialogStyles.dialog} ${dialogStyles.menuDialog} ${style ? dialogStyles.anchored : ""}`}
       style={style}
       kind="menu"
       origin={
@@ -45,26 +44,29 @@ export function BookActions({ id }: { id: string }) {
       onClose={closePanel}
     >
       <div className={dialogStyles.dialogBody}>
-        <div className={dialogStyles.dialogHeader}>
-          <h2 id={headingId}>{book?.title ?? (books ? "Not on your shelves" : "Quick actions")}</h2>
-          <button type="button" className={dialogStyles.close} aria-label="Close" onClick={closePanel}>
-            <CloseIcon />
-          </button>
+        <MenuHeader
+          id={headingId}
+          title={book?.title ?? (books ? "Not on your shelves" : "Quick actions")}
+          where={book && (book.shelf === "currently-reading" ? pagesText(book) : book.author || "Unknown author")}
+          poster={book && <Cover book={book} className={dialogStyles.thumb} />}
+          onClose={closePanel}
+        />
+        <div className={controlStyles.quick}>
+          <ChangeError className={controlStyles.changeError} />
+          {book ? (
+            <>
+              <ShelfPicker shelf={book.shelf} onChange={(shelf) => change(book, { shelf })} />
+              <MovedNotice book={book} />
+              {book.shelf === "currently-reading" && <ProgressForm book={book} />}
+            </>
+          ) : books ? (
+            <p className={ui.muted}>This book isn&rsquo;t on your shelves anymore.</p>
+          ) : loadError ? (
+            <Alert onRetry={reload}>{loadError}</Alert>
+          ) : (
+            <Spinner label="Loading your books…" />
+          )}
         </div>
-        <ChangeError className={controlStyles.changeError} />
-        {book ? (
-          <>
-            <ShelfPicker shelf={book.shelf} onChange={(shelf) => change(book, { shelf })} />
-            <MovedNotice book={book} />
-            {book.shelf === "currently-reading" && <ProgressForm book={book} />}
-          </>
-        ) : books ? (
-          <p className={ui.muted}>This book isn&rsquo;t on your shelves anymore.</p>
-        ) : loadError ? (
-          <Alert onRetry={reload}>{loadError}</Alert>
-        ) : (
-          <Spinner label="Loading your books…" />
-        )}
       </div>
     </Dialog>
   );

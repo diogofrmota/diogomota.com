@@ -41,3 +41,4 @@ One short record per decision that shapes the site: what was chosen, why, and wh
 | [0035](0035-the-theme-follows-the-device.md)          | The theme follows the device                                                             | 2026-12-23 |
 | [0036](0036-thumbs-recommendations-and-blocking.md)   | A friend's thumb, private recommendations, and blocking                                  | 2026-12-23 |
 | [0037](0037-fitness-goals-races-and-steps.md)         | Fitness is built around goals: races, lifts, the week; steps are back                    | 2026-12-23 |
+| [0038](0038-trackers-lead-with-the-next-thing.md)     | Trackers leads with the next thing to do                                                 | 2026-12-24 |

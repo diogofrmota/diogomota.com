@@ -166,8 +166,8 @@ export function ShelvesProvider({ children }: { children: React.ReactNode }) {
     // As it is now: a second tap before the next render builds on the first.
     const book = latest.current?.find((entry) => entry.id === id);
     if (!book) return;
-    // It would put back more than what it is about.
-    if (undo.pending?.id === movedId(id)) undo.commit();
+    // It would put back more than what it is about: this book's move (its id), or the pages read last (no id).
+    if (undo.pending && (!undo.pending.id || undo.pending.id === movedId(id))) undo.commit();
     const before = inputOf(book);
     const moved = changes.shelf ? moveToShelf(book, changes.shelf, beforeFinished.current.get(id)) : {};
     const fields = normalizeProgress({ ...before, ...moved, ...changes });

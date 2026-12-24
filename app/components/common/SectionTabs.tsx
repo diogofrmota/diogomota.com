@@ -7,12 +7,14 @@ import { homeApps, sectionsOf, type HomeAppId } from "@/lib/apps";
 import { showsViews } from "@/lib/app-views";
 import { lastTrackerCookieFor } from "@/lib/last-tracker";
 import { LinkPending } from "./LinkPending";
+import { SegmentThumb } from "./motion";
 import styles from "./SectionTabs.module.css";
 
 /**
  * The parts of an app on home made of more than one (Trackers: Movies, TV
  * Shows and Books, lib/apps.ts), as tabs over its views (AppShell's `sections`): each
- * its name, a link to its page, the one open marked. Each is
+ * its name, a link to its page, the one open on a raised thumb, which slides there from the one
+ * left when its page comes at once. Each is
  * its kind of thing in the app's views (Library, Discover), which are the tabs of the
  * tab bar: going to another keeps the view showing. Not over
  * the views in `hiddenOn` (Trackers' Profile, which is all of its parts at once).
@@ -50,6 +52,7 @@ export function SectionTabs({
             >
               {app.name}
               <LinkPending />
+              {app.href === current && <SegmentThumb layoutId={`section-tabs:${of}`} className={styles.thumb} />}
             </Link>
           </li>
         ))}

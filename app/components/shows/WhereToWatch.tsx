@@ -1,7 +1,6 @@
 "use client";
 import Image from "next/image";
 import { useId } from "react";
-import ui from "@/components/common/ui.module.css";
 import { tmdbImageUrl, type WatchProvider, type WhereToWatch as Places } from "@/lib/show-types";
 import styles from "./WhereToWatch.module.css";
 
@@ -14,15 +13,17 @@ function Services({ label, services }: { label: string; services: readonly Watch
       <ul aria-labelledby={id}>
         {services.map(({ name, logoPath }) => (
           <li key={name}>
-            {logoPath && (
+            {logoPath ? (
               <Image
                 loader={({ src, width }) => tmdbImageUrl(src, width)}
                 src={logoPath}
                 alt=""
-                width={32}
-                height={32}
+                width={36}
+                height={36}
                 className={styles.logo}
               />
+            ) : (
+              <span className={styles.logo} data-letter={name[0]} aria-hidden="true" />
             )}
             {name}
           </li>
@@ -48,13 +49,13 @@ export function WhereToWatch({ places }: { places: Places | null | undefined }) 
     <section className={styles.places} aria-labelledby={id}>
       <h3 id={id}>Where to watch in Portugal</h3>
       {nowhere ? (
-        <p className={ui.muted}>Not on any service in Portugal right now.</p>
+        <p className={styles.nowhere}>Not on any service in Portugal right now.</p>
       ) : (
-        <>
+        <div className={styles.ways}>
           <Services label="Stream" services={stream} />
           <Services label="Free" services={free} />
           <Services label="Rent or buy" services={paid} />
-        </>
+        </div>
       )}
       <p className={styles.source}>
         From JustWatch.

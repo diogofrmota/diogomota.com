@@ -2,6 +2,7 @@
 import { useId, useState } from "react";
 import { CopyIcon } from "@/components/common/icons";
 import { Button, Notice } from "@/components/common/ui";
+import ui from "@/components/common/ui.module.css";
 import { usernameError, usernameHint } from "@/lib/account-rules";
 import { friendLink, usernameOf, type FriendsState } from "@/lib/social-types";
 import styles from "./Friends.module.css";
@@ -26,17 +27,19 @@ function CopyMyLink({ username }: { username: string }) {
           const link = `${window.location.origin}${friendLink(username)}`;
           try {
             await navigator.clipboard.writeText(link);
-            setNotice({ text: "Link copied. Whoever opens it can ask to be your friend." });
+            setNotice({ text: "Link copied. Send it to them." });
           } catch {
             setNotice({ text: `Couldn't copy it. Your link is ${link}`, error: true });
           }
         }}
       >
         <CopyIcon />
-        Copy my link
+        <span>
+          Copy my link <small>Whoever opens it can ask to be your friend</small>
+        </span>
       </Button>
       {notice && (
-        <Notice error={notice.error} className={styles.notice}>
+        <Notice error={notice.error} className={styles.linkNotice}>
           {notice.text}
         </Notice>
       )}
@@ -47,8 +50,8 @@ function CopyMyLink({ username }: { username: string }) {
 /**
  * Add a friend: by their exact username, or the link they gave, pasted. There is
  * no list to search: people are found by who knows their username. `onAdd` sends
- * the request, and says whether it went (the field empties). Under it, your own
- * link to give.
+ * the request, and says whether it went (the field empties). Over it, your own
+ * link to give, which needs no typing.
  */
 export function AddFriend({
   busy,
@@ -65,8 +68,8 @@ export function AddFriend({
   const [wrong, setWrong] = useState("");
   return (
     <div className={styles.addFriend}>
+      <CopyMyLink username={username} />
       <form
-        className={styles.addFriendForm}
         onSubmit={async (event) => {
           event.preventDefault();
           const to = usernameOf(value);
@@ -75,10 +78,10 @@ export function AddFriend({
           if (await onAdd(to)) setValue("");
         }}
       >
-        <label htmlFor={inputId} className={styles.addFriendLabel}>
+        <label htmlFor={inputId} className={styles.label}>
           Add a friend
         </label>
-        <div className={styles.addFriendRow}>
+        <div className={styles.fieldRow}>
           <input
             id={inputId}
             value={value}
@@ -96,15 +99,15 @@ export function AddFriend({
               setWrong("");
             }}
           />
-          <Button variant="primary" type="submit" disabled={busy}>
-            Send request
+          {/* The page's main action only once there is someone to ask. */}
+          <Button variant={value.trim() ? "primary" : undefined} type="submit" disabled={busy}>
+            Send<span className={ui.srOnly}> request</span>
           </Button>
         </div>
-        <p id={hintId} role={wrong ? "alert" : undefined} className={wrong ? styles.checkMissing : styles.check}>
+        <p id={hintId} role={wrong ? "alert" : undefined} className={wrong ? styles.wrong : ui.srOnly}>
           {wrong || "Type it exactly, or ask them for their link."}
         </p>
       </form>
-      <CopyMyLink username={username} />
     </div>
   );
 }

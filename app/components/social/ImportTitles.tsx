@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
+import { CheckIcon, DownloadIcon } from "@/components/common/icons";
 import { Alert, Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { ApiError, apiRequest } from "@/lib/api-request";
@@ -237,47 +238,73 @@ export function ImportTitles() {
 
   return (
     <div className={`${ui.view} ${ui.stack}`}>
-      <h1 ref={heading} tabIndex={-1} className={`${ui.heading} ${styles.heading}`}>
-        {step === "done" ? "Your titles are here" : step === "preview" ? "Choose what to add" : "Import your titles"}
-      </h1>
+      <header className={styles.top}>
+        <h1 ref={heading} tabIndex={-1} className={`${ui.heading} ${styles.heading}`}>
+          {step === "done" ? "Your titles are here" : step === "preview" ? "Choose what to add" : "Import your titles"}
+        </h1>
+        {step === "choose" && <p className={ui.muted}>Bring your library from Letterboxd or TV Time in one go.</p>}
+      </header>
 
       {step === "choose" && (
         <>
-          <div className={ui.card}>
-            <h2 className={ui.cardHeading}>From Letterboxd</h2>
-            <p className={ui.muted}>
-              On letterboxd.com, open Settings, then Data, and choose Export your data. Your watched films, watchlist,
-              diary dates and likes come over. Star ratings don&rsquo;t: 4 stars or more is a thumbs up here.
-            </p>
-            <h2 className={ui.cardHeading}>From TV Time</h2>
-            <p className={ui.muted}>
-              TV Time closed in July 2026, so this needs the data file you saved from it before. Your shows, how far you
-              are in each, and your movies come over.
-            </p>
-          </div>
-          <div className={ui.card}>
-            <label htmlFor={fileId} className={ui.cardHeading}>
-              Choose the zip file, or the CSV files in it
-            </label>
-            <input
-              id={fileId}
-              type="file"
-              accept=".zip,.csv,application/zip,text/csv"
-              multiple
-              className={ui.input}
-              disabled={!!work}
-              onChange={(event) => {
-                files.current = [...(event.target.files ?? [])];
-                // The same file can be chosen again.
-                event.target.value = "";
-                if (files.current.length) void look();
-              }}
-            />
-            <p className={ui.muted}>
-              The file stays on your device: only the names and years of its titles are sent, to find them. You choose
-              what to add next.
-            </p>
-          </div>
+          {!work && (
+            <div className={styles.drop}>
+              <span className={styles.icon} aria-hidden="true">
+                <DownloadIcon />
+              </span>
+              <label htmlFor={fileId} className={styles.dropLabel}>
+                Choose the zip file, or the CSV files in it
+              </label>
+              {/* All of the box: a tap opens the files, and one dropped on it is chosen. */}
+              <input
+                id={fileId}
+                type="file"
+                accept=".zip,.csv,application/zip,text/csv"
+                multiple
+                className={styles.dropInput}
+                onChange={(event) => {
+                  files.current = [...(event.target.files ?? [])];
+                  // The same file can be chosen again.
+                  event.target.value = "";
+                  if (files.current.length) void look();
+                }}
+              />
+              <span className={`${ui.button} ${ui.primary} ${styles.browse}`} aria-hidden="true">
+                Choose a file
+              </span>
+              <p className={styles.private}>
+                It stays on your device: only names and years are sent, to find your titles. You choose what to add
+                next.
+              </p>
+            </div>
+          )}
+          {!work && (
+            <div className={styles.sources}>
+              <section className={ui.card} aria-labelledby={`${fileId}-letterboxd`}>
+                <h2 id={`${fileId}-letterboxd`} className={ui.cardHeading}>
+                  From Letterboxd
+                </h2>
+                <ol className={styles.how}>
+                  <li>On letterboxd.com, open Settings, then Data.</li>
+                  <li>Choose Export your data.</li>
+                  <li>Choose the zip file it gives you here.</li>
+                </ol>
+                <p className={styles.what}>
+                  Your watched films, watchlist, diary dates and likes come over. Star ratings don&rsquo;t: 4 stars or
+                  more is a thumbs up here.
+                </p>
+              </section>
+              <section className={ui.card} aria-labelledby={`${fileId}-tvtime`}>
+                <h2 id={`${fileId}-tvtime`} className={ui.cardHeading}>
+                  From TV Time
+                </h2>
+                <p className={styles.what}>
+                  TV Time closed in July 2026, so this needs the data file you saved from it before. Your shows, how far
+                  you are in each, and your movies come over.
+                </p>
+              </section>
+            </div>
+          )}
         </>
       )}
 
@@ -350,7 +377,10 @@ export function ImportTitles() {
       )}
 
       {saved && (
-        <div className={ui.card}>
+        <div className={`${ui.card} ${styles.saved}`}>
+          <span className={styles.icon} aria-hidden="true">
+            <CheckIcon />
+          </span>
           <p role="status" className={styles.doing}>
             Added {titles(saved.added)} to your library.
           </p>

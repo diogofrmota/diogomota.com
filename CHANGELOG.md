@@ -4,6 +4,23 @@ What changed for the people who use the site, newest first, under the version it
 
 **When you add to this file:** write under `## Unreleased`. In the commit you are about to push, put the version in its place: `## vX.Y.Z — YYYY-MM-DD`. It is the newest tag (`git fetch --tags`, then `git tag --sort=-v:refname | head -n 1`) with one more at the end, or `app/package.json`'s own version if you just raised that. A deploy that fails doesn't use its number up, so the heading stays right for the next try.
 
+## v2.0.32 — 2026-12-24
+
+**Trackers: a new look, with what you're in the middle of first**
+
+- **Watching and Currently Reading are cards**, with a bar for how far you are and what is left. One tap ticks the next episode, updates your page or finishes a movie. Shows waiting for an episode come after the ones you can watch now.
+- **Less in the way**: search and sort are one row, so your posters start about 90 pixels higher on a phone, and rows of posters run to the edge of the screen.
+- **A title's page starts with what you came to do**: add it, tick the next episode or update your page. Then the synopsis and where to watch it. Remove is at the end.
+- **Seasons open to their episodes**: tap the last one you watched, or Whole season, to catch up.
+- **Books move a page, 10 or 25 at a time**, saved as you tap. You can still type the page or a percentage.
+- **Undo is beside the progress** when you change an episode or a page, and brings back the days you watched the episodes too.
+- **The order stays still while you tick**, so tapping twice in the same place is for the same show.
+- **Text at twice the size fits**, and offline or when something fails to load, each page says so once.
+- **Discover opens on what is trending**, as large cards, and what a friend recommends shows as a message from them.
+- **Search shows movies, TV shows and books the same way**, one to a line.
+- **Your profile starts with you**: your covers, your numbers and what you're on now. Friends and their activity, now with posters, come after, or beside them on a computer.
+- **The first steps, importing, empty pages and loading** are redesigned too.
+
 ## v2.0.31 — 2026-12-24
 
 **Fitness: goals for everything you keep**

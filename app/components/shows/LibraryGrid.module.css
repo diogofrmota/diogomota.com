@@ -1,9 +1,6 @@
+/* A favourite's heart, at its poster's bottom right. */
 .favouriteMark {
   position: absolute;
-  color: #fff;
-  box-shadow: 0 1px 3px #0005;
-}
-.favouriteMark {
   right: 0.4rem;
   bottom: 0.4rem;
   display: grid;
@@ -13,67 +10,9 @@
   border-radius: 50%;
   background: #000c;
   color: #f87171;
+  box-shadow: 0 1px 3px #0005;
 }
 .favouriteMark svg {
   width: 0.875rem;
   height: 0.875rem;
-}
-/* With a tick at the bottom: over it, clear of the status at the top left and the ⋯ at the top right. */
-.favouriteMark[data-top] {
-  bottom: 2.75rem;
-}
-/* The next episode's tick (TickButton), at the poster's bottom right: at least
-   44px to tap; what shows is the pill inside it. */
-.tick.tick {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  display: grid;
-  place-items: end;
-  min-width: 44px;
-  min-height: 44px;
-  max-width: 100%;
-  padding: 0.375rem;
-  border: 0;
-  border-radius: 0 0 var(--radius-md) 0;
-  background: none;
-  pointer-events: auto;
-}
-.tickMark {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  min-height: 2rem;
-  padding: 0 0.65rem 0 0.5rem;
-  border-radius: var(--radius-full);
-  background: rgb(0 0 0 / 0.78);
-  color: #fff;
-  box-shadow:
-    0 0 0 1.5px rgb(255 255 255 / 0.55),
-    0 1px 4px #0006;
-  font-size: var(--text-xs);
-  font-weight: var(--weight-bold);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.tickMark svg {
-  flex: none;
-  width: 1rem;
-  height: 1rem;
-  stroke-width: 2.5;
-}
-@media (hover: hover) {
-  .tick.tick:hover {
-    background: none;
-  }
-  .tick:hover .tickMark {
-    background: #15803d;
-  }
-}
-.tick.tick:focus-visible {
-  outline: none;
-}
-.tick:focus-visible .tickMark {
-  outline: 2px solid #fff;
-  outline-offset: 2px;
 }

@@ -214,13 +214,15 @@ test("a poster's + adds the title as Planned, Watching or Completed; once it's i
   const trending = grid(page, "Trending This Week TV shows");
   const glass = card(trending, "Glass Meridian");
   const add = trending.getByRole("button", { name: "Add Glass Meridian to your library" });
-  // At the poster's bottom right, with the + in the middle of its circle.
-  const poster = (await glass.locator("img").boundingBox())!;
-  const button = (await add.boundingBox())!;
+  // On a poster (the row's first few are wide cards, with Add in words), at its bottom right, the + in the
+  // middle of its circle.
+  const plain = trending.getByRole("button", { name: "Add Trending Series 9 to your library" });
+  const poster = (await card(trending, "Trending Series 9").locator("img").boundingBox())!;
+  const button = (await plain.boundingBox())!;
   expect(Math.abs(button.x + button.width - (poster.x + poster.width))).toBeLessThanOrEqual(1);
   expect(Math.abs(button.y + button.height - (poster.y + poster.height))).toBeLessThanOrEqual(1);
-  const circle = (await add.locator("span").first().boundingBox())!;
-  const plus = (await add.locator("svg").boundingBox())!;
+  const circle = (await plain.locator("span").first().boundingBox())!;
+  const plus = (await plain.locator("svg").boundingBox())!;
   expect(Math.abs(circle.x + circle.width / 2 - (plus.x + plus.width / 2))).toBeLessThanOrEqual(0.5);
   expect(Math.abs(circle.y + circle.height / 2 - (plus.y + plus.height / 2))).toBeLessThanOrEqual(0.5);
 
@@ -423,21 +425,20 @@ test("the detail panel changes status, progress and favourite, and removes the t
   await page.reload();
   await card(section(page, "Watching"), "Harbor Lights").click();
   const detail = page.getByRole("dialog", { name: "Harbor Lights" });
-  await expect(detail).toContainText("TV show · 2021 · ★ 7.8");
-  await expect(detail).toContainText("2 seasons · 18 episodes");
+  await expect(detail).toContainText("2021 · 2 seasons · 18 episodes");
+  await expect(detail).toContainText("★ 7.8 · Drama · Mystery");
   await expect(detail).not.toContainText("min episodes");
   await expect(detail).not.toContainText("Rating and details from TMDB");
   await expect(detail).toContainText("Overview of Harbor Lights.");
-  // On a wide screen: the title and its facts under the poster, and beside them, being watched, its
-  // progress at the top (what the panel is opened for), then the overview.
+  // On a wide screen: beside the poster, the title and its facts, then its status, its progress
+  // (what the panel is opened for) and the overview, one under the other.
   const posterBox = (await detail.locator("img").nth(1).boundingBox())!;
   const headingBox = (await detail.getByRole("heading", { level: 2 }).boundingBox())!;
   const overviewBox = (await detail.getByText("Overview of Harbor Lights.").boundingBox())!;
   const progressBox = (await detail.getByRole("group", { name: "Progress" }).boundingBox())!;
-  expect(headingBox.y).toBeGreaterThanOrEqual(posterBox.y + posterBox.height);
-  expect(Math.abs(headingBox.x - posterBox.x)).toBeLessThanOrEqual(1);
+  expect(headingBox.x).toBeGreaterThan(posterBox.x + posterBox.width);
+  expect(headingBox.y).toBeLessThan(posterBox.y + posterBox.height / 2);
   expect(overviewBox.x).toBeGreaterThan(posterBox.x + posterBox.width);
-  expect(progressBox.y).toBeLessThan(posterBox.y + posterBox.height / 2);
   expect(overviewBox.y).toBeGreaterThan(progressBox.y + progressBox.height);
   // The overview under Synopsis.
   const synopsisBox = (await detail.getByRole("heading", { level: 3, name: "Synopsis" }).boundingBox())!;
@@ -447,7 +448,7 @@ test("the detail panel changes status, progress and favourite, and removes the t
   await expect(detail.getByRole("group", { name: "Your rating" })).toHaveCount(0);
   await expect(detail.getByRole("status")).toHaveText("In your library");
   await expect(detail.getByRole("status")).toHaveCSS("clip-path", "inset(50%)");
-  // The status, then Favourite, under the poster and the facts, one over the other.
+  // The status in one row under the facts, its progress under it, then Favourite.
   const status = detail.getByRole("group", { name: "Status" });
   await expect(status.getByRole("button")).toHaveText(["Planned", "Watching", "Completed", "Stopped"]);
   await pressed(status.getByRole("button", { name: "Watching" }));
@@ -458,11 +459,10 @@ test("the detail panel changes status, progress and favourite, and removes the t
   ];
   const favouriteBox = (await detail.getByRole("button", { name: "Favourite" }).boundingBox())!;
   expect(statusBox.y).toBeGreaterThan(headingBox.y + headingBox.height);
-  expect(Math.abs(statusBox.x - posterBox.x)).toBeLessThanOrEqual(1);
-  expect(statusBox.x + statusBox.width).toBeLessThanOrEqual(posterBox.x + posterBox.width + 1);
-  expect(completedBox.y).toBeGreaterThan(plannedBox.y + plannedBox.height - 1);
-  expect(favouriteBox.y).toBeGreaterThan(statusBox.y + statusBox.height - 1);
-  expect(favouriteBox.x + favouriteBox.width).toBeLessThanOrEqual(posterBox.x + posterBox.width + 1);
+  expect(statusBox.x).toBeGreaterThan(posterBox.x + posterBox.width);
+  expect(Math.abs(completedBox.y - plannedBox.y)).toBeLessThanOrEqual(1);
+  expect(progressBox.y).toBeGreaterThan(statusBox.y + statusBox.height - 1);
+  expect(favouriteBox.y).toBeGreaterThan(progressBox.y + progressBox.height - 1);
   const expectRow = (fields: Parameters<typeof row>[2]) =>
     expect.poll(() => libraryRows(user.username)).toEqual([row("tv", harbor.tmdbId, fields)]);
 
@@ -472,6 +472,9 @@ test("the detail panel changes status, progress and favourite, and removes the t
   const episode = progress.getByLabel("Episode", { exact: true });
   const next = progress.getByRole("button", { name: /^Next episode/ });
   await expect(progress).toContainText("Not started");
+  // The pickers are folded away: Next episode and the seasons' own episodes do for most days.
+  await expect(season).toBeHidden();
+  await progress.getByText("Set the episode").click();
   await expect(episode).toBeDisabled();
   await expect(next).toHaveText("Next episode S1 E1");
   await next.click();
@@ -490,9 +493,33 @@ test("the detail panel changes status, progress and favourite, and removes the t
   await episode.selectOption("7");
   await expect(progress).toContainText("S2 E7");
   await expectRow({ current_season: 2, current_episode: 7 });
+  // An episode of the season it's at, tapped: watched up to there, with Undo.
+  const chip = (name: string) => detail.getByRole("button", { name, exact: true });
+  await pressed(chip("Episode 7"));
+  await chip("Episode 3").click();
+  await expectRow({ current_season: 2, current_episode: 3 });
+  await expect(chip("Episode 4")).toHaveAttribute("aria-pressed", "false");
+  await progress.getByRole("button", { name: "Undo", exact: true }).click();
+  await expectRow({ current_season: 2, current_episode: 7 });
+  // The focus is where it's at; a season's last episode leaves that season open, its Undo and the focus in it.
+  await chip("Episode 2").focus();
+  await page.keyboard.press("Enter");
+  await expectRow({ current_season: 2, current_episode: 2 });
+  await detail.getByRole("listitem").getByRole("button", { name: "Undo", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(chip("Episode 7")).toBeFocused();
+  await detail.getByRole("button", { name: /^Season 1/ }).click();
+  await detail.getByRole("button", { name: "Episode 9", exact: true }).click();
+  await detail.getByRole("button", { name: "Whole season 1 watched" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(chip("Episode 10")).toBeFocused();
+  await expect(detail.getByRole("button", { name: /^Season 1/ })).toHaveAttribute("aria-expanded", "true");
+  await detail.getByRole("button", { name: /^Season 2/ }).click();
+  await chip("Episode 7").click();
+  await expectRow({ current_season: 2, current_episode: 7 });
   // Season 1 watched: a tick, on the faded green of a completed title; season 2 as far as it's got.
   const seasons = detail.getByRole("region", { name: "Seasons" }).getByRole("listitem");
-  await expect(seasons).toHaveText([/^Season 1\s*10 episodes, watched$/, /^Season 2\s*7 of 8 episodes$/]);
+  await expect(seasons).toHaveText([/^Season 1\s*10 episodes, watched$/, /^Season 2\s*7 of 8 episodes/]);
   const [red, green, blue] = (await seasons.first().evaluate((el) => getComputedStyle(el).backgroundColor))
     .match(/[\d.]+/g)!
     .map(Number);
@@ -513,6 +540,7 @@ test("the detail panel changes status, progress and favourite, and removes the t
   await episode.selectOption("8");
   await offer.getByRole("button", { name: "Mark as completed" }).click();
   await pressed(status.getByRole("button", { name: "Completed" }));
+  await expect(status.getByRole("button", { name: "Completed" })).toBeFocused();
   await expect(progress).toHaveCount(0);
   await expectRow({ status: "completed", current_season: 2, current_episode: 8 });
 
@@ -681,6 +709,7 @@ test.describe("on a phone", () => {
       .tap();
     await expect(detail.getByRole("group", { name: "Progress" })).toContainText("S1 E1");
     // At least 16px, so iOS doesn't zoom in on the pickers.
+    await detail.getByText("Set the episode").tap();
     await expect(detail.getByLabel("Season", { exact: true })).toHaveCSS("font-size", "16px");
     await expectNoHorizontalScroll(page);
     await page.goBack();

@@ -6,14 +6,22 @@
   }
 }
 
-/* The guide on an empty Home (Onboarding.tsx): the step on a tinted card,
-   then what to pick from, and Back | Next stuck to the bottom of the screen. */
+/* The guide in an empty Library (Onboarding.tsx): how far, the step's heading,
+   what to pick from, and what was picked with Back and Next stuck to the bottom
+   of the screen. */
+/* At least as tall as the screen under the tabs, so what is at its bottom is at
+   the screen's, however little there is to pick from. */
 .onboarding {
-  display: grid;
-  gap: 0;
+  container: guide / inline-size;
+  display: flex;
+  flex-direction: column;
+  min-height: calc(
+    100dvh - var(--top-bar-height, 0px) - var(--bottom-bar, 0px) - env(safe-area-inset-bottom) - 5.75rem
+  );
 }
 .onboardingTop {
   display: flex;
+  min-height: 44px;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
@@ -27,6 +35,7 @@
 }
 .textLink.textLink {
   min-height: 44px;
+  margin-right: -0.5rem; /* its text at the page's edge, its target past it */
   padding: 0 0.5rem;
   border: 0;
   background: none;
@@ -40,9 +49,11 @@
   }
 }
 .onboardingHeading {
-  margin: 0 0 0.5rem;
-  font-size: var(--text-xl);
-  letter-spacing: -0.02em;
+  margin: 0 0 var(--space-1);
+  font-size: clamp(var(--text-2xl), 6vw, var(--text-3xl));
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
 }
 .onboardingHeading:focus {
   outline: none;
@@ -54,42 +65,12 @@
 }
 .onboardingLead {
   max-width: 40rem;
-  margin: 0 0 1.25rem;
+  margin: 0 0 var(--space-4);
   color: var(--muted);
-  line-height: 1.55;
 }
-.pickSearch {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+.pickSearch > form {
   max-width: 28rem;
-  margin-bottom: 1.25rem;
-  padding: 0 0.85rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-full);
-  background: var(--surface);
-}
-.pickSearch svg {
-  flex-shrink: 0;
-  width: 1.2rem;
-  height: 1.2rem;
-  color: var(--muted);
-}
-.pickSearch input {
-  flex: 1;
-  min-width: 0;
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: var(--text-md);
-  color: var(--text);
-  outline: none;
-}
-.pickSearch:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  margin-bottom: var(--space-5);
 }
 /* A card to pick: once in the library, an outline, its status on the poster and under it.
    (.picked is the poster's.) */
@@ -104,78 +85,45 @@
   font-size: var(--text-xs);
   font-weight: var(--weight-bold);
 }
-/* The steps, numbered, each ticked once done; the current one filled. */
+/* Three across on a phone, as large as that allows; larger than a library's on a wide screen. */
+.picks.picks {
+  gap: 1.25rem 0.75rem;
+}
+@media (min-width: 48rem) {
+  .picks.picks {
+    grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+    gap: 1.75rem 1.25rem;
+  }
+}
+/* The steps: a bar in as many parts, filled as far as you are. */
 .stepper {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 0.5rem 0 1.5rem;
-  padding: 0;
-  list-style: none;
-}
-.stepper li {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--muted);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-}
-.stepper li + li::before {
-  content: "";
-  width: 1.75rem;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--border);
-  transition: background-color 0.3s;
-}
-.stepper li[data-state="done"]::before,
-.stepper li[data-state="current"]::before {
-  background: var(--accent);
-}
-.stepper li[data-state="current"] {
-  color: var(--text);
-}
-.stepNumber {
   display: grid;
-  place-items: center;
-  width: 1.75rem;
-  height: 1.75rem;
-  border: 2px solid var(--border);
-  border-radius: 50%;
-  font-size: var(--text-xs);
-  font-weight: var(--weight-bold);
-  font-variant-numeric: tabular-nums;
-  transition:
-    background-color 0.3s,
-    border-color 0.3s;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 0.375rem;
+  margin: 0 0 var(--space-4);
 }
-.stepNumber svg {
-  width: 0.95rem;
-  height: 0.95rem;
-  stroke-width: 3;
+.stepper span {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--border);
 }
-.stepper li[data-state="current"] .stepNumber {
-  border-color: var(--accent);
+.stepper span::before {
+  content: "";
+  display: block;
+  height: 100%;
   background: var(--accent);
-  color: var(--bg);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--duration-move) var(--ease-in-out);
 }
-.stepper li[data-state="done"] .stepNumber {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-@media (max-width: 26rem) {
-  .stepper li + li::before {
-    width: 0.75rem;
-  }
-  .stepper li:not([data-state="current"]) .stepLabel {
-    display: none;
-  }
+.stepper span:not([data-state="next"])::before {
+  transform: none;
 }
 .onboardingStep {
   min-width: 0;
+  padding-bottom: var(--space-6);
 }
 /* A new step slides in from its side (not the first, which the page opens on). */
 .onboardingStep[data-direction] {
@@ -201,12 +149,14 @@
     animation: none;
   }
 }
-/* What the statuses mean, each with its icon in its color (as the badges'). */
-.legend {
+/* What the statuses mean, each with its icon in its color (as the badges'):
+   a key to the posters, not buttons, so no pills around them. */
+.legend,
+.allSetCounts {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 0 0 1rem;
+  gap: var(--space-2) var(--space-5);
+  margin: 0 0 var(--space-4);
   padding: 0;
   list-style: none;
 }
@@ -214,11 +164,7 @@
 .allSetCounts li {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.3rem 0.8rem 0.3rem 0.3rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-full);
-  background: var(--surface);
+  gap: 0.375rem;
   color: var(--muted);
   font-size: var(--text-sm);
 }
@@ -232,42 +178,80 @@
 .allSetCounts svg {
   flex: none;
   box-sizing: content-box;
-  width: 1rem;
-  height: 1rem;
-  padding: 0.3rem;
+  width: 0.875rem;
+  height: 0.875rem;
+  padding: 0.25rem;
   border-radius: 50%;
   color: #fff;
 }
-.legend [data-status="watching"] svg,
-.allSetCounts [data-status="watching"] svg {
+:is(.legend, .allSetCounts) [data-status="watching"] svg {
   background: #1d4ed8;
 }
-.legend [data-status="planned"] svg,
-.allSetCounts [data-status="planned"] svg {
+:is(.legend, .allSetCounts) [data-status="planned"] svg {
   background: #b45309;
 }
-.legend [data-status="completed"] svg,
-.allSetCounts [data-status="completed"] svg {
+:is(.legend, .allSetCounts) [data-status="completed"] svg {
   background: #15803d;
 }
-/* Phones: the names only, so the three fit in a row or two. */
+/* Phones: the names only, so the three fit in a row. */
 @media (max-width: 40rem) {
   .legend {
-    gap: 0.375rem;
-  }
-  .legend li {
-    gap: 0.35rem;
-    padding-right: 0.65rem;
-    font-size: var(--text-xs);
-  }
-  .legend svg {
-    width: 0.9rem;
-    height: 0.9rem;
-    padding: 0.25rem;
+    gap: var(--space-2) var(--space-4);
   }
   .legendHint {
     display: none;
   }
+}
+/* Friends: what they are for, and where they are found. */
+.friends {
+  display: grid;
+  gap: var(--space-5);
+  max-width: 34rem;
+  padding: var(--space-6) var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+}
+.friendsIcon {
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.friendsIcon svg {
+  width: 1.875rem;
+  height: 1.875rem;
+}
+.friendsPoints {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.friendsPoints li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.friendsPoints svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+  margin-top: 0.125rem;
+  color: var(--accent);
+}
+.friendsWhere {
+  margin: 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+}
+.friendsWhere a {
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
 }
 /* The end: a tick that draws itself, the counts, and a fan of posters. */
 .allSet {
@@ -317,13 +301,8 @@
   }
 }
 .allSetCounts {
-  display: flex;
-  flex-wrap: wrap;
   justify-content: center;
-  gap: 0.5rem;
-  margin: 0.25rem 0 0;
-  padding: 0;
-  list-style: none;
+  margin: var(--space-1) 0 0;
 }
 .collage {
   display: flex;
@@ -338,7 +317,7 @@
    one after another. The end of the guide is a celebration, seen once: the
    one place with a bounce. */
 .collage li {
-  width: clamp(3.5rem, 15vw, 5rem);
+  width: clamp(4rem, 19vw, 6.5rem);
   margin-left: -1rem;
   border-radius: var(--radius-md);
   transform: rotate(calc((var(--i) - 2.5) * 4deg));
@@ -363,7 +342,9 @@
   }
 }
 .allSetButton.allSetButton {
-  min-width: 12rem;
+  justify-self: center;
+  min-width: 14rem;
+  border-radius: var(--radius-full);
   margin-top: 0.5rem;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -372,31 +353,105 @@
   .collage li {
     animation: none;
   }
-  .stepper li + li::before,
-  .stepNumber {
+  .stepper span::before {
     transition: none;
   }
 }
 /* Pinned to the bottom of the screen while the posters scroll: on a phone just
-   above the tab bar (--bottom-bar, AppShell.module.css), which already clears
-   the home indicator, so Next is always in reach. */
+   above the tab bar (--bottom-bar, AppShell.module.css), so Next is always in
+   reach, and from edge to edge, as the tab bar is. */
 .onboardingNav {
+  --bleed: max(1.25rem, env(safe-area-inset-left), env(safe-area-inset-right));
+
   position: sticky;
   bottom: calc(var(--bottom-bar, 0px) + env(safe-area-inset-bottom));
-  z-index: 2;
-  display: grid;
-  grid-template-columns: auto 1fr auto;
+  z-index: 4;
+  display: flex;
   align-items: center;
-  gap: 0.75rem;
-  margin-top: 1.5rem;
-  padding: 0.75rem 0;
+  gap: var(--space-3);
+  margin: auto calc(-1 * var(--bleed)) -1.5rem; /* over the page's own room at the bottom */
+  padding: 0.625rem var(--bleed);
   border-top: 1px solid var(--border);
   background: var(--bg);
 }
+@media (min-width: 48rem) {
+  .onboardingNav {
+    --bleed: 0.375rem; /* over the shadows of the posters at the sides */
+
+    margin-bottom: 0;
+    padding-block: var(--space-4);
+  }
+}
+.back.back {
+  flex: none;
+  padding-inline: var(--space-4);
+  border-radius: var(--radius-full);
+}
+.next.next {
+  flex: none;
+  min-width: 6.5rem;
+  border-radius: var(--radius-full);
+  padding-inline: 1.375rem;
+}
+.next.next:has(svg) {
+  padding-right: var(--space-4);
+}
+.next svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.pickedSoFar {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.pickedSoFar:not(:has(.pickedPosters)) .onboardingCount {
+  color: var(--muted);
+}
+.pickedPosters {
+  display: flex;
+  flex: none;
+  padding-left: 0.875rem;
+}
+.pickedPosters .pickedPoster {
+  width: 1.75rem;
+  margin-left: -0.875rem;
+  border: 0;
+  border-radius: var(--radius-xs);
+  box-shadow: 0 0 0 2px var(--bg);
+  font-size: 0; /* one without a poster: no room for its title */
+}
 .onboardingCount {
   margin: 0;
-  color: var(--muted);
+  color: var(--text);
   font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
   font-variant-numeric: tabular-nums;
-  text-align: center;
+  line-height: var(--leading-tight);
+}
+/* On the narrowest phones, between Back and Next, the words have the room. */
+@media (max-width: 23.5rem) {
+  .back + .pickedSoFar .pickedPosters {
+    display: none;
+  }
+}
+/* Text twice as large on a phone: the count over the buttons, and no hint, so
+   the bar leaves room for the posters. */
+@container guide (max-width: 14rem) {
+  .onboardingNav {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .pickedSoFar {
+    flex: 1 0 100%;
+    order: -1;
+  }
+  .pickedSoFar:not(:has(.pickedPosters)) {
+    display: none;
+  }
+  .back.back {
+    margin-right: auto;
+  }
 }

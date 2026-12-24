@@ -1,13 +1,16 @@
 "use client";
+import { ChevronLeftIcon, ChevronRightIcon } from "@/components/common/icons";
+import { reducedMotion } from "@/components/common/motion";
 import { Alert } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import Image, { type ImageLoader } from "next/image";
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { statusNames, titleKey, tmdbImageUrl, type TitleSummary } from "@/lib/show-types";
-import { AddMark, ProgressLine, StatusBadge, StatusChooser, useTitleStatus } from "./AddToLibrary";
+import { ProgressLine, StatusBadge, StatusChooser, useTitleStatus } from "./AddToLibrary";
 import { useOpenActions } from "./QuickActions";
 import cardStyles from "@/components/trackers/Cards.module.css";
-import chooserStyles from "@/components/trackers/Chooser.module.css";
+import styles from "@/components/trackers/Discover.module.css";
+import { MediaCard, type CardLook } from "@/components/trackers/MediaCard";
 
 // Posters come straight from TMDB's image server, which has them in fixed sizes:
 // each width in next/image's srcset gets the closest one.
@@ -40,13 +43,21 @@ export function Poster({ title, sizes, className = "" }: { title: TitleSummary; 
   );
 }
 
+/** A space that doesn't break. */
+const nbsp = "\u00a0";
 const typeName = (title: TitleSummary) => (title.type === "tv" ? "TV show" : "Movie");
 
-/** "2021 · ★ 7.8" (with the type first if `withType`), and the same for screen readers. */
+/**
+ * "2021 · ★ 7.8" (with the type first if `withType`), and the same for screen
+ * readers. Short of room it breaks between two facts, never inside one (TV |
+ * show, ★ | 7.8): the spaces in a fact, and before a dot, don't break.
+ */
 export function titleFacts(title: TitleSummary, withType = false) {
   const facts = [withType && typeName(title), title.year].filter(Boolean);
   return {
-    text: [...facts, title.rating === null ? "No rating" : `★ ${title.rating.toFixed(1)}`].join(" · "),
+    text: [...facts, title.rating === null ? "No rating" : `★ ${title.rating.toFixed(1)}`]
+      .map((fact) => String(fact).replaceAll(" ", nbsp))
+      .join(`${nbsp}· `),
     label: [
       title.title,
       ...facts,
@@ -58,107 +69,91 @@ export function titleFacts(title: TitleSummary, withType = false) {
 /** Card width, for a poster's `sizes`: about a third of a phone screen, 9rem or so on desktop. */
 export const cardSizes = "(min-width: 48rem) 160px, 34vw";
 
-// A card's button is its poster and title; the facts under them are outside it
-// but covered by it, so a tap there opens the card too (Cards.module.css). Its
-// label says the facts in words, and what a control shows has to be in its
-// label, in order, for speech input (WCAG 2.5.3).
-//
-// At the poster's bottom right, + adds the title: it opens the status chooser
-// over the poster (Planned, Watching, Completed). Once the title is in the
-// library it is a tick, which opens its quick actions, and a title Watching or
-// Completed says so at the top left. Cards fade in one after another (--i,
-// their place in the list).
+// A title to find, in one of the looks (MediaCard.tsx). + adds it: it opens the
+// status chooser (Planned, Watching, Completed) over the poster, or over all of
+// a wide card. Once the title is in the library it is a tick, which opens its
+// quick actions, and a title Watching or Completed says so.
 function TitleCard({
   title,
-  withType,
+  look = "poster",
   onOpen,
   index,
 }: {
   title: TitleSummary;
-  withType: boolean;
+  look?: CardLook;
   onOpen: (title: TitleSummary) => void;
   index: number;
 }) {
-  const facts = titleFacts(title, withType);
+  // Movies and TV shows together in the results: each says which it is.
+  const facts = titleFacts(title, look === "line");
   const status = useTitleStatus(title);
   const openActions = useOpenActions();
   const [choosing, setChoosing] = useState(false);
   const addButton = useRef<HTMLButtonElement>(null);
-  const { item } = status;
+  const { item, busy } = status;
   const shownStatus = item?.library.status;
   return (
-    <li className={cardStyles.cardItem} style={{ "--i": index } as React.CSSProperties}>
-      <button
-        type="button"
-        className={cardStyles.card}
-        aria-label={shownStatus ? `${facts.label}, ${statusNames[shownStatus]}` : facts.label}
-        onClick={() => {
-          if (choosing) setChoosing(false);
-          else onOpen(title);
-        }}
-      >
-        <Poster title={title} sizes={cardSizes} />
-        <span className={cardStyles.cardTitle}>{title.title}</span>
-      </button>
-      {status.error ? (
-        <span role="alert" className={cardStyles.cardError}>
-          {status.error}
-        </span>
-      ) : (
-        <span className={cardStyles.cardMeta}>{facts.text}</span>
-      )}
-      {title.note && <span className={cardStyles.cardNote}>{title.note}</span>}
-      {title.message && <span className={cardStyles.cardNote}>{title.message}</span>}
-      <span className={chooserStyles.posterSpot}>
-        {item && !choosing && <ProgressLine item={item} />}
-        {shownStatus && shownStatus !== "planned" && !choosing && <StatusBadge status={shownStatus} />}
-        {choosing ? (
+    <MediaCard
+      look={look}
+      index={index}
+      label={shownStatus ? `${facts.label}, ${statusNames[shownStatus]}` : facts.label}
+      title={title.title}
+      facts={facts.text}
+      status={shownStatus && statusNames[shownStatus]}
+      note={title.note}
+      message={title.message}
+      error={status.error}
+      picture={<Poster title={title} sizes={look === "line" ? "56px" : look === "lead" ? "160px" : cardSizes} />}
+      backdrop={title.posterPath && tmdbImageUrl(title.posterPath, 92)}
+      onPoster={
+        <>
+          {item && <ProgressLine item={item} />}
+          {shownStatus && shownStatus !== "planned" && <StatusBadge status={shownStatus} />}
+        </>
+      }
+      add={{
+        ref: addButton,
+        label: item ? `Quick actions for ${title.title}` : `Add ${title.title} to your library`,
+        added: !!item,
+        busy,
+        onPress: (button) => {
+          if (busy) return;
+          if (item) openActions(item, button.getBoundingClientRect());
+          else setChoosing(true);
+        },
+      }}
+      chooser={
+        choosing && (
           <StatusChooser
             title={title}
             status={status}
             onClose={() => setChoosing(false)}
             returnFocus={() => addButton.current}
           />
-        ) : (
-          // Not disabled while adding: it keeps focus, which a choice hands back to it.
-          <button
-            ref={addButton}
-            type="button"
-            className={chooserStyles.addButton}
-            aria-busy={status.busy || undefined}
-            aria-label={item ? `Quick actions for ${title.title}` : `Add ${title.title} to your library`}
-            aria-haspopup={item ? "dialog" : undefined}
-            aria-expanded={item ? undefined : false}
-            onClick={(e) => {
-              if (status.busy) return;
-              if (item) openActions(item, e.currentTarget.getBoundingClientRect());
-              else setChoosing(true);
-            }}
-          >
-            <AddMark added={!!item} busy={status.busy} />
-          </button>
-        )}
-      </span>
-    </li>
+        )
+      }
+      onOpen={() => {
+        if (choosing) setChoosing(false);
+        else onOpen(title);
+      }}
+    />
   );
 }
 
-/** Cards in a grid, as many across as fit (search results). */
-export function TitleGrid({
+/** What a search found, a line each (MediaCard's `line`), in as many columns as fit. */
+export function TitleLines({
   titles,
   label,
-  withType = false,
   onOpen,
 }: {
   titles: readonly TitleSummary[];
   label: string;
-  withType?: boolean;
   onOpen: (title: TitleSummary) => void;
 }) {
   return (
-    <ul className={cardStyles.grid} aria-label={label}>
+    <ul className={styles.lines} aria-label={label}>
       {titles.map((title, i) => (
-        <TitleCard key={titleKey(title)} title={title} withType={withType} onOpen={onOpen} index={i} />
+        <TitleCard key={titleKey(title)} title={title} look="line" onOpen={onOpen} index={i} />
       ))}
     </ul>
   );
@@ -211,31 +206,106 @@ export function useDragScroll() {
 }
 
 /**
- * Cards in one row that scrolls sideways (Discover's sections): a swipe on a
- * touch screen, with the cards snapping into place; with a mouse, a drag, a
- * trackpad's sideways scroll, or the ‹ › buttons at its ends, which show while
- * the pointer is over the row and there is more that way. Edges with more to
- * see fade out. The keyboard goes from card to card, scrolling each into view.
+ * A list in one row that scrolls sideways: a swipe on a touch screen, with the
+ * cards snapping into place; with a mouse, a drag, a trackpad's sideways scroll,
+ * or the ‹ › buttons at its ends, which show while the pointer is over the row
+ * (or the focus in it) and there is more that way. Edges with more to see fade
+ * out. The keyboard goes from card to card, scrolling each into view, so ‹ ›
+ * are the mouse's alone: no stop for Tab, nothing for screen readers.
+ */
+export function RowScroller({ label, children }: { label: string; children: React.ReactNode }) {
+  const drag = useDragScroll();
+  const frame = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const [more, setMore] = useState({ left: false, right: false });
+  useEffect(() => {
+    const row = list.current!;
+    function measure() {
+      const left = row.scrollLeft > 4;
+      const right = row.scrollLeft + row.clientWidth < row.scrollWidth - 4;
+      setMore((was) => (was.left === left && was.right === right ? was : { left, right }));
+      // ‹ › at the middle of the posters, not of the posters and their titles.
+      const poster = row.querySelector<HTMLElement>("li > button > :first-child");
+      if (poster)
+        frame.current!.style.setProperty(
+          "--row-middle",
+          `${poster.getBoundingClientRect().top - frame.current!.getBoundingClientRect().top + poster.offsetHeight / 2}px`,
+        );
+    }
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    row.addEventListener("scroll", measure, { passive: true });
+    return () => {
+      observer.disconnect();
+      row.removeEventListener("scroll", measure);
+    };
+  }, [children]);
+  const by = (way: 1 | -1) =>
+    list.current?.scrollBy({
+      left: way * list.current.clientWidth * 0.8,
+      behavior: reducedMotion() ? "auto" : "smooth",
+    });
+  return (
+    <div
+      ref={frame}
+      className={`${cardStyles.row} ${styles.scroller}`}
+      data-left={more.left || undefined}
+      data-right={more.right || undefined}
+    >
+      {/* data-scrolls-sideways: on purpose, in a panel too (e2e/checks.ts). */}
+      <ul ref={list} className={cardStyles.rowList} aria-label={label} data-scrolls-sideways {...drag}>
+        {children}
+      </ul>
+      {(["left", "right"] as const).map((way) => (
+        <button
+          key={way}
+          type="button"
+          tabIndex={-1}
+          aria-hidden="true"
+          className={styles.arrow}
+          data-way={way}
+          data-more={more[way]}
+          onClick={() => by(way === "left" ? -1 : 1)}
+        >
+          {way === "left" ? <ChevronLeftIcon /> : <ChevronRightIcon />}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** How many of a page's first row lead it, as wide cards. */
+export const leadCount = 5;
+
+/**
+ * Titles in one row that scrolls sideways (Discover's sections). With `look`,
+ * all of them as what friends sent (`message`), or the first few as wide cards
+ * (`lead`), for the row that opens the page.
  */
 export function TitleRow({
   titles,
   label,
+  look = "poster",
   onOpen,
 }: {
   titles: readonly TitleSummary[];
   label: string;
+  look?: "poster" | "lead" | "message";
   onOpen: (title: TitleSummary) => void;
 }) {
-  const drag = useDragScroll();
   return (
-    <div className={cardStyles.row}>
-      {/* data-scrolls-sideways: on purpose, in a panel too (e2e/checks.ts). */}
-      <ul className={cardStyles.rowList} aria-label={label} data-scrolls-sideways {...drag}>
-        {titles.map((title, i) => (
-          <TitleCard key={titleKey(title)} title={title} withType={false} onOpen={onOpen} index={i} />
-        ))}
-      </ul>
-    </div>
+    <RowScroller label={label}>
+      {titles.map((title, i) => (
+        <TitleCard
+          key={titleKey(title)}
+          title={title}
+          look={look === "lead" && i >= leadCount ? "poster" : look}
+          onOpen={onOpen}
+          index={i}
+        />
+      ))}
+    </RowScroller>
   );
 }
 
@@ -256,21 +326,47 @@ export function useGridColumns() {
   return { ref: setGrid, columns };
 }
 
-/** Grey cards in place of a grid (or a row) that is loading, with `label` for screen readers. */
-export function SkeletonGrid({ count, label, row = false }: { count: number; label: string; row?: boolean }) {
+/**
+ * Grey cards in place of what is loading, in its shape, with `label` for screen
+ * readers: a grid of posters, a `row` of them (`lead`: its first ones wide), or
+ * the `lines` of a search.
+ */
+export function SkeletonGrid({
+  count,
+  label,
+  row = false,
+  lead = false,
+  lines = false,
+}: {
+  count: number;
+  /** Left out where something else says that it is loading. */
+  label?: string;
+  row?: boolean;
+  lead?: boolean;
+  lines?: boolean;
+}) {
+  const list = lines ? styles.lines : row ? `${cardStyles.rowList} ${styles.rowSkeleton}` : cardStyles.grid;
   return (
     <>
-      <p role="status" className={ui.srOnly}>
-        {label}
-      </p>
-      <ul className={row ? cardStyles.rowList : cardStyles.grid} aria-hidden="true" data-testid="skeleton">
-        {Array.from({ length: count }, (_, i) => (
-          <li key={i}>
-            <span className={`${cardStyles.poster} ${cardStyles.skeleton}`} />
-            <span className={`${cardStyles.skeletonLine} ${cardStyles.skeleton}`} />
-            <span className={`${cardStyles.skeletonLine} ${cardStyles.skeletonShort} ${cardStyles.skeleton}`} />
-          </li>
-        ))}
+      {label && (
+        <p role="status" className={ui.srOnly}>
+          {label}
+        </p>
+      )}
+      <ul className={list} aria-hidden="true" data-testid="skeleton" data-scrolls-sideways={row || undefined}>
+        {Array.from({ length: count }, (_, i) =>
+          lead && i < leadCount ? (
+            <li key={i} className={styles.leadSkeleton}>
+              <span className={cardStyles.skeleton} />
+            </li>
+          ) : (
+            <li key={i} className={lines ? styles.lineSkeleton : undefined}>
+              <span className={`${cardStyles.poster} ${cardStyles.skeleton}`} />
+              <span className={`${cardStyles.skeletonLine} ${cardStyles.skeleton}`} />
+              <span className={`${cardStyles.skeletonLine} ${cardStyles.skeletonShort} ${cardStyles.skeleton}`} />
+            </li>
+          ),
+        )}
       </ul>
     </>
   );

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
 import { Dialog } from "@/components/common/Dialog";
-import { CloseIcon, TrashIcon } from "@/components/common/icons";
+import { CloseIcon } from "@/components/common/icons";
 import { Spinner } from "@/components/common/Spinner";
 import { Alert, Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
@@ -9,12 +9,21 @@ import cardStyles from "@/components/trackers/Cards.module.css";
 import controlStyles from "@/components/trackers/Controls.module.css";
 import dialogStyles from "@/components/trackers/Dialog.module.css";
 import titlePageStyles from "@/components/trackers/TitlePage.module.css";
-import { Overview } from "@/components/shows/TitleDialog";
+import { HideRow, RemoveRow, Rows } from "@/components/trackers/EditRow";
+import {
+  ActionSkeleton,
+  focusAtTop,
+  Offline,
+  Overview,
+  OverviewSkeleton,
+  PanelBar,
+  TitleHeading,
+} from "@/components/shows/TitleDialog";
 import { firstShelves, shelfShortLabels, type Book, type CatalogBook } from "@/lib/book-types";
 import { catalogInput, ChangeError, seenCatalogBook, useCatalogBook, useShelves } from "./books-data";
-import { MovedNotice, YourCopy } from "./BookProgress";
+import { FinishedOn, MovedNotice, PageCount, YourCopy } from "./BookProgress";
 import { Cover, OpenLibraryAttribution, ShelfPicker, shelfIcons, shelfStatus } from "./BookParts";
-import { BookSocial } from "@/components/social/TitleSocial";
+import { BookSaid, BookTiles, FriendsWithBook } from "@/components/social/TitleSocial";
 import styles from "./Books.module.css";
 
 /**
@@ -56,7 +65,7 @@ function AddToShelves({
           );
         })}
       </div>
-      <ChangeError className={styles.addError} />
+      <ChangeError className={controlStyles.changeError} />
     </div>
   );
 }
@@ -93,12 +102,12 @@ function NotFound({ onClose }: { onClose: () => void }) {
 /**
  * A book's panel ("book:<id>" for one on the shelves, "work:OL…W" for one from
  * the catalogue), laid out as Shows' title panel over a blurred copy of its
- * cover, and working as it does. On one side the cover, the title, the author
- * and its facts, then, for a book on the shelves, its shelf (Want to Read |
- * Reading | Finished | Stopped) and Remove under it; on the other, how far it
- * is and what can be set right first (BookProgress.tsx), the description from Open Library, then Add to your shelves
- * (not on one yet). Removed, the panel stays, saying so with Undo (as the
- * app's Undo message does once it's closed) over Add to your shelves.
+ * cover, and working as it does: the cover, the title, the author and its facts;
+ * then what to do with it: Add to your shelves, or, for one on them, its shelf,
+ * how far it is (BookProgress.tsx) and the tiles; the description from Open
+ * Library; and last what can be set right about it, hiding it, and Remove.
+ * Removed, the panel stays, saying so with Undo (as the app's Undo message does
+ * once it's closed) over Add to your shelves.
  */
 export function BookDialog({
   bookId,
@@ -111,24 +120,29 @@ export function BookDialog({
 }) {
   const headingId = useId();
   const descriptionId = useId();
-  const { byId, byCatalogId, change, remove, undo } = useShelves();
+  const { byId, byCatalogId, change, setForFriends, remove, undo } = useShelves();
   const [removed, setRemoved] = useState<Book | null>(null);
   const undoButton = useRef<HTMLButtonElement>(null);
   const firstAdd = useRef<HTMLButtonElement>(null);
+  // Closed with the pointer or focus on the notice, its Undo would wait forever (as in Shows).
+  const { resume } = undo;
+  useEffect(() => resume, [resume]);
   // The book on the shelves; a catalogue book added again after it was removed here is it too.
   const book = (bookId ? byId(bookId) : undefined) ?? byCatalogId(catalogId ?? removed?.catalogId);
   // Removed here, and not back: still shown, with Undo until its Undo has gone.
   const gone = removed && !book ? removed : null;
   const canUndo = !!gone && undo.pending?.id === gone.id;
-  // The focused Remove button is gone: on to adding it again (as in Shows), or to Undo.
+  // The focused Remove button is gone: on to adding it again (as in Shows), or to Undo, at the top.
   useEffect(() => {
-    if (removed) (firstAdd.current ?? undoButton.current)?.focus();
+    if (removed) focusAtTop(firstAdd.current ?? undoButton.current);
   }, [removed]);
   const workId = (book ?? gone)?.catalogId ?? catalogId ?? null;
   const work = useCatalogBook(workId);
   // Not loaded (offline), the book just removed stands for the catalogue's, to be added back.
   const catalog = work.data ?? (workId ? seenCatalogBook(workId) : undefined) ?? gone ?? undefined;
   const shown = book ?? gone ?? catalog;
+  // Nothing of it kept, and it waits for the connection to load.
+  const offline = !work.data && work.fetchStatus === "paused";
   if (bookId && !book && !gone) return <NotFound onClose={onClose} />;
 
   const totalPages = shown?.totalPages ?? null;
@@ -155,84 +169,87 @@ export function BookDialog({
             <Cover book={shown} large className={styles.backdropCover} />
           </div>
         )}
-        {/* Stays at the top while the panel scrolls; takes no room of its own. */}
-        <div className={dialogStyles.closeBar}>
-          <button type="button" className={dialogStyles.close} aria-label="Close" onClick={onClose}>
-            <CloseIcon />
-          </button>
-        </div>
+        <PanelBar headingId={headingId} title={shown?.title} onClose={onClose} />
         <div className={titlePageStyles.titlePage}>
-          <div className={titlePageStyles.titleAside}>
-            <div className={titlePageStyles.titlePoster}>
-              {shown ? (
-                <Cover book={shown} large className={titlePageStyles.detailPoster} />
-              ) : (
-                <span className={`${cardStyles.poster} ${cardStyles.skeleton} ${titlePageStyles.detailPoster}`} />
-              )}
-            </div>
-            <div className={titlePageStyles.titleHead}>
-              <h2 id={headingId}>{shown?.title ?? "Loading…"}</h2>
-              {shown && <p className={styles.author}>{shown.author || "Unknown author"}</p>}
-              {facts && <p className={titlePageStyles.titleFacts}>{facts}</p>}
-              {!!work.data?.subjects.length && (
-                <p className={titlePageStyles.genres}>{work.data.subjects.join(" · ")}</p>
-              )}
-            </div>
-            {book && (
-              <section className={controlStyles.libraryStatus} aria-label="Your shelves">
+          <div className={titlePageStyles.titlePoster}>
+            {shown ? (
+              <Cover book={shown} large className={titlePageStyles.detailPoster} />
+            ) : (
+              // Grey, waiting for it; still, once it isn't coming.
+              <span
+                aria-busy={!(work.error || offline)}
+                className={`${cardStyles.poster} ${work.error || offline ? "" : cardStyles.skeleton} ${titlePageStyles.detailPoster}`}
+              />
+            )}
+          </div>
+          <div className={titlePageStyles.titleHead}>
+            <TitleHeading id={headingId} title={shown?.title} waiting={!work.error && !offline} />
+            {shown && <p className={titlePageStyles.author}>{shown.author || "Unknown author"}</p>}
+            {facts && <p className={titlePageStyles.titleFacts}>{facts}</p>}
+            {!!work.data?.subjects.length && (
+              <p className={titlePageStyles.titleFacts}>{work.data.subjects.join(" · ")}</p>
+            )}
+          </div>
+          <div className={titlePageStyles.action}>
+            <BookSaid catalogId={workId} />
+            {book ? (
+              <>
                 <p role="status" className={ui.srOnly}>
                   On your shelves
                 </p>
                 <ChangeError className={controlStyles.changeError} />
-                <ShelfPicker icons shelf={book.shelf} onChange={(shelf) => change(book, { shelf })} />
+                <ShelfPicker shelf={book.shelf} onChange={(shelf) => change(book, { shelf })} />
                 <MovedNotice book={book} />
-                <div className={`${controlStyles.libraryActions} ${styles.shelfActions}`}>
-                  <button
-                    type="button"
-                    className={controlStyles.removeButton}
-                    onClick={() => {
-                      remove(book);
-                      setRemoved({ ...book });
-                    }}
-                  >
-                    <TrashIcon />
-                    Remove
-                    <span className={ui.srOnly}> from shelves</span>
-                  </button>
-                </div>
-              </section>
+                <YourCopy book={book} />
+              </>
+            ) : !workId ? (
+              // A book of one's own (not Open Library's) has no Add to your shelves to say it in.
+              removedNotice
+            ) : catalog ? (
+              <AddToShelves book={catalog} firstRef={firstAdd} removed={removedNotice} />
+            ) : (
+              !work.error && !offline && <ActionSkeleton />
+            )}
+            {(book || catalog) && <BookTiles book={book} catalog={catalog} />}
+          </div>
+          <div className={titlePageStyles.main}>
+            {workId &&
+              (work.error ? (
+                <Alert onRetry={() => void work.refetch()}>{work.error.message}</Alert>
+              ) : offline ? (
+                <Offline />
+              ) : (
+                <section className={titlePageStyles.synopsis} aria-labelledby={descriptionId}>
+                  <h3 id={descriptionId}>Description</h3>
+                  {work.data ? (
+                    <Overview
+                      key={work.data.description}
+                      text={work.data.description || "No description on Open Library yet."}
+                    />
+                  ) : (
+                    <OverviewSkeleton label="Loading the description…" />
+                  )}
+                </section>
+              ))}
+          </div>
+          <div className={titlePageStyles.side}>
+            {workId && <FriendsWithBook catalogId={workId} />}
+            {book && (
+              <Rows label="Your shelves">
+                {book.shelf === "finished" && <FinishedOn book={book} />}
+                <PageCount book={book} />
+                <HideRow hidden={!!book.hidden} onChange={(hidden) => setForFriends(book, { hidden })} />
+                <RemoveRow
+                  from="shelves"
+                  onRemove={() => {
+                    remove(book);
+                    setRemoved({ ...book });
+                  }}
+                />
+              </Rows>
             )}
           </div>
-          <div className={titlePageStyles.titleMain}>
-            {/* A book of one's own (not Open Library's) has no Add to your shelves to say it in. */}
-            {!workId && removedNotice}
-            {book && <YourCopy book={book} />}
-            {workId && (
-              <section className={titlePageStyles.synopsis} aria-labelledby={descriptionId}>
-                <h3 id={descriptionId}>Description</h3>
-                {work.error ? (
-                  <Alert onRetry={() => void work.refetch()}>{work.error.message}</Alert>
-                ) : !work.data ? (
-                  <div className={titlePageStyles.overviewSkeleton} aria-busy="true">
-                    <p role="status" className={ui.srOnly}>
-                      Loading the description…
-                    </p>
-                    {[1, 2, 3].map((line) => (
-                      <span key={line} className={`${cardStyles.skeletonLine} ${cardStyles.skeleton}`} />
-                    ))}
-                  </div>
-                ) : (
-                  <Overview
-                    key={work.data.description}
-                    text={work.data.description || "No description on Open Library yet."}
-                  />
-                )}
-              </section>
-            )}
-            {!book && workId && <AddToShelves book={catalog} firstRef={firstAdd} removed={removedNotice} />}
-            {(book || catalog) && <BookSocial book={book} catalog={catalog} />}
-            {workId && <OpenLibraryAttribution catalogId={workId} />}
-          </div>
+          <div className={titlePageStyles.more}>{workId && <OpenLibraryAttribution catalogId={workId} />}</div>
         </div>
       </div>
     </Dialog>

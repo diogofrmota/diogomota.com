@@ -38,12 +38,12 @@ export type ActivityData = {
   /** Out of the bin. */
   "recipe-restored": { title: string };
   // Books, seen by accepted friends in Social.
-  /** `catalogId`: Open Library's, whose page can be opened (not a book added by hand). */
-  "book-planned": { title: string; catalogId?: string };
-  "book-reading": { title: string; catalogId?: string };
-  "book-finished": { title: string; catalogId?: string };
+  /** `catalogId`: Open Library's, whose page can be opened (not a book added by hand). `coverId`: its cover there. */
+  "book-planned": { title: string; catalogId?: string; coverId?: number };
+  "book-reading": { title: string; catalogId?: string; coverId?: number };
+  "book-finished": { title: string; catalogId?: string; coverId?: number };
   /** Only its recipient sees it (lib/recommendations.ts), as with a title's. */
-  "book-recommended": { title: string; catalogId: string; note?: string };
+  "book-recommended": { title: string; catalogId: string; coverId?: number; note?: string };
   // Shows, seen by the user's friends.
   watching: Record<string, never>;
   planned: Record<string, never>;

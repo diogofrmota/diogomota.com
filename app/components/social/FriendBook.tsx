@@ -1,7 +1,7 @@
 "use client";
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { Dialog } from "@/components/common/Dialog";
-import { CloseIcon } from "@/components/common/icons";
+import { PanelBar } from "@/components/shows/TitleDialog";
 import ui from "@/components/common/ui.module.css";
 import BooksPanelsHost from "@/components/books/PanelsHost";
 import { ChangeError, useShelves } from "@/components/books/books-data";
@@ -25,6 +25,12 @@ function FriendBookDialog({ book, onClose }: { book: SharedBook; onClose: () => 
   const addId = useId();
   const { books, add } = useShelves();
   const mine = books?.find((other) => same(other.title, book.title) && same(other.author, book.author));
+  // Added here, the button pressed is gone: on to where it says so.
+  const said = useRef<HTMLParagraphElement>(null);
+  const added = useRef(false);
+  useEffect(() => {
+    if (mine && added.current) said.current?.focus();
+  }, [mine]);
   return (
     <Dialog
       className={`${dialogStyles.dialog} ${dialogStyles.titleDialog}`}
@@ -32,27 +38,20 @@ function FriendBookDialog({ book, onClose }: { book: SharedBook; onClose: () => 
       onClose={onClose}
     >
       <div className={dialogStyles.dialogBody}>
-        <div className={dialogStyles.closeBar}>
-          <button type="button" className={dialogStyles.close} aria-label="Close" onClick={onClose}>
-            <CloseIcon />
-          </button>
-        </div>
+        <PanelBar headingId={headingId} title={book.title} onClose={onClose} />
         <div className={titlePageStyles.titlePage}>
-          <div className={titlePageStyles.titleAside}>
-            <div className={titlePageStyles.titlePoster}>
-              <Cover book={book} large className={titlePageStyles.detailPoster} />
-            </div>
-            <div className={titlePageStyles.titleHead}>
-              <h2 id={headingId}>{book.title}</h2>
-              <p className={titlePageStyles.titleFacts}>{book.author || "Unknown author"}</p>
-              {book.totalPages !== null && <p className={titlePageStyles.titleFacts}>{book.totalPages} pages</p>}
-            </div>
+          <div className={titlePageStyles.titlePoster}>
+            <Cover book={book} large className={titlePageStyles.detailPoster} />
           </div>
-          <div className={titlePageStyles.titleMain}>
-            <p className={ui.muted}>Your friend added this book themselves, so there is no description of it.</p>
+          <div className={titlePageStyles.titleHead}>
+            <h2 id={headingId}>{book.title}</h2>
+            <p className={titlePageStyles.author}>{book.author || "Unknown author"}</p>
+            {book.totalPages !== null && <p className={titlePageStyles.titleFacts}>{book.totalPages} pages</p>}
+          </div>
+          <div className={titlePageStyles.action}>
             <ChangeError className={controlStyles.changeError} />
             {mine ? (
-              <p role="status" className={ui.success}>
+              <p ref={said} tabIndex={-1} role="status" className={ui.success}>
                 On your shelves: {shelfLabels[mine.shelf]}
               </p>
             ) : (
@@ -68,7 +67,8 @@ function FriendBookDialog({ book, onClose }: { book: SharedBook; onClose: () => 
                         className={controlStyles.addOption}
                         data-status={shelfStatus[shelf]}
                         disabled={!books}
-                        onClick={() =>
+                        onClick={() => {
+                          added.current = true;
                           add({
                             catalogId: null,
                             title: book.title,
@@ -79,8 +79,8 @@ function FriendBookDialog({ book, onClose }: { book: SharedBook; onClose: () => 
                             percentRead: null,
                             shelf,
                             finishedOn: null,
-                          })
-                        }
+                          });
+                        }}
                       >
                         <Icon />
                         {shelfShortLabels[shelf]}
@@ -90,6 +90,9 @@ function FriendBookDialog({ book, onClose }: { book: SharedBook; onClose: () => 
                 </div>
               </div>
             )}
+          </div>
+          <div className={titlePageStyles.main}>
+            <p className={ui.muted}>Your friend added this book themselves, so there is no description of it.</p>
           </div>
         </div>
       </div>
