@@ -3,13 +3,15 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type Keybo
 import {
   CheckIcon,
   ClockIcon,
+  MedalIcon,
   MinusIcon,
   PencilIcon,
   PlusIcon,
+  TargetIcon,
   TrashIcon,
   TrophyIcon,
 } from "@/components/common/icons";
-import { successPulse } from "@/components/common/motion";
+import { reducedMotion, successPulse } from "@/components/common/motion";
 import { Spinner } from "@/components/common/Spinner";
 import { Button, SrOnly } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
@@ -17,9 +19,12 @@ import { MaskedField } from "@/components/planner/MaskedField";
 import { useAppView } from "@/hooks/useAppView";
 import { useCommitOnLeave } from "@/hooks/useCommitOnLeave";
 import { useWakeLock } from "@/hooks/useWakeLock";
+import { liftGoalProgress } from "@/lib/fitness-goals";
 import {
   counts,
   fitnessLimits,
+  foldName,
+  formatKg,
   formatNumber,
   formatSeconds,
   hasAmount,
@@ -36,18 +41,23 @@ import {
   setsLine,
   shortDate,
   tidy,
+  workoutDone,
   workoutLine,
+  workoutSummary,
   type ExerciseKind,
+  type LiftGoal,
   type Workout,
   type WorkoutExercise,
   type WorkoutSet,
 } from "@/lib/fitness-types";
 import { KindSelect } from "./ExerciseForm";
 import { exerciseUndoId, setUndoId, useFitness } from "./fitness-data";
-import { selectOnFocus } from "./parts";
+import { GoalLine, targetText } from "./LiftGoals";
+import { Ring, selectOnFocus } from "./parts";
 import { RestBar, startRest, stopRest } from "./RestTimer";
 import { Sheet } from "./Sheet";
 import styles from "./Fitness.module.css";
+import lifting from "./Lifting.module.css";
 
 const asText = (value: number | null) => (value === null ? "" : String(value));
 
@@ -77,6 +87,7 @@ function SetRow({
   index,
   last,
   record,
+  next: isNext,
   onChange,
   onTick,
 }: {
@@ -86,6 +97,8 @@ function SetRow({
   /** The same set the last time, if there was one. */
   last: WorkoutSet | undefined;
   record: boolean;
+  /** The one to do now: the first not done. */
+  next: boolean;
   onChange: (set: WorkoutSet) => void;
   /** Ticked off, or unticked. */
   onTick: (done: boolean) => void;
@@ -148,7 +161,7 @@ function SetRow({
   useCommitOnLeave(commit);
 
   const field = {
-    className: styles.setInput,
+    className: lifting.setInput,
     autoComplete: "off",
     enterKeyHint: "done",
     onFocus: selectOnFocus,
@@ -160,13 +173,13 @@ function SetRow({
 
   return (
     <>
-      <tr className={styles.setRow} data-done={done || undefined}>
-        <th scope="row" className={styles.setNumber}>
+      <tr className={lifting.setRow} data-done={done || undefined} data-next={isNext || undefined}>
+        <th scope="row" className={lifting.setNumber}>
           {n}
           {record && (
             <>
               <SrOnly>, a personal record</SrOnly>
-              <span className={styles.prMark} title="Personal record" aria-hidden="true">
+              <span className={lifting.prMark} title="Personal record" aria-hidden="true">
                 <TrophyIcon />
               </span>
             </>
@@ -203,7 +216,7 @@ function SetRow({
         <td>
           <button
             type="button"
-            className={styles.doneButton}
+            className={lifting.tick}
             aria-label={`Set ${n} done`}
             aria-pressed={done}
             onClick={(e) => {
@@ -235,12 +248,18 @@ function Exercise({
   exercise,
   workouts,
   records,
+  goals,
+  nextSetId,
   onTick,
 }: {
   workout: Workout;
   exercise: WorkoutExercise;
   workouts: readonly Workout[];
   records: ReadonlySet<string>;
+  /** The goals for this exercise. */
+  goals: LiftGoal[];
+  /** The set to do now, as records has them. */
+  nextSetId: string | null;
   onTick: (exerciseId: string, index: number, done: boolean) => void;
 }) {
   const { updateExercises, undo, today } = useFitness();
@@ -274,8 +293,8 @@ function Exercise({
   }
 
   return (
-    <section className={styles.exercise} aria-labelledby={id}>
-      <div className={styles.exerciseHeader}>
+    <section className={lifting.exercise} aria-labelledby={id}>
+      <div className={lifting.exerciseHeader}>
         <h3 id={id}>{exercise.name}</h3>
         <button
           type="button"
@@ -300,13 +319,20 @@ function Exercise({
           <TrashIcon />
         </button>
       </div>
-      {last && (
-        <p className={styles.lastTime}>
-          Last time, {shortDate(last.date, today)}: {setsLine(last.sets, kind)}
-        </p>
+      {(last || goals.length > 0) && (
+        <div className={lifting.lines}>
+          {last && (
+            <p className={lifting.lastTime}>
+              Last time, {shortDate(last.date, today)}: {setsLine(last.sets, kind)}
+            </p>
+          )}
+          {goals.map((goal) => (
+            <GoalLine key={goal.id} goal={goal} workouts={workouts} added={kind === "bodyweight"} />
+          ))}
+        </div>
       )}
       {exercise.sets.length > 0 && (
-        <table className={styles.sets}>
+        <table className={lifting.sets}>
           <thead>
             <tr>
               <th scope="col">Set</th>
@@ -327,6 +353,7 @@ function Exercise({
                 index={i}
                 last={last ? (last.sets[i] ?? last.sets.at(-1)) : undefined}
                 record={records.has(`${exercise.id}:${i}`)}
+                next={nextSetId === `${exercise.id}:${i}`}
                 onChange={(next) => setSets((sets) => sets.map((s, j) => (j === i ? next : s)))}
                 onTick={(done) => onTick(exercise.id, i, done)}
               />
@@ -335,7 +362,7 @@ function Exercise({
         </table>
       )}
       {undo.pending?.id === setUndoId(exercise.id) && <Removed>Set {exercise.sets.length + 1} removed.</Removed>}
-      <div className={styles.setActions}>
+      <div className={lifting.setActions}>
         <Button
           variant="quiet"
           aria-label={`Add set to ${exercise.name}`}
@@ -525,39 +552,125 @@ function Notes({ workout }: { workout: Workout }) {
   );
 }
 
+/** Every set done: what the workout came to, the goals it reached, and Done. */
+function Finish({
+  workout,
+  records,
+  reached,
+  bodyweight,
+  onDone,
+}: {
+  workout: Pick<Workout, "exercises">;
+  records: number;
+  reached: LiftGoal[];
+  /** Whether a goal's exercise is one with the body's weight. */
+  bodyweight: (goal: LiftGoal) => boolean;
+  onDone: () => void;
+}) {
+  const id = useId();
+  const { sets, volumeKg } = workoutSummary(workout);
+  return (
+    <section className={lifting.finish} aria-labelledby={id}>
+      <span className={lifting.medal} aria-hidden="true">
+        <MedalIcon />
+      </span>
+      <h3 id={id}>All sets done</h3>
+      <dl className={lifting.totals}>
+        <div>
+          <dt>{sets === 1 ? "Set" : "Sets"}</dt>
+          <dd>{formatNumber(sets)}</dd>
+        </div>
+        {volumeKg > 0 && (
+          <div>
+            <dt>Lifted</dt>
+            <dd>{formatKg(volumeKg)}</dd>
+          </div>
+        )}
+        {records > 0 && (
+          <div>
+            <dt>{records === 1 ? "Record" : "Records"}</dt>
+            <dd>{formatNumber(records)}</dd>
+          </div>
+        )}
+      </dl>
+      {reached.length > 0 && (
+        <ul className={lifting.goalsReached} aria-label="Goals reached">
+          {reached.map((goal) => (
+            <li key={goal.id}>
+              <TargetIcon />
+              Goal reached: {goal.exercise}, {targetText(goal, bodyweight(goal))}
+            </li>
+          ))}
+        </ul>
+      )}
+      <Button variant="primary" className={lifting.finishDone} onClick={onDone}>
+        Done
+      </Button>
+    </section>
+  );
+}
+
 function WorkoutBody({ workout, workouts }: { workout: Workout; workouts: readonly Workout[] }) {
   const { data, today, hidden, removeWorkout, undo } = useFitness();
   const { closePanel, openPanel } = useAppView();
   // The dialog opens this only once it has loaded.
-  const { routines, settings } = data!;
+  const { routines, settings, liftGoals } = data!;
   const { restSeconds, restSound } = settings;
   const records = useMemo(() => recordSets(workout, workouts), [workout, workouts]);
   const known = useMemo(() => knownExercises(routines, workouts), [routines, workouts]);
   const shown = { ...workout, exercises: workout.exercises.filter((e) => !hidden.has(exerciseUndoId(e.id))) };
+  const { sets, done } = workoutSummary(shown);
+  const finished = workoutDone(shown);
+  const nextSetId =
+    shown.exercises.flatMap((e) => e.sets.map((set, i) => (counts(set) ? null : `${e.id}:${i}`))).find(Boolean) ?? null;
+  const goals = liftGoals.filter((goal) => !hidden.has(goal.id));
+  const goalsOf = (name: string) => goals.filter((goal) => foldName(goal.exercise) === foldName(name));
+  // Reached for the first time on this day, and by this workout.
+  const reached = goals.filter(
+    (goal) =>
+      liftGoalProgress(goal, [shown]).reachedOn !== null && liftGoalProgress(goal, workouts).reachedOn === workout.date,
+  );
+  const end = useRef<HTMLDivElement>(null);
+  const justFinished = useRef(false);
+  // The last set ticked off: what it came to is brought in sight.
+  useEffect(() => {
+    if (!finished || !justFinished.current) return;
+    justFinished.current = false;
+    end.current?.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+  }, [finished]);
 
   /** A set ticked off starts the rest, but the last one of a routine, and in a workout logged later. */
-  function ticked(exerciseId: string, index: number, done: boolean) {
+  function ticked(exerciseId: string, index: number, isDone: boolean) {
     const set = `${exerciseId}:${index}`;
-    if (!done) return stopRest(set);
+    if (!isDone) return stopRest(set);
     const more =
       workout.routineId === null ||
       shown.exercises.some((e) => e.sets.some((s, i) => !counts(s) && !(e.id === exerciseId && i === index)));
-    if (!more) stopRest();
-    else if (restSeconds && workout.date === today) startRest(restSeconds, set, restSound);
+    if (!more) {
+      justFinished.current = true;
+      stopRest();
+    } else if (restSeconds && workout.date === today) startRest(restSeconds, set, restSound);
   }
 
   return (
-    <>
-      <Details workout={workout} />
-      <p className={styles.summary} aria-live="polite">
-        {workoutLine(shown)}
-        {records.size > 0 && (
-          <span className={styles.recordNote}>
-            <TrophyIcon />
-            {records.size === 1 ? "A personal record" : `${formatNumber(records.size)} personal records`}
+    <div className={lifting.scope} data-metric="lifting">
+      <div className={lifting.progress} data-done={finished || undefined}>
+        <Ring share={sets ? done / sets : 0} size={64} width={7}>
+          <span className={lifting.progressCount} aria-hidden="true">
+            {done}
+            <small>/{sets}</small>
           </span>
-        )}
-      </p>
+        </Ring>
+        <p className={lifting.progressText} aria-live="polite">
+          <span>{workoutLine(shown)}</span>
+          {records.size > 0 && (
+            <span className={lifting.recordNote}>
+              <TrophyIcon />
+              {records.size === 1 ? "A personal record" : `${formatNumber(records.size)} personal records`}
+            </span>
+          )}
+        </p>
+      </div>
       {workout.exercises.map((exercise) =>
         hidden.has(exerciseUndoId(exercise.id)) ? (
           <Removed key={exercise.id}>{exercise.name} removed.</Removed>
@@ -568,6 +681,8 @@ function WorkoutBody({ workout, workouts }: { workout: Workout; workouts: readon
             exercise={exercise}
             workouts={workouts}
             records={records}
+            goals={goalsOf(exercise.name)}
+            nextSetId={nextSetId}
             onTick={ticked}
           />
         ),
@@ -576,6 +691,21 @@ function WorkoutBody({ workout, workouts }: { workout: Workout; workouts: readon
         <p className={styles.empty}>Add the exercises you do, one at a time, and their sets as you go.</p>
       )}
       <AddExercise workout={workout} workouts={workouts} known={known} />
+      {finished && (
+        <div ref={end} className={lifting.end}>
+          <Finish
+            workout={shown}
+            records={records.size}
+            reached={reached}
+            bodyweight={(goal) =>
+              shown.exercises.some((e) => foldName(e.name) === foldName(goal.exercise) && kindOf(e) === "bodyweight")
+            }
+            onDone={closePanel}
+          />
+        </div>
+      )}
+      {/* Looked at less than the sets, so under them. */}
+      <Details workout={workout} />
       <Notes workout={workout} />
       {workout.date === today && (
         <div>
@@ -587,9 +717,11 @@ function WorkoutBody({ workout, workouts }: { workout: Workout; workouts: readon
       )}
       <div className={styles.dialogFooter}>
         {/* Everything is saved already: Done only closes it, as × does, here at the end of a long workout. */}
-        <Button variant="primary" onClick={closePanel}>
-          Done
-        </Button>
+        {!finished && (
+          <Button variant="primary" className={lifting.go} onClick={closePanel}>
+            Done
+          </Button>
+        )}
         <Button
           variant="remove"
           onClick={() => {
@@ -606,14 +738,16 @@ function WorkoutBody({ workout, workouts }: { workout: Workout; workouts: readon
         </Button>
       </div>
       <RestBar />
-    </>
+    </div>
   );
 }
 
 /**
- * A workout (workout:<id>): its name and day, then each exercise with the last
- * time's sets and its own, weight, reps and a tick each, a trophy on a personal
- * record, and the rest timed from a tick (RestTimer); Add an exercise; notes; and Delete workout, which closes it with Undo.
+ * A workout (workout:<id>): how much of it is done, then each exercise with the
+ * last time's sets, its goal and its own sets, weight, reps and a tick each, a
+ * trophy on a personal record, and the rest timed from a tick (RestTimer); Add
+ * an exercise; what it came to once every set is done; its name, day and notes;
+ * and Delete workout, which closes it with Undo.
  * Everything is saved as it is done.
  */
 export function WorkoutDialog({ id }: { id: string }) {

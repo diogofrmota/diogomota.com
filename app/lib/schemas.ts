@@ -8,7 +8,7 @@ import { safeLink } from "./linkify";
 import { isZone } from "./time-zones";
 import { maxPages, shelves, type SentBook } from "./book-types";
 import { calendarColors, calendarZone } from "./calendar";
-import { exerciseKinds, fitnessLimits, todayCards } from "./fitness-types";
+import { exerciseKinds, fitnessLimits, liftMeasures, runKinds, todayCards } from "./fitness-types";
 import { normalizeSourceUrl, normalizeTags, recipeLimits } from "./recipe-types";
 import { reminderChoices } from "./notification-types";
 import { groupNameMax } from "./group-types";
@@ -597,6 +597,8 @@ export const workoutCreate = z.object({
 /** A change to a workout: its day, name, exercises (all of them, with their sets) or notes. */
 export const workoutPatch = z.object(workoutFields).partial();
 
+const goalPace = wholeNumber(fitnessLimits.paceMinS, fitnessLimits.paceMaxS, "Enter a pace from 2:00 to 30:00 a km.");
+
 const runFields = {
   date: fitnessDate,
   distanceM: wholeNumber(
@@ -606,18 +608,72 @@ const runFields = {
   ),
   durationS: wholeNumber(1, fitnessLimits.durationMaxS, "Enter a time from 1 second to 99:59:59."),
   notes: fitnessNotes,
+  kind: z.enum(runKinds, { error: "Choose training, a casual race or an official race." }),
+  // Only a race has one.
+  name: z
+    .string({ error: "Enter the race's name." })
+    .trim()
+    .max(fitnessLimits.name, { error: `The name must be at most ${fitnessLimits.name} characters.` }),
+  goalPaceS: goalPace.nullable(),
+  raceId: uuid.nullable(),
 };
 
-/** A new run: its day, distance (metres) and time (seconds). */
+/** A new run: its day, distance (metres) and time (seconds); training unless it says it was a race. */
 export const runCreate = z.object({
   id: uuid.optional(),
   date: runFields.date,
   distanceM: runFields.distanceM,
   durationS: runFields.durationS,
   notes: runFields.notes.default(""),
+  kind: runFields.kind.default("training"),
+  name: runFields.name.default(""),
+  goalPaceS: runFields.goalPaceS.default(null),
+  raceId: runFields.raceId.default(null),
 });
 
 export const runPatch = z.object(runFields).partial();
+
+const raceFields = {
+  date: fitnessDate,
+  name: title(fitnessLimits.name, "a name"),
+  kind: z.enum(["casual", "official"], { error: "Choose a casual or an official race." }),
+  distanceM: runFields.distanceM,
+  goalS: runFields.durationS.nullable(),
+  notes: fitnessNotes,
+};
+
+/** A race to run: its day, name, kind and distance, and the time to aim for. */
+export const raceCreate = z.object({
+  id: uuid.optional(),
+  ...raceFields,
+  goalS: raceFields.goalS.default(null),
+  notes: raceFields.notes.default(""),
+});
+
+export const racePatch = z.object(raceFields).partial();
+
+const liftGoalFields = {
+  exercise: exerciseName,
+  measure: z.enum(liftMeasures, { error: "Choose what the goal counts." }),
+  target: z
+    .number({ error: "Enter what to aim for." })
+    .positive({ error: "Enter what to aim for." })
+    .max(fitnessLimits.setSeconds, { error: "That is more than a goal can be." })
+    .transform((target) => Math.round(target * 100) / 100)
+    .refine((target) => target > 0, { error: "Enter what to aim for." }),
+  reps: wholeNumber(1, fitnessLimits.reps, `Enter from 1 to ${fitnessLimits.reps} reps.`),
+  byDate: fitnessDate.nullable(),
+};
+
+/** A goal for an exercise: a weight for some reps, a number of reps, or a time. */
+export const liftGoalCreate = z.object({
+  id: uuid.optional(),
+  ...liftGoalFields,
+  reps: liftGoalFields.reps.default(1),
+  byDate: liftGoalFields.byDate.default(null),
+});
+
+export const liftGoalPatch = z.object(liftGoalFields).partial();
 
 /** A new supplement: its name. (A dose, which older versions sent, is left out.) */
 export const supplementCreate = z.object({
@@ -626,8 +682,7 @@ export const supplementCreate = z.object({
 });
 
 /**
- * A change to a day of the log: any of its fields; null clears the weight. Steps
- * aren't asked for any more, but a change made before may still be waiting to be sent.
+ * A change to a day of the log: any of its fields; null clears the steps or the weight.
  */
 export const dayPatch = z.object({
   steps: wholeNumber(0, fitnessLimits.steps, `Enter from 0 to ${fitnessLimits.steps.toLocaleString("en")} steps.`)
@@ -672,7 +727,17 @@ export const fitnessSettingsPatch = z
   })
   .partial();
 
-/** A change to the daily goals (steps: from a version that asked for them). */
+const bodyWeightGoal = z
+  .number({ error: `Enter a weight from ${fitnessLimits.bodyWeightMin} to ${fitnessLimits.bodyWeightMax} kg.` })
+  .min(fitnessLimits.bodyWeightMin, {
+    error: `Enter a weight from ${fitnessLimits.bodyWeightMin} to ${fitnessLimits.bodyWeightMax} kg.`,
+  })
+  .max(fitnessLimits.bodyWeightMax, {
+    error: `Enter a weight from ${fitnessLimits.bodyWeightMin} to ${fitnessLimits.bodyWeightMax} kg.`,
+  })
+  .transform((kg) => Math.round(kg * 10) / 10);
+
+/** A change to the goals: any of them; null for no goal, where there can be none. */
 export const goalsPatch = z.object({
   waterMl: wholeNumber(
     fitnessLimits.waterGoalMin,
@@ -684,4 +749,19 @@ export const goalsPatch = z.object({
     fitnessLimits.stepsGoalMax,
     `Enter a steps goal from ${fitnessLimits.stepsGoalMin} to ${fitnessLimits.stepsGoalMax.toLocaleString("en")}.`,
   ).optional(),
+  weightKg: bodyWeightGoal.nullable().optional(),
+  weightStartKg: bodyWeightGoal.nullable().optional(),
+  workoutsWeek: wholeNumber(
+    1,
+    fitnessLimits.workoutsWeekMax,
+    `Enter from 1 to ${fitnessLimits.workoutsWeekMax} workouts a week.`,
+  ).optional(),
+  runWeekM: wholeNumber(
+    fitnessLimits.runWeekMinM,
+    fitnessLimits.runWeekMaxM,
+    `Enter from ${fitnessLimits.runWeekMinM / 1000} to ${fitnessLimits.runWeekMaxM / 1000} km a week.`,
+  )
+    .nullable()
+    .optional(),
+  runPaceS: goalPace.nullable().optional(),
 });

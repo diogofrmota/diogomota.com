@@ -54,6 +54,23 @@ describe("the themes", () => {
   });
 });
 
+describe("Fitness's colors, one for each thing kept", () => {
+  const fitness = read("components/fitness/Fitness.module.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  const metrics = ["steps", "water", "supplements", "weight", "lifting", "running"];
+
+  test.each(metrics)("%s: 4.5:1 as text, and under text on it, in Light and Dark", (metric) => {
+    const found = [...fitness.matchAll(new RegExp(`--${metric}:\\s*light-dark\\((#\\w{6}),\\s*(#\\w{6})\\);`, "g"))];
+    expect(found).toHaveLength(1);
+    const [, light, dark] = found[0];
+    for (const [id, color] of [
+      ["minimal-neutrals", light],
+      ["graphite", dark],
+    ])
+      for (const name of ["--bg", "--surface", "--hover"])
+        expect(contrast(color, colors(id)[name]), `${metric} on ${name} of ${id}`).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
 describe("the page shown offline for one that was never kept (public/sw.js)", () => {
   /** The worker's answer to opening `path` with no connection, with this copy of home kept, or none. */
   async function open(path: string, home?: string) {

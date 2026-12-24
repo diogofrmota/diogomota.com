@@ -324,6 +324,8 @@ test("theme changes show on pages reached with the back button, and keep the vie
 
 test("the tab that is open goes to the top of its view; a delete is sent as the page is put away", async ({ page }) => {
   await openApp(page, "/fitness/workouts");
+  // The runs are on its Running side, kept over a reload.
+  await page.getByRole("button", { name: "Running", exact: true }).click();
   for (let day = 1; day <= 12; day++) {
     const run = { date: `2026-01-${String(day).padStart(2, "0")}`, distanceM: 5000 + day * 10, durationS: 1500 };
     expect((await page.request.post("/api/fitness/runs", { data: run })).ok()).toBe(true);
@@ -354,6 +356,8 @@ test("the tab that is open goes to the top of its view; a delete is sent as the 
 test("Undo without a mouse: Ctrl+Z but in a field, and the next Tab, where it waits", async ({ page, isMobile }) => {
   test.skip(isMobile, "for a keyboard");
   await openApp(page, "/fitness/workouts");
+  // The runs are on its Running side, kept over a reload.
+  await page.getByRole("button", { name: "Running", exact: true }).click();
   const saved = await page.request.post("/api/fitness/runs", {
     data: { date: "2026-01-05", distanceM: 5120, durationS: 1500 },
   });

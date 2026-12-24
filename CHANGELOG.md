@@ -4,6 +4,23 @@ What changed for the people who use the site, newest first, under the version it
 
 **When you add to this file:** write under `## Unreleased`. In the commit you are about to push, put the version in its place: `## vX.Y.Z — YYYY-MM-DD`. It is the newest tag (`git fetch --tags`, then `git tag --sort=-v:refname | head -n 1`) with one more at the end, or `app/package.json`'s own version if you just raised that. A deploy that fails doesn't use its number up, so the heading stays right for the next try.
 
+## v2.0.31 — 2026-12-24
+
+**Fitness: goals for everything you keep**
+
+- **Today shows how the day is going**: steps, water, supplements and your weigh-in against their goals, and the days in a row with at least half of them met. Today only adds to the row; it can't end it before midnight.
+- **Steps are back**, typed in, with a goal. What you logged before is there again. Hide the card in Choose cards if you don't want it.
+- **A goal weight**, up or down, and how far along you are. It is kept only if you allow body weight and supplements, and deleted with them.
+- **A goal for the week**: how many workouts, and how far to run.
+- **Goals for your lifts**: a weight for some reps, a number of reps, or a time, by a day if you like. Renaming the exercise takes its goal along.
+- **Races**: plan a casual or an official one with the time you're aiming for, see the days left, and log how it went. Your last runs say what time you could expect.
+- **Every run can have a goal pace**, in minutes a km, and says how much faster or slower you were.
+- **Workouts has two sides**, Lifting and Running. Lifting suggests the routine you did longest ago, and a workout's sets are bigger to tap at the gym. Running has your next race, your results and every run.
+- **Progress has a number for everything**, by week, month, year or all time, next to the period before, with a calendar of the days that counted. Habits, Lifting and Running have the charts, each with its goal.
+- **Milestones**: workouts, distance, weight lifted, days in a row, races and goals reached, and how far the next one is.
+- **A new look**: a colour for each thing you keep, bigger numbers, and more room on a computer.
+- Everything new works offline, and is in Download my data.
+
 ## v2.0.30 — 2026-12-23
 
 **Planner: groups and notifications**

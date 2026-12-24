@@ -7,8 +7,9 @@ import { apiRequest } from "@/lib/api-request";
 import { localParts } from "@/lib/calendar";
 import {
   changeExercise,
+  completeFitness,
   dayOf,
-  defaultSettings,
+  foldName,
   isEmptyDay,
   sortFitness,
   withDay,
@@ -21,6 +22,10 @@ import {
   type FitnessData,
   type FitnessSettings,
   type Goals,
+  type LiftGoal,
+  type LiftGoalFields,
+  type Race,
+  type RaceFields,
   type Routine,
   type RoutineExercise,
   type RoutineFields,
@@ -61,6 +66,12 @@ type Change =
   | { kind: "run-create"; run: Run }
   | { kind: "run-update"; id: string; fields: Partial<RunFields> }
   | { kind: "run-delete"; id: string }
+  | { kind: "race-create"; race: Race }
+  | { kind: "race-update"; id: string; fields: Partial<RaceFields> }
+  | { kind: "race-delete"; id: string }
+  | { kind: "lift-goal-create"; goal: LiftGoal }
+  | { kind: "lift-goal-update"; id: string; fields: Partial<LiftGoalFields> }
+  | { kind: "lift-goal-delete"; id: string }
   | { kind: "supplement-create"; supplement: Supplement }
   | { kind: "supplement-delete"; id: string }
   | { kind: "day"; date: string; fields: DayFields }
@@ -83,7 +94,8 @@ function withDayChanged(data: FitnessData, day: Day): FitnessData {
 }
 
 // A change applied on screen, before the server has it.
-function applyChange(data: FitnessData, change: Change): FitnessData {
+function applyChange(kept: FitnessData, change: Change): FitnessData {
+  const data = completeFitness(kept);
   switch (change.kind) {
     case "routine-create":
       return { ...data, routines: upsert(data.routines, change.routine) };
@@ -107,29 +119,58 @@ function applyChange(data: FitnessData, change: Change): FitnessData {
       return { ...data, runs: patch(data.runs, change.id, change.fields) };
     case "run-delete":
       return { ...data, runs: without(data.runs, change.id) };
+    case "race-create":
+      return { ...data, races: upsert(data.races, change.race) };
+    case "race-update":
+      return { ...data, races: patch(data.races, change.id, change.fields) };
+    case "race-delete":
+      return {
+        ...data,
+        races: without(data.races, change.id),
+        runs: data.runs.map((run) => (run.raceId === change.id ? { ...run, raceId: null } : run)),
+      };
+    case "lift-goal-create":
+      return { ...data, liftGoals: upsert(data.liftGoals, change.goal) };
+    case "lift-goal-update":
+      return { ...data, liftGoals: patch(data.liftGoals, change.id, change.fields) };
+    case "lift-goal-delete":
+      return { ...data, liftGoals: without(data.liftGoals, change.id) };
     case "supplement-create":
       return { ...data, supplements: upsert(data.supplements, change.supplement) };
     case "supplement-delete":
       return { ...data, supplements: without(data.supplements, change.id) };
     case "day":
       return withDayChanged(data, withDay(dayOf(data.days, change.date), change.fields));
-    case "goals":
-      return { ...data, goals: { ...data.goals, ...change.fields } };
+    case "goals": {
+      const goals = { ...data.goals, ...change.fields };
+      // As on the server: the weight it started from goes with the goal weight.
+      if (change.fields.weightKg === null) goals.weightStartKg = null;
+      return { ...data, goals };
+    }
     case "exercise": {
       const changed = <T extends { exercises: WorkoutExercise[] | RoutineExercise[] }>(item: T): T => ({
         ...item,
         exercises: changeExercise<WorkoutExercise | RoutineExercise>(item.exercises, change.exercise),
       });
-      return { ...data, routines: data.routines.map(changed), workouts: data.workouts.map(changed) };
+      const names = [change.exercise.from, change.exercise.to].map(foldName);
+      return {
+        ...data,
+        routines: data.routines.map(changed),
+        workouts: data.workouts.map(changed),
+        liftGoals: data.liftGoals.map((goal) =>
+          names.includes(foldName(goal.exercise)) ? { ...goal, exercise: change.exercise.to } : goal,
+        ),
+      };
     }
     case "settings":
-      return { ...data, settings: { ...defaultSettings, ...data.settings, ...change.fields } };
+      return { ...data, settings: { ...data.settings, ...change.fields } };
     case "health-consent":
       if (change.allowed) return { ...data, healthConsent: true };
       return {
         ...data,
         healthConsent: false,
         supplements: [],
+        goals: { ...data.goals, weightKg: null, weightStartKg: null },
         days: data.days.map(withoutHealthData).filter((day) => !isEmptyDay(day)),
       };
   }
@@ -159,13 +200,35 @@ function send(change: Change): Promise<unknown> {
     case "workout-delete":
       return request<null>(`/workouts/${change.id}`, { method: "DELETE" }).catch(unlessGone);
     case "run-create": {
-      const { id, date, distanceM, durationS, notes } = change.run;
-      return request<Run>("/runs", { method: "POST", body: { id, date, distanceM, durationS, notes } });
+      const { id, date, distanceM, durationS, notes, kind, name, goalPaceS, raceId } = change.run;
+      return request<Run>("/runs", {
+        method: "POST",
+        body: { id, date, distanceM, durationS, notes, kind, name, goalPaceS, raceId },
+      });
     }
     case "run-update":
       return request<Run>(`/runs/${change.id}`, { method: "PATCH", body: change.fields });
     case "run-delete":
       return request<null>(`/runs/${change.id}`, { method: "DELETE" }).catch(unlessGone);
+    case "race-create": {
+      const { id, date, name, kind, distanceM, goalS, notes } = change.race;
+      return request<Race>("/races", { method: "POST", body: { id, date, name, kind, distanceM, goalS, notes } });
+    }
+    case "race-update":
+      return request<Race>(`/races/${change.id}`, { method: "PATCH", body: change.fields });
+    case "race-delete":
+      return request<null>(`/races/${change.id}`, { method: "DELETE" }).catch(unlessGone);
+    case "lift-goal-create": {
+      const { id, exercise, measure, target, reps, byDate } = change.goal;
+      return request<LiftGoal>("/lift-goals", {
+        method: "POST",
+        body: { id, exercise, measure, target, reps, byDate },
+      });
+    }
+    case "lift-goal-update":
+      return request<LiftGoal>(`/lift-goals/${change.id}`, { method: "PATCH", body: change.fields });
+    case "lift-goal-delete":
+      return request<null>(`/lift-goals/${change.id}`, { method: "DELETE" }).catch(unlessGone);
     case "supplement-create": {
       const { id, name } = change.supplement;
       return request<Supplement>("/supplements", { method: "POST", body: { id, name } });
@@ -186,7 +249,8 @@ function send(change: Change): Promise<unknown> {
 }
 
 // The server's answer to a change, put in what it last sent.
-function keepAnswer(data: FitnessData, change: Change, answer: unknown): FitnessData {
+function keepAnswer(kept: FitnessData, change: Change, answer: unknown): FitnessData {
+  const data = completeFitness(kept);
   switch (change.kind) {
     case "routine-create":
     case "routine-update":
@@ -197,6 +261,12 @@ function keepAnswer(data: FitnessData, change: Change, answer: unknown): Fitness
     case "run-create":
     case "run-update":
       return { ...data, runs: upsert(data.runs, answer as Run) };
+    case "race-create":
+    case "race-update":
+      return { ...data, races: upsert(data.races, answer as Race) };
+    case "lift-goal-create":
+    case "lift-goal-update":
+      return { ...data, liftGoals: upsert(data.liftGoals, answer as LiftGoal) };
     case "supplement-create":
       return { ...data, supplements: upsert(data.supplements, answer as Supplement) };
     case "day":
@@ -262,6 +332,13 @@ export type FitnessContextValue = {
   createRun: (run: Run) => void;
   updateRun: (id: string, fields: Partial<RunFields>) => void;
   removeRun: (id: string) => void;
+  /** Plans a race; its result is a run with its id (raceId). */
+  createRace: (race: Race) => void;
+  updateRace: (id: string, fields: Partial<RaceFields>) => void;
+  removeRace: (id: string) => void;
+  createLiftGoal: (goal: LiftGoal) => void;
+  updateLiftGoal: (id: string, fields: Partial<LiftGoalFields>) => void;
+  removeLiftGoal: (id: string) => void;
   createSupplement: (supplement: Supplement) => void;
   removeSupplement: (id: string) => void;
   /** Changes a day of the log from what it is now (a glass of water more, a supplement ticked off). */
@@ -274,7 +351,7 @@ export type FitnessContextValue = {
   setHealthConsent: (allowed: boolean) => void;
   /** Deletes wait for their Undo (components/common/Undo). */
   undo: ReturnType<typeof useUndo>;
-  /** What is waiting for its Undo, hidden meanwhile: workouts', runs', routines' ids, and exercise:<id>, supplement:<id>. */
+  /** What is waiting for its Undo, hidden meanwhile: workouts', runs', routines', races' and lift goals' ids, and exercise:<id>, supplement:<id>. */
   hidden: ReadonlySet<string>;
 };
 
@@ -342,6 +419,12 @@ export function FitnessProvider({ children }: { children: React.ReactNode }) {
       createRun: (run) => change({ kind: "run-create", run }),
       updateRun: (id, fields) => change({ kind: "run-update", id, fields }),
       removeRun: (id) => change({ kind: "run-delete", id }),
+      createRace: (race) => change({ kind: "race-create", race }),
+      updateRace: (id, fields) => change({ kind: "race-update", id, fields }),
+      removeRace: (id) => change({ kind: "race-delete", id }),
+      createLiftGoal: (goal) => change({ kind: "lift-goal-create", goal }),
+      updateLiftGoal: (id, fields) => change({ kind: "lift-goal-update", id, fields }),
+      removeLiftGoal: (id) => change({ kind: "lift-goal-delete", id }),
       createSupplement: (supplement) => change({ kind: "supplement-create", supplement }),
       removeSupplement: (id) => change({ kind: "supplement-delete", id }),
       updateDay: (date, next) => {

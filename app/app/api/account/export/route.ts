@@ -16,7 +16,8 @@ import { zipStream, type ZipFile } from "@/lib/zip";
 // logged in, your Shows library, friends, blocked people and recommendations, what you did (the
 // activity feeds), your groups' calendars, tasks and recipes, which you share with
 // their people (and any recipes you kept outside a group), your books, and your fitness log
-// (routines, workouts, runs, supplements, the days logged and the goals); your
+// (routines, workouts, runs, races, supplements, the days logged with their steps,
+// and the goals: the day's, the week's, each lift's and the body weight's); your
 // profile picture; and the recipes' photos, each named in its recipe. Not what
 // would open the account or the calendar to whoever has the file: the password,
 // the sessions' tokens, the addresses notifications are sent to, the calendar link and the links of the calendars your

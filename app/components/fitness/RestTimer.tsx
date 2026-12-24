@@ -5,6 +5,7 @@ import { Button, SrOnly } from "@/components/common/ui";
 import { formatDuration } from "@/lib/fitness-types";
 import { useFitness } from "./fitness-data";
 import styles from "./Fitness.module.css";
+import lifting from "./Lifting.module.css";
 
 // The rest between sets, timed from ticking one off. What is kept is when it
 // ends, in this browser, so it goes on through a reload or the phone closing the
@@ -164,7 +165,12 @@ export function RestBar() {
   const left = Math.min(rest.seconds, Math.max(0, Math.ceil((rest.endsAt - now) / 1000)));
   const over = rest.rung || left === 0;
   return (
-    <div className={styles.rest} role="group" aria-label="Rest timer" data-over={over || undefined}>
+    <div
+      className={`${styles.rest} ${lifting.rest}`}
+      role="group"
+      aria-label="Rest timer"
+      data-over={over || undefined}
+    >
       <span className={styles.restIcon} aria-hidden="true">
         <ClockIcon />
       </span>

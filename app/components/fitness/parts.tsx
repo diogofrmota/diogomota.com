@@ -5,6 +5,9 @@ import { Alert } from "@/components/common/ui";
 import { useFitness } from "./fitness-data";
 import styles from "./Fitness.module.css";
 
+/** What a card or a number is about, which gives it its color (data-metric, Fitness.module.css). */
+export type Metric = "steps" | "water" | "supplements" | "weight" | "lifting" | "running";
+
 /**
  * For a field with a number: focused, what it holds is selected, so typing takes
  * its place. A moment later, as a tap puts the caret in the field after focusing
@@ -131,6 +134,50 @@ export function GoalBar({ value, goal }: { value: number; goal: number }) {
   return (
     <span className={styles.bar} data-met={value >= goal || undefined} aria-hidden="true">
       <span className={styles.barFill} style={{ inlineSize: `${share * 100}%` }} />
+    </span>
+  );
+}
+
+/**
+ * A ring filling up toward a goal in its metric's color (data-metric, here or
+ * around it), with what is in its middle. Decorative: what it shows is in the
+ * text in it or by it.
+ */
+export function Ring({
+  share,
+  metric,
+  size = 96,
+  width = 10,
+  children,
+}: {
+  /** 0 to 1. */
+  share: number;
+  metric?: Metric;
+  size?: number;
+  /** How thick the ring is. */
+  width?: number;
+  children?: ReactNode;
+}) {
+  const radius = (size - width) / 2;
+  const length = 2 * Math.PI * radius;
+  const shown = Math.max(0, Math.min(1, share));
+  return (
+    <span className={styles.ring} data-metric={metric} style={{ width: size, height: size }}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+        <circle className={styles.ringTrack} cx={size / 2} cy={size / 2} r={radius} strokeWidth={width} />
+        {shown > 0 && (
+          <circle
+            className={styles.ringFill}
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            strokeWidth={width}
+            strokeDasharray={length}
+            strokeDashoffset={length * (1 - shown)}
+          />
+        )}
+      </svg>
+      {children !== undefined && <span className={styles.ringBody}>{children}</span>}
     </span>
   );
 }

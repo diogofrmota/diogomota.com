@@ -1,24 +1,42 @@
 "use client";
 import { useId, useRef, useState, type FormEvent } from "react";
-import { ChevronDownIcon, PillIcon, PlusIcon, TrashIcon } from "@/components/common/icons";
+import {
+  ChevronDownIcon,
+  ClockIcon,
+  DropIcon,
+  DumbbellIcon,
+  PillIcon,
+  PlusIcon,
+  ScaleIcon,
+  ShoeIcon,
+  StepsIcon,
+  TrashIcon,
+} from "@/components/common/icons";
+import { Spinner } from "@/components/common/Spinner";
 import { Alert, Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { useAppView } from "@/hooks/useAppView";
 import {
   cardLabels,
   fitnessLimits,
+  formatDuration,
   formatNumber,
   formatSeconds,
   parseCount,
+  parseDecimal,
+  parsePace,
   restChoices,
+  roundTo,
   tidy,
   todayCards,
+  type Goals,
 } from "@/lib/fitness-types";
 import { supplementUndoId, useFitness } from "./fitness-data";
-import { selectOnFocus } from "./parts";
+import { selectOnFocus, type Metric } from "./parts";
 import { stopRest } from "./RestTimer";
 import { Sheet } from "./Sheet";
 import styles from "./Fitness.module.css";
+import look from "./Today.module.css";
 
 /**
  * Supplements (panel supplements): the ones taken each day, ticked off on
@@ -129,66 +147,231 @@ export function SupplementsDialog() {
   );
 }
 
-/** Daily goal (panel goals): the water Today measures each day against. */
-export function GoalsDialog() {
-  const { data, updateGoals } = useFitness();
+type GoalField = "steps" | "waterMl" | "workoutsWeek" | "runWeekM" | "runPaceS" | "weightKg";
+type GoalInput = {
+  name: GoalField;
+  label: string;
+  /** All of it, for a screen reader. */
+  says: string;
+  unit?: string;
+  metric: Metric;
+  icon: React.ReactNode;
+  /** How it is typed. */
+  text: string;
+  placeholder?: string;
+  decimal?: boolean;
+  /** A goal that can be left empty, for none. */
+  optional?: boolean;
+  /** What is typed as it is kept; null when it can't be. */
+  read: (text: string) => number | null;
+  invalid: string;
+};
+
+const within = (value: number | null, min: number, max: number) =>
+  value !== null && value >= min && value <= max ? value : null;
+const typed = (value: number | null, per = 1) => (value === null ? "" : String(value / per));
+
+function GoalsForm({ goals, health, latestKg }: { goals: Goals; health: boolean; latestKg: number | null }) {
+  const { updateGoals } = useFitness();
   const { closePanel } = useAppView();
-  const [errors, setErrors] = useState<{ water?: string }>({});
+  const [errors, setErrors] = useState<Partial<Record<GoalField, string>>>({});
   const form = useRef<HTMLFormElement>(null);
   const id = useId();
-  const goals = data?.goals;
+  // As they were when the form opened: only what is changed from them is saved, not what another device changed since.
+  const [base] = useState(goals);
+  const limits = fitnessLimits;
+  const groups: { title: string; note?: string; fields: GoalInput[] }[] = [
+    {
+      title: "Each day",
+      fields: [
+        {
+          name: "steps",
+          label: "Steps",
+          says: "Steps a day",
+          metric: "steps",
+          icon: <StepsIcon />,
+          text: typed(base.steps),
+          read: (text) => within(parseCount(text), limits.stepsGoalMin, limits.stepsGoalMax),
+          invalid: `Enter from ${formatNumber(limits.stepsGoalMin)} to ${formatNumber(limits.stepsGoalMax)} steps.`,
+        },
+        {
+          name: "waterMl",
+          label: "Water",
+          says: "Water in ml",
+          unit: "ml",
+          metric: "water",
+          icon: <DropIcon />,
+          text: typed(base.waterMl),
+          read: (text) => within(parseCount(text), limits.waterGoalMin, limits.waterGoalMax),
+          invalid: `Enter from ${formatNumber(limits.waterGoalMin)} to ${formatNumber(limits.waterGoalMax)} ml.`,
+        },
+      ],
+    },
+    {
+      title: "Each week",
+      fields: [
+        {
+          name: "workoutsWeek",
+          label: "Workouts",
+          says: "Workouts a week",
+          metric: "lifting",
+          icon: <DumbbellIcon />,
+          text: typed(base.workoutsWeek),
+          read: (text) => within(parseCount(text), 1, limits.workoutsWeekMax),
+          invalid: `Enter from 1 to ${limits.workoutsWeekMax} workouts.`,
+        },
+        {
+          name: "runWeekM",
+          label: "Distance run",
+          says: "Distance run in km a week",
+          unit: "km",
+          metric: "running",
+          icon: <ShoeIcon />,
+          text: typed(base.runWeekM, 1000),
+          placeholder: "No goal",
+          decimal: true,
+          optional: true,
+          read: (text) => {
+            const km = parseDecimal(text);
+            return within(km === null ? null : Math.round(km * 1000), limits.runWeekMinM, limits.runWeekMaxM);
+          },
+          invalid: `Enter from ${limits.runWeekMinM / 1000} to ${limits.runWeekMaxM / 1000} km.`,
+        },
+      ],
+    },
+    {
+      title: "In the long run",
+      note: "Leave one empty for no goal. Races and lifts have goals of their own, in Workouts and Progress.",
+      fields: [
+        {
+          name: "runPaceS",
+          label: "Training pace",
+          says: "Training pace in minutes a km",
+          unit: "/km",
+          metric: "running",
+          icon: <ClockIcon />,
+          text: base.runPaceS === null ? "" : formatDuration(base.runPaceS),
+          placeholder: "5:30",
+          optional: true,
+          read: parsePace,
+          invalid: `Enter from ${formatDuration(limits.paceMinS)} to ${formatDuration(limits.paceMaxS)} a km, like 5:30.`,
+        },
+        ...(health
+          ? [
+              {
+                name: "weightKg",
+                label: "Goal weight",
+                says: "Goal weight in kg",
+                unit: "kg",
+                metric: "weight",
+                icon: <ScaleIcon />,
+                text: typed(base.weightKg),
+                placeholder: "No goal",
+                decimal: true,
+                optional: true,
+                read: (text) => {
+                  const kg = within(parseDecimal(text), limits.bodyWeightMin, limits.bodyWeightMax);
+                  return kg === null ? null : roundTo(kg, 0.1);
+                },
+                invalid: `Enter from ${limits.bodyWeightMin} to ${limits.bodyWeightMax} kg.`,
+              } satisfies GoalInput,
+            ]
+          : []),
+      ],
+    },
+  ];
 
   function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
-    const water = parseCount(String(formData.get("water") ?? ""));
     const found: typeof errors = {};
-    if (water === null || water < fitnessLimits.waterGoalMin || water > fitnessLimits.waterGoalMax)
-      found.water = `Enter from ${formatNumber(fitnessLimits.waterGoalMin)} to ${formatNumber(fitnessLimits.waterGoalMax)} ml.`;
+    const changed: Partial<Goals> = {};
+    for (const field of groups.flatMap((group) => group.fields)) {
+      const text = String(formData.get(field.name) ?? "").trim();
+      const value = text ? field.read(text) : null;
+      if (value === null && (text || !field.optional)) found[field.name] = field.invalid;
+      else if (value !== base[field.name]) Object.assign(changed, { [field.name]: value });
+    }
     setErrors(found);
-    if (found.water) {
+    if (Object.keys(found).length) {
       requestAnimationFrame(() => form.current?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus());
       return;
     }
-    if (water !== goals?.waterMl) updateGoals({ waterMl: water! });
+    // Where a new goal weight starts from: the last weigh-in.
+    if (changed.weightKg !== undefined) changed.weightStartKg = changed.weightKg === null ? null : latestKg;
+    if (Object.keys(changed).length) updateGoals(changed);
     closePanel();
   }
 
   return (
-    <Sheet title="Daily goal" onClose={closePanel} keepTyped>
-      {/* Keyed by the goals, so the field starts with them once they have loaded. */}
-      <form key={goals ? "loaded" : "loading"} ref={form} className={styles.form} onSubmit={save} noValidate>
-        {errors.water && <Alert>Check the field marked below.</Alert>}
-        <label className={styles.field}>
-          Water
-          <span className={styles.entryField}>
-            <input
-              name="water"
-              inputMode="numeric"
-              autoComplete="off"
-              defaultValue={goals?.waterMl}
-              data-autofocus
-              onFocus={selectOnFocus}
-              aria-label="Water in ml"
-              aria-invalid={!!errors.water || undefined}
-              aria-describedby={errors.water ? `${id}-water` : undefined}
-            />
-            <span className={styles.entryUnit} aria-hidden="true">
-              ml
-            </span>
-          </span>
-          {errors.water && (
-            <p id={`${id}-water`} className={styles.fieldError}>
-              {errors.water}
-            </p>
-          )}
-        </label>
-        <div className={ui.actions}>
-          <Button variant="primary" type="submit" disabled={!goals}>
-            Save
-          </Button>
-        </div>
-      </form>
+    <form ref={form} className={styles.form} onSubmit={save} noValidate>
+      {Object.keys(errors).length > 0 && <Alert>Check the fields marked below.</Alert>}
+      {groups.map((group) => (
+        <fieldset key={group.title} className={look.goalGroup}>
+          <legend>{group.title}</legend>
+          {group.fields.map((field) => (
+            <label key={field.name} className={styles.field} data-metric={field.metric}>
+              <span className={look.goalLabel}>
+                {field.icon}
+                {field.label}
+              </span>
+              <span className={styles.entryField}>
+                <input
+                  name={field.name}
+                  // A pace needs its colon, which the number keyboards don't have.
+                  inputMode={field.name === "runPaceS" ? "text" : field.decimal ? "decimal" : "numeric"}
+                  autoComplete="off"
+                  defaultValue={field.text}
+                  placeholder={field.placeholder}
+                  data-autofocus={field.name === "steps" || undefined}
+                  onFocus={selectOnFocus}
+                  aria-label={field.says}
+                  aria-invalid={!!errors[field.name] || undefined}
+                  aria-describedby={errors[field.name] ? `${id}-${field.name}` : undefined}
+                />
+                {field.unit && (
+                  <span className={styles.entryUnit} aria-hidden="true">
+                    {field.unit}
+                  </span>
+                )}
+              </span>
+              {errors[field.name] && (
+                <span id={`${id}-${field.name}`} className={styles.fieldError}>
+                  {errors[field.name]}
+                </span>
+              )}
+            </label>
+          ))}
+          {group.note && <p className={styles.sheetNote}>{group.note}</p>}
+        </fieldset>
+      ))}
+      <div className={ui.actions}>
+        <Button variant="primary" type="submit">
+          Save
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * Your goals (panel goals): steps and water a day, workouts and distance a
+ * week, the pace of a training run, and, once it may be kept, the body weight.
+ */
+export function GoalsDialog() {
+  const { data } = useFitness();
+  const { closePanel } = useAppView();
+  return (
+    <Sheet title="Your goals" onClose={closePanel} keepTyped>
+      {data ? (
+        <GoalsForm
+          goals={data.goals}
+          health={data.healthConsent}
+          latestKg={data.days.findLast((day) => day.weightKg !== null)?.weightKg ?? null}
+        />
+      ) : (
+        <Spinner label="Loading your goals…" />
+      )}
     </Sheet>
   );
 }

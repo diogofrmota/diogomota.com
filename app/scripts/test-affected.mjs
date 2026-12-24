@@ -213,7 +213,7 @@ const parts = [
       /^app\/fitness\//,
       /^app\/api\/fitness\//,
       /^components\/fitness\//,
-      /^lib\/(fitness|fitness-types|refetch-after-changes)\./,
+      /^lib\/(fitness|fitness-types|fitness-goals|fitness-stats|refetch-after-changes)\./,
       /^components\/common\/Sheet\./,
     ],
     specs: ["fitness"],

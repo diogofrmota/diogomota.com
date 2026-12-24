@@ -24,9 +24,9 @@ export function HealthConsent({ data }: { data: FitnessData }) {
     <section className={`${styles.card} ${styles.wideCard}`} aria-labelledby={id}>
       <CardHeader id={id} icon={<ScaleIcon />} title="Body weight and supplements" />
       <p className={styles.cardNote}>
-        Log your weight and tick off what you take each day. They can say something about your health, so they are only
-        kept if you allow it. Only you see them, and you can stop at any time, which deletes them. The rest of Fitness
-        works without. <Link href="/privacy">Privacy</Link>
+        Log your weight, set a goal weight and tick off what you take each day. They can say something about your
+        health, so they are only kept if you allow it. Only you see them, and you can stop at any time, which deletes
+        them. The rest of Fitness works without. <Link href="/privacy">Privacy</Link>
       </p>
       {logged && (
         <p className={styles.cardNote}>You logged some before this was asked. They stay hidden until you choose.</p>
@@ -70,8 +70,8 @@ export function HealthDataDialog() {
   return (
     <Sheet title="Health data" onClose={closePanel}>
       <p className={styles.sheetLead}>
-        You allowed Fitness to keep your body weight and supplements. Stopping deletes every weight and supplement you
-        logged, and can&rsquo;t be undone. Workouts, runs and water stay.
+        You allowed Fitness to keep your body weight, goal weight and supplements. Stopping deletes your goal weight and
+        every weight and supplement you logged, and can&rsquo;t be undone. Workouts, runs, steps and water stay.
       </p>
       <div className={ui.actions}>
         <Button

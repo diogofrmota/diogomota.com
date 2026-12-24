@@ -3,19 +3,30 @@ import { afterAll, expect, it } from "vitest";
 import { homeBadges } from "../lib/badges";
 import { getPool } from "../lib/db";
 import {
+  createLiftGoal,
+  createRace,
   createRoutine,
+  createRun,
   createSupplement,
   createWorkout,
+  deleteLiftGoal,
+  deleteRace,
   readFitness,
   setHealthConsent,
   updateDay,
   updateExercise,
+  updateGoals,
+  updateLiftGoal,
+  updateRace,
+  updateRun,
   updateSettings,
 } from "../lib/fitness";
+import { defaultGoals, fitnessLimits } from "../lib/fitness-types";
 import { assertTestIsolation } from "../e2e/isolation";
 
 // What Fitness does in the database: an exercise renamed everywhere it is
-// written, and only for its user, and how the app is set up.
+// written, and only for its user, how the app is set up, races and their
+// results, and the goals, the body weight's only with the consent.
 
 assertTestIsolation();
 afterAll(() => getPool().end());
@@ -93,10 +104,150 @@ it("supplements to take aren't counted on home once their card is hidden", async
   expect((await homeBadges(ana)).fitness).toBe(0);
 });
 
-it("steps logged before are kept through other changes to their day, and still read for Download my data", async () => {
+it("a day's steps are kept through other changes to it", async () => {
   const ana = await user();
   await updateDay(ana, "2026-12-01", { steps: 5000 });
   await updateDay(ana, "2026-12-01", { waterMl: 500 });
   await updateDay(ana, "2026-12-01", { waterMl: 0 });
   expect((await readFitness(ana)).days).toEqual([expect.objectContaining({ date: "2026-12-01", steps: 5000 })]);
+});
+
+const race = {
+  date: "2027-03-14",
+  name: "Lisbon Half",
+  kind: "official",
+  distanceM: 21_097,
+  goalS: 6300,
+  notes: "",
+} as const;
+const run = {
+  date: "2026-12-01",
+  distanceM: 5000,
+  durationS: 1500,
+  notes: "",
+  kind: "casual",
+  name: "Park race",
+  goalPaceS: 310,
+} as const;
+const lift = { exercise: "Bench press", measure: "weight", target: 100, reps: 5, byDate: null } as const;
+
+it("races and lift goals: sent twice is once, each user's own, and a 404 or a refusal for anyone else's", async () => {
+  const [ana, rui] = [await user(), await user()];
+  const [raceId, goalId] = [randomUUID(), randomUUID()];
+  for (let sent = 0; sent < 2; sent++) {
+    expect(await createRace(ana, { id: raceId, ...race })).toMatchObject({ id: raceId, ...race });
+    expect(await createLiftGoal(ana, { id: goalId, ...lift })).toMatchObject({ id: goalId, ...lift });
+  }
+  await expect(createRace(rui, { id: raceId, ...race })).rejects.toMatchObject({ status: 409 });
+  await expect(createLiftGoal(rui, { id: goalId, ...lift })).rejects.toMatchObject({ status: 409 });
+  await expect(updateRace(rui, raceId, { name: "Mine" })).rejects.toMatchObject({ status: 404 });
+  await expect(deleteRace(rui, raceId)).rejects.toMatchObject({ status: 404 });
+  await expect(updateLiftGoal(rui, goalId, { target: 1 })).rejects.toMatchObject({ status: 404 });
+  await expect(deleteLiftGoal(rui, goalId)).rejects.toMatchObject({ status: 404 });
+  await expect(deleteRace(ana, "not-an-id")).rejects.toMatchObject({ status: 404 });
+  expect(await readFitness(rui)).toMatchObject({ races: [], liftGoals: [] });
+
+  expect(await updateRace(ana, raceId, { goalS: null })).toMatchObject({ ...race, goalS: null });
+  expect(await updateLiftGoal(ana, goalId, { target: 102.5, byDate: "2027-06-01" })).toMatchObject({
+    ...lift,
+    target: 102.5,
+    byDate: "2027-06-01",
+  });
+  const kept = await readFitness(ana);
+  expect(kept.races.map((r) => r.id)).toEqual([raceId]);
+  expect(kept.liftGoals.map((g) => g.id)).toEqual([goalId]);
+  await deleteRace(ana, raceId);
+  await deleteLiftGoal(ana, goalId);
+  expect(await readFitness(ana)).toMatchObject({ races: [], liftGoals: [] });
+});
+
+it("races and lift goals have a limit, which one sent again isn't over", async () => {
+  const ana = await user();
+  const [lastRace, lastGoal] = [randomUUID(), randomUUID()];
+  await getPool().query(
+    `INSERT INTO fitness_races (user_id, date, name, kind, distance_m)
+     SELECT $1, '2027-01-01', 'Race', 'casual', 5000 FROM generate_series(2, $2::int)`,
+    [ana, fitnessLimits.races],
+  );
+  await getPool().query(
+    `INSERT INTO fitness_lift_goals (user_id, exercise, measure, target)
+     SELECT $1, 'Squat', 'weight', 100 FROM generate_series(2, $2::int)`,
+    [ana, fitnessLimits.liftGoals],
+  );
+  for (let sent = 0; sent < 2; sent++) {
+    await createRace(ana, { id: lastRace, ...race });
+    await createLiftGoal(ana, { id: lastGoal, ...lift });
+  }
+  await expect(createRace(ana, race)).rejects.toMatchObject({ status: 409 });
+  await expect(createLiftGoal(ana, lift)).rejects.toMatchObject({ status: 409 });
+});
+
+it("a race's result: only of the user's own race, and it stays when the race goes", async () => {
+  const [ana, rui] = [await user(), await user()];
+  const [mine, theirs] = [await createRace(ana, race), await createRace(rui, race)];
+  const result = await createRun(ana, { ...run, raceId: mine.id });
+  expect(result).toMatchObject({ ...run, raceId: mine.id });
+  expect((await createRun(ana, { ...run, raceId: theirs.id })).raceId).toBeNull();
+  expect((await createRun(ana, { ...run, raceId: randomUUID() })).raceId).toBeNull();
+  expect((await updateRun(ana, result.id, { notes: "Windy" })).raceId).toBe(mine.id);
+  expect((await updateRun(ana, result.id, { raceId: theirs.id })).raceId).toBeNull();
+  expect((await updateRun(ana, result.id, { raceId: mine.id })).raceId).toBe(mine.id);
+
+  await deleteRace(ana, mine.id);
+  const { races, runs } = await readFitness(ana);
+  expect(races).toEqual([]);
+  expect(runs).toHaveLength(3);
+  expect(runs.find((r) => r.id === result.id)).toMatchObject({ ...run, notes: "Windy", raceId: null });
+});
+
+it("an exercise renamed takes its goals along, and nobody else's", async () => {
+  const [ana, rui] = [await user(), await user()];
+  await createLiftGoal(ana, { ...lift, exercise: "bench PRESS" });
+  await createLiftGoal(ana, { ...lift, exercise: "Squat" });
+  await createLiftGoal(rui, lift);
+  for (let sent = 0; sent < 2; sent++) await updateExercise(ana, { from: "Bench press", to: "Flat bench" });
+  expect((await readFitness(ana)).liftGoals.map((g) => g.exercise)).toEqual(["Flat bench", "Squat"]);
+  expect((await readFitness(rui)).liftGoals.map((g) => g.exercise)).toEqual(["Bench press"]);
+});
+
+it("the goals: changed one at a time, and cleared with null", async () => {
+  const ana = await user();
+  expect((await readFitness(ana)).goals).toEqual(defaultGoals);
+  expect(await updateGoals(ana, { runWeekM: 20_000, runPaceS: 330 })).toEqual({
+    ...defaultGoals,
+    runWeekM: 20_000,
+    runPaceS: 330,
+  });
+  expect(await updateGoals(ana, { workoutsWeek: 4, steps: 8000 })).toMatchObject({
+    runWeekM: 20_000,
+    workoutsWeek: 4,
+    steps: 8000,
+    waterMl: 2000,
+  });
+  expect(await updateGoals(ana, { runWeekM: null, runPaceS: null })).toEqual({
+    ...defaultGoals,
+    workoutsWeek: 4,
+    steps: 8000,
+  });
+});
+
+it("the goal weight: only with the consent, its start goes with it, and both go with the consent", async () => {
+  const ana = await user();
+  await expect(updateGoals(ana, { weightKg: 75 })).rejects.toMatchObject({ status: 403 });
+  await expect(updateGoals(ana, { weightStartKg: 80 })).rejects.toMatchObject({ status: 403 });
+  expect(await updateGoals(ana, { weightKg: null })).toEqual(defaultGoals);
+
+  await setHealthConsent(ana, true);
+  expect(await updateGoals(ana, { weightKg: 74.5, weightStartKg: 80 })).toMatchObject({
+    weightKg: 74.5,
+    weightStartKg: 80,
+  });
+  expect(await updateGoals(ana, { weightKg: null })).toMatchObject({ weightKg: null, weightStartKg: null });
+
+  await updateGoals(ana, { weightKg: 75, weightStartKg: 80, steps: 8000 });
+  await updateDay(ana, "2026-12-01", { weightKg: 80, steps: 5000 });
+  await setHealthConsent(ana, false);
+  const left = await readFitness(ana);
+  expect(left.goals).toEqual({ ...defaultGoals, steps: 8000 });
+  expect(left.days).toEqual([{ date: "2026-12-01", steps: 5000, waterMl: 0, weightKg: null, taken: [] }]);
 });

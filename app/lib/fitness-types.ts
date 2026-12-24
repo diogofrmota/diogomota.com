@@ -66,39 +66,104 @@ export type Workout = {
 
 export type WorkoutChange = Partial<Pick<Workout, "date" | "name" | "exercises" | "notes">>;
 
-/** A run: its day, distance in metres and time in seconds. */
+/** What a run was: training, a race among friends or on one's own, or an official one, with a bib. */
+export const runKinds = ["training", "casual", "official"] as const;
+export type RunKind = (typeof runKinds)[number];
+export const runKindLabels: Record<RunKind, string> = {
+  training: "Training run",
+  casual: "Casual race",
+  official: "Official race",
+};
+
+/** A run: its day, distance in metres and time in seconds; what it was, and the pace it aimed for. */
 export type Run = {
   id: string;
   date: string;
   distanceM: number;
   durationS: number;
   notes: string;
+  kind: RunKind;
+  /** A race's name ("Lisbon Half"); "" for none. */
+  name: string;
+  /** Seconds a km aimed for; null for none. */
+  goalPaceS: number | null;
+  /** The planned race this is the result of. */
+  raceId: string | null;
   createdAt: string;
   updatedAt: string;
 };
 
-export type RunFields = Pick<Run, "date" | "distanceM" | "durationS" | "notes">;
+export type RunFields = Pick<
+  Run,
+  "date" | "distanceM" | "durationS" | "notes" | "kind" | "name" | "goalPaceS" | "raceId"
+>;
+
+/** A race to run, planned with the time aimed for. Once run, its result is the run with its id (raceId). */
+export type Race = {
+  id: string;
+  date: string;
+  name: string;
+  kind: Exclude<RunKind, "training">;
+  distanceM: number;
+  /** The time aimed for, in seconds; null for none. */
+  goalS: number | null;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+};
+export type RaceFields = Pick<Race, "date" | "name" | "kind" | "distanceM" | "goalS" | "notes">;
+
+/** What a lift's goal counts: a weight (for some reps), reps in a set, or a set's seconds. */
+export const liftMeasures = ["weight", "reps", "seconds"] as const;
+export type LiftMeasure = (typeof liftMeasures)[number];
+
+/** A goal for an exercise (matched by name): 100 kg for 5 reps, 12 pull-ups, a 2-minute plank. */
+export type LiftGoal = {
+  id: string;
+  exercise: string;
+  measure: LiftMeasure;
+  /** Kilograms, reps or seconds. */
+  target: number;
+  /** With a weight: the reps to lift it for. 1 otherwise. */
+  reps: number;
+  /** The day to have it by; null for whenever. */
+  byDate: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+export type LiftGoalFields = Pick<LiftGoal, "exercise" | "measure" | "target" | "reps" | "byDate">;
 
 /** A supplement taken every day ("Creatine"): its name only. */
 export type Supplement = { id: string; name: string; createdAt: string };
 
 /**
- * A day of the log: water, body weight (null: not logged), the supplements taken
- * (ids). Steps are no longer asked for or shown: those logged before are kept,
- * and in Download my data.
+ * A day of the log: steps and body weight (null: not logged), water, and the
+ * supplements taken (ids).
  */
 export type Day = { date: string; steps: number | null; waterMl: number; weightKg: number | null; taken: string[] };
 
 export type DayFields = Partial<Omit<Day, "date">>;
 
-/** The daily goal water is shown against (and the one for steps, from when they were logged). */
-export type Goals = { waterMl: number; steps: number };
+/** What to aim for: each day (water, steps), each week (workouts, distance run), at a run's pace, and the body weight. Null: no goal. */
+export type Goals = {
+  waterMl: number;
+  steps: number;
+  /** Health data, as body weight is: only kept once allowed. */
+  weightKg: number | null;
+  /** What it was when the goal was set, to show how far along it is. */
+  weightStartKg: number | null;
+  workoutsWeek: number;
+  runWeekM: number | null;
+  /** A training run's pace, in seconds a km. */
+  runPaceS: number | null;
+};
 
 /** Today's cards, which can each be hidden, in their order. */
-export const todayCards = ["training", "weight", "supplements", "water"] as const;
+export const todayCards = ["training", "steps", "water", "weight", "supplements"] as const;
 export type TodayCard = (typeof todayCards)[number];
 export const cardLabels: Record<TodayCard, string> = {
   training: "Training",
+  steps: "Steps",
   weight: "Body weight",
   supplements: "Supplements",
   water: "Water",
@@ -135,6 +200,10 @@ export type FitnessData = {
   days: Day[];
   goals: Goals;
   settings: FitnessSettings;
+  /** The soonest day first, those already run too. */
+  races: Race[];
+  /** Oldest first. */
+  liftGoals: LiftGoal[];
 };
 
 // The limits the API checks (lib/schemas.ts) and the forms say.
@@ -167,9 +236,25 @@ export const fitnessLimits = {
   waterGoalMax: 10_000,
   stepsGoalMin: 500,
   stepsGoalMax: 100_000,
+  workoutsWeekMax: 14,
+  runWeekMinM: 1000,
+  runWeekMaxM: 500_000,
+  /** A pace to aim for: 2:00 to 30:00 a km. */
+  paceMinS: 120,
+  paceMaxS: 1800,
+  liftGoals: 50,
+  races: 200,
 } as const;
 
-export const defaultGoals: Goals = { waterMl: 2000, steps: 10_000 };
+export const defaultGoals: Goals = {
+  waterMl: 2000,
+  steps: 10_000,
+  weightKg: null,
+  weightStartKg: null,
+  workoutsWeek: 3,
+  runWeekM: null,
+  runPaceS: null,
+};
 
 /** Today's water buttons: a glass and a bottle, in ml. */
 export const waterAmounts = [250, 500] as const;
@@ -285,6 +370,12 @@ export const paceOf = (run: Pick<Run, "distanceM" | "durationS">) => (run.durati
 /** "5:29 /km". */
 export const formatPace = (secondsPerKm: number) => `${formatDuration(secondsPerKm)} /km`;
 
+/** A pace to aim for as typed ("5:30"), in seconds a km; null when it isn't one, or out of reach. */
+export function parsePace(text: string): number | null {
+  const seconds = parseTime(text.replace(/\/\s*km\s*$/i, ""));
+  return seconds !== null && seconds >= fitnessLimits.paceMinS && seconds <= fitnessLimits.paceMaxS ? seconds : null;
+}
+
 /** "5.2 km · 28:30 · 5:29 /km". */
 export const runLine = (run: Pick<Run, "distanceM" | "durationS">) =>
   `${formatKm(run.distanceM)} · ${formatDuration(run.durationS)} · ${formatPace(paceOf(run))}`;
@@ -357,9 +448,14 @@ export function average(values: readonly (number | null)[]): number | null {
 /** A day without what is health data: its body weight and the supplements taken. */
 export const withoutHealthData = (day: Day): Day => ({ ...day, weightKg: null, taken: [] });
 
-/** Whether any body weight or supplement is kept. */
-export const hasHealthData = (data: Pick<FitnessData, "supplements" | "days">): boolean =>
-  data.supplements.length > 0 || data.days.some((day) => day.weightKg !== null || day.taken.length > 0);
+/** Whether any body weight, goal weight or supplement is kept. */
+export const hasHealthData = (
+  data: Pick<FitnessData, "supplements" | "days"> & Partial<Pick<FitnessData, "goals">>,
+): boolean =>
+  data.supplements.length > 0 ||
+  (data.goals?.weightKg ?? null) !== null ||
+  (data.goals?.weightStartKg ?? null) !== null ||
+  data.days.some((day) => day.weightKg !== null || day.taken.length > 0);
 
 /** The body weights logged, oldest first, from `since` (a date) on. */
 export function weightSeries(days: readonly Day[], since = "0000-00-00"): { date: string; value: number }[] {
@@ -461,7 +557,8 @@ export function lastTime(
 }
 
 /** Whether a set is counted in time: a timed exercise's, or one from when it was timed. */
-const isTimed = (set: WorkoutSet, kind: ExerciseKind) => (set.seconds ?? 0) > 0 && (kind === "time" || !set.reps);
+export const isTimed = (set: WorkoutSet, kind: ExerciseKind) =>
+  (set.seconds ?? 0) > 0 && (kind === "time" || !set.reps);
 
 /**
  * "60 kg × 8, 8, 7 · 62.5 kg × 6", "12, 10, 8 reps" without weights, "+10 kg × 6"
@@ -918,8 +1015,23 @@ const newestFirst = <T extends { date: string; createdAt: string; id: string }>(
 const oldestMade = <T extends { createdAt: string; id: string }>(a: T, b: T) =>
   a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
 
+/** The data with what a version of the app before didn't have (it may have been kept on this device by one). */
+export function completeFitness(data: FitnessData): FitnessData {
+  return {
+    ...data,
+    races: data.races ?? [],
+    liftGoals: data.liftGoals ?? [],
+    goals: { ...defaultGoals, ...data.goals },
+    settings: { ...defaultSettings, ...data.settings },
+    runs: data.runs.map((run) =>
+      run.kind ? run : { ...run, kind: "training", name: "", goalPaceS: null, raceId: null },
+    ),
+  };
+}
+
 /** The data in the order the API sends it (FitnessData), after changes made on this device. */
-export function sortFitness(data: FitnessData): FitnessData {
+export function sortFitness(kept: FitnessData): FitnessData {
+  const data = completeFitness(kept);
   return {
     routines: [...data.routines].sort(oldestMade),
     workouts: [...data.workouts].sort(newestFirst),
@@ -928,7 +1040,8 @@ export function sortFitness(data: FitnessData): FitnessData {
     days: [...data.days].sort((a, b) => a.date.localeCompare(b.date)),
     healthConsent: data.healthConsent,
     goals: data.goals,
-    // Kept on this device by a version that had none.
-    settings: { ...defaultSettings, ...data.settings },
+    settings: data.settings,
+    races: [...data.races].sort((a, b) => a.date.localeCompare(b.date) || oldestMade(a, b)),
+    liftGoals: [...data.liftGoals].sort(oldestMade),
   };
 }

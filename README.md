@@ -73,7 +73,7 @@ A change to the database is a new file, `db/migrations/NNN_name.sql`. Never edit
 Waiting to be taken away, once the version that stopped using them is live and no older one is needed:
 
 - `shopping_items` and `recipes.is_favourite` (then take "favourites" out of the privacy page)
-- `fitness_supplements.dose`, `fitness_goals.steps` and `fitness_days.steps` (the last deletes what people logged: tell them first)
+- `fitness_supplements.dose`
 - the triggers `users_sync_space_member` (`039_groups_and_notifications.sql`) and `tasks_completed_at` (`042_task_repeats_done_dates_deleted_lists.sql`), with their functions
 
 ## Production

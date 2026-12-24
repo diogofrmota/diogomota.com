@@ -4,7 +4,9 @@ import {
   bestOf,
   bracketOf,
   changeExercise,
+  completeFitness,
   dayName,
+  defaultGoals,
   durationOf,
   durationParts,
   exerciseProgress,
@@ -13,6 +15,7 @@ import {
   formatKg,
   formatKm,
   formatPace,
+  hasHealthData,
   historyOf,
   isDay,
   knownExercises,
@@ -26,6 +29,7 @@ import {
   paceOf,
   parseCount,
   parseDecimal,
+  parsePace,
   parseSeconds,
   previousWeight,
   recordSets,
@@ -45,6 +49,7 @@ import {
   workoutLine,
   type Day,
   type ExerciseKind,
+  type FitnessData,
   type Run,
   type Workout,
   type WorkoutSet,
@@ -54,8 +59,12 @@ import {
   exerciseChange,
   fitnessSettingsPatch,
   goalsPatch,
+  liftGoalCreate,
+  raceCreate,
+  racePatch,
   routineCreate,
   runCreate,
+  runPatch,
   supplementCreate,
   workoutPatch,
 } from "@/lib/schemas";
@@ -93,6 +102,10 @@ const run = (date: string, distanceM: number, durationS: number, id = `r${++made
   distanceM,
   durationS,
   notes: "",
+  kind: "training",
+  name: "",
+  goalPaceS: null,
+  raceId: null,
   createdAt: `${date}T07:00:00.000Z`,
   updatedAt: `${date}T07:00:00.000Z`,
 });
@@ -166,6 +179,19 @@ describe("numbers as typed and written", () => {
     expect(parseSeconds("1:75")).toBeNull();
     expect(parseSeconds("long")).toBeNull();
     expect(parseSeconds("36001")).toBeNull();
+  });
+
+  test("a pace to aim for, with or without its unit, from 2:00 to 30:00 a km", () => {
+    expect(parsePace("5:30")).toBe(330);
+    expect(parsePace(" 5:30 /km ")).toBe(330);
+    expect(parsePace("5:30/KM")).toBe(330);
+    expect(parsePace("2:00")).toBe(120);
+    expect(parsePace("1:59")).toBeNull();
+    expect(parsePace("30:00")).toBe(1800);
+    expect(parsePace("30:01")).toBeNull();
+    expect(parsePace("5:75")).toBeNull();
+    expect(parsePace("5")).toBeNull();
+    expect(parsePace("")).toBeNull();
   });
 
   test("exercises match in any case and without accents", () => {
@@ -502,8 +528,10 @@ describe("records and progress", () => {
       supplements: [],
       days: [],
       healthConsent: false,
-      goals: { waterMl: 2000, steps: 10_000 },
+      goals: defaultGoals,
       settings: { hiddenCards: ["water"], restSeconds: 0, restSound: false },
+      races: [],
+      liftGoals: [],
     });
     expect(settings.hiddenCards).toEqual(["water"]);
     expect(sortFitness(old as Parameters<typeof sortFitness>[0]).settings.restSeconds).toBe(90);
@@ -522,6 +550,39 @@ describe("records and progress", () => {
     expect(niceScale(0, 0).ticks).toEqual([0, 0.5, 1]);
     expect(tickLabels([0, 2500, 5000])).toEqual(["0", "2,500", "5,000"]);
     expect(tickLabels([0, 5000, 10000, 15000])).toEqual(["0", "5K", "10K", "15K"]);
+  });
+});
+
+describe("data kept by a version from before races and goals", () => {
+  const { id, date, distanceM, durationS, notes, createdAt, updatedAt } = run("2026-12-01", 5000, 1500);
+  const oldRun = { id, date, distanceM, durationS, notes, createdAt, updatedAt };
+  const old = {
+    routines: [],
+    workouts: [],
+    runs: [oldRun],
+    supplements: [],
+    days: [],
+    healthConsent: false,
+    goals: { waterMl: 2500, steps: 8000 },
+    settings: { hiddenCards: ["water"], restSeconds: 60, restSound: true },
+  } as unknown as FitnessData;
+
+  test("gets what it lacks, and keeps what it has", () => {
+    const data = completeFitness(old);
+    expect(data.races).toEqual([]);
+    expect(data.liftGoals).toEqual([]);
+    expect(data.goals).toEqual({ ...defaultGoals, waterMl: 2500, steps: 8000 });
+    expect(data.settings).toEqual(old.settings);
+    expect(data.runs).toEqual([{ ...oldRun, kind: "training", name: "", goalPaceS: null, raceId: null }]);
+    // Done again, it changes nothing: a race stays a race.
+    const race = { ...data.runs[0], kind: "official" as const, name: "Lisbon Half" };
+    expect(completeFitness({ ...data, runs: [race] })).toEqual({ ...data, runs: [race] });
+  });
+
+  test("a goal weight alone is health data too", () => {
+    expect(hasHealthData(completeFitness(old))).toBe(false);
+    expect(hasHealthData({ supplements: [], days: [], goals: { ...defaultGoals, weightKg: 75 } })).toBe(true);
+    expect(hasHealthData({ supplements: [], days: [day("2026-12-01", { weightKg: 80 })] })).toBe(true);
   });
 });
 
@@ -567,7 +628,8 @@ describe("the Fitness API's schemas", () => {
     expect(fitnessSettingsPatch.safeParse({ hiddenCards: ["water", "water"] }).data).toEqual({
       hiddenCards: ["water"],
     });
-    expect(fitnessSettingsPatch.safeParse({ hiddenCards: ["steps"] }).success).toBe(false);
+    expect(fitnessSettingsPatch.safeParse({ hiddenCards: ["steps"] }).success).toBe(true);
+    expect(fitnessSettingsPatch.safeParse({ hiddenCards: ["sleep"] }).success).toBe(false);
     expect(fitnessSettingsPatch.safeParse({ restSeconds: -1 }).success).toBe(false);
   });
 
@@ -582,5 +644,39 @@ describe("the Fitness API's schemas", () => {
     expect(dayPatch.safeParse({ waterMl: 250.5 }).success).toBe(false);
     expect(goalsPatch.safeParse({ waterMl: 100 }).success).toBe(false);
     expect(goalsPatch.safeParse({ steps: 8000 }).data).toEqual({ steps: 8000 });
+    // Null is no goal, where there can be none.
+    const none = { weightKg: null, weightStartKg: null, runWeekM: null, runPaceS: null };
+    expect(goalsPatch.safeParse(none).data).toEqual(none);
+    expect(goalsPatch.safeParse({ workoutsWeek: null }).success).toBe(false);
+    expect(goalsPatch.safeParse({ workoutsWeek: 15 }).success).toBe(false);
+    expect(goalsPatch.safeParse({ weightKg: 74.96 }).data).toEqual({ weightKg: 75 });
+    expect(goalsPatch.safeParse({ weightKg: 10 }).success).toBe(false);
+    expect(goalsPatch.safeParse({ runPaceS: 119 }).success).toBe(false);
+  });
+
+  test("a run is training unless it says; a change to one touches only what it names", () => {
+    const sent = { date: "2026-11-17", distanceM: 5200, durationS: 1710 };
+    expect(runCreate.safeParse(sent).data).toMatchObject({
+      kind: "training",
+      name: "",
+      goalPaceS: null,
+      raceId: null,
+    });
+    expect(runPatch.safeParse({ notes: "Windy" }).data).toEqual({ notes: "Windy" });
+    expect(runCreate.safeParse({ ...sent, kind: "parkrun" }).success).toBe(false);
+    expect(runCreate.safeParse({ ...sent, goalPaceS: 330.5 }).success).toBe(false);
+  });
+
+  test("a race and a lift's goal", () => {
+    const race = { date: "2027-03-14", name: " Lisbon Half ", kind: "official", distanceM: 21_097 };
+    expect(raceCreate.safeParse(race).data).toEqual({ ...race, name: "Lisbon Half", goalS: null, notes: "" });
+    expect(raceCreate.safeParse({ ...race, kind: "training" }).success).toBe(false);
+    expect(raceCreate.safeParse({ ...race, name: " " }).success).toBe(false);
+    expect(racePatch.safeParse({ goalS: null }).data).toEqual({ goalS: null });
+    const goal = { exercise: "Squat", measure: "weight", target: 100.004 };
+    expect(liftGoalCreate.safeParse(goal).data).toEqual({ ...goal, target: 100, reps: 1, byDate: null });
+    expect(liftGoalCreate.safeParse({ ...goal, target: 0.001 }).success).toBe(false);
+    expect(liftGoalCreate.safeParse({ ...goal, reps: 0 }).success).toBe(false);
+    expect(liftGoalCreate.safeParse({ ...goal, byDate: "2027-02-30" }).success).toBe(false);
   });
 });

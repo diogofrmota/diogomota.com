@@ -92,14 +92,16 @@ export default async function PrivacyPage() {
           ones you hide or stopped (unless it has your thumb); only you see when you finished.
         </li>
         <li>
-          <strong>Fitness:</strong> your gym routines, workouts (exercises, sets, reps and weights) and runs, the water
-          you log each day and your daily goal, and how you set it up (the cards you hide, the rest timer). Steps you
-          logged before are kept too, and are in Download my data; Fitness no longer asks for them. Only you see them.
+          <strong>Fitness:</strong> your gym routines, workouts (exercises, sets, reps and weights), runs, and races
+          (their name, day, distance, the time you aim for and your notes), the steps and water you log each day, your
+          goals for the day, the week and each lift, and how you set it up (the cards you hide, the rest timer). You
+          type your steps in: the site can&rsquo;t read them from your phone. The steps you logged before they were
+          taken off Fitness are shown again. Only you see any of it.
         </li>
         <li>
-          <strong>Fitness, health data:</strong> your body weight and the supplements you take, only if you allow it on
-          Fitness&rsquo;s Today. Only you see them. Health data, at the bottom of Today, takes that back and deletes
-          them.
+          <strong>Fitness, health data:</strong> your body weight, the weight you aim for (and what you weighed when you
+          set it) and the supplements you take, only if you allow it on Fitness&rsquo;s Today. Only you see them. Health
+          data, at the bottom of Today, takes that back and deletes them.
         </li>
         <li>
           <strong>Friends:</strong> your friends and requests, and who you blocked, which they aren&rsquo;t told. A
@@ -141,9 +143,9 @@ export default async function PrivacyPage() {
           and what you put in Planner, Trackers and Fitness.
         </li>
         <li>
-          <strong>Because you said yes</strong> (consent, articles 6(1)(a) and 9(2)(a)): your body weight and
-          supplements, which can say something about your health, and notifications on a device. You can take it back at
-          any time; what was done before stays lawful.
+          <strong>Because you said yes</strong> (consent, articles 6(1)(a) and 9(2)(a)): your body weight, goal weight
+          and supplements, which can say something about your health, and notifications on a device. You can take it
+          back at any time; what was done before stays lawful.
         </li>
         <li>
           <strong>To keep the site safe and working, and to answer you</strong> (legitimate interests, article 6(1)(f)):

@@ -1,0 +1,763 @@
+/* Running and races: the Running side of Workouts, and the forms of a run and a
+   race. Its colors and numbers are Fitness's (--metric, --rounded and
+   --card-radius, Fitness.module.css). */
+
+.running {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-8);
+}
+
+/* The next race, what to do, and the week: one under the other on a phone; wider,
+   the race beside the other two. */
+.top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+@media (min-width: 48rem) {
+  .top {
+    grid-template: "hero week" 1fr "hero actions" auto / minmax(0, 1.35fr) minmax(0, 1fr);
+  }
+  .top > .hero {
+    grid-area: hero;
+  }
+  .top > .week {
+    grid-area: week;
+  }
+  .top > .actions {
+    grid-area: actions;
+  }
+}
+
+/* --- The next race --------------------------------------------------------------- */
+
+/* Filled in running's color; in the dark that would glare, so its soft tint. */
+.hero {
+  --on-hero: light-dark(var(--bg), var(--text));
+
+  display: grid;
+  align-content: space-between;
+  gap: var(--space-5);
+  padding: var(--space-5);
+  border-radius: var(--card-radius);
+  background: light-dark(var(--metric), var(--metric-soft));
+  color: var(--on-hero);
+}
+@media (min-width: 48rem) {
+  .hero {
+    padding: var(--space-6);
+  }
+}
+.heroTop {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-height);
+}
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+.eyebrow svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+.hero .badge[data-kind] {
+  background: none;
+  box-shadow: inset 0 0 0 1px currentcolor;
+  color: inherit;
+}
+.heroEdit {
+  display: grid;
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  margin: 0 calc(-1 * var(--space-2)) 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.heroEdit svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+.heroEdit:focus-visible,
+.heroButton.heroButton:focus-visible {
+  outline-color: currentcolor;
+}
+.heroMain {
+  display: grid;
+  gap: var(--space-4);
+}
+.heroMain h2 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-xl);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.heroMain p {
+  margin: 0;
+  text-wrap: pretty;
+}
+.countdown {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+}
+.countdown strong {
+  color: light-dark(var(--on-hero), var(--metric));
+  font-family: var(--rounded);
+  font-size: 4.5rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+/* A word rather than a number: Today, Tomorrow. */
+.countdown strong:only-child {
+  font-size: 3.25rem;
+}
+.countdown span {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-6);
+  margin: 0;
+}
+.figures dt {
+  font-size: var(--text-xs);
+}
+.figures dd {
+  margin: 0;
+  font-family: var(--rounded);
+  font-size: var(--text-lg);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-snug);
+}
+.forecast,
+.example {
+  padding-top: var(--space-4);
+  border-top: 1px solid color-mix(in oklch, currentcolor 30%, transparent);
+}
+.forecast p {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.forecast small,
+.example small {
+  display: block;
+  font-size: var(--text-sm);
+}
+.example {
+  display: grid;
+  gap: var(--space-3);
+}
+.heroButton.heroButton {
+  border-color: transparent;
+  border-radius: var(--radius-full);
+  background: light-dark(var(--bg), var(--metric));
+  color: light-dark(var(--metric), var(--bg));
+  font-weight: var(--weight-semibold);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-3);
+}
+.actions > button {
+  flex: 1;
+  min-height: 3.25rem;
+  padding-inline: var(--space-2);
+}
+
+/* The main button filled in running's color, the others on a tint of it (as Lifting's). */
+.go.go.go {
+  border-color: transparent;
+  border-radius: var(--radius-full);
+  background: var(--metric);
+  color: var(--bg);
+}
+.soft.soft.soft {
+  border-color: transparent;
+  border-radius: var(--radius-full);
+  background: var(--metric-soft);
+  color: var(--metric);
+  font-weight: var(--weight-semibold);
+}
+/* On a tint already. */
+.toLog .soft.soft.soft,
+.goal .soft.soft.soft,
+.panelAction .soft.soft.soft {
+  background: var(--surface);
+}
+
+/* --- The week ---------------------------------------------------------------------- */
+
+.week {
+  grid-template-rows: auto 1fr;
+}
+.weekHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--control-height);
+}
+.weekHead h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+.link {
+  min-height: var(--control-height);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--metric);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+.weekBody {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+}
+.ringValue {
+  font-family: var(--rounded);
+  font-size: var(--text-2xl);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+  line-height: 1;
+}
+.label {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.weekText {
+  flex: 1;
+  min-width: 0;
+}
+.weekLead {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-snug);
+}
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  max-width: 14rem;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  list-style: none;
+}
+.days li {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+}
+.days li[data-today] {
+  color: var(--text);
+  font-weight: var(--weight-bold);
+}
+.dayTrack {
+  display: flex;
+  align-items: flex-end;
+  width: 0.5rem;
+  height: 2rem;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--hover);
+}
+.dayTrack span {
+  width: 100%;
+  border-radius: inherit;
+  background: var(--metric);
+}
+
+/* --- Races ------------------------------------------------------------------------ */
+
+.toLog {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.toLog li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--card-radius);
+  background: var(--metric-soft);
+}
+.toLog h3 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+.toLog p {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.toLogActions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.list {
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid color-mix(in oklch, var(--border) 55%, transparent);
+  border-radius: var(--card-radius);
+  background: var(--surface);
+}
+@media (min-width: 48rem) {
+  .list {
+    padding-inline: var(--space-5);
+  }
+}
+
+/* As wide as the card, whatever a race's name is. */
+.list ul {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* A race: its name and day, its time and pace on the right, its marks under. */
+.result.result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--space-3);
+  padding-block: var(--space-3);
+}
+.resultName {
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+.resultTime {
+  font-family: var(--rounded);
+  font-size: var(--text-lg);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+  text-align: right;
+}
+.resultMeta,
+.resultPace {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.resultPace {
+  text-align: right;
+}
+.resultMarks {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0.125rem var(--space-2);
+  border-radius: var(--radius-full);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+.badge svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.badge[data-kind="official"] {
+  background: var(--metric);
+  color: var(--bg);
+}
+.badge[data-kind="casual"] {
+  box-shadow: inset 0 0 0 1px var(--metric);
+  color: var(--metric);
+}
+.badge[data-kind="best"] {
+  background: var(--metric-soft);
+  color: var(--metric);
+}
+.gap {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.met {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--success);
+  font-weight: var(--weight-semibold);
+}
+.met svg {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+/* --- Every run ----------------------------------------------------------------------- */
+
+.monthHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.monthHead h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+/* As wide as the row leaves it: a race's long name is cut short. */
+.runText {
+  grid-template-columns: minmax(0, 1fr);
+}
+.runDistance {
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+.runMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.runRace {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+  color: var(--metric);
+}
+.runRace > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.runRace svg {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.runPace {
+  display: grid;
+  flex: none;
+  justify-items: end;
+  font-variant-numeric: tabular-nums;
+}
+.runPace strong {
+  font-weight: var(--weight-semibold);
+}
+.firstRun {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border-radius: var(--card-radius);
+  background: var(--surface);
+}
+.firstRun p {
+  margin: 0;
+  max-width: var(--measure);
+  text-wrap: pretty;
+}
+
+/* --- Forms --------------------------------------------------------------------------- */
+
+/* What a run was; the thumb (SegmentThumb) slides under the one picked. */
+.segments {
+  isolation: isolate;
+  display: flex;
+  border-radius: var(--radius-full);
+  background: var(--hover);
+}
+.segments button {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--control-height);
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+  cursor: pointer;
+}
+.segments button[aria-pressed="true"] {
+  color: var(--metric);
+  font-weight: var(--weight-semibold);
+}
+.segments .thumb {
+  inset: 3px;
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.quick button {
+  flex: 1 0 auto;
+  min-width: var(--control-height);
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.quick button[aria-pressed="true"] {
+  border-color: var(--metric);
+  background: var(--metric-soft);
+  color: var(--metric);
+  font-weight: var(--weight-semibold);
+}
+.distance {
+  display: grid;
+  gap: var(--space-3);
+}
+@media (min-width: 40rem) {
+  .distance {
+    grid-template-columns: 8rem minmax(0, 1fr);
+    align-items: end;
+  }
+}
+
+.paceField.paceField input {
+  padding-right: calc(var(--space-3) + 4ch);
+}
+
+/* The pace as it is typed, large, and the one aimed for beside it. */
+.live {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8rem;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border-radius: var(--radius-xl);
+  background: var(--metric-soft);
+  transition: background-color var(--duration) var(--ease-out);
+}
+.live[data-met] {
+  background: color-mix(in oklch, var(--success) 12%, var(--surface));
+}
+.live .label,
+.live .gap {
+  color: var(--text);
+}
+.live .met {
+  color: var(--success);
+}
+.livePace {
+  display: grid;
+}
+.liveValue {
+  font-family: var(--rounded);
+  font-size: 2.75rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+  line-height: 1.1;
+}
+.liveValue small {
+  font-size: var(--text-md);
+  letter-spacing: 0;
+}
+
+.linked {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.linked svg,
+.question svg {
+  flex: none;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: var(--metric);
+}
+.question {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-xl);
+  background: var(--metric-soft);
+}
+.question p {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.question p:focus {
+  outline: none;
+}
+
+.panelAction {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-xl);
+  background: var(--metric-soft);
+}
+.panelAction p {
+  display: grid;
+  margin: 0;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.panelAction strong {
+  font-size: var(--text-lg);
+}
+
+/* The calendar's date field (DateField), looking as the form's others do. */
+.raceDay.raceDay {
+  max-width: 18rem;
+  background: var(--bg);
+}
+.raceDay.raceDay input {
+  font-weight: inherit;
+}
+.raceDay.raceDay button {
+  margin-left: auto;
+}
+.goal {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border-radius: var(--radius-xl);
+  background: var(--metric-soft);
+}
+.goalTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  margin: 0;
+}
+.goalTitle span {
+  font-size: var(--text-sm);
+}
+.goalFields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+@media (min-width: 40rem) {
+  .goalFields {
+    grid-template-columns: minmax(0, 1fr) 8rem;
+  }
+}
+.forecastHelp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.forecastHelp p {
+  flex: 1 1 14rem;
+  margin: 0;
+}
+.forecastHelp small {
+  display: block;
+  font-size: var(--text-xs);
+}
+
+@media (hover: hover) {
+  .heroEdit:hover {
+    background: color-mix(in oklch, currentcolor 15%, transparent);
+  }
+  .heroButton.heroButton:hover {
+    background: light-dark(var(--hover), var(--metric));
+  }
+  .link:hover {
+    text-decoration: underline;
+  }
+  .go.go.go:hover,
+  .soft.soft.soft:hover {
+    filter: brightness(0.94);
+  }
+  .segments button:hover:not([aria-pressed="true"]) {
+    background: none;
+    color: var(--text);
+  }
+  .quick button:hover:not([aria-pressed="true"]) {
+    background: var(--hover);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live {
+    transition: none;
+  }
+}
+
+/* What a run's row draws, laid out as if it weren't wrapped (its icon as the row's own). */
+.runDrawn {
+  display: contents;
+}
+.runDrawn > svg {
+  flex: none;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: var(--muted);
+}

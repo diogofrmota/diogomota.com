@@ -15,6 +15,8 @@ import {
   type FitnessData,
   type FitnessSettings,
   type Goals,
+  type LiftGoal,
+  type Race,
   type Routine,
   type Run,
   type Supplement,
@@ -28,6 +30,10 @@ import {
   type exerciseChange,
   type fitnessSettingsPatch,
   type goalsPatch,
+  type liftGoalCreate,
+  type liftGoalPatch,
+  type raceCreate,
+  type racePatch,
   type routineCreate,
   type routinePatch,
   type runCreate,
@@ -37,7 +43,7 @@ import {
   type workoutPatch,
 } from "./schemas";
 
-// The Fitness app's data: each user's own routines, workouts, runs,
+// The Fitness app's data: each user's own routines, workouts, runs, races,
 // supplements, daily log, goals and settings. Nobody else sees them, so every query is
 // by the user's id, and another user's routine, workout, run or supplement
 // answers 404 as one that doesn't exist. Clients may choose the ids of what
@@ -49,35 +55,45 @@ const routineColumns = `id, name, exercises, notes, created_at AS "createdAt", u
 const workoutColumns = `id, date::text AS date, name, routine_id AS "routineId", exercises, notes,
   created_at AS "createdAt", updated_at AS "updatedAt"`;
 const runColumns = `id, date::text AS date, distance_m AS "distanceM", duration_s AS "durationS", notes,
-  created_at AS "createdAt", updated_at AS "updatedAt"`;
+  kind, name, goal_pace_s AS "goalPaceS", race_id AS "raceId", created_at AS "createdAt", updated_at AS "updatedAt"`;
 // A supplement's dose (fitness_supplements.dose) is no longer asked for or shown: new ones get its default, ''.
 const supplementColumns = `id, name, created_at AS "createdAt"`;
-// Steps are no longer asked for or shown: those logged before are kept, and in Download my data.
+const raceColumns = `id, date::text AS date, name, kind, distance_m AS "distanceM", goal_s AS "goalS", notes,
+  created_at AS "createdAt", updated_at AS "updatedAt"`;
+const liftGoalColumns = `id, exercise, measure, target::float8 AS target, reps, by_date::text AS "byDate",
+  created_at AS "createdAt", updated_at AS "updatedAt"`;
 const dayColumns = `date::text AS date, steps, water_ml AS "waterMl", weight_kg::float8 AS "weightKg",
   supplements_taken AS taken`;
 
 /** Everything the app shows (GET /api/fitness), in the order of FitnessData. */
 export async function readFitness(userId: string): Promise<FitnessData> {
-  const [routines, workouts, runs, supplements, days, goals, healthConsent, settings] = await Promise.all([
-    query<Routine>(`SELECT ${routineColumns} FROM fitness_routines WHERE user_id = $1 ORDER BY created_at, id`, [
-      userId,
-    ]),
-    query<Workout>(
-      `SELECT ${workoutColumns} FROM fitness_workouts WHERE user_id = $1 ORDER BY date DESC, created_at DESC, id`,
-      [userId],
-    ),
-    query<Run>(`SELECT ${runColumns} FROM fitness_runs WHERE user_id = $1 ORDER BY date DESC, created_at DESC, id`, [
-      userId,
-    ]),
-    query<Supplement>(
-      `SELECT ${supplementColumns} FROM fitness_supplements WHERE user_id = $1 ORDER BY created_at, id`,
-      [userId],
-    ),
-    query<Day>(`SELECT ${dayColumns} FROM fitness_days WHERE user_id = $1 ORDER BY date`, [userId]),
-    readGoals(userId),
-    query<{ allowed: boolean }>(`SELECT health_consent_at IS NOT NULL AS allowed FROM users WHERE id = $1`, [userId]),
-    readSettings(userId),
-  ]);
+  const [routines, workouts, runs, supplements, days, goals, healthConsent, settings, races, liftGoals] =
+    await Promise.all([
+      query<Routine>(`SELECT ${routineColumns} FROM fitness_routines WHERE user_id = $1 ORDER BY created_at, id`, [
+        userId,
+      ]),
+      query<Workout>(
+        `SELECT ${workoutColumns} FROM fitness_workouts WHERE user_id = $1 ORDER BY date DESC, created_at DESC, id`,
+        [userId],
+      ),
+      query<Run>(`SELECT ${runColumns} FROM fitness_runs WHERE user_id = $1 ORDER BY date DESC, created_at DESC, id`, [
+        userId,
+      ]),
+      query<Supplement>(
+        `SELECT ${supplementColumns} FROM fitness_supplements WHERE user_id = $1 ORDER BY created_at, id`,
+        [userId],
+      ),
+      query<Day>(`SELECT ${dayColumns} FROM fitness_days WHERE user_id = $1 ORDER BY date`, [userId]),
+      readGoals(userId),
+      query<{ allowed: boolean }>(`SELECT health_consent_at IS NOT NULL AS allowed FROM users WHERE id = $1`, [userId]),
+      readSettings(userId),
+      query<Race>(`SELECT ${raceColumns} FROM fitness_races WHERE user_id = $1 ORDER BY date, created_at, id`, [
+        userId,
+      ]),
+      query<LiftGoal>(`SELECT ${liftGoalColumns} FROM fitness_lift_goals WHERE user_id = $1 ORDER BY created_at, id`, [
+        userId,
+      ]),
+    ]);
   return {
     routines: routines.rows,
     workouts: workouts.rows,
@@ -87,6 +103,8 @@ export async function readFitness(userId: string): Promise<FitnessData> {
     goals,
     healthConsent: healthConsent.rows[0]?.allowed ?? false,
     settings,
+    races: races.rows,
+    liftGoals: liftGoals.rows,
   };
 }
 
@@ -112,6 +130,17 @@ const supplements: Owned = {
   table: "fitness_supplements",
   columns: supplementColumns,
   notFound: () => new HttpError("Supplement not found.", 404),
+};
+
+const races: Owned = {
+  table: "fitness_races",
+  columns: raceColumns,
+  notFound: () => new HttpError("Race not found.", 404),
+};
+const liftGoals: Owned = {
+  table: "fitness_lift_goals",
+  columns: liftGoalColumns,
+  notFound: () => new HttpError("Goal not found.", 404),
 };
 
 /** One of the user's rows of `kind`; a 404 for anyone else's, or an id nobody has. */
@@ -156,6 +185,19 @@ async function deleteOwned(kind: Owned, userId: string, id: string): Promise<nul
   const { rowCount } = await query(`DELETE FROM ${kind.table} WHERE id = $1 AND user_id = $2`, [id, userId]);
   if (!rowCount) throw kind.notFound();
   return null;
+}
+
+/** Whether one of the user's rows of `kind` has this id. */
+const owns = async (kind: Owned, userId: string, id: string): Promise<boolean> =>
+  !!(await query(`SELECT 1 FROM ${kind.table} WHERE id = $1 AND user_id = $2`, [id, userId])).rowCount;
+
+/** At most `limit` of the user's rows of `kind`, but for the one being added again. */
+async function underLimit(db: PoolClient, kind: Owned, userId: string, id: string, limit: number, what: string) {
+  const { rows } = await db.query<{ count: number }>(
+    `SELECT count(*)::int AS count FROM ${kind.table} WHERE user_id = $1 AND id <> $2`,
+    [userId, id],
+  );
+  if (rows[0].count >= limit) throw new HttpError(`You can keep up to ${limit} ${what}.`, 409);
 }
 
 /** A create sent twice is answered with what is there; someone else's id is refused. */
@@ -214,7 +256,7 @@ export function deleteWorkout(userId: string, id: string): Promise<null> {
  * are matched by name, there is no list of them): its name, so its history and
  * records stay with it, and how it is counted. An exercise that already has the
  * new name joins it: asking first is the app's. Nothing is left to do when it
- * is sent twice.
+ * is sent twice. The goals for it follow.
  */
 export async function updateExercise(userId: string, change: z.output<typeof exerciseChange>): Promise<null> {
   const names = [foldName(change.from), foldName(change.to)];
@@ -234,29 +276,124 @@ export async function updateExercise(userId: string, change: z.output<typeof exe
           [userId, changed.map((row) => row.id), changed.map((row) => row.exercises)],
         );
     }
+    const { rows: goals } = await db.query<{ id: string; exercise: string }>(
+      "SELECT id, exercise FROM fitness_lift_goals WHERE user_id = $1 ORDER BY id FOR UPDATE",
+      [userId],
+    );
+    const renamed = goals.filter((goal) => names.includes(foldName(goal.exercise))).map((goal) => goal.id);
+    if (renamed.length)
+      await db.query(
+        "UPDATE fitness_lift_goals SET exercise = $3, updated_at = now() WHERE user_id = $1 AND id = ANY ($2::uuid[])",
+        [userId, renamed, change.to],
+      );
     return null;
   });
 }
 
 // --- Runs ---------------------------------------------------------------------------
 
+/** Adds a run; a race that isn't the user's (or is gone) is left off it. */
 export async function createRun(userId: string, input: z.output<typeof runCreate>): Promise<Run> {
   const id = input.id ?? randomUUID();
   await query(
-    `INSERT INTO fitness_runs (id, user_id, date, distance_m, duration_s, notes) VALUES ($1, $2, $3, $4, $5, $6)
+    `INSERT INTO fitness_runs (id, user_id, date, distance_m, duration_s, notes, kind, name, goal_pace_s, race_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, (SELECT r.id FROM fitness_races r WHERE r.id = $10 AND r.user_id = $2))
      ON CONFLICT (id) DO NOTHING`,
-    [id, userId, input.date, input.distanceM, input.durationS, input.notes],
+    [
+      id,
+      userId,
+      input.date,
+      input.distanceM,
+      input.durationS,
+      input.notes,
+      input.kind,
+      input.name,
+      input.goalPaceS,
+      input.raceId,
+    ],
   );
   return readOwned<Run>(runs, userId, id).catch(alreadyTaken("run"));
 }
 
-export function updateRun(userId: string, id: string, patch: z.output<typeof runPatch>): Promise<Run> {
-  const fields = { date: "date", distanceM: "distance_m", durationS: "duration_s", notes: "notes" };
-  return updateOwned<Run>(runs, userId, id, patch, fields);
+export async function updateRun(userId: string, id: string, patch: z.output<typeof runPatch>): Promise<Run> {
+  const fields = {
+    date: "date",
+    distanceM: "distance_m",
+    durationS: "duration_s",
+    notes: "notes",
+    kind: "kind",
+    name: "name",
+    goalPaceS: "goal_pace_s",
+    raceId: "race_id",
+  };
+  // As in createRun: a race that isn't theirs is no race.
+  const raceId = patch.raceId && (await owns(races, userId, patch.raceId)) ? patch.raceId : null;
+  return updateOwned<Run>(runs, userId, id, patch.raceId === undefined ? patch : { ...patch, raceId }, fields);
 }
 
 export function deleteRun(userId: string, id: string): Promise<null> {
   return deleteOwned(runs, userId, id);
+}
+
+// --- Races --------------------------------------------------------------------------
+
+/** Plans a race, up to fitnessLimits.races; one sent twice is answered as it is. */
+export async function createRace(userId: string, input: z.output<typeof raceCreate>): Promise<Race> {
+  const id = input.id ?? randomUUID();
+  await transaction(async (db) => {
+    // One request at a time per user, so the limit holds.
+    await lockUser(db, userId, false);
+    await underLimit(db, races, userId, id, fitnessLimits.races, "races");
+    await db.query(
+      `INSERT INTO fitness_races (id, user_id, date, name, kind, distance_m, goal_s, notes)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (id) DO NOTHING`,
+      [id, userId, input.date, input.name, input.kind, input.distanceM, input.goalS, input.notes],
+    );
+  });
+  return readOwned<Race>(races, userId, id).catch(alreadyTaken("race"));
+}
+
+export function updateRace(userId: string, id: string, patch: z.output<typeof racePatch>): Promise<Race> {
+  const fields = {
+    date: "date",
+    name: "name",
+    kind: "kind",
+    distanceM: "distance_m",
+    goalS: "goal_s",
+    notes: "notes",
+  };
+  return updateOwned<Race>(races, userId, id, patch, fields);
+}
+
+/** Deletes a planned race; the run that was its result stays. */
+export function deleteRace(userId: string, id: string): Promise<null> {
+  return deleteOwned(races, userId, id);
+}
+
+// --- Goals for lifts ---------------------------------------------------------------
+
+/** Adds a goal for an exercise, up to fitnessLimits.liftGoals; one sent twice is answered as it is. */
+export async function createLiftGoal(userId: string, input: z.output<typeof liftGoalCreate>): Promise<LiftGoal> {
+  const id = input.id ?? randomUUID();
+  await transaction(async (db) => {
+    await lockUser(db, userId, false);
+    await underLimit(db, liftGoals, userId, id, fitnessLimits.liftGoals, "goals");
+    await db.query(
+      `INSERT INTO fitness_lift_goals (id, user_id, exercise, measure, target, reps, by_date)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (id) DO NOTHING`,
+      [id, userId, input.exercise, input.measure, input.target, input.reps, input.byDate],
+    );
+  });
+  return readOwned<LiftGoal>(liftGoals, userId, id).catch(alreadyTaken("goal"));
+}
+
+export function updateLiftGoal(userId: string, id: string, patch: z.output<typeof liftGoalPatch>): Promise<LiftGoal> {
+  const fields = { exercise: "exercise", measure: "measure", target: "target", reps: "reps", byDate: "by_date" };
+  return updateOwned<LiftGoal>(liftGoals, userId, id, patch, fields);
+}
+
+export function deleteLiftGoal(userId: string, id: string): Promise<null> {
+  return deleteOwned(liftGoals, userId, id);
 }
 
 // --- Health data -------------------------------------------------------------------
@@ -284,6 +421,7 @@ export async function setHealthConsent(userId: string, allowed: boolean): Promis
     }
     await db.query("UPDATE users SET health_consent_at = NULL WHERE id = $1", [userId]);
     await db.query("DELETE FROM fitness_supplements WHERE user_id = $1", [userId]);
+    await db.query("UPDATE fitness_goals SET weight_kg = NULL, weight_start_kg = NULL WHERE user_id = $1", [userId]);
     // A day with nothing else logged has no row.
     await db.query("DELETE FROM fitness_days WHERE user_id = $1 AND steps IS NULL AND water_ml = 0", [userId]);
     await db.query("UPDATE fitness_days SET weight_kg = NULL, supplements_taken = '{}' WHERE user_id = $1", [userId]);
@@ -398,22 +536,45 @@ export async function updateDay(userId: string, date: string, patch: z.output<ty
   });
 }
 
+const goalColumns = `water_ml AS "waterMl", steps, weight_kg::float8 AS "weightKg",
+  weight_start_kg::float8 AS "weightStartKg", workouts_week AS "workoutsWeek", run_week_m AS "runWeekM",
+  run_pace_s AS "runPaceS"`;
+
 async function readGoals(userId: string): Promise<Goals> {
-  const { rows } = await query<Goals>(`SELECT water_ml AS "waterMl", steps FROM fitness_goals WHERE user_id = $1`, [
-    userId,
-  ]);
+  const { rows } = await query<Goals>(`SELECT ${goalColumns} FROM fitness_goals WHERE user_id = $1`, [userId]);
   return rows[0] ?? defaultGoals;
 }
 
+/** Changes the goals given, and answers with all of them. */
 export async function updateGoals(userId: string, patch: z.output<typeof goalsPatch>): Promise<Goals> {
-  const { rows } = await query<Goals>(
-    // Typed: in coalesce(), parameters alone would be text.
-    `INSERT INTO fitness_goals (user_id, water_ml, steps)
-     VALUES ($1, coalesce($2::int, $4::int), coalesce($3::int, $5::int))
-     ON CONFLICT (user_id) DO UPDATE SET water_ml = coalesce($2::int, fitness_goals.water_ml),
-       steps = coalesce($3::int, fitness_goals.steps)
-     RETURNING water_ml AS "waterMl", steps`,
-    [userId, patch.waterMl ?? null, patch.steps ?? null, defaultGoals.waterMl, defaultGoals.steps],
-  );
-  return rows[0];
+  return transaction(async (db) => {
+    // One change at a time per user, so two don't undo each other; the body weight's only once allowed.
+    await lockUser(db, userId, patch.weightKg != null || patch.weightStartKg != null);
+    const { rows: kept } = await db.query<Goals>(`SELECT ${goalColumns} FROM fitness_goals WHERE user_id = $1`, [
+      userId,
+    ]);
+    const changed = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
+    const goals: Goals = { ...(kept[0] ?? defaultGoals), ...changed };
+    // Without a goal weight there is no reason to keep what it was measured from.
+    if (patch.weightKg === null) goals.weightStartKg = null;
+    const { rows } = await db.query<Goals>(
+      `INSERT INTO fitness_goals (user_id, water_ml, steps, weight_kg, weight_start_kg, workouts_week, run_week_m, run_pace_s)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (user_id) DO UPDATE SET water_ml = EXCLUDED.water_ml, steps = EXCLUDED.steps,
+         weight_kg = EXCLUDED.weight_kg, weight_start_kg = EXCLUDED.weight_start_kg,
+         workouts_week = EXCLUDED.workouts_week, run_week_m = EXCLUDED.run_week_m, run_pace_s = EXCLUDED.run_pace_s
+       RETURNING ${goalColumns}`,
+      [
+        userId,
+        goals.waterMl,
+        goals.steps,
+        goals.weightKg,
+        goals.weightStartKg,
+        goals.workoutsWeek,
+        goals.runWeekM,
+        goals.runPaceS,
+      ],
+    );
+    return rows[0];
+  });
 }

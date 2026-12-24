@@ -512,3 +512,52 @@ export function EyeOffIcon() {
     </Icon>
   );
 }
+
+// A flame: days in a row (Fitness).
+export function FlameIcon() {
+  return (
+    <Icon>
+      <path d="M12 3c.6 3.2 5.5 5.4 5.5 10.5a5.5 5.5 0 0 1-11 0c0-2 .9-3.4 2-4.5.3 1.4.9 2.2 1.8 2.6C10 8.6 10.5 5.5 12 3Z" />
+    </Icon>
+  );
+}
+
+// A target: a goal (Fitness).
+export function TargetIcon() {
+  return (
+    <Icon>
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="4.5" />
+      <path d="M12 12h.01" strokeWidth="3" />
+    </Icon>
+  );
+}
+
+// A flag: a race (Fitness).
+export function FlagIcon() {
+  return (
+    <Icon>
+      <path d="M6 21V4M6 4.500c4-2 7.5 2 12.5 0v9c-5 2-8.5-2-12.5 0" />
+    </Icon>
+  );
+}
+
+// Two footsteps: steps walked (Fitness).
+export function StepsIcon() {
+  return (
+    <Icon>
+      <path d="M8 3.500c1.8 0 2.8 1.8 2.8 4.2 0 1.5-.5 2.5-.7 3.800H5.800C5.5 10 5 9 5 7.5 5 5.2 6.2 3.5 8 3.500ZM6 14.500h4c0 1.7-.6 3-2 3s-2-1.3-2-3Z" />
+      <path d="M16.3 7c1.8 0 2.9 1.6 2.9 3.8 0 1.5-.5 2.5-.8 4.200h-4.200c-.2-1.5-.7-2.5-.7-4C13.5 8.8 14.5 7 16.3 7ZM14.3 18h4c0 1.6-.6 2.8-2 2.800s-2-1.2-2-2.800Z" />
+    </Icon>
+  );
+}
+
+// A medal: a milestone reached (Fitness).
+export function MedalIcon() {
+  return (
+    <Icon>
+      <circle cx="12" cy="15" r="5.5" />
+      <path d="M9.5 10 6 3.500M14.5 10 18 3.500M10 3.500l2 4 2-4" />
+    </Icon>
+  );
+}

@@ -12,7 +12,9 @@ import { CardsDialog, GoalsDialog, RestDialog, SupplementsDialog } from "./Daily
 import { ExerciseForm } from "./ExerciseForm";
 import { FitnessProvider, setupFitness, useFitness } from "./fitness-data";
 import { HealthDataDialog } from "./HealthConsent";
+import { LiftGoalForm } from "./LiftGoalForm";
 import { ProgressView } from "./ProgressView";
+import { RaceForm } from "./RaceForm";
 import { RestAlarm } from "./RestTimer";
 import { RoutineForm } from "./RoutineForm";
 import { RunForm } from "./RunForm";
@@ -27,8 +29,11 @@ import { WorkoutsView } from "./WorkoutsView";
 //   workout:<id>     a workout, its exercises and sets
 //   new-routine      a new routine's form; routine:<id> one's
 //   new-run:<date>   Log a run on that day; run:<id> a run's
+//   new-run:<date>:<race>  the result of a planned race
+//   new-race         a race to plan; race:<id> one's form
+//   new-lift-goal:<exercise>  a goal for an exercise (or, without one, for one to pick); lift-goal:<id> one's
 //   supplements      the supplements taken each day
-//   goals            the daily goal for water
+//   goals            the goals of each day, the week, the pace and the body weight
 //   exercise:<name>  an exercise's name and how it is counted, wherever it is written
 //   rest             the rest timer: how long, its sound, or off
 //   cards            the cards shown on Today
@@ -48,9 +53,17 @@ function Panel({ panel }: { panel: string }) {
     case "routine":
       return <RoutineForm id={value} />;
     case "new-run":
-      return <RunForm date={value} />;
+      return <RunForm date={value.split(":")[0]} raceId={value.split(":")[1] ?? null} />;
     case "run":
       return <RunForm id={value} />;
+    case "new-race":
+      return <RaceForm />;
+    case "race":
+      return <RaceForm id={value} />;
+    case "new-lift-goal":
+      return <LiftGoalForm exercise={value} />;
+    case "lift-goal":
+      return <LiftGoalForm id={value} />;
     case "supplements":
       return <SupplementsDialog />;
     case "goals":

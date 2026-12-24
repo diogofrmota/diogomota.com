@@ -533,8 +533,8 @@ test("Fitness: every view and dialog, each closed with Back @smoke", async ({ pa
   await page.goBack();
   await expect(supplements).toBeHidden();
   await page.getByRole("button", { name: "Goal 2,000 ml" }).click();
-  const goals = page.getByRole("dialog", { name: "Daily goal" });
-  await checkView(page, "daily goal");
+  const goals = page.getByRole("dialog", { name: "Your goals" });
+  await checkView(page, "your goals");
   await page.goBack();
   await expect(goals).toBeHidden();
   await page.getByRole("button", { name: "Choose cards" }).click();
@@ -648,7 +648,43 @@ test("Fitness: every view and dialog, each closed with Back @smoke", async ({ pa
   await checkView(page, "edit routine");
   await page.goBack();
   await expect(edit).toBeHidden();
-  await page.getByRole("button", { name: "Runs", exact: true }).click();
+  await page.getByRole("button", { name: "New routine" }).waitFor();
+  await page.getByRole("button", { name: "Add goal" }).click();
+  const liftGoal = page.getByRole("dialog", { name: "New lift goal" });
+  await liftGoal.getByRole("button", { name: "Save" }).click();
+  await expect(liftGoal.locator("[aria-invalid='true']").first()).toBeVisible();
+  await checkView(page, "a lift's goal with errors");
+  await page.goBack();
+  await expect(liftGoal).toBeHidden();
+
+  // The Running side: a race to come, one to log, results of both kinds.
+  await post("/races", {
+    date: day(-30),
+    name: "Lisbon Half Marathon",
+    kind: "official",
+    distanceM: 21097,
+    goalS: 7200,
+  });
+  await post("/races", { date: day(2), name: "Friday 5K", kind: "casual", distanceM: 5000, goalS: 1500 });
+  await post("/runs", {
+    date: day(9),
+    distanceM: 5000,
+    durationS: 1490,
+    kind: "casual",
+    name: "Parkrun",
+    goalPaceS: 300,
+  });
+  await page.getByRole("button", { name: "Running", exact: true }).click();
+  await page.reload();
+  await expect(page.getByRole("list", { name: "Races to log" })).toBeVisible();
+  await checkView(page, "Workouts, Running, filled");
+  await page.getByRole("button", { name: "Plan a race" }).first().click();
+  const plan = page.getByRole("dialog", { name: "Plan a race" });
+  await plan.getByRole("button", { name: "Save" }).click();
+  await expect(plan.locator("[aria-invalid='true']").first()).toBeVisible();
+  await checkView(page, "plan a race with errors");
+  await page.goBack();
+  await expect(plan).toBeHidden();
   await page
     .getByRole("main")
     .getByRole("button", { name: /Run\s*\d/ })
@@ -663,9 +699,19 @@ test("Fitness: every view and dialog, each closed with Back @smoke", async ({ pa
   await fitnessTab("Progress").click();
   await expect(page.getByRole("heading", { name: "Personal records" })).toBeVisible();
   await page.getByText("Show as a table").first().click();
+  await checkView(page, "Progress, filled");
+  const side = (name: string) =>
+    page.getByRole("group", { name: "Show", exact: true }).getByRole("button", { name, exact: true }).click();
+  await side("Habits");
+  await expect(page.getByText("Show as a table").first()).toBeVisible();
+  await checkView(page, "Progress, habits");
+  await side("Running");
+  await expect(page.getByRole("group", { name: /^Distance run each week/ })).toBeVisible();
+  await checkView(page, "Progress, running");
+  await side("Lifting");
   // A chart's point, shown from the keyboard.
   await page.getByRole("group", { name: /^Bench press, 1-rep max each day/ }).focus();
-  await checkView(page, "Progress, filled");
+  await checkView(page, "Progress, lifting");
   await goBackTo(page, "Workouts");
   await goBackTo(page, "Today");
 });

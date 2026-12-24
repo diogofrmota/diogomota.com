@@ -1,0 +1,972 @@
+/* Fitness's lifting side: Workouts › Lifting, a lift's goal and the workout at
+   the gym. The colors, --metric and what the views share are Fitness.module.css's. */
+
+/* --- Lifting | Running, and what a goal counts ------------------------------------- */
+
+.segments {
+  /* Its own stacking context: the thumb (z-index -1) goes over its background and under the labels. */
+  isolation: isolate;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  width: 100%;
+  border-radius: var(--radius-full);
+  background: var(--hover);
+}
+.segments button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 3rem;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  transition: color var(--duration-move) var(--ease-in-out);
+}
+.segments button svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+.segments button[aria-pressed="true"] {
+  color: var(--text);
+}
+.segments .thumb {
+  inset: 4px;
+  border-radius: var(--radius-full);
+  /* Raised in the dark too, where the surface is darker than the track. */
+  background: light-dark(var(--surface), color-mix(in oklch, var(--text) 18%, var(--surface)));
+  box-shadow: var(--shadow-sm);
+}
+@media (hover: hover) {
+  .segments button:hover {
+    color: var(--text);
+  }
+}
+@media (min-width: 48rem) {
+  .segments {
+    max-width: 24rem;
+  }
+}
+
+/* --- Buttons: the main one filled in the metric's color, the others on a tint of it --- */
+
+.go.go.go {
+  min-height: 3.25rem;
+  padding-inline: var(--space-5);
+  border-color: transparent;
+  border-radius: var(--radius-full);
+  background: var(--metric);
+  color: var(--bg);
+}
+.soft.soft.soft {
+  border-color: transparent;
+  border-radius: var(--radius-full);
+  background: var(--metric-soft);
+  color: var(--metric);
+  font-weight: var(--weight-semibold);
+}
+@media (hover: hover) {
+  .soft.soft.soft:hover {
+    background: color-mix(in oklch, var(--metric) 22%, var(--surface));
+  }
+}
+
+/* --- The week and what is next ------------------------------------------------------ */
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+  border-radius: var(--card-radius);
+  background: var(--surface);
+  box-shadow:
+    0 1px 2px oklch(0 0 0 / 0.04),
+    0 8px 24px oklch(0 0 0 / 0.05);
+}
+.week {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-5) var(--space-4);
+  padding: var(--space-5);
+}
+.weekText {
+  display: grid;
+  gap: var(--space-1);
+}
+.weekText h2,
+.eyebrow {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  letter-spacing: normal;
+}
+.weekLead {
+  margin: 0;
+  font-family: var(--rounded);
+  font-size: var(--text-2xl);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+  text-wrap: balance;
+}
+.streak {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  color: var(--metric);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+.streak svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+.ringNumber {
+  font-family: var(--rounded);
+  font-size: var(--text-3xl);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+  line-height: 1;
+}
+.ringOf {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+}
+.days {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.days li {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+.day {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--hover);
+}
+.days [data-today] {
+  color: var(--text);
+}
+.days [data-today] .day {
+  box-shadow: inset 0 0 0 2px var(--metric);
+}
+.days [data-on] .day {
+  background: var(--metric);
+  color: var(--bg);
+}
+.day svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+.next {
+  display: grid;
+  align-content: center;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  background: var(--metric-soft);
+}
+.nextText {
+  display: grid;
+  gap: 0.125rem;
+}
+.next .eyebrow {
+  color: var(--metric);
+}
+.nextName {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+.meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.nextActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.nextActions .go {
+  flex: 1 1 auto;
+}
+.nextActions .soft {
+  min-height: 3.25rem;
+}
+.next .soft.soft.soft {
+  background: var(--surface);
+}
+@media (min-width: 48rem) {
+  .hero {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+  .week,
+  .next {
+    padding: var(--space-6);
+  }
+  .nextActions .go {
+    flex: 0 1 auto;
+  }
+}
+
+/* --- Sections ----------------------------------------------------------------------- */
+
+.section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+.sectionHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+}
+.sectionHeader h2 {
+  margin: 0;
+  font-size: var(--text-xl);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+}
+
+/* --- Goals -------------------------------------------------------------------------- */
+
+.goalGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.goalCard {
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+  height: 100%;
+  padding: var(--space-4) var(--space-5);
+  border: 0;
+  border-radius: var(--card-radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: scale var(--duration-fast) var(--ease-out);
+}
+.goalCard:active {
+  scale: var(--press);
+}
+.goalCard[data-reached] {
+  background: color-mix(in oklch, var(--success) 10%, var(--surface));
+}
+@media (hover: hover) {
+  .goalCard:hover {
+    background: var(--hover);
+  }
+  .goalCard[data-reached]:hover {
+    background: color-mix(in oklch, var(--success) 16%, var(--surface));
+  }
+}
+.goalName {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+.goalName svg {
+  flex: none;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: var(--muted);
+}
+.goalProgress {
+  display: grid;
+  gap: var(--space-2);
+}
+.goalAmount {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  min-height: 2.5rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.goalAmount strong,
+.goalAmount [data-alone] {
+  color: var(--text);
+  font-family: var(--rounded);
+  font-size: var(--text-3xl);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+  line-height: 1.1;
+}
+.goalAmount [data-alone] {
+  font-size: var(--text-2xl);
+}
+.goalMeta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.reached {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--success);
+  font-weight: var(--weight-semibold);
+}
+.reached svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+.goalEmpty {
+  display: grid;
+  gap: var(--space-5);
+  align-items: center;
+  padding: var(--space-5);
+  border-radius: var(--card-radius);
+  background: var(--surface);
+}
+.sample {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1.5px dashed var(--border);
+  border-radius: 1.25rem;
+}
+.goalInvite {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+}
+.goalInvite p {
+  margin: 0;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+@media (min-width: 48rem) {
+  .goalEmpty {
+    grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+}
+
+/* --- Routines ----------------------------------------------------------------------- */
+
+.routineGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.routine {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border-radius: var(--card-radius);
+  background: var(--surface);
+  animation: rise var(--duration) var(--ease-out) backwards;
+  animation-delay: var(--delay, 0ms);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.routine h3 {
+  margin: 0;
+  font-size: var(--text-lg);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+.exercises {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.exercises li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 5rem;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+.exerciseName {
+  overflow-wrap: anywhere;
+}
+.plan {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.plan:last-child {
+  grid-column: 2 / -1;
+}
+.lastAmount {
+  font-weight: var(--weight-semibold);
+  text-align: right;
+}
+.routineActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+.routineActions .soft {
+  padding-inline: var(--space-5);
+}
+
+/* None yet. */
+.welcome {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  padding: var(--space-6) var(--space-5);
+  border-radius: var(--card-radius);
+  background: var(--metric-soft);
+}
+.welcome h2 {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-2xl);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+}
+.welcome p {
+  max-width: 44ch;
+  margin: 0 0 var(--space-2);
+  text-wrap: pretty;
+}
+.welcome .soft.soft.soft {
+  flex: 1 1 auto;
+  background: var(--surface);
+}
+.samples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.samples li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--metric);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+.samples svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+@media (min-width: 48rem) {
+  .welcome {
+    padding: var(--space-8);
+  }
+  .welcome .soft.soft.soft {
+    flex: 0 1 auto;
+  }
+}
+
+/* --- History ------------------------------------------------------------------------ */
+
+.months {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  align-items: start;
+  gap: var(--space-3);
+}
+.records {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--metric-soft);
+  color: var(--metric);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-semibold);
+}
+.records svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+/* --- A goal's form ------------------------------------------------------------------- */
+
+/* --metric for all of a dialog's body, whose layout is the dialog's. */
+.scope {
+  display: contents;
+}
+.formProgress {
+  padding: var(--space-4);
+  border-radius: 1.25rem;
+  background: var(--metric-soft);
+}
+.picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
+  gap: var(--space-2);
+}
+.pick {
+  display: grid;
+  align-content: center;
+  gap: 0.125rem;
+  min-width: 0;
+  min-height: 3.25rem;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--hover);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.pick small {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  font-weight: normal;
+}
+.pick[aria-pressed="true"] {
+  background: var(--metric);
+  color: var(--bg);
+}
+.pick[aria-pressed="true"] small {
+  color: inherit;
+}
+.targets {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--space-2);
+}
+.targets .pick {
+  justify-items: center;
+  text-align: center;
+}
+.targetFields {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  align-items: start;
+  gap: var(--space-3);
+}
+/* Over the fields' own (Fitness.module.css), whichever loads first. */
+.targetFields.targetFields.targetFields input {
+  min-height: 3.5rem;
+  font-family: var(--rounded);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-bold);
+}
+.hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}
+
+/* --- A workout, at the gym ----------------------------------------------------------- */
+
+/* How much of it is done, first. */
+.progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.progress[data-done] {
+  --metric: var(--success);
+}
+.progressCount {
+  font-family: var(--rounded);
+  font-size: var(--text-lg);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+}
+.progressCount small {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.progressText {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-medium);
+}
+.recordNote {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--metric);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+.recordNote svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.exercise {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-2);
+  border-radius: 1.25rem;
+  background: var(--bg);
+}
+.exerciseHeader {
+  display: flex;
+  align-items: center;
+}
+.exerciseHeader h3 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding-left: var(--space-1);
+  font-size: var(--text-lg);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+.lines {
+  display: grid;
+  gap: var(--space-1);
+  padding-inline: var(--space-1);
+}
+.lastTime,
+.goalLine {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.goalLine {
+  display: flex;
+  gap: var(--space-1);
+  color: var(--metric);
+}
+.goalLine svg {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  margin-top: 0.15em;
+}
+.goalLine[data-reached] {
+  color: var(--success);
+}
+
+/* The sets: number, weight, reps and the tick, in columns, each to hit with a thumb. */
+.sets {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0 var(--space-1);
+  table-layout: fixed;
+}
+.sets thead th {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  text-align: center;
+}
+.sets thead th:first-child {
+  width: 3rem;
+}
+.sets thead th:last-child {
+  width: 4rem;
+}
+.setRow > * {
+  padding: var(--space-1);
+  background: var(--surface);
+  transition: background-color var(--duration) var(--ease-out);
+}
+.setRow > :first-child {
+  border-radius: var(--radius-xl) 0 0 var(--radius-xl);
+}
+.setRow > :last-child {
+  border-radius: 0 var(--radius-xl) var(--radius-xl) 0;
+}
+.setRow[data-done] > * {
+  background: color-mix(in oklch, var(--success) 14%, var(--surface));
+}
+/* The one to do now. */
+.setRow[data-next] > * {
+  background: var(--metric-soft);
+}
+.setNumber {
+  color: var(--muted);
+  font-family: var(--rounded);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-bold);
+  text-align: center;
+  white-space: nowrap;
+}
+.setRow[data-next] .setNumber {
+  color: var(--metric);
+}
+.prMark {
+  display: inline-grid;
+  margin-left: 0.125rem;
+  color: var(--metric);
+  vertical-align: -0.15em;
+}
+.prMark svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+.setInput {
+  width: 100%;
+  min-width: 0;
+  min-height: 3rem;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--rounded);
+  font-size: var(--text-lg);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-bold);
+  text-align: center;
+}
+.setInput::placeholder {
+  color: var(--muted);
+  font-weight: var(--weight-medium);
+}
+.setInput:focus-visible {
+  border-color: var(--metric);
+}
+.setInput[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.setRow[data-done] .setInput {
+  border-color: transparent;
+  background: none;
+}
+.setRow[data-done] .setInput:focus-visible {
+  border-color: var(--success);
+}
+/* The tick: an outline until the set is done, then filled in green. */
+.tick {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  margin: 0 auto;
+  padding: 0;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background-color var(--duration) var(--ease-out),
+    border-color var(--duration) var(--ease-out),
+    color var(--duration) var(--ease-out),
+    scale var(--duration-fast) var(--ease-out);
+}
+.tick svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+.setRow[data-next] .tick {
+  border-color: var(--metric);
+  color: var(--metric);
+}
+.tick[aria-pressed="true"] {
+  border-color: var(--success);
+  background: var(--success);
+  color: var(--bg);
+}
+.tick:active {
+  scale: 0.9;
+}
+@media (hover: hover) {
+  .tick:hover:not([aria-pressed="true"]) {
+    border-color: var(--success);
+    color: var(--success);
+  }
+}
+.setActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+}
+.setActions button {
+  padding-inline: var(--space-1);
+}
+
+/* The rest going on: as tall as its buttons. It hides what overflows it, so the
+   dialog's grid, short of room, would squash it. */
+.rest {
+  min-height: calc(var(--control-height) + 2 * var(--space-2) + 6px);
+}
+
+/* Every set done: what it came to. */
+.end {
+  scroll-margin-bottom: var(--space-4);
+}
+.finish {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: center;
+  padding: var(--space-6) var(--space-4) var(--space-4);
+  border-radius: var(--card-radius);
+  background: color-mix(in oklch, var(--success) 14%, var(--surface));
+  text-align: center;
+  animation: rise var(--duration) var(--ease-out);
+}
+.medal {
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  border-radius: 50%;
+  background: var(--success);
+  color: var(--bg);
+  animation: land 420ms var(--ease-celebrate) backwards;
+}
+@keyframes land {
+  from {
+    opacity: 0;
+    scale: 0.4;
+  }
+}
+.medal svg {
+  width: 2rem;
+  height: 2rem;
+}
+.finish h3 {
+  margin: 0;
+  font-size: var(--text-xl);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+}
+.totals {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3) var(--space-6);
+  margin: 0;
+}
+.totals div {
+  display: grid;
+}
+.totals dt {
+  order: 1;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.totals dd {
+  margin: 0;
+  font-family: var(--rounded);
+  font-size: var(--text-2xl);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+}
+.goalsReached {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.goalsReached li {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  color: var(--success);
+  font-weight: var(--weight-semibold);
+}
+.goalsReached svg {
+  flex: none;
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+.finish .finishDone.finishDone.finishDone {
+  width: 100%;
+  min-height: 3.25rem;
+  border-color: transparent;
+  border-radius: var(--radius-full);
+  background: var(--success);
+}
+
+/* Last, so it wins over the rules above. */
+@media (prefers-reduced-motion: reduce) {
+  .routine,
+  .finish,
+  .medal {
+    animation: none;
+  }
+  .segments button,
+  .goalCard,
+  .setRow > *,
+  .tick {
+    transition: none;
+  }
+  .goalCard:active,
+  .tick:active {
+    scale: none;
+  }
+}

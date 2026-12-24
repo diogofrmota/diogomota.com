@@ -1,76 +1,133 @@
 "use client";
 import { useId, useRef, useState, type FormEvent } from "react";
-import { TrashIcon } from "@/components/common/icons";
+import { FlagIcon, TargetIcon, TrashIcon } from "@/components/common/icons";
 import { Spinner } from "@/components/common/Spinner";
 import { Alert, Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { MaskedField } from "@/components/planner/MaskedField";
 import { useAppView } from "@/hooks/useAppView";
+import { paceGap, paceGapText, runGoalPaceOf } from "@/lib/fitness-goals";
 import {
-  durationOf,
-  durationParts,
   fitnessLimits,
-  formatPace,
+  formatDuration,
   isDay,
   paceOf,
-  parseDecimal,
+  runKindLabels,
+  runKinds,
+  tidy,
+  type Race,
   type Run,
   type RunFields,
+  type RunKind,
 } from "@/lib/fitness-types";
 import { useFitness } from "./fitness-data";
 import { selectOnFocus } from "./parts";
+import {
+  DistanceChips,
+  GoalMet,
+  PaceField,
+  paceText,
+  readDistance,
+  readPace,
+  readTime,
+  Segments,
+  TimeFields,
+  typedTime,
+} from "./RunParts";
 import { Sheet } from "./Sheet";
 import styles from "./Fitness.module.css";
+import own from "./Running.module.css";
 
-type Field = "date" | "distance" | "time";
-const timeParts = ["hours", "minutes", "seconds"] as const;
-type TimePart = (typeof timeParts)[number];
+type Field = "name" | "date" | "distance" | "time" | "goal";
 
-/** A distance as typed, in metres (to the nearest 10 m); null when it isn't one from 0.01 to 500 km. */
-function readDistance(text: string): number | null {
-  const km = parseDecimal(text);
-  if (km === null) return null;
-  const metres = Math.round(km * 100) * 10;
-  return metres >= fitnessLimits.distanceMinM && metres <= fitnessLimits.distanceMaxM ? metres : null;
-}
+const kindOptions = runKinds.map((id) => ({ id, label: runKindLabels[id] }));
 
-function RunFormBody({ run, date }: { run?: Run; date: string }) {
-  const { today, createRun, updateRun, removeRun, undo } = useFitness();
+function RunFormBody({ run, date, race: asked }: { run?: Run; date: string; race: Race | null }) {
+  const { data, today, hidden, createRun, updateRun, removeRun, undo } = useFitness();
   const { closePanel } = useAppView();
   const id = useId();
   const form = useRef<HTMLFormElement>(null);
   // As it was when the form opened: only what is changed from it is saved, not what another device changed since.
   const [base] = useState(run);
+  // The race it is the result of; kept too, as once saved that race has its result.
+  const [race] = useState(asked);
+  const [kind, setKind] = useState<RunKind>(run?.kind ?? race?.kind ?? "training");
+  const [name, setName] = useState(run?.name ?? race?.name ?? "");
   const [day, setDay] = useState(run?.date ?? date);
-  const [distance, setDistance] = useState(run ? String(run.distanceM / 1000) : "");
-  const [time, setTime] = useState(() =>
-    run ? durationParts(run.durationS) : { hours: "", minutes: "", seconds: "" },
-  );
-  // The parts typed since the form filled them in: a whole time typed in one ("75:30") takes the place of the others.
-  const [typed, setTyped] = useState<readonly TimePart[]>([]);
+  const [distance, setDistance] = useState(() => {
+    const metres = run?.distanceM ?? race?.distanceM;
+    return metres ? String(metres / 1000) : "";
+  });
+  const [time, setTime] = useState(() => typedTime(run?.durationS ?? null));
+  // What a new run aims for until something is typed: training's pace, or the race's.
+  const goalFor = (what: RunKind) =>
+    what === "training" ? (data?.goals.runPaceS ?? null) : race && runGoalPaceOf(race);
+  const [goal, setGoal] = useState(() => paceText(run ? run.goalPaceS : goalFor(race?.kind ?? "training")));
+  const [goalTyped, setGoalTyped] = useState(!!run);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
-  const metres = readDistance(distance);
-  const whole = timeParts.find((part) => time[part].includes(":"));
-  const [h, m, s] = timeParts.map((part) => (!whole || part === whole || typed.includes(part) ? time[part] : ""));
-  const seconds = durationOf(h, m, s);
-  const pace = metres && seconds ? formatPace(paceOf({ distanceM: metres, durationS: seconds })) : null;
+  // The planned race this may be the result of, asked about on Save.
+  const [asking, setAsking] = useState<string | null>(null);
 
-  function save(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const notes = String(new FormData(e.currentTarget).get("notes") ?? "").trim();
+  const isRace = kind !== "training";
+  const metres = readDistance(distance);
+  const seconds = readTime(time);
+  const goalPaceS = readPace(goal);
+  const done = metres && seconds ? { distanceM: metres, durationS: seconds, goalPaceS } : null;
+  const gap = done && paceGap(done);
+
+  // A race planned for that day, of the same kind and about as long, without a result.
+  const matches =
+    run || race || !isRace || metres === null
+      ? []
+      : (data?.races ?? []).filter(
+          (planned) =>
+            planned.date === day &&
+            planned.kind === kind &&
+            Math.abs(planned.distanceM - metres) <= planned.distanceM * 0.05 &&
+            !hidden.has(planned.id) &&
+            !data?.runs.some((other) => other.raceId === planned.id && !hidden.has(other.id)),
+        );
+  const match = matches.length === 1 ? matches[0] : null;
+  const question = match && asking === match.id ? match : null;
+  const linked = race ?? data?.races.find((planned) => planned.id === run?.raceId) ?? null;
+
+  /** Checks the fields and saves; `answer` is the race it was said to be the result of, null for none. */
+  function save(answer?: Race | null) {
+    const element = form.current!;
+    const notes = String(new FormData(element).get("notes") ?? "").trim();
     const found: Partial<Record<Field, string>> = {};
+    // Linked to a planned race, it can take its name.
+    const title = tidy(name) || (answer?.name ?? "");
+    if (kind === "official" && !title && !match) found.name = "Enter the race's name.";
     // The day's field holds its last whole date while one is being typed: it says when it isn't one.
-    const dayInput = e.currentTarget.querySelector<HTMLInputElement>("input[aria-label='Day']");
+    const dayInput = element.querySelector<HTMLInputElement>("input[aria-label='Day']");
     if (!isDay(day) || (dayInput && !dayInput.validity.valid)) found.date = "Enter the day as dd/mm/yyyy.";
     else if (day > today) found.date = "Enter a day up to today.";
     if (metres === null) found.distance = "Enter the distance in km, like 5.2.";
     if (seconds === null) found.time = "Enter the time, like 28 minutes 30 seconds, or 1:15:30.";
+    if (goal && goalPaceS === null) found.goal = "Enter a pace from 2:00 to 30:00, like 5:30.";
+    if (!Object.keys(found).length && match && answer === undefined) {
+      setErrors({});
+      setAsking(match.id);
+      return;
+    }
+    if (kind === "official" && !title) found.name = "Enter the race's name.";
     setErrors(found);
     if (Object.keys(found).length) {
+      setAsking(null);
       requestAnimationFrame(() => form.current?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus());
       return;
     }
-    const fields: RunFields = { date: day, distanceM: metres!, durationS: seconds!, notes };
+    const fields: RunFields = {
+      date: day,
+      distanceM: metres!,
+      durationS: seconds!,
+      notes,
+      kind,
+      name: isRace ? title : "",
+      goalPaceS: goalPaceS ?? (answer ? runGoalPaceOf(answer) : null),
+      raceId: isRace ? (run?.raceId ?? race?.id ?? answer?.id ?? null) : null,
+    };
     if (run && base) {
       const changed = Object.fromEntries(
         Object.entries(fields).filter(([key, value]) => base[key as keyof RunFields] !== value),
@@ -84,7 +141,7 @@ function RunFormBody({ run, date }: { run?: Run; date: string }) {
   }
 
   const invalid = (field: Field) => ({
-    "aria-invalid": !!errors[field] || undefined,
+    "aria-invalid": errors[field] ? (true as const) : undefined,
     "aria-describedby": errors[field] ? `${id}-${field}` : undefined,
   });
   const error = (field: Field) =>
@@ -93,42 +150,57 @@ function RunFormBody({ run, date }: { run?: Run; date: string }) {
         {errors[field]}
       </p>
     );
-  const timePart = (part: TimePart, label: string, unit: string) => (
-    <label className={styles.timePart}>
-      <input
-        aria-label={label}
-        value={time[part]}
-        inputMode="numeric"
-        // Room for a whole time in one field: "75:30", "1:15:30".
-        maxLength={8}
-        autoComplete="off"
-        placeholder="0"
-        onFocus={selectOnFocus}
-        {...invalid("time")}
-        onChange={(e) => {
-          setTime((current) => ({ ...current, [part]: e.target.value.replace(/[^\d:]/g, "") }));
-          setTyped((parts) => (parts.includes(part) ? parts : [...parts, part]));
-        }}
-        // Written whole in one field, it goes to the three it is for.
-        onBlur={() => {
-          if (!time[part].includes(":") || seconds === null) return;
-          setTime(durationParts(seconds));
-          setTyped([]);
+
+  return (
+    <form
+      ref={form}
+      className={styles.form}
+      data-metric="running"
+      onSubmit={(e: FormEvent) => {
+        e.preventDefault();
+        save();
+      }}
+      noValidate
+    >
+      {Object.keys(errors).length > 0 && <Alert>Check the fields marked below.</Alert>}
+      <Segments
+        label="What it was"
+        options={kindOptions}
+        value={kind}
+        onChange={(next) => {
+          setKind(next);
+          if (!goalTyped) setGoal(paceText(goalFor(next)));
         }}
       />
-      <span aria-hidden="true">{unit}</span>
-    </label>
-  );
-
-  const failed = Object.keys(errors).length > 0;
-  return (
-    <form ref={form} className={styles.form} onSubmit={save} noValidate>
-      {failed && <Alert>Check the fields marked below.</Alert>}
+      {isRace && linked && (
+        <p className={own.linked}>
+          <FlagIcon />
+          <span>
+            Result of <strong>{linked.name}</strong>
+          </span>
+        </p>
+      )}
+      {isRace && (
+        <label className={styles.field}>
+          {kind === "official" ? "Race name" : "Race name (optional)"}
+          <input
+            aria-label="Race name"
+            value={name}
+            maxLength={fitnessLimits.name}
+            autoComplete="off"
+            placeholder={kind === "official" ? "Lisbon Half Marathon" : "Saturday 5K with friends"}
+            {...invalid("name")}
+            onChange={(e) => setName(e.target.value)}
+          />
+          {error("name")}
+        </label>
+      )}
       <label className={`${styles.field} ${styles.dateField}`}>
         Day
         <MaskedField kind="date" label="Day" value={day} onChange={setDay} />
         {error("date")}
       </label>
+      {isRace && <DistanceChips metres={metres} onPick={setDistance} />}
       <div className={styles.runFields}>
         <label className={styles.field}>
           Distance
@@ -150,19 +222,47 @@ function RunFormBody({ run, date }: { run?: Run; date: string }) {
           </span>
           {error("distance")}
         </label>
-        <fieldset className={styles.fieldset}>
-          <legend>Time</legend>
-          <span className={styles.timeParts}>
-            {timePart("hours", "Hours", "h")}
-            {timePart("minutes", "Minutes", "min")}
-            {timePart("seconds", "Seconds", "s")}
-          </span>
+        <TimeFields legend="Time" value={time} onChange={setTime} invalid={invalid("time")}>
           {error("time")}
-        </fieldset>
+        </TimeFields>
       </div>
-      <p className={styles.pace} aria-live="polite">
-        Pace <output>{pace ?? "–"}</output>
-      </p>
+      <div className={own.live} data-met={(gap !== null && gap <= 0) || undefined}>
+        <div className={own.livePace} aria-live="polite">
+          <span className={own.label}>Pace</span>
+          <output className={own.liveValue}>
+            {done ? (
+              <>
+                {formatDuration(paceOf(done))} <small>/km</small>
+              </>
+            ) : (
+              "–"
+            )}
+          </output>
+          <span className={own.gap}>
+            {gap === null ? (
+              goalPaceS === null ? (
+                "Add a goal pace to compare"
+              ) : (
+                `Your goal is ${paceText(goalPaceS)} /km`
+              )
+            ) : gap <= 0 ? (
+              <GoalMet>{paceGapText(gap)}</GoalMet>
+            ) : (
+              paceGapText(gap)
+            )}
+          </span>
+        </div>
+        <PaceField
+          value={goal}
+          invalid={invalid("goal")}
+          onChange={(value) => {
+            setGoal(value);
+            setGoalTyped(true);
+          }}
+        >
+          {error("goal")}
+        </PaceField>
+      </div>
       <label className={styles.field}>
         Notes
         <textarea
@@ -173,11 +273,28 @@ function RunFormBody({ run, date }: { run?: Run; date: string }) {
           placeholder="Where, how it felt"
         />
       </label>
-      <div className={ui.actions}>
-        <Button variant="primary" type="submit">
-          Save
-        </Button>
-      </div>
+      {question ? (
+        <div className={own.question} role="group" aria-labelledby={`${id}-question`}>
+          <p id={`${id}-question`} tabIndex={-1} ref={focusOnce}>
+            <TargetIcon />
+            <span>
+              Is this the result of <strong>{question.name}</strong>, planned for this day?
+            </span>
+          </p>
+          <div className={ui.actions}>
+            <Button variant="primary" onClick={() => save(question)}>
+              Yes, save it as the result
+            </Button>
+            <Button onClick={() => save(null)}>No, save it apart</Button>
+          </div>
+        </div>
+      ) : (
+        <div className={ui.actions}>
+          <Button variant="primary" type="submit">
+            Save
+          </Button>
+        </div>
+      )}
       {run && (
         <div className={styles.deleteRow}>
           <Button
@@ -196,12 +313,21 @@ function RunFormBody({ run, date }: { run?: Run; date: string }) {
   );
 }
 
+/** The question takes the place of the button pressed, and its focus. */
+const focusOnce = (element: HTMLElement | null) => {
+  element?.focus({ preventScroll: true });
+  // With its answers, which are under it.
+  element?.parentElement?.scrollIntoView({ block: "nearest" });
+};
+
 /**
- * Log a run (new-run:<date>) or a run (run:<id>): its day, distance in km and
- * time (hours, minutes, seconds), with the pace worked out as it's typed, and
+ * Log a run (new-run:<date>, or new-run:<date>:<race> for a planned race's
+ * result) or a run (run:<id>): what it was (training, a casual or an official
+ * race, with its name), its day, distance in km and time (hours, minutes,
+ * seconds), the pace worked out as it's typed against the one aimed for, and
  * notes. Save checks them and closes; Delete run closes it with Undo.
  */
-export function RunForm({ id, date = "" }: { id?: string; date?: string }) {
+export function RunForm({ id, date = "", raceId = null }: { id?: string; date?: string; raceId?: string | null }) {
   const { data, loadError, hidden, today } = useFitness();
   const { closePanel } = useAppView();
   const run = id && !hidden.has(id) ? data?.runs.find((r) => r.id === id) : undefined;
@@ -215,9 +341,21 @@ export function RunForm({ id, date = "" }: { id?: string; date?: string }) {
         )}
       </Sheet>
     );
+  // A new run is filled in from the goals and the race, so it waits for them.
+  if (!data && !loadError)
+    return (
+      <Sheet title="Log a run" onClose={closePanel}>
+        <Spinner label="Loading your goals…" />
+      </Sheet>
+    );
+  // A race that has its result already gets a run of its own.
+  const race =
+    !run && raceId && !hidden.has(raceId) && !data?.runs.some((r) => r.raceId === raceId && !hidden.has(r.id))
+      ? (data?.races.find((r) => r.id === raceId) ?? null)
+      : null;
   return (
     <Sheet title={run ? "Run" : "Log a run"} onClose={closePanel} keepTyped>
-      <RunFormBody run={run} date={isDay(date) && date <= today ? date : today} />
+      <RunFormBody run={run} race={race} date={isDay(date) && date <= today ? date : today} />
     </Sheet>
   );
 }

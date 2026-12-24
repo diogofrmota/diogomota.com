@@ -56,7 +56,7 @@ export const apps: readonly AppInfo[] = [
   {
     name: "Fitness",
     href: "/fitness",
-    description: "Plan workouts and track fitness, hydration, and body weight",
+    description: "Log workouts and runs, and keep up with your daily goals",
     summary: "a workout and health tracker",
     logo: "/logos/fitness.svg",
   },
@@ -112,7 +112,7 @@ export const homeApps: readonly HomeApp[] = [
     id: "fitness",
     name: "Fitness",
     href: "/fitness",
-    description: "Plan workouts and track fitness, hydration, and body weight",
+    description: "Log workouts and runs, and keep up with your daily goals",
     summary: "a workout and health tracker",
     logo: "/logos/fitness.svg",
     apps: ["/fitness"],

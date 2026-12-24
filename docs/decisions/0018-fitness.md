@@ -21,7 +21,7 @@
 
 **Revised, 2026-12-23:** some of this changed:
 
-- **Steps are gone** from the pages. Typing them every day didn't last, and a website can't read a phone's count. What was logged is kept, in Download my data.
+- **Steps are gone** from the pages. Typing them every day didn't last, and a website can't read a phone's count. What was logged is kept, in Download my data. (They came back with goals: [0037](0037-fitness-goals-races-and-steps.md).)
 - **There is a rest timer**, on the device only.
 - **Exercises are still matched by name**, with no catalogue. Renaming one rewrites it in every workout and routine, so its history follows. One can also be counted in body weight and reps, or in seconds.
 - **A record** is a heavier weight than ever, or more reps than ever at a weight lifted before.

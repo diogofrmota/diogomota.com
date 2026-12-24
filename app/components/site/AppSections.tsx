@@ -28,7 +28,7 @@ const screenshots: Record<string, StaticImageData> = {
 const points: Record<HomeAppId, string> = {
   planner: "One calendar, one set of task lists and one recipe box, for you two, the family or the flat.",
   trackers: "What you're watching and reading, where you left off, and what's next.",
-  fitness: "Workouts, runs and weight, just for you.",
+  fitness: "Workouts, runs, races and the day's goals, just for you.",
 };
 
 // The apps on the front page (home, logged out), in three groups, the apps of

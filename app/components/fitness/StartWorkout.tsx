@@ -66,7 +66,7 @@ export function StartWorkout({ date, routineId }: { date: string; routineId?: st
             </div>
           )}
           {routines.length > 0 && (
-            <ul className={styles.rows} aria-label="Routines">
+            <ul className={styles.rows} aria-label="Routines" data-metric="lifting">
               {(asked ? [asked] : routines).map((routine) => (
                 <li key={routine.id}>
                   <button type="button" className={styles.row} onClick={() => begin(routine)}>
