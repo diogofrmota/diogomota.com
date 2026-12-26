@@ -4,6 +4,23 @@ What changed for the people who use the site, newest first, under the version it
 
 **When you add to this file:** write under `## Unreleased`. In the commit you are about to push, put the version in its place: `## vX.Y.Z — YYYY-MM-DD`. It is the newest tag (`git fetch --tags`, then `git tag --sort=-v:refname | head -n 1`) with one more at the end, or `app/package.json`'s own version if you just raised that. A deploy that fails doesn't use its number up, so the heading stays right for the next try.
 
+## v2.0.37 — 2026-12-26
+
+**Planner: a new look, with what's next first**
+
+- **Calendar starts with what's on now or next**, then the rest of your day and the days after. On a phone it opens on Agenda, unless you've picked a view.
+- **Move an event** to another day or time without opening its form, or drag it on a computer. Undo is beside it. For a repeating event, only that day moves, unless you choose the others too.
+- **What's overdue or due today is on top of each list**, and the other person's ticks show within seconds, with their face.
+- **Cook from a recipe one step at a time**, in large text with large buttons. The times in a step become timers, which are still right after a reload. Keep the page open to hear them. The recipe you're cooking is on top of the list until you finish.
+- **Notifications open what they're about**: the event, the task, the list or the recipe.
+- **Group settings are shorter**: your group and its people, the invite link, and the rest folded.
+- **Two people at once**: if you both change the same thing in a task, a list's name or the group's name, you see both and choose. Before, the last to save won.
+- **What you type in a form is kept** if you go back or the page reloads, until you save it.
+- **Calendar, Tasks and Recipes work alike**: the same + on a phone, the same bar, and the same messages when something is empty, offline or didn't load. Text at twice the size fits.
+- **Someone new in a group** sees only what changed since they joined.
+- **The front page's pictures** of Calendar, Tasks and Recipes show them as they look now.
+- **Fixed**: saving an event opened from the search could crash the page. A quick double tap on Save could delete a new recipe, and one on Add sent its ingredients twice. A day moved in a repeating event was said to be deleted. Repeating events starting on the night the clocks change had the wrong length. A calendar that didn't load said nothing was planned. Undo could overwrite what the other person had changed since.
+
 ## v2.0.36 — 2026-12-24
 
 - **The front page's Fitness picture** shows the app as it looks now.

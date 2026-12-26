@@ -1,137 +1,177 @@
-/* Quick add's sheet: the line written, then what was read from it (the
-   title, its day, time and people, and the words it came from, each with a
-   × to keep them in the title), whether they're free then, and the buttons. */
+/* Quick add's sheet (QuickEvent.tsx): the line written, then what was read from it,
+   whose place is kept from the start: nothing moves as it is typed. */
+.header {
+  margin-bottom: var(--space-3);
+}
 .quick {
   display: grid;
-  gap: var(--space-3);
-  margin-top: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
 }
-.quickField input {
+.line {
   width: 100%;
-  min-height: var(--control-height);
-  padding: 0 var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
+  min-width: 0;
+  min-height: 3.25rem;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
   color: var(--text);
   font: inherit;
-  font-size: 1rem;
+  font-size: max(16px, 1.125rem);
 }
-.quickHint,
-.quickTitle,
-.quickFree {
+.line::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.line:focus-visible {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+}
+/* A title, a row or two of chips, and a line about it. */
+.read {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  align-content: start;
+  gap: var(--space-3);
+  min-height: 11rem;
+}
+.read p {
   margin: 0;
 }
-.quickHint {
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-.quickTitle {
+.title {
   font-size: var(--text-lg);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.015em;
+  line-height: var(--leading-snug);
   overflow-wrap: anywhere;
 }
-.quickChips {
+.chips {
   display: flex;
   flex-wrap: wrap;
+  align-content: start;
   gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.quickChips li {
+.chip {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
-  min-height: 2rem;
-  padding: 0 var(--space-3);
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-}
-.quickChips svg {
-  width: 1rem;
-  height: 1rem;
-}
-/* The people an @ being typed could be. */
-.quickPeople {
-  display: flex;
-  flex-wrap: wrap;
   gap: var(--space-2);
-}
-.quick .quickPeople button {
-  border-style: dashed;
-  border-radius: 999px;
-  color: var(--accent);
+  min-width: 0;
+  min-height: 2.25rem;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--hover);
   font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
 }
-.quickWords {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-2);
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-.quickWords p {
-  margin: 0;
-}
-.quickWords ul {
-  display: contents;
-  list-style: none;
-}
-.quickWords li {
-  display: inline-flex;
-  align-items: center;
-}
-.quickWords mark {
-  padding: 0 0.3rem;
-  border-radius: var(--radius-xs);
+/* What the words said, rather than what is taken for granted. */
+.chip[data-said] {
+  padding-inline-end: 0;
   background: var(--accent-soft);
-  color: var(--text);
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
 }
-.quick .quickWords button,
-.quick .quickWords button:hover {
-  display: inline-grid;
+.chip svg {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+.chip button {
+  position: relative;
+  display: grid;
   place-items: center;
-  width: 44px;
-  min-height: 44px;
-  margin-left: -0.5rem;
+  align-self: stretch;
+  width: 2.25rem;
+  margin-inline-start: calc(-1 * var(--space-2));
   padding: 0;
   border: 0;
+  border-radius: var(--radius-full);
   background: none;
-  color: var(--muted);
+  color: inherit;
+  cursor: pointer;
 }
-.quickWords svg {
+/* 44px to press. */
+.chip button::after {
+  content: "";
+  position: absolute;
+  inset: calc((100% - 44px) / 2) 0 calc((100% - 44px) / 2) calc(100% - 44px);
+}
+.chip button svg {
   width: 0.875rem;
   height: 0.875rem;
 }
-.quickFree {
-  color: var(--success);
+@media (hover: hover) {
+  .chip button:hover {
+    background: color-mix(in srgb, var(--accent) 15%, transparent);
+  }
+}
+.hint {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+/* The last line, at the end of the room kept. */
+.about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: end;
+  gap: 0 var(--space-2);
+  min-height: 1.5rem;
+  color: var(--muted);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
 }
-.quickFree[data-clash] {
+.about [data-kind="free"] {
+  color: var(--success);
+}
+.about [data-kind="clash"] {
   color: var(--danger);
 }
-.quickFree[data-all-day] {
+.about [data-kind="busy"] {
   color: var(--text);
 }
-.quickActions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-2);
-  margin-top: var(--space-2);
-}
-.quick .quickLink,
-.quick .quickLink:hover {
+.link {
+  min-height: 1.5rem;
   padding: 0 var(--space-1);
   border: 0;
   background: none;
   color: var(--accent);
   font: inherit;
+  font-weight: var(--weight-semibold);
   text-decoration: underline;
+  cursor: pointer;
+}
+/* The people an @ being typed could be. */
+.people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.people button {
+  min-height: var(--control-height);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-full);
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.more.more {
+  flex: 1 1 8rem;
+  min-height: var(--button-main);
+}
+.add.add {
+  flex: 2 1 9rem;
 }

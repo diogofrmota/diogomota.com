@@ -1,0 +1,54 @@
+/* A day's events (CalendarDay.tsx): the card of what is on or next, the rows on a card, and what is folded away. */
+.day {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.rows.rows {
+  padding: var(--space-1) var(--space-4);
+}
+.rows ul,
+.also {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rows li + li,
+.also li + li {
+  border-top: 1px solid color-mix(in oklch, var(--border) 60%, transparent);
+}
+.also {
+  border-top: 1px solid color-mix(in oklch, var(--border) 60%, transparent);
+}
+.now {
+  margin-bottom: var(--space-1);
+}
+/* Nothing left today: said quietly, with what tomorrow starts with. */
+.quiet.quiet {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-5);
+}
+.quiet p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.quiet p:first-child {
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+.fold {
+  margin-inline-start: var(--space-1);
+}
+.fold > :last-child:not(button) {
+  margin-inline-start: calc(-1 * var(--space-1));
+}
+/* Over: still readable, but behind what is to come. */
+.over {
+  --on: var(--bg);
+}

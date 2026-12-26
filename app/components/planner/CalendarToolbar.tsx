@@ -1,22 +1,26 @@
 "use client";
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, PlusIcon, SearchIcon } from "@/components/common/icons";
-import { SegmentThumb } from "@/components/common/motion";
+import { IconButton, Segments } from "@/components/common/parts";
+import { Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { dateLabel } from "@/lib/calendar";
 import { modes, phoneModes, storeView, weekHeading, type Mode } from "./calendar-view";
+import { PlannerBar } from "./parts/layout";
 import styles from "./CalendarToolbar.module.css";
 
 /**
- * One toolbar over the grid, so the grid gets the rest of the screen, all of
- * it together in the middle: the month with ‹ and › on either side of it and
- * Today, then Month | Agenda, Search and, but on a phone, Add event.
+ * The one row over the calendar: the month it is on (on a phone it opens the small
+ * month, where ‹ and › are, and the calendars), then search and the view. A computer
+ * has ‹ and › here, and Add event; on a phone Today is only there when it isn't what shows.
  */
 export function CalendarToolbar({
   view,
   date,
   weekStart,
+  now,
   phone,
   wide,
+  away,
   onNavigate,
   onToday,
   onView,
@@ -25,11 +29,15 @@ export function CalendarToolbar({
   onAdd,
 }: {
   view: Mode;
+  /** A day of the month to name. */
   date: string;
   weekStart: string;
+  now: string;
   phone: boolean;
   /** With the small month and the calendars beside it: the period's name doesn't open them. */
   wide: boolean;
+  /** Today isn't among the days showing. */
+  away: boolean;
   /** A period on (1) or back (-1). */
   onNavigate: (direction: number) => void;
   onToday: () => void;
@@ -38,79 +46,89 @@ export function CalendarToolbar({
   onSearch: () => void;
   onAdd: () => void;
 }) {
-  const heading =
-    view === "week" ? weekHeading(weekStart, "long") : dateLabel(date, { month: "long", year: "numeric" });
-  const shortHeading =
-    view === "week" ? weekHeading(weekStart, "short") : dateLabel(date, { month: "short", year: "numeric" });
-  const period = view === "week" ? "week" : "month";
-  const periodName = (
+  const week = view === "week";
+  const heading = week ? weekHeading(weekStart, "long") : dateLabel(date, { month: "long", year: "numeric" });
+  // Where there is little room (a phone, a small tablet's week), and on a phone this year's months without it.
+  const thisYear = date.slice(0, 4) === now.slice(0, 4);
+  const short = week
+    ? weekHeading(weekStart, "short")
+    : dateLabel(date, {
+        month: phone && thisYear ? "long" : "short",
+        ...(!(phone && thisYear) && { year: "numeric" }),
+      });
+  const shortest = dateLabel(date, { month: "short", ...(!thisYear && { year: "2-digit" }) });
+  const period = week ? "week" : "month";
+  const name = (
     <>
-      <span className={styles.longPeriod}>{heading}</span>
-      <span className={styles.shortPeriod} aria-hidden="true">
-        {shortHeading}
+      <span className={ui.srOnly}>{heading}</span>
+      <span className={styles.name} data-phone={phone || undefined} aria-hidden="true">
+        <span>{phone ? short : heading}</span>
+        <span>{phone ? shortest : short}</span>
       </span>
     </>
   );
-
+  const today = (!phone || away) && (
+    <Button variant="soft" className={styles.today} onClick={onToday}>
+      Today
+    </Button>
+  );
   return (
-    <div className={styles.toolbar}>
-      <div className={styles.period}>
-        <button type="button" className={styles.arrow} aria-label={`Previous ${period}`} onClick={() => onNavigate(-1)}>
-          <ChevronLeftIcon />
-        </button>
-        {/* "November 2026", or "Nov 2026" where the toolbar is narrow (the long one is still its name).
-              Without the sidebar, it opens the small month and the calendars, in a sheet. */}
-        <h2 aria-live="polite">
+    <div className={styles.toolbar} data-phone={phone || undefined}>
+      <PlannerBar
+        end={
+          <>
+            <IconButton label="Search events" onClick={onSearch}>
+              <SearchIcon />
+            </IconButton>
+            <Segments
+              label="Calendar view"
+              layoutId="calendar-view"
+              compact
+              options={phone ? phoneModes : modes}
+              value={view}
+              onChange={(next) => {
+                storeView(next);
+                if (view !== next) onView(next);
+              }}
+            />
+            {!phone && (
+              <Button
+                variant="primary"
+                className={styles.add}
+                aria-label="Add event"
+                aria-keyshortcuts="N"
+                title="Add event (N)"
+                onClick={onAdd}
+              >
+                <PlusIcon />
+                <span>Add event</span>
+              </Button>
+            )}
+          </>
+        }
+      >
+        {!phone && (
+          <span className={styles.arrows}>
+            <IconButton label={`Previous ${period}`} onClick={() => onNavigate(-1)}>
+              <ChevronLeftIcon />
+            </IconButton>
+            <IconButton label={`Next ${period}`} onClick={() => onNavigate(1)}>
+              <ChevronRightIcon />
+            </IconButton>
+          </span>
+        )}
+        <h2 className={styles.period}>
           {wide ? (
-            periodName
+            name
           ) : (
             <button type="button" className={styles.periodButton} aria-haspopup="dialog" onClick={onCalendars}>
-              {periodName}
+              {name}
               <ChevronDownIcon />
             </button>
           )}
         </h2>
-        <button type="button" className={styles.arrow} aria-label={`Next ${period}`} onClick={() => onNavigate(1)}>
-          <ChevronRightIcon />
-        </button>
-      </div>
-      <button type="button" className={styles.todayButton} onClick={onToday}>
-        Today
-      </button>
-      <div className={styles.toolbarEnd}>
-        <div className={styles.viewSwitch} role="group" aria-label="Calendar view">
-          {(phone ? phoneModes : modes).map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              aria-pressed={view === option.id}
-              onClick={() => {
-                storeView(option.id);
-                if (view !== option.id) onView(option.id);
-              }}
-            >
-              <span className={styles.switchLabel}>
-                <span>{option.label}</span>
-                <span aria-hidden="true">{option.label}</span>
-              </span>
-              {view === option.id && <SegmentThumb layoutId="calendar-view" className={styles.thumb} />}
-            </button>
-          ))}
-        </div>
-        <button type="button" className={styles.searchButton} aria-label="Search events" onClick={onSearch}>
-          <SearchIcon />
-        </button>
-        <button
-          type="button"
-          className={`${ui.button} ${ui.primary} ${styles.add}`}
-          aria-label="Add event"
-          aria-keyshortcuts="N"
-          title="Add event (N)"
-          onClick={onAdd}
-        >
-          <PlusIcon />
-        </button>
-      </div>
+        {today}
+      </PlannerBar>
     </div>
   );
 }

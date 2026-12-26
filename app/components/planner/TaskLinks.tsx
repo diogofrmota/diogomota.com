@@ -1,25 +1,18 @@
 import { ExternalIcon } from "@/components/common/icons";
 import { linkParts } from "@/lib/linkify";
-import styles from "./Tasks.module.css";
-
-/** A row has room for a few. */
-const most = 3;
+import styles from "./TaskItem.module.css";
 
 /**
- * The links in a task's title and notes, each to tap, apart from the text: a tap
- * on the text still opens the task, and a link in it would be too small for a finger.
+ * The links in a task's title and notes, `most` of them, each to tap, apart from the
+ * text: a tap on the text still opens the task, and a link in it would be too small for
+ * a finger. By their site alone: an address says little in a row.
  */
-export function TaskLinks({ title, notes }: { title: string; notes: string }) {
+export function TaskLinks({ title, notes, most }: { title: string; notes: string; most: number }) {
   const links = new Map(linkParts(`${title}\n${notes}`).flatMap(({ text, href }) => (href ? [[href, text]] : [])));
-  if (!links.size) return null;
-  return (
-    <span className={styles.links}>
-      {[...links].slice(0, most).map(([href, text]) => (
-        <a key={href} href={href} target="_blank" rel="noopener noreferrer nofollow">
-          <ExternalIcon />
-          <span>{text.replace(/^https?:\/\/(www\.)?/i, "")}</span>
-        </a>
-      ))}
-    </span>
-  );
+  return [...links].slice(0, most).map(([href, text]) => (
+    <a key={href} className={styles.link} href={href} title={text} target="_blank" rel="noopener noreferrer nofollow">
+      <ExternalIcon />
+      <span>{new URL(href).hostname.replace(/^www\./, "")}</span>
+    </a>
+  ));
 }

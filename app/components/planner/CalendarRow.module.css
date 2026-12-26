@@ -1,0 +1,71 @@
+/* An event or a task due as a row (CalendarRow.tsx), over the shared Row's look. */
+.when {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+.badge {
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
+}
+/* The bar in its people's color: as tall as the words, clear of the card's edge. */
+.event > :first-child::before {
+  inset-block: var(--space-2);
+  border-radius: var(--radius-full);
+}
+/* A followed calendar's: its bar in dashes, as its events are in the month. */
+.followed > :first-child::before {
+  background: repeating-linear-gradient(var(--member) 0 5px, transparent 5px 8px);
+}
+/* Just added, or just moved here: a wash of the accent that goes. */
+.fresh > :first-child {
+  animation: fresh 2.4s var(--ease-out);
+}
+@keyframes fresh {
+  0%,
+  40% {
+    background: var(--accent-soft);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fresh > :first-child {
+    animation-timing-function: steps(1, end);
+  }
+}
+/* The round box of a task due: 24px to see, 44px to press. */
+.tick.tick {
+  display: grid;
+  place-items: center;
+  width: var(--round);
+  height: var(--round);
+  min-height: 0;
+  /* The box lines up with the bars of the events over it. */
+  margin-inline: calc((1.5rem - var(--round)) / 2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: transparent;
+  cursor: pointer;
+}
+.tick svg {
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0.25rem;
+  border: 2px solid var(--control-border);
+  border-radius: 50%;
+}
+.tick[data-done] svg {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--surface);
+}
+@media (hover: hover) {
+  .tick:not([data-done]):hover svg {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+}
+@media (max-width: 47.99rem) {
+  .event :has(> .one) {
+    display: none;
+  }
+}

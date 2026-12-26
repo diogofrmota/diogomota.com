@@ -1,56 +1,54 @@
 "use client";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Dialog } from "@/components/common/Dialog";
 import {
   CalendarIcon,
-  ChevronDownIcon,
-  ClockIcon,
-  CloseIcon,
+  DownloadIcon,
   ExternalIcon,
+  MoreIcon,
   NoteIcon,
   PinIcon,
   RepeatIcon,
+  TrashIcon,
 } from "@/components/common/icons";
+import { IconButton } from "@/components/common/parts";
+import { Sheet } from "@/components/common/Sheet";
+import { EmptyState, FailedState, Loading, OfflineState, SkeletonRows } from "@/components/common/States";
 import { Alert, Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
-import {
-  dateLabel,
-  eventDates,
-  eventFor,
-  followedCalendar,
-  localParts,
-  timesThere,
-  type CalendarEvent,
-} from "@/lib/calendar";
+import { eventDates, eventFor, followedCalendar, localParts, timesThere, type CalendarEvent } from "@/lib/calendar";
 import { googleCalendarLink } from "@/lib/calendar-file";
-import { repeatText, type RepeatScope } from "@/lib/event-repeats";
-import { overNow, readDraft } from "@/lib/form-draft";
+import { occurrenceOf, repeatText, type RepeatScope } from "@/lib/event-repeats";
+import { dropDraft, keepDraft, overNow, readDraft } from "@/lib/form-draft";
 import type { Group } from "@/lib/group-types";
 import { Linked, safeLink } from "@/lib/linkify";
 import { memberName } from "@/lib/names";
-import { fieldsOf, isFormFields, newFields, withDraft, type EventDraft } from "./event-form";
+import { everyoneIn } from "./parts/member-color";
+import { canMove, type Times } from "./calendar-move";
+import type { Absent } from "./calendar-open";
+import { EventPeople } from "./CalendarEvent";
+import { fieldsOf, isFormFields, newFields, withDraft, type EventDraft, type FormFields } from "./event-form";
 import { EventForm } from "./EventForm";
+import { EventMove } from "./EventMove";
+import { dayOf, inFoot, Line, shortDate } from "./EventParts";
 import type { SavedEvent } from "./planner-data";
-import dialog from "./CalendarDialog.module.css";
 import styles from "./EventDialog.module.css";
 
-/** "12 Nov (Wed)": the date first, its weekday after it; with the year when it isn't this one ("12 Nov 2027 (Fri)"). */
-export function shortDate(date: string) {
-  const thisYear = date.slice(0, 4) === localParts(new Date()).date.slice(0, 4);
-  return `${dateLabel(date, { day: "numeric", month: "short", ...(thisYear ? {} : { year: "numeric" }) })} (${dateLabel(date, { weekday: "short" })})`;
-}
-
-const noSubscription = () => () => {};
+type Mode = "view" | "edit" | "move";
 
 /**
- * An event's dialog: what it is (who it's for, when, where, its link and notes),
- * its exports, Edit event and Delete event; or the form (EventForm), Create a new
- * event. A date of a repeating event asks which ones are deleted. Deleting closes
- * it and leaves the Undo to the calendar (onDelete).
+ * An event's page: what, when, where and who, with Edit event, Move, and under ⋯ its
+ * exports and Delete event; or its form (EventForm), or a new one's; or where to move it
+ * (EventMove). Opened from a link, it says so while it loads, and when it isn't there.
+ * Deleting closes it and leaves the Undo to the calendar (onDelete), as moving does.
  */
 export function EventDialog({
+  id,
   event,
+  editing = false,
+  absent,
   gone = false,
+  next,
   date,
   time,
   draft,
@@ -58,12 +56,22 @@ export function EventDialog({
   userId,
   onClose,
   onSave,
+  onMove,
   onDelete,
+  onOpen,
 }: {
-  /** The event as it is now, or as it last was when it is `gone`. */
+  /** The one asked for; none for a new one. */
+  id: string | null;
+  /** Opens on its form: what was typed in it wasn't saved. */
+  editing?: boolean;
+  /** The event as it is now, or as it last was when it is `gone`; none for a new one. */
   event?: CalendarEvent;
+  /** One asked for that isn't here (calendar-open.ts). */
+  absent: Absent | null;
   /** Someone deleted it while it was open here. */
   gone?: boolean;
+  /** Its series was moved while it was open here: its nearest date. */
+  next?: CalendarEvent;
   /** A new event's day, and its start time (09:00 when not given). */
   date: string;
   time?: string;
@@ -72,61 +80,203 @@ export function EventDialog({
   group: Group;
   userId: string;
   onClose: () => void;
-  /** Resolves once it is saved, or kept here to be sent later; rejects when it is refused. */
-  onSave: (change: SavedEvent) => Promise<void>;
+  /** Resolves once it is saved, or kept here to be sent later; rejects when it is refused. `isOpen`: whether the form still is. */
+  onSave: (change: SavedEvent, isOpen: () => boolean) => Promise<void>;
+  onMove: (event: CalendarEvent, times: Times | null, scope: RepeatScope) => void;
   onDelete: (event: CalendarEvent, scope: RepeatScope) => void;
+  onOpen: (event: CalendarEvent) => void;
 }) {
-  const [editing, setEditing] = useState(!event);
-  // Shown again by Start again, from nothing: not what quick add read either.
+  const isNew = !event && !absent;
+  const [mode, setMode] = useState<Mode>(isNew || editing ? "edit" : "view");
+  // What was typed in one deleted meanwhile, for a new event.
+  const [again, setAgain] = useState<FormFields | null>(null);
+  // Shown again by Start over, from nothing: not what quick add read either.
   const [attempt, setAttempt] = useState(0);
-  // The server renders the form of a page loaded on it, without the draft: it comes in once hydrated.
-  const inBrowser = useSyncExternalStore(
-    noSubscription,
-    () => true,
-    () => false,
-  );
+  const [foot, setFoot] = useState<HTMLElement | null>(null);
   const empty = newFields(date, time, userId);
+  const title = again
+    ? "New event"
+    : absent
+      ? "Event"
+      : mode === "edit"
+        ? event
+          ? "Edit event"
+          : "New event"
+        : mode === "move"
+          ? "Move event"
+          : event!.title;
+  /** Its series' nearest date, with what was typed in this one. */
+  function openNext(next: CalendarEvent) {
+    const typed = id && readDraft(userId, "event", id, isFormFields);
+    if (typed && !readDraft(userId, "event", next.id, isFormFields)) {
+      keepDraft(userId, "event", next.id, typed.fields, typed.base);
+      dropDraft(userId, "event", id);
+    }
+    onOpen(next);
+  }
   return (
-    <Dialog className={dialog.dialog} aria-labelledby="event-heading" onClose={onClose} keepTyped={editing}>
-      <div className={dialog.dialogBody}>
-        <div className={dialog.dialogHeader}>
-          <h2 id="event-heading">{editing ? (event ? "Edit event" : "Create a new event") : event?.title}</h2>
-          <button type="button" className={dialog.close} aria-label="Close event" onClick={onClose}>
-            <CloseIcon />
-          </button>
-        </div>
-        {editing ? (
-          <EventForm
-            key={`${inBrowser}:${attempt}`}
-            event={event}
-            gone={gone}
-            empty={empty}
-            start={draft && !attempt ? withDraft(empty, draft) : undefined}
-            group={group}
-            userId={userId}
-            inBrowser={inBrowser}
-            onRestart={() => setAttempt((n) => n + 1)}
-            onCancel={() => (event && !gone ? setEditing(false) : onClose())}
-            onSaved={onClose}
-            onSave={onSave}
-          />
-        ) : (
-          event && (
-            <Details
-              event={event}
-              gone={gone}
-              group={group}
-              unsaved={inBrowser && hasDraft(event, group, userId)}
-              onEdit={() => setEditing(true)}
-              onDelete={onDelete}
-            />
-          )
-        )}
-      </div>
-    </Dialog>
+    <Sheet
+      title={title}
+      onClose={onClose}
+      keepTyped={mode === "edit" || !!again}
+      styles={{
+        dialogHeader: isNew || again ? styles.header : absent || mode !== "view" ? styles.quietHeader : styles.header,
+      }}
+      // What is in it says what its buttons are (inFoot).
+      foot={<div ref={setFoot} data-foot="" />}
+    >
+      {again ? (
+        <EventForm
+          key={attempt}
+          gone={false}
+          keptAs={id!}
+          empty={empty}
+          start={attempt ? undefined : again}
+          group={group}
+          userId={userId}
+          foot={foot}
+          onRestart={() => setAttempt((n) => n + 1)}
+          onSave={onSave}
+        />
+      ) : absent ? (
+        <NotHere
+          absent={absent}
+          typed={absent.why === "gone" && id ? readDraft(userId, "event", id, isFormFields)?.fields : undefined}
+          foot={foot}
+          onClose={onClose}
+          onOpen={openNext}
+          onAgain={(typed) =>
+            // One date that was changed alone is once.
+            setAgain({
+              ...typed,
+              scope: "this",
+              repeat: occurrenceOf(id!) && typed.scope === "this" ? null : typed.repeat,
+            })
+          }
+        />
+      ) : mode === "edit" ? (
+        <EventForm
+          key={attempt}
+          event={event}
+          gone={gone}
+          next={next}
+          empty={empty}
+          start={draft && !attempt ? withDraft(empty, draft) : undefined}
+          group={group}
+          userId={userId}
+          foot={foot}
+          onRestart={() => setAttempt((n) => n + 1)}
+          onSave={onSave}
+        />
+      ) : mode === "move" ? (
+        <EventMove event={event!} foot={foot} onMove={onMove} onClose={onClose} />
+      ) : (
+        <Details
+          event={event!}
+          gone={gone}
+          next={next}
+          group={group}
+          userId={userId}
+          foot={foot}
+          onMode={setMode}
+          onDelete={onDelete}
+          onOpen={openNext}
+          onClose={onClose}
+        />
+      )}
+    </Sheet>
   );
 }
 
+/** An event asked for that isn't here: on its way, or why not. */
+function NotHere({
+  absent,
+  typed,
+  foot,
+  onClose,
+  onOpen,
+  onAgain,
+}: {
+  absent: Absent;
+  /** What was typed in it and not saved. */
+  typed?: FormFields;
+  foot: HTMLElement | null;
+  onClose: () => void;
+  onOpen: (event: CalendarEvent) => void;
+  onAgain: (typed: FormFields) => void;
+}) {
+  const close = inFoot(
+    foot,
+    <Button variant="soft" className={styles.wide} onClick={onClose}>
+      Back to the calendar
+    </Button>,
+  );
+  switch (absent.why) {
+    case "loading":
+      return (
+        <>
+          <Loading label="Loading the event…">
+            <SkeletonRows rows={3} />
+          </Loading>
+          {close}
+        </>
+      );
+    case "offline":
+      return (
+        <>
+          <OfflineState what="This event loads" />
+          {close}
+        </>
+      );
+    case "failed":
+      return (
+        <>
+          <FailedState message={absent.message} onRetry={absent.retry} />
+          {close}
+        </>
+      );
+    case "gone":
+      return (
+        <>
+          <EmptyState
+            status
+            icon={<CalendarIcon />}
+            text="That event isn’t there any more."
+            hint={
+              typed
+                ? `What you typed in “${typed.title}” is still here: save it as a new event to put it back in the calendar.`
+                : "It was deleted, or it belongs to another group."
+            }
+          />
+          {typed
+            ? inFoot(
+                foot,
+                <Button variant="go" className={styles.wide} onClick={() => onAgain(typed)}>
+                  Put it in a new event
+                </Button>,
+              )
+            : close}
+        </>
+      );
+    case "moved":
+      return (
+        <>
+          <EmptyState
+            status
+            icon={<CalendarIcon />}
+            text={`“${absent.next.title}” is on other days now.`}
+            hint={`The nearest one is on ${shortDate(dayOf(absent.next))}.`}
+          />
+          {inFoot(
+            foot,
+            <Button variant="go" className={styles.wide} onClick={() => onOpen(absent.next)}>
+              Open that one
+            </Button>,
+          )}
+        </>
+      );
+  }
+}
 /** Whether something typed in its form, and not saved, is still here. */
 function hasDraft(event: CalendarEvent, group: Group, userId: string): boolean {
   const draft = readDraft(userId, "event", event.id, isFormFields);
@@ -136,7 +286,7 @@ function hasDraft(event: CalendarEvent, group: Group, userId: string): boolean {
 /** One or two days, as text: "12 Nov (Wed) – 14 Nov (Fri)". */
 function Days({ from, to }: { from: string; to: string }) {
   return (
-    <span>
+    <>
       <time dateTime={from}>{shortDate(from)}</time>
       {from !== to && (
         <>
@@ -144,24 +294,32 @@ function Days({ from, to }: { from: string; to: string }) {
           – <time dateTime={to}>{shortDate(to)}</time>
         </>
       )}
-    </span>
+    </>
   );
 }
 
 function Details({
   event,
   gone,
+  next,
   group,
-  unsaved,
-  onEdit,
+  userId,
+  foot,
+  onMode,
   onDelete,
+  onOpen,
+  onClose,
 }: {
   event: CalendarEvent;
   gone: boolean;
+  next?: CalendarEvent;
   group: Group;
-  unsaved: boolean;
-  onEdit: () => void;
+  userId: string;
+  foot: HTMLElement | null;
+  onMode: (mode: Mode) => void;
   onDelete: (event: CalendarEvent, scope: RepeatScope) => void;
+  onOpen: (event: CalendarEvent) => void;
+  onClose: () => void;
 }) {
   const [asking, setAsking] = useState(false);
   const names = new Map(group.members.map((m) => [m.id, memberName(m)]));
@@ -170,161 +328,239 @@ function Details({
   // On the clock where it is, when that isn't Lisbon's: first, as that is the one looked at there.
   const there = timesThere(event);
   const [first, last] = there ? [there.start, there.end] : [start, end];
-  // Who it's for, as the calendar shows it: their color, half and half for two people or more.
-  const colors = event.isGroup
-    ? []
-    : event.assigneeIds.flatMap((id) => group.members.find((m) => m.id === id)?.color ?? []);
   const followed = followedCalendar(event);
   const forWhom = followed ? followed.name : eventFor(event, names);
   const { series } = event;
   const link = event.link && safeLink(event.link);
+  const unsaved = !gone && !event.calendar && hasDraft(event, group, userId);
+  // The questions about it, once it isn't as it was: only the way out, or on.
+  const lost = gone || !!next;
   return (
     <div className={styles.details}>
       {gone && <Alert>This event has just been deleted.</Alert>}
-      {unsaved && !gone && (
-        <p className={styles.draft} role="status">
+      {next && <Alert>This event has just been moved: the nearest one is on {shortDate(dayOf(next))}.</Alert>}
+      {unsaved && !lost && (
+        <p className={styles.said} role="status">
           You changed something here and didn&rsquo;t save it. Edit event brings it back.
         </p>
       )}
-      {/* Who, when, where: each a line after its mark (the first member's color, or the icons). */}
-      <div className={styles.whenDetails}>
-        <p>
-          <span
-            className={styles.assigneeDot}
-            data-split={colors.length > 1 || undefined}
-            style={
-              {
-                "--event-color": followed?.color ?? colors[0] ?? "var(--muted)",
-                "--event-color-2": colors[1] ?? colors[0],
-              } as React.CSSProperties
-            }
-            aria-hidden="true"
-          />
-          <span>{forWhom}</span>
-        </p>
-        <p>
-          <CalendarIcon />
+      <Line icon={<CalendarIcon />}>
+        <p className={styles.date}>
           <Days from={first.date} to={last.date} />
         </p>
-        <p>
-          <ClockIcon />
-          {event.allDay ? (
-            <span>All day</span>
-          ) : (
-            <span>
-              <time dateTime={event.startsAt}>{first.time}</time> –{" "}
-              <time dateTime={event.endsAt}>
-                {first.date !== last.date && `${shortDate(last.date)}, `}
-                {last.time}
-              </time>
-              {there && ` in ${there.city}`}
-              {there && (
-                <span className={styles.inLisbon}>
-                  {start.date !== there.start.date && `${shortDate(start.date)}, `}
-                  {start.time} – {end.time} in Lisbon
-                </span>
-              )}
-            </span>
-          )}
-        </p>
-        {event.repeat && (
-          <p>
-            <RepeatIcon />
-            <span>{repeatText(event.repeat, series?.day ?? first.date)}</span>
+        {event.allDay ? (
+          <p>All day</p>
+        ) : (
+          <p className={styles.time}>
+            <time dateTime={event.startsAt}>{first.time}</time> –{" "}
+            <time dateTime={event.endsAt}>
+              {first.date !== last.date && `${shortDate(last.date)}, `}
+              {last.time}
+            </time>
+            {there && ` in ${there.city}`}
           </p>
         )}
-        {series?.changed && (
-          <p>
-            <RepeatIcon />
-            <span>One of an event that repeats, changed on its own.</span>
+        {there && (
+          <p className={styles.quiet}>
+            {start.date !== there.start.date && `${shortDate(start.date)}, `}
+            {start.time} – {end.time} in Lisbon
           </p>
         )}
-        {event.place && (
-          <p>
-            <PinIcon />
-            <span className={styles.written}>
+      </Line>
+      {event.place && (
+        <Line icon={<PinIcon />}>
+          {/* One with a link of its own keeps that; else it is looked for on a map. */}
+          {/https?:\/\//i.test(event.place) ? (
+            <p className={styles.written}>
               <Linked text={event.place} />
-            </span>
-          </p>
-        )}
-        {link && (
-          <p>
-            <ExternalIcon />
-            <a className={styles.written} href={link} target="_blank" rel="noopener noreferrer nofollow">
-              {link.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}
+            </p>
+          ) : (
+            <a
+              className={styles.written}
+              href={`https://www.google.com/maps/search/?${new URLSearchParams({ api: "1", query: event.place })}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {event.place}
+              <span className={ui.srOnly}> (on a map)</span>
             </a>
-          </p>
-        )}
-        {event.notes && (
-          <p className={styles.notes}>
-            <NoteIcon />
-            <span className={styles.written}>
-              <Linked text={event.notes} />
-            </span>
-          </p>
-        )}
-      </div>
-      {/* This event only, in one button: to Google Calendar, or as a file for Apple's, Outlook or
-          any other calendar. Settings has the whole calendar, as a subscription. */}
-      {!gone && (
-        <details className={styles.addTo}>
-          <summary className={ui.button}>
-            <CalendarIcon />
-            Add to my calendar
-            <ChevronDownIcon />
-          </summary>
-          <ul>
-            <li>
-              <a href={googleCalendarLink(event, forWhom)} target="_blank" rel="noopener noreferrer">
-                Google Calendar
-                <ExternalIcon />
-              </a>
-            </li>
-            <li>
-              <a href={`/api/planner/events/${event.id}/export`} download>
-                Apple or Outlook (.ics)
-              </a>
-            </li>
-          </ul>
-        </details>
+          )}
+        </Line>
       )}
-      {gone ? null : event.calendar ? (
+      {link && (
+        <Line icon={<ExternalIcon />}>
+          <a className={styles.written} href={link} target="_blank" rel="noopener noreferrer nofollow">
+            {link.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}
+          </a>
+        </Line>
+      )}
+      <Line icon={<EventPeople event={event} group={group} />}>
+        <p>{event.isGroup && !followed ? everyoneIn(group) : forWhom}</p>
+      </Line>
+      {event.notes && (
+        <Line icon={<NoteIcon />}>
+          <p className={styles.written}>
+            <Linked text={event.notes} />
+          </p>
+        </Line>
+      )}
+      {(event.repeat || series?.changed) && (
+        <Line icon={<RepeatIcon />}>
+          <p>
+            {event.repeat
+              ? repeatText(event.repeat, series?.day ?? first.date)
+              : "One of an event that repeats, changed on its own."}
+          </p>
+        </Line>
+      )}
+      {event.calendar && !gone && (
         // The next check would put a change back.
-        <p className={ui.muted}>
+        <p className={styles.said}>
           {event.calendar.kind === "holidays"
             ? "A national holiday. Group settings can take them off the calendar."
             : "From a calendar your group follows, so it can only be changed there."}
         </p>
-      ) : asking ? (
-        <div className={ui.confirm} role="group" aria-labelledby="delete-which">
-          <p id="delete-which">This event repeats. Which ones do you want to delete?</p>
-          <div className={ui.actions}>
-            <Button variant="remove" onClick={() => onDelete(event, "this")}>
-              Only this one
-            </Button>
-            <Button variant="remove" onClick={() => onDelete(event, "following")}>
-              This one and the ones after it
-            </Button>
-            <Button variant="remove" onClick={() => onDelete(event, "all")}>
-              All of them
-            </Button>
-            <Button onClick={() => setAsking(false)}>Cancel</Button>
+      )}
+      {inFoot(
+        foot,
+        lost ? (
+          <Button variant="soft" className={styles.wide} onClick={() => (next ? onOpen(next) : onClose())}>
+            {next ? "Open that one" : "Back to the calendar"}
+          </Button>
+        ) : asking ? (
+          <WhichToDelete onPick={(scope) => onDelete(event, scope)} onCancel={() => setAsking(false)} />
+        ) : (
+          <div className={styles.buttons}>
+            {event.calendar ? (
+              <Button variant="soft" className={styles.wide} onClick={onClose}>
+                Done
+              </Button>
+            ) : (
+              <>
+                <Button variant="go" className={styles.edit} onClick={() => onMode("edit")}>
+                  Edit event
+                </Button>
+                {canMove(event) && (
+                  <Button variant="soft" className={styles.move} onClick={() => onMode("move")}>
+                    Move
+                  </Button>
+                )}
+              </>
+            )}
+            <More
+              event={event}
+              forWhom={forWhom}
+              group={group}
+              onDelete={
+                event.calendar
+                  ? undefined
+                  : // One changed on its own is only itself.
+                    () => (series && !series.changed ? setAsking(true) : onDelete(event, "this"))
+              }
+            />
           </div>
-        </div>
-      ) : (
-        <div className={ui.actions}>
-          <Button variant="primary" onClick={onEdit}>
-            Edit event
-          </Button>
-          <Button
-            variant="remove"
-            // One changed on its own is only itself.
-            onClick={() => (series && !series.changed ? setAsking(true) : onDelete(event, "this"))}
-          >
-            Delete event
-          </Button>
-        </div>
+        ),
       )}
     </div>
+  );
+}
+
+/** Which of a repeating event's dates go, asked where Delete event was pressed. */
+function WhichToDelete({ onPick, onCancel }: { onPick: (scope: RepeatScope) => void; onCancel: () => void }) {
+  const first = useRef<HTMLButtonElement>(null);
+  useEffect(() => first.current?.focus(), []);
+  return (
+    <div className={styles.which} role="group" aria-labelledby="delete-which">
+      <p id="delete-which">This event repeats. Which ones do you want to delete?</p>
+      <Button ref={first} variant="remove" onClick={() => onPick("this")}>
+        Only this one
+      </Button>
+      <Button variant="remove" onClick={() => onPick("following")}>
+        This one and the ones after it
+      </Button>
+      <Button variant="remove" onClick={() => onPick("all")}>
+        All of them
+      </Button>
+      <Button variant="quiet" onClick={onCancel}>
+        Cancel
+      </Button>
+    </div>
+  );
+}
+
+/** ⋯: this event alone in another calendar (Settings has the whole one, as a subscription), and Delete event. */
+function More({
+  event,
+  forWhom,
+  group,
+  onDelete,
+}: {
+  event: CalendarEvent;
+  forWhom: string;
+  group: Group;
+  onDelete?: () => void;
+}) {
+  const [at, setAt] = useState<DOMRect | null>(null);
+  return (
+    <>
+      <IconButton
+        label="More"
+        raised
+        aria-haspopup="dialog"
+        onClick={(e) => setAt(e.currentTarget.getBoundingClientRect())}
+      >
+        <MoreIcon />
+      </IconButton>
+      {at && (
+        <Dialog
+          kind="menu"
+          className={styles.menu}
+          aria-label="More"
+          // Over its button, in line with its end.
+          style={{ inset: `auto ${innerWidth - at.right}px ${innerHeight - at.top + 8}px auto` }}
+          onClose={() => setAt(null)}
+        >
+          <div className={styles.menuItems}>
+            <p id="add-to">Add to my calendar</p>
+            <ul aria-labelledby="add-to">
+              <li>
+                <a
+                  href={googleCalendarLink(event, forWhom)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setAt(null)}
+                >
+                  <ExternalIcon />
+                  Google Calendar
+                </a>
+              </li>
+              <li>
+                <a
+                  href={`/api/planner/events/${event.id}/export?${new URLSearchParams({ group: group.id })}`}
+                  download
+                  onClick={() => setTimeout(() => setAt(null))}
+                >
+                  <DownloadIcon />
+                  Apple or Outlook (.ics)
+                </a>
+              </li>
+            </ul>
+            {onDelete && (
+              <button
+                type="button"
+                className={styles.delete}
+                onClick={() => {
+                  setAt(null);
+                  onDelete();
+                }}
+              >
+                <TrashIcon />
+                Delete event
+              </button>
+            )}
+          </div>
+        </Dialog>
+      )}
+    </>
   );
 }

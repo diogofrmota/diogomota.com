@@ -1,5 +1,5 @@
 import "server-only";
-import { itemColumns, toItems, type ActivityRow } from "./activity";
+import { itemColumns, keyColumns, sinceJoined, toGroupItems, type GroupRow } from "./activity";
 import { query } from "./db";
 import type { Change, NotificationSettings } from "./notification-types";
 import { groupLabel } from "./group-types";
@@ -27,21 +27,22 @@ export async function unseenChanges(userId: string): Promise<number> {
   return rows[0]?.count ?? 0;
 }
 
-/** What the others did lately in every group of the user, newest first. */
+/** What the others did lately in every group of the user, since they joined it, newest first. */
 export async function listChanges(userId: string, limit = 60): Promise<Change[]> {
   const [groups, { rows }] = await Promise.all([
     listGroups(userId),
-    query<ActivityRow & { groupId: string; isNew: boolean }>(
-      `SELECT ${itemColumns}, a.space_id AS "groupId",
+    query<GroupRow & { isNew: boolean }>(
+      `SELECT ${itemColumns}, ${keyColumns},
          date_trunc('milliseconds', a.created_at) > m.activity_seen_at AS "isNew"
        FROM space_members m JOIN activity a ON a.space_id = m.space_id AND a.user_id <> m.user_id
          JOIN users u ON u.id = a.user_id LEFT JOIN shows s ON s.id = a.show_id
-       WHERE m.user_id = $1 ORDER BY a.created_at DESC, a.id LIMIT $2`,
+       WHERE m.user_id = $1 AND ${sinceJoined} ORDER BY a.created_at DESC, a.id LIMIT $2`,
       [userId, limit],
     ),
   ]);
   const labels = new Map(groups.map((group) => [group.id, groupLabel(group, userId)]));
-  return toItems(rows).map((item, i) => ({
+  const items = await toGroupItems(rows);
+  return items.map((item, i) => ({
     ...item,
     group: { id: rows[i].groupId, label: labels.get(rows[i].groupId) ?? "" },
     isNew: rows[i].isNew,

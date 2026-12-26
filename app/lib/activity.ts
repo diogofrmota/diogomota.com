@@ -1,6 +1,7 @@
 import "server-only";
 import type { PoolClient } from "pg";
-import type { ActivityData, ActivityItem, ActivityKind } from "./activity-types";
+import { aboutOf, type Keyed } from "./activity-about";
+import type { ActivityData, ActivityItem, ActivityKind, GroupItem } from "./activity-types";
 import { getPool } from "./db";
 import { avatarUrlSql } from "./users";
 
@@ -34,10 +35,17 @@ export async function recordActivity<Kind extends ActivityKind>(
   let told: string = kind;
   let stored: Record<string, unknown> = { ...(data ?? {}), ...(key ? { key } : {}) };
   if (key) {
-    const { rows } = await client.query<{ kind: string; data: Record<string, unknown>; known: boolean }>(
+    const { rows } = await client.query<{
+      kind: string;
+      data: Record<string, unknown>;
+      known: boolean;
+      joinedSince: boolean;
+    }>(
       `DELETE FROM activity a WHERE user_id = $1 AND data->>'key' = $2 AND created_at > now() - interval '${mergeWithin}'
        RETURNING kind, data, EXISTS (SELECT 1 FROM space_members m WHERE m.space_id = a.space_id AND m.user_id <> $1
-         AND greatest(m.activity_seen_at, m.notified_at) >= date_trunc('milliseconds', a.created_at)) AS known`,
+         AND greatest(m.activity_seen_at, m.notified_at) >= date_trunc('milliseconds', a.created_at)) AS known,
+         EXISTS (SELECT 1 FROM space_members m WHERE m.space_id = a.space_id AND m.user_id <> $1
+           AND m.joined_at > a.created_at) AS "joinedSince"`,
       [userId, key],
     );
     const earlier = rows[0];
@@ -50,8 +58,9 @@ export async function recordActivity<Kind extends ActivityKind>(
       delete stored.was;
       delete stored.due;
     }
-    // Moved twice: from where it was at first.
-    else if (earlier?.kind === kind) {
+    // Moved twice: from where it was at first. Not once somebody has joined in between: this line is
+    // theirs to read, and what was so before they came isn't (sinceJoined).
+    else if (earlier?.kind === kind && !earlier.joinedSince) {
       if (earlier.data.was) stored.was = earlier.data.was;
       if (earlier.data.due !== undefined && stored.due === undefined) stored.due = earlier.data.due;
     }
@@ -91,15 +100,37 @@ export type ActivityRow = Omit<ActivityItem, "createdAt"> & { createdAt: Date };
 export const toItems = (rows: ActivityRow[]) =>
   rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }) as ActivityItem);
 
-/** A group's latest activity, newest first. */
-export async function groupActivity(db: PoolClient, groupId: string, limit = 30): Promise<ActivityItem[]> {
-  const { rows } = await db.query<ActivityRow>(
-    `SELECT ${itemColumns} FROM activity a JOIN users u ON u.id = a.user_id LEFT JOIN shows s ON s.id = a.show_id
-     WHERE a.space_id = $1 AND a.created_at > now() - interval '${keepFor}'
-     ORDER BY a.created_at DESC, a.id LIMIT $2`,
-    [groupId, limit],
+/**
+ * What a member of a group may know of it (SQL, `m` theirs in space_members): since they
+ * joined, and what they did themselves. What was called what before that isn't theirs to read.
+ */
+export const sinceJoined = "(a.created_at >= m.joined_at OR a.user_id = m.user_id)";
+/** With itemColumns, in Planner's own feeds: what each line is about, for toGroupItems. */
+export const keyColumns = `a.data->>'key' AS key, a.space_id AS "groupId"`;
+
+export type GroupRow = ActivityRow & Keyed;
+/** As toItems, each with what it is about while that is there to open. */
+export async function toGroupItems(rows: GroupRow[], db: PoolClient | null = null): Promise<GroupItem[]> {
+  const about = await aboutOf(rows, db ?? getPool());
+  // Only a feed's own columns: not the key, nor what a query has more of.
+  const items = toItems(
+    rows.map(
+      ({ id, kind, data, createdAt, person, title }) => ({ id, kind, data, createdAt, person, title }) as ActivityRow,
+    ),
   );
-  return toItems(rows);
+  return items.map((item, i) => (about[i] ? { ...item, about: about[i] } : item));
+}
+
+/** A group's latest activity, newest first, as a member of it sees it. */
+export async function groupActivity(db: PoolClient, groupId: string, userId: string, limit = 30): Promise<GroupItem[]> {
+  const { rows } = await db.query<GroupRow>(
+    `SELECT ${itemColumns}, ${keyColumns} FROM activity a JOIN space_members m ON m.space_id = a.space_id AND m.user_id = $3
+       JOIN users u ON u.id = a.user_id LEFT JOIN shows s ON s.id = a.show_id
+     WHERE a.space_id = $1 AND ${sinceJoined} AND a.created_at > now() - interval '${keepFor}'
+     ORDER BY a.created_at DESC, a.id LIMIT $2`,
+    [groupId, limit, userId],
+  );
+  return toGroupItems(rows, db);
 }
 
 /**

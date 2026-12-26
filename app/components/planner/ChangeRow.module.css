@@ -1,0 +1,140 @@
+/* What the people of a group did (ChangeRow.tsx): a card of rows, each a person, what
+   they did, when, and a small icon of the app that it opens. */
+
+.list {
+  margin: 0;
+  padding: 0;
+  overflow: clip;
+  border: 1px solid color-mix(in oklch, var(--border) 55%, transparent);
+  border-radius: var(--card-radius);
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+  list-style: none;
+}
+/* On a card already (Group settings): only the rows, to its edges. */
+.list[data-plain] {
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.row.row {
+  display: flex;
+  /* With large text the words go under the picture. */
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  width: 100%;
+  min-height: 4rem;
+  padding: var(--space-3) var(--space-5);
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  /* As wide as the page: only what is in it would seem to shrink. */
+  --press: none;
+}
+.list[data-plain] .row {
+  padding-inline: 0;
+}
+:is(a, button).row {
+  cursor: pointer;
+}
+.row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+  border-radius: var(--radius-lg);
+}
+/* The line between two starts where their words do. */
+.list > li + li > .row {
+  background-image: linear-gradient(var(--border), var(--border));
+  background-repeat: no-repeat;
+  background-position: calc(var(--space-5) + 2.25rem + var(--space-3)) 0;
+  background-size: 100% 1px;
+}
+.list[data-plain] > li + li > .row {
+  background-position-x: calc(2.25rem + var(--space-3));
+}
+
+.words {
+  display: grid;
+  flex: 1 1 8rem;
+  gap: 0.125rem;
+  min-width: 0;
+}
+.did {
+  line-height: var(--leading-snug);
+  overflow-wrap: break-word;
+}
+.did > strong {
+  font-weight: var(--weight-semibold);
+}
+.detail {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-snug);
+  overflow-wrap: break-word;
+}
+.app {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--muted);
+}
+.app svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+.unfold svg {
+  transition: rotate var(--duration-fast) var(--ease-out);
+}
+[aria-expanded="true"] > .unfold svg {
+  rotate: 180deg;
+}
+
+/* The ones of a run, each a row of its own under its words. */
+.each {
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+  animation: each-in var(--duration-fast) var(--ease-out);
+}
+.each .row {
+  min-height: var(--control-height);
+  padding-block: var(--space-2);
+  padding-inline-start: calc(var(--space-5) + 2.25rem + var(--space-3));
+}
+.list[data-plain] .each .row {
+  padding-inline-start: calc(2.25rem + var(--space-3));
+}
+@keyframes each-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.more {
+  margin-top: var(--space-3);
+}
+
+@media (hover: hover) {
+  :is(a, button).row:hover {
+    background-color: color-mix(in srgb, var(--text) 4%, transparent);
+  }
+  a.row:hover .app {
+    color: var(--accent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .each {
+    animation: none;
+  }
+  .unfold svg {
+    transition: none;
+  }
+}

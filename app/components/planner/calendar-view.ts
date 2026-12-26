@@ -14,8 +14,7 @@ export const modes: readonly { id: Mode; label: string }[] = [
 export const phoneModes = modes.filter((option) => option.id !== "week");
 
 // The view last picked with the switch, on this device: the calendar opens on
-// it. Kept in localStorage (in memory where that can't be written); the server
-// can't know, so the page comes with the month and switches once hydrated.
+// it. Kept in localStorage (in memory where that can't be written).
 const viewKey = "shared-calendar-view";
 let viewHere: Mode | null = null;
 const viewListeners = new Set<() => void>();
@@ -56,15 +55,3 @@ export function weekHeading(first: string, month: "long" | "short") {
 export const clockMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 export const clockTime = (minutes: number) =>
   `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
-
-/** "Today", "Tomorrow" or "Sat 14 Nov", for a day of the agenda. */
-export function agendaDay(day: string, now: string) {
-  if (day === now) return "Today";
-  if (day === datePlus(now, 1)) return "Tomorrow";
-  return dateLabel(day, {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    ...(day.slice(0, 4) !== now.slice(0, 4) && { year: "numeric" }),
-  });
-}

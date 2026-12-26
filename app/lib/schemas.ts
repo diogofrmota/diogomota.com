@@ -86,15 +86,19 @@ export const joinInput = z.object({
 });
 
 const groupNameMessage = `A group's name has up to ${groupNameMax} characters.`;
-/** A group's name, its spaces tidied; empty or null: none (it is called by its people). */
+const groupName = z
+  .string({ error: groupNameMessage })
+  .transform((name) => name.trim().replace(/\s+/g, " "))
+  .pipe(z.string().max(groupNameMax, { error: groupNameMessage }))
+  .nullable();
+/**
+ * A group's name, its spaces tidied; empty or null: none (it is called by its people).
+ * `was` is the name it had as it was changed, so what someone else called it meanwhile
+ * isn't lost: refused then (409). Without it (an older page), the last one stays.
+ */
 export const groupInput = z.object({
-  name: z
-    .string({ error: groupNameMessage })
-    .transform((name) => name.trim().replace(/\s+/g, " "))
-    .pipe(z.string().max(groupNameMax, { error: groupNameMessage }))
-    .nullable()
-    .default(null)
-    .transform((name) => name || null),
+  name: groupName.default(null).transform((name) => name || null),
+  was: z.object({ name: groupName.transform((name) => name || null) }).optional(),
 });
 
 /** What the user wants to be told (lib/notification-types.ts). */
@@ -242,7 +246,15 @@ export const upcomingEvents = z.object({
 // --- Planner: tasks -----------------------------------------------------------
 
 export const listInput = z.object({ id: uuid.optional(), name: title(80, "a list name") });
-export const listRename = z.object({ name: title(80, "a list name") });
+/**
+ * A list's new name. `was` is the one it had as it was changed, so what someone else
+ * called it meanwhile isn't lost: refused then (409). Without it (an older page), the
+ * last one stays.
+ */
+export const listRename = z.object({
+  name: title(80, "a list name"),
+  was: z.object({ name: title(80, "a list name") }).optional(),
+});
 export const listRestore = z.object({ beforeId: uuidWith("Invalid position.").nullable().default(null) });
 
 const taskFields = {
@@ -287,13 +299,18 @@ export const taskCreate = z.object({
   top: z.boolean().optional(),
 });
 
-/** A change to a task: any of its fields. */
+/**
+ * A change to a task: any of its fields. `was` is what those fields were as it was
+ * made, so what someone else changed meanwhile isn't lost: refused then (409), for
+ * the form to show both. Without it (an older page, a tick), the last one stays.
+ */
 export const taskPatch = z
   .object({
     ...taskFields,
     expectedDueDate: taskFields.dueDate,
     tickedAt: z.string().refine(isInstant, { error: "Say when it was ticked off." }),
     movedFrom: taskFields.dueDate,
+    was: z.object(taskFields).partial(),
   })
   .partial();
 

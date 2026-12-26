@@ -123,7 +123,7 @@ test("offline, Calendar takes a new event and says it waits, once; home sends it
   await quick.getByLabel("The event, in your words").fill("Dentist");
   await quick.getByRole("button", { name: "Add event", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  const event = page.getByRole("button", { name: /^Dentist,/ });
+  const event = page.getByRole("button", { name: /^(\d\d:\d\d )?Dentist,/ });
   await expect(event).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "1 change waiting to be sent." })).toHaveCount(1);
   await page.reload();
@@ -165,7 +165,8 @@ test("multi-year data measurements and quota failure keep pending operations rec
     const started = performance.now();
     await controlled(page, `/${app}`);
     if (app === "fitness") await expect(page.getByRole("button", { name: "250 ml", exact: true })).toBeVisible();
-    else await expect(page.getByRole("button", { name: /^Measured recipe 1(?!\d)/ })).toBeVisible();
+    // Only the first cards are drawn, the newest: any of them says the list is there.
+    else await expect(page.getByRole("button", { name: /^Measured recipe \d+/ }).first()).toBeVisible();
     metrics[app] = { ...measurements, documentAndRenderMs: performance.now() - started };
   }
   // This snapshot exceeded localStorage in the initial measurement. Verify
@@ -198,6 +199,7 @@ test("multi-year data measurements and quota failure keep pending operations rec
     };
   });
   await context.setOffline(true);
+  await page.getByLabel("Sort", { exact: true }).selectOption({ label: "A–Z" });
   await page.getByRole("button", { name: /^Measured recipe 1(?!\d)/ }).click();
   await page.getByRole("dialog", { name: "Measured recipe 1" }).getByRole("button", { name: "Edit" }).click();
   const form = page.getByRole("dialog", { name: "Edit recipe" });
@@ -230,6 +232,7 @@ test("multi-year data measurements and quota failure keep pending operations rec
   });
   await page.reload();
   // The change waiting offline, after a reload: on the recipe's card.
+  await page.getByLabel("Search your recipes").fill("recipe one");
   await expect(page.getByRole("button", { name: /^Measured recipe one/ })).toBeVisible();
   await context.setOffline(false);
   await expect

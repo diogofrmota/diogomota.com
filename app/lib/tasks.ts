@@ -8,7 +8,16 @@ import { query } from "./db";
 import { HttpError } from "./http";
 import { isUuid, type listInput, type taskCreate, taskPatch, uuid } from "./schemas";
 import type { Group } from "./group-types";
-import { applyTaskFields, moveBefore, repeatDayOf, ruleOf, type Task, type TaskList } from "./task-types";
+import {
+  applyTaskFields,
+  clashes,
+  moveBefore,
+  partsText,
+  repeatDayOf,
+  ruleOf,
+  type Task,
+  type TaskList,
+} from "./task-types";
 
 // A group's task lists and tasks. Every function runs in inGroup's transaction
 // (lib/groups.ts), with the group's rows locked for sharing. Clients may choose
@@ -21,7 +30,9 @@ import { applyTaskFields, moveBefore, repeatDayOf, ruleOf, type Task, type TaskL
 // (expectedDueDate). A delete's second 404 is for the browser to take as done.
 //
 // It can also come late, made offline days ago: a tick counts for when it was
-// made (tickedAt), not for when it arrives.
+// made (tickedAt), not for when it arrives. One that says what it was made on
+// (`was`) is refused (409) when someone else has changed that same thing since, so
+// nobody's words are lost without a word: the page shows both.
 
 // Who a task is for is task_assignees (021_task_assignees.sql); assigneeId, from
 // when a task had one, is the first of them, and a change queued offline by an
@@ -52,6 +63,22 @@ export async function readLists(db: PoolClient, group: Group): Promise<TaskList[
     [group.id],
   );
   return lists.rows.map((list) => ({ ...list, tasks: tasks.rows.filter((task) => task.listId === list.id) }));
+}
+
+/** The lists with who ticked off what was ticked in the last minute (Task.tickedBy): Tasks shows their face as it goes. */
+export async function withTicks(db: PoolClient, group: Group, lists: TaskList[]): Promise<TaskList[]> {
+  const { rows } = await db.query<{ id: string; by: string }>(
+    `SELECT DISTINCT ON (data->>'key') substr(data->>'key', 11) AS id, user_id AS by FROM activity
+     WHERE space_id = $1 AND kind = 'task-done' AND data->>'key' LIKE 'task-done:%'
+       AND created_at > now() - interval '1 minute' ORDER BY data->>'key', created_at DESC`,
+    [group.id],
+  );
+  if (!rows.length) return lists;
+  const by = new Map(rows.map((row) => [row.id, row.by]));
+  return lists.map((list) => ({
+    ...list,
+    tasks: list.tasks.map((task) => (by.has(task.id) ? { ...task, tickedBy: by.get(task.id) } : task)),
+  }));
 }
 
 async function findList(db: PoolClient, group: Group, id: string): Promise<{ id: string; name: string }> {
@@ -132,8 +159,20 @@ export async function createList(db: PoolClient, group: Group, userId: string, i
   return { ...rows[0], tasks: [] };
 }
 
-export async function renameList(db: PoolClient, group: Group, userId: string, id: string, name: string) {
+/** Renames a list. `opened` is the name it had where it was changed: refused when it has had another since. */
+export async function renameList(
+  db: PoolClient,
+  group: Group,
+  userId: string,
+  id: string,
+  name: string,
+  opened?: { name: string },
+) {
+  // Locked first, so of two names given at once the second sees the first.
+  if (isUuid(id)) await db.query("SELECT 1 FROM task_lists WHERE id = $1 AND space_id = $2 FOR UPDATE", [id, group.id]);
   const { name: was } = await findList(db, group, id);
+  if (opened && was !== opened.name && was !== name)
+    throw new HttpError(`This list was renamed “${was}” meanwhile.`, 409);
   const { rows } = await db.query(
     "UPDATE task_lists SET name = $3 WHERE id = $1 AND space_id = $2 RETURNING id, name",
     [id, group.id, name],
@@ -303,17 +342,30 @@ export async function addTask(
   return { ...rows[0], assigneeIds, assigneeId: assigneeIds[0] ?? null };
 }
 
+/** Takes back that the user ticked a task off, if nobody else was told yet: they put it back. Whether there was one. */
+async function forgetTick(db: PoolClient, group: Group, userId: string, id: string): Promise<boolean> {
+  const { rowCount } = await db.query(
+    `DELETE FROM activity a WHERE space_id = $1 AND user_id = $2 AND kind = 'task-done' AND data->>'key' = $3
+       AND NOT EXISTS (SELECT 1 FROM space_members m WHERE m.space_id = a.space_id AND m.user_id <> $2
+         AND greatest(m.activity_seen_at, m.notified_at) >= date_trunc('milliseconds', a.created_at))`,
+    [group.id, userId, `task-done:${id}`],
+  );
+  return !!rowCount;
+}
+
 /**
  * Changes any of a task's fields. Ticking off a repeating task moves its due
  * date on instead (applyTaskFields), from the day it was ticked, and a task
- * unticked goes to the end of its list, just above Done.
+ * unticked goes to the end of its list, just above Done. With `was`, what the
+ * fields were where they were changed: refused when someone else has changed one
+ * of them since (clashes).
  */
 export async function updateTask(
   db: PoolClient,
   group: Group,
   userId: string,
   id: string,
-  fields: z.output<typeof taskChange>,
+  { was, ...fields }: z.output<typeof taskChange>,
 ): Promise<Task> {
   // Lock before reading/merging, then use a fresh statement snapshot for
   // assignments too. Never upgrade the group's already-held shared lock.
@@ -327,6 +379,12 @@ export async function updateTask(
     if (fields.expectedDueDate === undefined)
       throw new HttpError("Reload this recurring task before completing it; its occurrence was not identified.", 409);
     if (fields.expectedDueDate !== current.dueDate) return current;
+  }
+  if (was) {
+    // Someone who has left the group isn't on the task any more: nobody changed that.
+    const members = was.assigneeIds?.filter((each) => group.members.some((member) => member.id === each));
+    const clash = clashes(current, fields, { ...was, assigneeIds: members });
+    if (clash.length) throw new HttpError(`${partsText(clash)} of this task changed meanwhile.`, 409);
   }
   // Ticked offline, it may arrive days later. Not in the future, whatever a device's clock says.
   const now = new Date();
@@ -357,7 +415,8 @@ export async function updateTask(
     ],
   );
   if (fields.assigneeIds !== undefined || fields.assigneeId !== undefined) await saveAssignees(db, id, assigneeIds);
-  if (fields.isComplete && !current.isComplete) {
+  const ticked = fields.isComplete && !current.isComplete;
+  if (ticked) {
     await recordActivity(db, {
       userId,
       groupId: group.id,
@@ -367,7 +426,11 @@ export async function updateTask(
     });
   }
   // Ticking a repeating one off moves its due date on: told as ticked off.
-  else {
+  // Put back by Undo, which alone says the day it repeats on: a repeating one ticked off has its date again.
+  // (One moved on its own, by a swipe, has movedFrom.)
+  const unticked = reopened || (!!current.repeat && fields.repeatDay !== undefined && !current.movedFrom);
+  const forgotten = unticked && (await forgetTick(db, group, userId, id));
+  if (!ticked && !(forgotten && current.repeat)) {
     const due = task.dueDate !== current.dueDate;
     const repeats = [task, current].map(({ repeat, repeatRule }) => JSON.stringify([repeat, repeatRule ?? null]));
     if (due || task.title !== current.title || task.notes !== current.notes || repeats[0] !== repeats[1])

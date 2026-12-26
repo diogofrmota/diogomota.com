@@ -25,8 +25,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 44px;
-  padding: 0 var(--space-4) 0 var(--space-1);
+  min-height: var(--control-height);
+  padding: 0 var(--space-4) 0 var(--space-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-full);
   background: var(--surface);
@@ -52,14 +52,6 @@
   -webkit-appearance: none;
   cursor: pointer;
 }
-/* A picture, or initials on a tint of the member's color. */
-.circle {
-  width: 2rem;
-  height: 2rem;
-  background: color-mix(in srgb, var(--member-color) 22%, var(--surface));
-  color: var(--text);
-  font-size: var(--text-sm);
-}
 .name {
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
@@ -67,9 +59,9 @@
 }
 /* Chosen: the chip ringed in its member's color, filled with a tint of it. */
 .picker .option:has(.input:checked) {
-  border-color: var(--member-color);
-  background: color-mix(in srgb, var(--member-color) 14%, var(--surface));
-  box-shadow: inset 0 0 0 1px var(--member-color);
+  border-color: var(--member);
+  background: color-mix(in srgb, var(--member) 14%, var(--surface));
+  box-shadow: inset 0 0 0 1px var(--member);
 }
 .option:has(.input:focus-visible) {
   outline: 2px solid var(--accent);

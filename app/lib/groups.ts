@@ -131,8 +131,8 @@ export async function readShownGroup(who: Who): Promise<Group | null> {
 /** The user's groups, to choose between, the first joined first. */
 export async function listGroups(userId: string): Promise<GroupSummary[]> {
   const { rows } = await getPool().query<GroupSummary>(
-    `SELECT s.id, s.name, (SELECT json_agg(json_build_object('id', u.id, 'username', u.username, 'name', u.name)
-         ORDER BY m.joined_at, u.id) FROM space_members m JOIN users u ON u.id = m.user_id WHERE m.space_id = s.id) AS members
+    `SELECT s.id, s.name, (SELECT json_agg(json_build_object('id', u.id, 'username', u.username, 'name', u.name,
+         'avatarUrl', ${avatarUrlSql("u")}, 'color', m.color) ORDER BY m.joined_at, u.id) FROM space_members m JOIN users u ON u.id = m.user_id WHERE m.space_id = s.id) AS members
      FROM space_members mine JOIN spaces s ON s.id = mine.space_id WHERE mine.user_id = $1 ORDER BY mine.joined_at, s.id`,
     [userId],
   );
@@ -223,12 +223,28 @@ export function createGroup(userId: string, name: string | null = null): Promise
   });
 }
 
-/** Gives the group a name, or takes it away (null). Any member can. */
-export function renameGroup(userId: string, groupId: string, name: string | null): Promise<Group> {
+/**
+ * Gives the group a name, or takes it away (null). Any member can. `was` is the name it
+ * had as this one was typed: refused (409) when somebody else changed it since.
+ */
+export function renameGroup(
+  userId: string,
+  groupId: string,
+  name: string | null,
+  was?: { name: string | null },
+): Promise<Group> {
   return transaction(async (db) => {
     await lockUser(db, userId, "SHARE");
     if (!(await isMember(db, userId, groupId))) throw new HttpError("Group not found.", 404);
     const group = await loadGroup(db, groupId, "UPDATE");
+    // The same name typed by both, or sent twice: there already.
+    if (was && group.name !== was.name && group.name !== name)
+      throw new HttpError(
+        group.name
+          ? `Somebody else named the group “${group.name}” meanwhile.`
+          : "Somebody else took the group's name away meanwhile.",
+        409,
+      );
     await db.query("UPDATE spaces SET name = $2 WHERE id = $1", [groupId, name]);
     return { ...group, name };
   });
@@ -329,6 +345,7 @@ export function joinGroup(userId: string, code: string, { bring = false } = {}):
 export async function previewInvite(code: string): Promise<InvitePreview | null> {
   const { rows } = await getPool().query(
     `SELECT i.space_id AS "groupId", s.name AS "groupName", u.name, u.username, i.used,
+       (SELECT color FROM space_members m WHERE m.space_id = i.space_id AND m.user_id = u.id) AS color,
        i.expires_at <= clock_timestamp() AS expired,
        (SELECT count(*) FROM space_members m WHERE m.space_id = i.space_id)::int AS members
      FROM invites i JOIN spaces s ON s.id = i.space_id LEFT JOIN users u ON u.id = i.created_by WHERE i.code = $1`,
@@ -339,7 +356,7 @@ export async function previewInvite(code: string): Promise<InvitePreview | null>
   return {
     groupId: row.groupId,
     name: row.groupName,
-    from: row.username ? { name: row.name, username: row.username } : null,
+    from: row.username ? { name: row.name, username: row.username, color: row.color } : null,
     members: row.members,
     state: row.used
       ? "used"

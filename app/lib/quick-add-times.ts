@@ -155,7 +155,8 @@ export function findTimes(line: Line): QuickAddTimes {
         if (/^a$|^ao$/.test(prefix ?? "") && !accented(start)) return false;
         const sure = colon || !!groups.half1 || !!of;
         if (prefix === "as" && !accented(start) && !sure && !line.saysPortugueseDay) return false;
-        if (!sure && (!prefix || !line.ends(end))) return false;
+        const ofPart = line.tokens.some((t) => t.kind === "date" && t.end === start - 1 && line.hourOf(t.text, t.end));
+        if (!sure && !ofPart && (!prefix || !line.ends(end))) return false;
         if (!prefix && of && !groups.half1 && !colon && !/ da /.test(of)) return false;
         if (hours && hoursOf.test(line.after(end))) return false;
         // "3:10 to Yuma".

@@ -3,14 +3,16 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { useShown } from "@/components/common/changes";
-import { ChevronLeftIcon, ChevronRightIcon } from "@/components/common/icons";
+import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "@/components/common/icons";
+import { IconButton } from "@/components/common/parts";
+import { Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import {
   benficaCalendar,
   dateLabel,
   datePlus,
-  eventDates,
   followedCalendar,
+  listedDates,
   localInstants,
   type CalendarEvent,
   type FollowedCalendar,
@@ -18,7 +20,16 @@ import {
 import type { BenficaImport } from "@/lib/football-types";
 import { memberName } from "@/lib/names";
 import type { Group } from "@/lib/group-types";
-import { eventChanges, followedQuery, loadEvents, plannerKeys, plannerRequest } from "./planner-data";
+import { memberTones } from "./parts/member-color";
+import {
+  applyEventChange,
+  eventChanges,
+  followedQuery,
+  loadEvents,
+  plannerKeys,
+  plannerRequest,
+  type EventChange,
+} from "./planner-data";
 import { useDayGrid } from "./useDayGrid";
 import styles from "./CalendarSide.module.css";
 
@@ -139,17 +150,27 @@ export function useFollowed(enabled: boolean): FollowedCalendar[] {
   );
 }
 
-/** Each day's calendars with events that day, shown ones only, with their colors: a day's dots. */
-export function layersByDay(events: CalendarEvent[], shown: (event: CalendarEvent) => boolean, group: Group) {
-  const byDay = new Map<string, Map<string, string>>();
+/** How many events a day has, and the color of each calendar they are in: a day's dots. */
+export type DayMarks = { count: number; colors: string[] };
+/** Each day's marks from `from` to `to`, of the events shown. */
+export function layersByDay(
+  events: readonly CalendarEvent[],
+  shown: (event: CalendarEvent) => boolean,
+  group: Group,
+  from: string,
+  to: string,
+) {
+  const byDay = new Map<string, DayMarks>();
   for (const event of events.filter(shown)) {
-    const { start, end } = eventDates(event);
-    for (let day = start.date, i = 0; day <= end.date && i < 42; day = datePlus(day, 1), i++)
-      for (const layer of layersOf(event, group)) {
-        const colors = byDay.get(day) ?? new Map<string, string>();
-        colors.set(layer, followedCalendar(event)?.color ?? layerColor(layer, group));
-        byDay.set(day, colors);
-      }
+    const [first, last] = listedDates(event);
+    const color = followedCalendar(event)?.color;
+    const colors = color ? [toneOf(color)] : layersOf(event, group).map((layer) => layerColor(layer, group));
+    for (let day = first < from ? from : first; day <= last && day <= to; day = datePlus(day, 1)) {
+      const marks = byDay.get(day) ?? { count: 0, colors: [] };
+      marks.count++;
+      for (const each of colors) if (!marks.colors.includes(each)) marks.colors.push(each);
+      byDay.set(day, marks);
+    }
   }
   return byDay;
 }
@@ -162,17 +183,20 @@ export function HiddenNote({ count, onShow }: { count: number; onShow: () => voi
       <span>
         {count} {count === 1 ? "is" : "are"} in calendars you&rsquo;ve hidden.
       </span>
-      <button type="button" onClick={onShow}>
+      <Button variant="quiet" onClick={onShow}>
         Show all calendars
-      </button>
+      </Button>
     </p>
   );
 }
 
+/** A color as it is drawn, seen on a light page and on a dark one (parts/member-color.ts). */
+const toneOf = (hex: string) => `light-dark(${memberTones(hex).light}, ${memberTones(hex).dark})`;
 /** A member's color, or the group's (the accent). */
 function layerColor(layer: string, group: Group): string {
   if (layer === "together") return "var(--accent)";
-  return group.members.find((m) => `member:${m.id}` === layer)?.color ?? "var(--muted)";
+  const color = group.members.find((m) => `member:${m.id}` === layer)?.color;
+  return color ? toneOf(color) : "var(--muted)";
 }
 
 export function Layers({
@@ -201,10 +225,11 @@ export function Layers({
       {followed.length > 0 && (
         <>
           <p className={styles.layersHeading}>Followed</p>
-          {followed.map((calendar) => box(`feed:${calendar.id}`, calendar.name, calendar.color))}
+          {followed.map((calendar) => box(`feed:${calendar.id}`, calendar.name, toneOf(calendar.color)))}
         </>
       )}
-      <Link href="/planner/settings" className={styles.followLink}>
+      <Link href="/planner/settings?open=calendars" className={styles.followLink}>
+        <PlusIcon />
         Follow a calendar
       </Link>
     </fieldset>
@@ -227,6 +252,7 @@ export function MiniMonth({
   now,
   shown,
   tasks,
+  moving = null,
   onPick,
   compact = false,
 }: {
@@ -239,6 +265,8 @@ export function MiniMonth({
   shown: (event: CalendarEvent) => boolean;
   /** The tasks due, among the events. */
   tasks: CalendarEvent[];
+  /** The move waiting for its Undo (Calendar.tsx). */
+  moving?: EventChange | null;
   onPick: (day: string) => void;
   compact?: boolean;
 }) {
@@ -248,7 +276,11 @@ export function MiniMonth({
   const range = useMemo(() => monthRange(month), [month]);
   const query = useQuery(rangeQuery(range.from, range.to, true));
   const { shown: events } = useShown(eventChanges, query.data, plannerKeys.eventRange(range.from, range.to));
-  const dots = useMemo(() => layersByDay([...(events ?? []), ...tasks], shown, group), [events, tasks, shown, group]);
+  const dots = useMemo(() => {
+    const now =
+      moving && events ? applyEventChange(events, moving, plannerKeys.eventRange(range.from, range.to)) : events;
+    return layersByDay([...(now ?? []), ...tasks], shown, group, range.days[0], range.days[41]);
+  }, [events, moving, tasks, shown, group, range]);
   const monthOn = (direction: number) => {
     const next = new Date(`${month}-01T12:00:00Z`);
     next.setUTCMonth(next.getUTCMonth() + direction);
@@ -263,12 +295,12 @@ export function MiniMonth({
     <section className={styles.mini} aria-label="Go to a day" data-compact-targets={compact || undefined}>
       <div className={styles.miniHead}>
         <h3>{dateLabel(`${month}-01`, { month: "long", year: "numeric" })}</h3>
-        <button type="button" aria-label={`Show ${monthName(-1)}`} onClick={() => page(-1)}>
+        <IconButton label={`Show ${monthName(-1)}`} onClick={() => page(-1)}>
           <ChevronLeftIcon />
-        </button>
-        <button type="button" aria-label={`Show ${monthName(1)}`} onClick={() => page(1)}>
+        </IconButton>
+        <IconButton label={`Show ${monthName(1)}`} onClick={() => page(1)}>
           <ChevronRightIcon />
-        </button>
+        </IconButton>
       </div>
       <div {...keys.grid} className={styles.miniGrid} aria-label={monthName(0)}>
         <div role="row" className={styles.miniRow}>
@@ -286,7 +318,7 @@ export function MiniMonth({
         {Array.from({ length: 6 }, (_, week) => (
           <div key={week} role="row" className={styles.miniRow}>
             {range.days.slice(week * 7, week * 7 + 7).map((day) => {
-              const layers = [...(dots.get(day) ?? [])];
+              const { count, colors } = dots.get(day) ?? { count: 0, colors: [] };
               const inShown = !!marked && day >= marked.from && day <= marked.to;
               return (
                 <span key={day} role="gridcell">
@@ -298,16 +330,16 @@ export function MiniMonth({
                     data-today={day === now || undefined}
                     data-shown={inShown || undefined}
                     aria-current={day === now ? "date" : undefined}
-                    aria-label={`${dateLabel(day, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}${layers.length ? ", has events" : ""}`}
+                    aria-label={`${dateLabel(day, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}${count ? `, ${count} ${count === 1 ? "event" : "events"}` : ""}`}
                     onClick={() => {
                       setPaged(null);
                       onPick(day);
                     }}
                   >
                     <span aria-hidden="true">{Number(day.slice(-2))}</span>
-                    <span className={styles.miniDots} aria-hidden="true">
-                      {layers.slice(0, 3).map(([layer, color]) => (
-                        <i key={layer} style={{ background: color }} />
+                    <span className={styles.dots} aria-hidden="true">
+                      {colors.slice(0, 3).map((color) => (
+                        <i key={color} style={{ background: color }} />
                       ))}
                     </span>
                   </button>

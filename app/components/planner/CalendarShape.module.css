@@ -1,0 +1,93 @@
+/* The calendar's grey shapes (CalendarShape.tsx), each where what it stands for comes. */
+.calendar {
+  min-height: var(--app-view-height);
+}
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--control-height);
+  margin-bottom: var(--space-2);
+  padding-inline: var(--space-5);
+}
+/* Both fit the narrowest phone. */
+.bar.bar > * {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  justify-items: center;
+  align-items: center;
+  min-height: 4.25rem;
+  margin-bottom: var(--space-4);
+  padding-inline: var(--space-2);
+}
+.agenda > :last-child {
+  display: grid;
+  gap: var(--space-6);
+}
+.agenda {
+  display: grid;
+  gap: var(--space-6);
+}
+.phone .agenda {
+  padding-inline: var(--space-5);
+}
+.day {
+  display: grid;
+  gap: var(--space-3);
+}
+.rows {
+  padding: var(--space-1) var(--space-4);
+  border-radius: var(--card-radius);
+  background: var(--surface);
+}
+.computer {
+  display: none;
+}
+@media (min-width: 48rem) {
+  .phone {
+    display: none;
+  }
+  .bar {
+    padding-inline: var(--space-6);
+  }
+  .computer {
+    display: flex;
+    height: calc(var(--app-view-height) - var(--control-height) - var(--space-2));
+  }
+  .grid {
+    flex: 1;
+    border: 1px solid var(--border);
+    background:
+      repeating-linear-gradient(
+        to right,
+        transparent 0 calc(100% / 7 - 1px),
+        var(--border) calc(100% / 7 - 1px) calc(100% / 7)
+      ),
+      repeating-linear-gradient(
+        to bottom,
+        transparent 0 calc(100% / 5 - 1px),
+        var(--border) calc(100% / 5 - 1px) calc(100% / 5)
+      ),
+      var(--surface);
+  }
+  .side {
+    display: none;
+  }
+}
+@media (min-width: 64rem) {
+  .bar {
+    padding-inline-start: calc(15rem + var(--space-6));
+  }
+  .side {
+    display: grid;
+    align-content: start;
+    gap: var(--space-4);
+    width: 15rem;
+    padding: var(--space-4);
+  }
+}

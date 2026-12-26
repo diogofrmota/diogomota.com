@@ -1,0 +1,75 @@
+/* An invite (page.tsx): one card in the middle of the page. */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  width: min(26rem, 100%);
+  margin: 0 auto;
+  padding-top: var(--space-4);
+}
+@media (min-width: 48rem) {
+  .page {
+    padding-top: var(--space-8);
+  }
+}
+.card.card {
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-5);
+  text-align: center;
+}
+.card h1 {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.card p {
+  margin: 0;
+  text-wrap: pretty;
+}
+.nobody {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.nobody svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+
+/* What there is to do, as wide as the card: one button, or Sign up and Log in under it. */
+.form,
+.ways {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  width: 100%;
+  margin-top: var(--space-4);
+}
+.form {
+  text-align: start;
+}
+.card .main {
+  justify-self: stretch;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.card > .main {
+  margin-top: var(--space-4);
+}
+.after {
+  margin: 0;
+  padding-inline: var(--space-4);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-align: center;
+  text-wrap: pretty;
+}

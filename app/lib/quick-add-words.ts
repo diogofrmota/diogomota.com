@@ -167,6 +167,14 @@ export class Line {
       atPhraseEnd.test(this.folded) || this.tokens.some((t) => t.start >= at && !this.folded.slice(at, t.start).trim())
     );
   }
+  /**
+   * Whether a bare number here is the hour of the part of the day right before it: the 8 of "tonight 8",
+   * "friday night 9", "hoje à noite 8". Not of "tonight 8 people", nor one that starts a range ("8 to 10").
+   */
+  hourOf(phrase: string, start: number): boolean {
+    const hour = /^ (?:[5-9]|1[01])(?!\d)(?!\s*[-–])/.exec(this.after(start));
+    return !!hour && !!partOfDayIn(foldText(phrase)) && this.ends(start + hour[0].length);
+  }
   /** Leaves this in the title: nothing after reads it. */
   leave(start: number, end: number) {
     this.taken.push([start, end]);

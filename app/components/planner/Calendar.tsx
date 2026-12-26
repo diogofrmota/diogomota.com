@@ -1,66 +1,58 @@
 "use client";
-import { useIsMutating, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type PointerEvent } from "react";
-import { useChanges, useShown } from "@/components/common/changes";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type PointerEvent,
+} from "react";
+import { holdKeyboard } from "@/components/common/hold-keyboard";
 import { reducedMotion, useSettled } from "@/components/common/motion";
-import { PlusIcon } from "@/components/common/icons";
+import { AddButton } from "@/components/common/parts";
+import { focusAfterDelete, focusAfterUndo } from "@/components/common/refocus";
 import { Sheet } from "@/components/common/Sheet";
-import { Spinner } from "@/components/common/Spinner";
+import { FailedState, OfflineLine, OfflineState } from "@/components/common/States";
 import { Alert } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
-import { UndoToast } from "@/components/common/Undo";
+import { UndoToast, type Undoable } from "@/components/common/Undo";
+import { useAddKey } from "@/components/common/useAddKey";
 import { useAppView } from "@/hooks/useAppView";
 import { useMedia } from "@/hooks/useMedia";
-import { ApiError } from "@/lib/api-request";
-import { datePlus, eventDates, localInstants, localParts, type CalendarEvent } from "@/lib/calendar";
+import { dateLabel, datePlus, eventDates, localParts, type CalendarEvent } from "@/lib/calendar";
+import type { RepeatScope } from "@/lib/event-repeats";
 import type { Group } from "@/lib/group-types";
-import { taskEvents, taskPanel, tickedOff } from "./calendar-tasks";
+import { useCalendarData, useClock } from "./calendar-data";
+import { moveChange, shifted, type Shift, type Times } from "./calendar-move";
+import { useOpenEvent } from "./calendar-open";
+import { taskPanel, tickedOff } from "./calendar-tasks";
 import { useSavedView, type Mode } from "./calendar-view";
-import { Agenda, agendaByDay, WeekStrip } from "./CalendarAgenda";
+import { Agenda, useDayInView, WeekStrip } from "./CalendarAgenda";
+import { AgendaShape, CalendarShape } from "./CalendarShape";
 import { DayList, MonthGrid, PhoneMonth } from "./CalendarMonth";
-import {
-  Layers,
-  MiniMonth,
-  monday,
-  monthRange,
-  rangeQuery,
-  shownIn,
-  useFollowed,
-  useHiddenLayers,
-} from "./CalendarSide";
+import { Layers, MiniMonth, monday, useFollowed } from "./CalendarSide";
 import { CalendarSearch } from "./CalendarSearch";
 import { CalendarToolbar } from "./CalendarToolbar";
 import { WeekGrid } from "./CalendarWeek";
 import type { EventDraft } from "./event-form";
 import { EventDialog } from "./EventDialog";
+import { dayOf } from "./EventParts";
 import { InvitePrompt } from "./InvitePrompt";
+import { hiddenBy, untickChanges, type SavedEvent } from "./planner-data";
 import { QuickEvent } from "./QuickEvent";
 import { shownGroup } from "./shown-group";
 import { TaskPeek } from "./TaskPeek";
-import {
-  eventChanges,
-  hiddenBy,
-  isHidden,
-  loadEvents,
-  plannerKeys,
-  taskChanges,
-  untickChanges,
-  useEventChanges,
-  type SavedEvent,
-} from "./planner-data";
-import { usePlannerVersion } from "./usePlannerVersion";
-import { tasksQuery } from "./useTasks";
 import { useToday } from "./useToday";
 import styles from "./Calendar.module.css";
-import dialog from "./CalendarDialog.module.css";
-import eventStyles from "./CalendarEvent.module.css";
 import sideStyles from "./CalendarSide.module.css";
 
-const noEvents: CalendarEvent[] = [];
 /** The agenda shows this many events at first, and Show more adds as many. */
 const agendaPage = 20;
-/** While it is on screen, it asks this often whether the others changed something, and only then for the events. */
-const liveMs = 20_000;
+/** How long an event just added or moved stays marked as such (its highlight plays once). */
+const freshMs = 3000;
 
 /**
  * The grid showing now, about to be replaced (another period or view): a copy
@@ -77,6 +69,9 @@ function leaveGrid(scroller: HTMLElement | null, slide: "forward" | "back" | "fa
   copy.setAttribute("aria-hidden", "true");
   copy.inert = true;
   for (const element of copy.querySelectorAll("[id]")) element.removeAttribute("id");
+  // Nor taken for the rows and days themselves (the focus after a delete, the day in view).
+  for (const element of copy.querySelectorAll("[data-row]")) element.removeAttribute("data-row");
+  for (const element of copy.querySelectorAll("[data-agenda-day]")) element.removeAttribute("data-agenda-day");
   Object.assign(copy.style, {
     top: `${grid.offsetTop}px`,
     left: `${grid.offsetLeft}px`,
@@ -101,38 +96,72 @@ function parseSlot(panel: string | undefined, kind: "new-event" | "quick-event")
   return /^\d{4}-\d{2}-\d{2}$/.test(date) ? { date, time: /^\d{2}:\d{2}$/.test(time ?? "") ? time : undefined } : null;
 }
 
-/**
- * N adds an event, with the focus in the page (Skip to content puts it there, and so
- * does a click). Not from anywhere, nor while typing or in a dialog: said out loud to
- * a computer that takes dictation, or typed, an n is only an n (WCAG 2.1.4).
- */
-function useAddKey(add: () => void) {
-  const onAdd = useEffectEvent(add);
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key.toLowerCase() !== "n" || event.repeat || event.defaultPrevented) return;
-      if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-      const target = event.target as Element;
-      if (!target.closest("main") || target.closest("input, select, textarea, [contenteditable], dialog")) return;
-      if (document.querySelector("dialog[open]")) return;
-      event.preventDefault();
-      onAdd();
-    }
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, []);
+/** One function for good, running `run` as it was last rendered: the grids (memo) aren't drawn again for it. */
+function useSteady<Args extends unknown[]>(run: (...args: Args) => void) {
+  const latest = useRef(run);
+  useLayoutEffect(() => {
+    latest.current = run;
+  });
+  return useCallback((...args: Args) => latest.current(...args), []);
 }
 
-export function Calendar({ group, userId }: { group: Group; userId: string }) {
+/** "Sat 26 Dec", with the year when it isn't this one: a day, as the message about what was added or moved says it. */
+const saidDay = (day: string, now: string) =>
+  dateLabel(day, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    ...(day.slice(0, 4) !== now.slice(0, 4) && { year: "numeric" }),
+  }).replace(",", "");
+
+/** Whether an event (or one of its dates) is on screen, whole or nearly: the message then needs no way to it. */
+function inSight(id: string) {
+  return [...document.querySelectorAll<HTMLElement>("[data-row]")].some((row) => {
+    const own = row.dataset.row!;
+    if (own !== id && !own.startsWith(`${id}_`)) return false;
+    const box = row.getBoundingClientRect();
+    const place = row.closest("[role=region]")?.getBoundingClientRect();
+    const middle = box.top + box.height / 2;
+    return box.width > 0 && middle > Math.max(0, place?.top ?? 0) && middle < Math.min(innerHeight, place?.bottom ?? 0);
+  });
+}
+
+/** The panel with the form a change was typed in: a new event's, or the event's. */
+function formOf({ kind, event, draft }: SavedEvent) {
+  if (!draft) return null;
+  return kind === "updateEvent"
+    ? `event:${draft.id}`
+    : `${draft.form === "event" ? "new" : "quick"}-event:${dayOf(event)}`;
+}
+
+const subscribeNever = () => () => {};
+
+/**
+ * The group's calendar. Which view it opens on, and how it is laid out, are the
+ * browser's to know (the view last picked, the size of the screen), so the server
+ * sends its shape and the calendar takes its place once hydrated.
+ */
+export function Calendar(props: { group: Group; userId: string }) {
+  const inBrowser = useSyncExternalStore(
+    subscribeNever,
+    () => true,
+    () => false,
+  );
+  return inBrowser ? <CalendarView {...props} /> : <CalendarShape />;
+}
+
+function CalendarView({ group, userId }: { group: Group; userId: string }) {
   const phone = usePhone();
   const wide = useWide();
   const now = useToday();
+  const clockNow = useClock();
   // The month shown, by one of its days; the agenda starts on it (today at first).
   const [date, setDate] = useState(now);
-  // Null: the view last picked on this device, or the month. A phone shows the month for the week.
+  // Null: the view last picked on this device; with none, a phone's day by day, and the month elsewhere.
   const [mode, setMode] = useState<Mode | null>(null);
   const savedView = useSavedView();
-  const wanted: Mode = mode ?? savedView ?? "month";
+  const wanted: Mode = mode ?? savedView ?? (phone ? "agenda" : "month");
+  // A phone shows the month for the week.
   const view: Mode = phone && wanted === "week" ? "month" : wanted;
   const phoneMonth = phone && view === "month";
   const [agendaCount, setAgendaCount] = useState(agendaPage);
@@ -148,156 +177,56 @@ export function Calendar({ group, userId }: { group: Group; userId: string }) {
   // Which way the grid last moved: it comes in from that side.
   const [slide, setSlide] = useState<"forward" | "back" | "fade">("fade");
   const { panels, openPanel, closePanel, replacePanel } = useAppView();
+  const panel = panels.at(-1);
   // What quick add read, for the form its More options opens (the panel it is for).
   const [draft, setDraft] = useState<(EventDraft & { panel: string }) | null>(null);
+  // The panel that opens on its form, for what was typed there and refused.
+  const [typed, setTyped] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const swipe = useRef<{ x: number; y: number; done: boolean } | null>(null);
 
-  // The month: its six weeks, from the Monday of its first.
-  const month = useMemo(() => monthRange(date.slice(0, 7)), [date]);
-  const { days } = month;
-
-  // Only the events of the days shown are loaded (and kept while the next ones
-  // load); each period's stay in memory, and in this browser for offline use.
-  const monthQuery = useQuery(rangeQuery(month.from, month.to, view === "month"));
-  // The week: its seven days, from the Monday of the day it is shown by.
-  const weekStart = monday(date);
-  const weekDays = useMemo(() => Array.from({ length: 7 }, (_, i) => datePlus(weekStart, i)), [weekStart]);
-  const weekFrom = localInstants(weekStart, "00:00")[0];
-  const weekTo = localInstants(datePlus(weekStart, 7), "00:00")[0];
-  // The week, or a phone's agenda: its strip of the week's days, with a dot of each calendar with events that day.
-  const weekQuery = useQuery(rangeQuery(weekFrom, weekTo, view === "week" || (phone && view === "agenda")));
-  // The agenda: every event from the start of its first day on, agendaCount at
-  // a time, and one more, which says whether there are more to show.
-  const agendaFrom = localInstants(date, "00:00")[0];
-  const agendaKey = plannerKeys.upcomingFrom(agendaFrom, agendaCount);
-  const agendaQuery = useQuery({
-    queryKey: agendaKey,
-    queryFn: ({ signal }) =>
-      loadEvents<CalendarEvent[]>(
-        `?${new URLSearchParams({ from: agendaFrom, limit: String(agendaCount + 1) })}`,
-        signal,
-      ),
-    // Showing more: the ones shown stay while the next ones load. Not for another first day.
-    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[3] === agendaFrom ? previous : undefined),
-    enabled: view === "agenda",
-    meta: { persist: true },
-  });
-  const query = view === "month" ? monthQuery : view === "week" ? weekQuery : agendaQuery;
-  // The days showing aren't here yet: what is on screen is the period before's (rangeQuery), so an empty day
-  // isn't a free one. Offline, they won't come until the connection is back.
-  const loading = query.isPending || (view !== "agenda" && query.isPlaceholderData);
-  const missing = loading && query.fetchStatus === "paused";
-  const shownKey =
-    view === "month"
-      ? plannerKeys.eventRange(month.from, month.to)
-      : view === "week"
-        ? plannerKeys.eventRange(weekFrom, weekTo)
-        : agendaKey;
-  // With the changes not sent yet; days that aren't on this device show only what was added to them here.
-  const changes = useEventChanges(query.data ?? (missing ? noEvents : undefined), shownKey);
-  const { undo, hidden: deleted } = changes;
-  const week = useShown(eventChanges, weekQuery.data, plannerKeys.eventRange(weekFrom, weekTo)).shown;
-  // The calendars hidden on this device (CalendarSide): their events don't show, in any view.
-  const [hidden, toggleLayer, showLayers] = useHiddenLayers(group.id);
-  const shown = useMemo(() => shownIn(hidden, group), [hidden, group]);
+  // The agenda's day at the top of the screen: a phone's strip marks it, and the bar names its month.
+  const dayInView = useDayInView(view === "agenda", date) ?? date;
+  const stripDay = phone && view === "agenda" ? dayInView : null;
+  const data = useCalendarData({ group, view, date, stripDay, agendaCount });
+  const { days, weekStart, weekDays, query, loaded, missing, changes, moving, events, byDay, tasks, shown } = data;
+  const { undo, refused } = changes;
+  const { change: changeTask, latest: latestLists, undo: tickUndo } = data.taskLists;
   const followed = useFollowed(true);
-  const loadedEvents = useMemo(
-    () => (changes.shown ?? noEvents).filter((event) => !isHidden(event, deleted)),
-    [changes.shown, deleted],
-  );
-  // The tasks due, a calendar of their own.
-  const taskQuery = useQuery(tasksQuery);
-  const taskLists = useChanges(taskChanges, taskQuery.data);
-  const { change: changeTask, latest: latestLists } = taskLists;
-  const tasks = useMemo(() => taskEvents(taskLists.shown ?? []), [taskLists.shown]);
-  const everything = useMemo(() => [...loadedEvents, ...tasks], [loadedEvents, tasks]);
-  const weekWithTasks = useMemo(
-    () => [...(week ?? noEvents).filter((event) => !isHidden(event, deleted)), ...tasks],
-    [week, deleted, tasks],
-  );
-  const events = useMemo(() => everything.filter(shown), [everything, shown]);
-  const hiddenEvents = useMemo(() => everything.filter((event) => !shown(event)), [everything, shown]);
-
-  // What the others change shows here too, within a moment. Not while changes made here are going out: an
-  // answer from before them would show them undone for a moment.
-  const client = useQueryClient();
-  const saving = useIsMutating({ mutationKey: eventChanges.changeKey }) > 0;
-  const savingTasks = useIsMutating({ mutationKey: taskChanges.changeKey }) > 0;
-  usePlannerVersion("events", {
-    everyMs: liveMs,
-    paused: saving,
-    onChange: () => {
-      void client.invalidateQueries({ queryKey: plannerKeys.events });
-      void client.invalidateQueries({ queryKey: ["shared", "event"] });
-    },
-  });
-  usePlannerVersion("tasks", { everyMs: liveMs, paused: savingTasks, onChange: taskLists.reload });
-  const loadingMore = view === "agenda" && agendaQuery.isPlaceholderData;
-  // The agenda loads agendaCount at a time, hidden ones too: whether there are more counts them all.
-  const moreEvents = view === "agenda" && (loadingMore || loadedEvents.length > agendaCount);
-  const [agenda, agendaHidden] = useMemo((): [[string, CalendarEvent[]][], number] => {
-    if (view !== "agenda") return [[], 0];
-    const page = loadedEvents.slice(0, agendaCount);
-    const until = moreEvents && page.length ? eventDates(page[page.length - 1]).start.date : null;
-    const all = [...page, ...tasks].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-    const missing = agendaByDay(
-      all.filter((event) => !shown(event)),
-      date,
-      until,
-    );
-    return [
-      agendaByDay(all.filter(shown), date, until),
-      new Set(missing.flatMap(([, onDay]) => onDay.map(({ id }) => id))).size,
-    ];
-  }, [view, loadedEvents, agendaCount, date, moreEvents, shown, tasks]);
-
-  // Now, on the week's clock and in the agenda: its line moves (and "in 2h" counts down) every minute.
-  const [clockNow, setClockNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (view === "month") return;
-    const timer = setInterval(() => setClockNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, [view]);
   // A phone's picked day: the one tapped, else the day the month is shown by (today, or its first).
   const pickedDay = picked && days.includes(picked) ? picked : date;
 
-  const panel = panels.at(-1);
   const selectedId = panel?.startsWith("event:") ? panel.slice(6) : null;
-  const loaded = selectedId ? loadedEvents.find((e) => e.id === selectedId) : undefined;
-  // An event opened from a link may be in another period: it loads on its own.
-  const single = useQuery({
-    queryKey: plannerKeys.event(selectedId),
-    queryFn: ({ signal }) => loadEvents<CalendarEvent>(`/${selectedId}`, signal),
-    enabled: !!selectedId && !loaded && !query.isPlaceholderData && query.isSuccess,
-  });
-  const alone = useShown(eventChanges, single.data && [single.data], plannerKeys.event(selectedId)).shown;
-  // Its answer from before stays when a new one says it is gone.
-  const gone = single.error instanceof ApiError && single.error.status === 404;
-  const found = loaded ?? (selectedId && !gone ? alone?.find((event) => event.id === selectedId) : undefined);
-  // The one open stays open, as it last was, while someone else moves it out of the days loaded, or deletes it:
-  // what was being typed over it isn't lost.
-  const [lastOpen, setLastOpen] = useState<CalendarEvent | null>(null);
-  if (found && found !== lastOpen) setLastOpen(found);
-  const selected = found ?? (selectedId && lastOpen?.id === selectedId ? lastOpen : undefined);
+  const opened = useOpenEvent(selectedId, data.loadedEvents, loaded || query.isError, moving);
   const taskId = panel?.startsWith(taskPanel) ? panel.slice(taskPanel.length) : null;
   const openTask = taskId
-    ? taskLists.shown
+    ? data.taskLists.shown
         ?.flatMap((list) => list.tasks.map((task) => ({ task, list: list.name })))
         .find(({ task }) => task.id === taskId)
     : undefined;
   const [searched, setSearched] = useState("");
   const newEvent = parseSlot(panel, "new-event");
+  const quick = parseSlot(panel, "quick-event");
+
+  // Just added or moved: it says so once, where it is.
+  const [fresh, setFresh] = useState<string | null>(null);
+  useEffect(() => {
+    if (!fresh) return;
+    const timer = setTimeout(() => setFresh(null), freshMs);
+    return () => clearTimeout(timer);
+  }, [fresh]);
 
   // Moving to another period or view: the grid, keyed by what it shows, is a
   // new one, which slides in from the side of its dates (later from the right,
   // earlier from the left) or fades in (Calendar.module.css). Nothing waits on it.
-  function move(next: string, nextView: Mode = view) {
+  function go(next: string, nextView: Mode = view) {
     const direction = next < date ? "back" : next > date ? "forward" : "fade";
     if (next !== date || nextView !== view) leaveGrid(scroller.current, nextView === view ? direction : "fade");
     setSlide(direction);
     // Another view starts at its top (the week scrolls itself to the morning).
     if (nextView !== view && scroller.current) scroller.current.scrollTop = 0;
+    // The agenda and a phone's month scroll with the page.
+    if (nextView === "agenda" || phone) window.scrollTo({ top: 0 });
     setDate(next);
     setMode(nextView);
     setPicked(null);
@@ -308,55 +237,176 @@ export function Calendar({ group, userId }: { group: Group; userId: string }) {
   function navigate(direction: number) {
     if (view === "week") {
       const next = datePlus(weekStart, direction * 7);
-      move(next === monday(now) ? now : next);
+      go(next === monday(now) ? now : next);
       return;
     }
     const next = new Date(`${date.slice(0, 7)}-01T12:00:00Z`);
     next.setUTCMonth(next.getUTCMonth() + direction);
     const day = next.toISOString().slice(0, 10);
-    move(day.slice(0, 7) === now.slice(0, 7) ? now : day);
+    go(day.slice(0, 7) === now.slice(0, 7) ? now : day);
   }
+  // A swipe along a phone's strip of days goes to the week before or after (its Monday, or today in this week).
+  function navigateWeek(direction: number) {
+    const next = datePlus(weekStart, direction * 7);
+    go(next === monday(now) ? now : next, "agenda");
+  }
+  const away =
+    view === "week"
+      ? weekStart !== monday(now)
+      : view === "agenda"
+        ? dayInView !== now
+        : phone
+          ? pickedDay !== now
+          : date.slice(0, 7) !== now.slice(0, 7);
+
   // A new event is written in quick add, on the day (and at the time) picked unless the words say another;
   // the whole form is in its More options.
   const slot = (day: string, time?: string) => `${day}${time ? `T${time}` : ""}`;
-  const addOn = (day: string, time?: string) => openPanel(`quick-event:${slot(day, time)}`);
+  const addOn = useSteady((day: string, time?: string) => openPanel(`quick-event:${slot(day, time)}`));
   useAddKey(() => addOn(phoneMonth ? pickedDay : date));
-  const openEvent = (event: CalendarEvent) => openPanel(event.task ? event.id : `event:${event.id}`);
+  const openEvent = useSteady((event: CalendarEvent) => {
+    setTyped(null);
+    openPanel(event.task ? event.id : `event:${event.id}`);
+  });
+
+  /** Whether what goes to a day is on screen there. */
+  function isShowing(day: string) {
+    if (view === "week") return weekDays.includes(day);
+    if (view === "month") return phone ? day === pickedDay : days.includes(day);
+    const listed = document.querySelector(`[data-agenda-day="${day}"]`)?.getBoundingClientRect();
+    return !!listed && listed.bottom > 0 && listed.top < innerHeight * 0.8;
+  }
+  /** To a day, from the message that something is on it. */
+  function show(day: string, id: string) {
+    const listed = view === "agenda" && document.querySelector(`[data-agenda-day="${day}"]`);
+    if (listed) listed.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" });
+    else go(day);
+    setFresh(id);
+  }
+  /** Says what became of an event, with a way to it when it isn't on screen: once the form over it has gone. */
+  function tell(label: string, day: string, id: string) {
+    setFresh(id);
+    setTimeout(() => {
+      tickUndo.commit();
+      undo.tell(label, inSight(id) ? undefined : { label: "Show", run: () => show(day, id) });
+    }, 60);
+  }
+  // A new or changed event (the form, quick add), once the server has it or it is kept here to be sent later
+  // (rejects when it is refused). By then its form may have been left with Back: what is open now stays.
+  async function save(change: SavedEvent, isOpen: () => boolean) {
+    // First what waits for its Undo: it was done before this.
+    undo.commit();
+    const from = panel;
+    try {
+      await changes.save(change);
+    } catch (error) {
+      if (!isOpen())
+        undo.tell(
+          `“${change.event.title}” wasn’t saved. ${(error as Error).message} What you typed is kept.`,
+          from ? { label: "Open", run: () => openTyped(from) } : undefined,
+        );
+      throw error;
+    }
+    if (isOpen()) closePanel();
+    const { event } = change;
+    const day = dayOf(event);
+    const id = change.kind === "updateEvent" ? (change.newId ?? change.id) : change.id;
+    if (change.kind === "addEvent") tell(`Added to ${saidDay(day, now)}`, day, id);
+    else if (dayOf(change.was) !== day) tell(`Moved to ${saidDay(day, now)}`, day, id);
+    else tell(`Saved “${event.title}”`, day, id);
+  }
+  /** A form opened again for what was typed there and refused. */
+  function openTyped(form: string) {
+    changes.dismissError();
+    setTyped(form);
+    openPanel(form);
+  }
+  // One sent later and refused says so over the calendar, which may be scrolled well past it.
+  const says = useRef<HTMLDivElement>(null);
+  const sayRefused = useEffectEvent((form: string, message: string) => {
+    if (undo.pending && !undo.pending.telling) return;
+    if ((says.current?.getBoundingClientRect().bottom ?? 0) < 60)
+      undo.tell(message, { label: "Open", run: () => openTyped(form) });
+  });
+  const refusedForm = refused && formOf(refused);
+  useEffect(() => {
+    if (refusedForm) sayRefused(refusedForm, changes.error);
+  }, [refusedForm, changes.error]);
+  /** Moved without the form (dragged, or Move on its page): where it goes at once, and sent once its Undo goes. */
+  const move = useSteady((event: CalendarEvent, times: Times | null, scope: RepeatScope = "this") => {
+    tickUndo.commit();
+    if (!times) return undo.tell("That time doesn’t exist that day: the clocks move forward.");
+    const change = { ...moveChange(event, times, scope), group: shownGroup() };
+    const day = dayOf({ ...times, allDay: event.allDay });
+    const before = dayOf(event);
+    const id = "newId" in change && change.newId ? change.newId : event.id;
+    const [from, to] = [event.startsAt, times.startsAt].map((instant) => localParts(instant).time);
+    const undoable: Undoable = {
+      label:
+        times.startsAt === event.startsAt
+          ? event.allDay
+            ? `Until ${saidDay(eventDates(times).end.date, now)} now`
+            : `Ends at ${localParts(times.endsAt).time} now`
+          : `Moved to ${[day !== before && saidDay(day, now), !event.allDay && from !== to && to].filter(Boolean).join(", ")}`,
+      commit: () => changes.change(change),
+      ...(!isShowing(day) && { action: { label: "Show", run: () => show(day, id) } }),
+    };
+    undo.schedule(undoable);
+    data.setMove({ undoable, change });
+    setFresh(id);
+  });
+  const drop = useSteady((event: CalendarEvent, shift: Shift) => move(event, shifted(event, shift)));
+
+  function remove(event: CalendarEvent, scope: RepeatScope) {
+    undo.commit();
+    tickUndo.commit();
+    focusAfterDelete(event.id);
+    closePanel();
+    setRemoved(event.id);
+    // Gone from the calendar at once; deleted for everyone when the Undo goes.
+    undo.schedule({
+      id: hiddenBy(event, scope),
+      label: `Deleted ${scope === "this" ? "" : scope === "all" ? "every " : "this and later "}“${event.title}”`,
+      commit: () => changes.change({ kind: "deleteEvent", id: event.id, ...(scope !== "this" && { scope }) }),
+    });
+  }
+  // Undone, what was deleted or moved takes the focus where it is again.
+  const [removed, setRemoved] = useState<string | null>(null);
+  const undoes = useMemo(
+    () => ({
+      ...undo,
+      undo: () => {
+        const back = removed && undo.pending?.id ? removed : null;
+        undo.undo();
+        if (back) focusAfterUndo(back);
+      },
+    }),
+    [undo, removed],
+  );
+
+  // The task just ticked off: it stays in its place in the agenda with its Undo.
+  const [ticked, setTicked] = useState<CalendarEvent | null>(null);
   /** As in Tasks, with the same Undo: back in its place, a repeating one due when it was. */
-  function tickOff(id: string) {
+  const tickOff = useSteady((id: string) => {
     const before = latestLists.current ?? [];
     const task = before.flatMap((list) => list.tasks).find((each) => each.id === id);
-    closePanel();
     if (!task || task.isComplete) return;
+    undo.commit();
+    const event = tasks.find((each) => each.task?.id === id) ?? null;
+    setTicked(event);
     const group = shownGroup();
     changeTask({ kind: "updateTask", id, fields: tickedOff(task), today: now, group });
-    undo.schedule({
+    tickUndo.schedule({
+      id: event?.id,
       label: `Ticked off “${task.title}”`,
       commit: () => {},
       onUndo: () => {
         for (const change of untickChanges(before, [task], latestLists.current ?? [], now))
           changeTask({ ...change, group });
+        if (event) focusAfterUndo(event.id);
       },
     });
-  }
-  // A new or changed event (the form, quick add), once the server has it or it is kept here to be sent later
-  // (rejects when it is refused). The month and the week go to its day; the agenda stays, unless the event is
-  // over before it starts.
-  async function save(change: SavedEvent) {
-    await changes.save(change);
-    const { event } = change;
-    if (view !== "agenda" || event.endsAt <= agendaFrom) {
-      setDate(localParts(event.startsAt).date);
-      // On a phone, its events are the ones listed: not those of the day tapped before.
-      setPicked(null);
-    }
-  }
-  const quick = parseSlot(panel, "quick-event");
-  // A swipe along a phone's strip of days goes to the week before or after (its Monday, or today in this week).
-  function moveWeek(direction: number) {
-    const next = datePlus(weekStart, direction * 7);
-    move(next === monday(now) ? now : next, "agenda");
-  }
+  });
 
   // A swipe left or right on a touch screen moves to the next or previous period
   // (the grid has touch-action: pan-y, so up and down still scroll it).
@@ -380,67 +430,94 @@ export function Calendar({ group, userId }: { group: Group; userId: string }) {
     view === "week"
       ? { from: weekStart, to: datePlus(weekStart, 6) }
       : view === "agenda"
-        ? { from: date, to: date }
-        : null;
+        ? { from: dayInView, to: dayInView }
+        : phone
+          ? { from: pickedDay, to: pickedDay }
+          : null;
   // The agenda's rows come in one after another the first time they show.
-  const settled = useSettled(agenda.length > 0);
+  const settled = useSettled(view === "agenda" && loaded);
+  const dayProps = {
+    group,
+    now,
+    clockNow,
+    onOpen: openEvent,
+    onTick: tickOff,
+    ticked,
+    tickUndo,
+    fresh,
+  };
+  const failed = query.isError && !loaded && !missing;
+  const loading = !loaded && !missing && !failed;
+  const retry = () => void query.refetch();
+  const mini = { group, date, marked, now, shown, tasks, moving };
 
   // The top bar's Calendar names the view; the h1 is for screen readers.
   return (
-    <section
-      className={`${styles.calendar} ${view === "agenda" ? styles.agendaView : ""} ${phoneMonth ? styles.phoneMonthView : ""}`}
-      aria-label="Shared calendar"
-    >
+    <section className={styles.calendar} data-view={view} data-phone={phone || undefined} aria-label="Shared calendar">
       <h1 className={ui.srOnly}>Calendar</h1>
       <div className={styles.main}>
-        <InvitePrompt group={group} />
         <CalendarToolbar
           view={view}
-          date={date}
+          date={view === "agenda" ? dayInView : date}
           weekStart={weekStart}
+          now={now}
           phone={phone}
           wide={wide}
+          away={away}
           onNavigate={navigate}
-          onToday={() => move(now)}
-          onView={(next) => move(date, next)}
+          onToday={() => {
+            if (view === "agenda" && date === now)
+              window.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" });
+            else go(now);
+          }}
+          onView={(next) => go(date, next)}
           onCalendars={() => openPanel("calendars")}
-          onSearch={() => openPanel("search")}
+          onSearch={() => {
+            holdKeyboard();
+            openPanel("search");
+          }}
           onAdd={() => addOn(date)}
         />
-        {phone && view === "agenda" && (
+        {stripDay && (
           <WeekStrip
             weekDays={weekDays}
-            events={weekWithTasks}
+            events={data.stripEvents}
             shown={shown}
-            date={date}
+            date={stripDay}
             now={now}
             group={group}
-            onPick={(day) => move(day, "agenda")}
-            onWeek={moveWeek}
+            onPick={(day) => go(day, "agenda")}
+            onWeek={navigateWeek}
           />
         )}
-        {query.isPending && !missing && <Spinner label="Loading calendar…" />}
-        {missing && (
-          <p role="status" className={styles.missing}>
-            You&rsquo;re offline, and {view === "agenda" ? "these days aren’t" : `this ${view} isn’t`} on this device
-            yet.
-          </p>
-        )}
-        {/* Also over events kept from before: they may be out of date. */}
-        {query.isError && <Alert onRetry={() => void query.refetch()}>{query.error.message}</Alert>}
-        {taskLists.error && <Alert onDismiss={taskLists.dismissError}>{taskLists.error}</Alert>}
-        {changes.error && <Alert onDismiss={changes.dismissError}>{changes.error}</Alert>}
-        {loading && !query.isPending && !missing && (
-          // Another period on its way: over the grid, and only once it takes a moment.
-          <div className={styles.loadingPeriod}>
-            <Spinner label={`Loading the ${view}…`} />
-          </div>
-        )}
+        <div ref={says} className={styles.says}>
+          {/* Also over events kept from before: they may be out of date. */}
+          {query.isError && loaded && <Alert onRetry={retry}>{query.error.message}</Alert>}
+          {data.taskLists.error && <Alert onDismiss={data.taskLists.dismissError}>{data.taskLists.error}</Alert>}
+          {changes.error && (
+            <Alert onDismiss={changes.dismissError}>
+              {changes.error}
+              {refusedForm && (
+                <>
+                  {" "}
+                  <button type="button" className={styles.openTyped} onClick={() => openTyped(refusedForm)}>
+                    Open it
+                  </button>
+                </>
+              )}
+            </Alert>
+          )}
+          {missing && <OfflineState what={view === "agenda" ? "Your calendar loads" : `This ${view} loads`} />}
+          {failed && <FailedState message="Your calendar couldn’t be loaded." onRetry={retry} />}
+        </div>
+        <p className={ui.srOnly} role="status">
+          {loading && view !== "agenda" ? `Loading the ${view}…` : ""}
+        </p>
         <div
           ref={scroller}
-          className={`${styles.scroller} ${eventStyles.events} ${view === "agenda" ? styles.agendaScroller : ""}`}
+          className={styles.scroller}
           // The month and the week scroll in their box, so it takes the focus for the keyboard; the agenda scrolls with the page.
-          tabIndex={view === "agenda" ? undefined : 0}
+          tabIndex={view === "agenda" || phone ? undefined : 0}
           role="region"
           aria-label={`${view} calendar`}
           onPointerDown={swipeStart}
@@ -456,44 +533,50 @@ export function Calendar({ group, userId }: { group: Group; userId: string }) {
           }}
         >
           {view === "agenda" ? (
-            <Agenda
-              agenda={agenda}
-              date={date}
-              loaded={!!query.data}
-              now={now}
-              clockNow={clockNow}
-              settled={settled}
-              slide={slide}
-              moreEvents={moreEvents}
-              loadingMore={loadingMore}
-              hiddenCount={agendaHidden}
-              onShowHidden={showLayers}
-              onShowMore={() => setAgendaCount((n) => n + agendaPage)}
-              group={group}
-              onOpen={openEvent}
-            />
+            loaded || (missing && changes.shown?.length) ? (
+              <Agenda
+                {...dayProps}
+                agenda={data.agenda.days}
+                date={date}
+                known={loaded}
+                settled={settled}
+                slide={slide}
+                moreEvents={data.more}
+                loadingMore={data.loadingMore}
+                hiddenCount={data.agenda.hiddenCount}
+                onShowHidden={data.showLayers}
+                onShowMore={() => setAgendaCount((n) => n + agendaPage)}
+              />
+            ) : (
+              !missing && !failed && <AgendaShape />
+            )
           ) : view === "week" ? (
             <WeekGrid
               weekDays={weekDays}
               events={events}
-              loaded={!!weekQuery.data && !weekQuery.isPlaceholderData}
+              loaded={loaded}
+              loading={loading}
               now={now}
               clockNow={clockNow}
               slide={slide}
               group={group}
+              fresh={fresh}
               onOpen={openEvent}
               onAdd={addOn}
+              onMove={drop}
             />
           ) : phone ? (
             <PhoneMonth
               days={days}
               date={date}
               events={events}
+              byDay={byDay}
               now={now}
               slide={slide}
               group={group}
+              known={loaded}
               loading={loading}
-              hiddenEvents={hiddenEvents}
+              hiddenByDay={data.hiddenByDay}
               pickedDay={pickedDay}
               onPick={setPicked}
             />
@@ -502,73 +585,66 @@ export function Calendar({ group, userId }: { group: Group; userId: string }) {
               days={days}
               date={date}
               events={events}
+              byDay={byDay}
               now={now}
               slide={slide}
               group={group}
+              known={loaded}
+              loading={loading}
+              fresh={fresh}
               onOpen={openEvent}
               onAdd={addOn}
-              onMore={(day) => move(day, "agenda")}
+              onMore={(day) => go(day, "agenda")}
+              onMove={drop}
             />
           )}
         </div>
-        {phoneMonth && (
+        {phoneMonth && !failed && (
           <DayList
+            {...dayProps}
             day={pickedDay}
-            events={events}
-            now={now}
-            loading={loading}
-            hiddenEvents={hiddenEvents}
-            onShowHidden={showLayers}
-            group={group}
-            onOpen={openEvent}
+            byDay={byDay}
+            loading={!loaded && !missing}
+            known={loaded}
+            hiddenCount={data.hiddenByDay.get(pickedDay)?.length ?? 0}
+            onShowHidden={data.showLayers}
           />
         )}
+        <div className={styles.invite}>
+          <InvitePrompt group={group} />
+        </div>
         {phone && (
-          // A phone's one way to add an event, within reach of a thumb, on the day picked. Over the Undo message, it moves up out of its way.
-          <button
-            type="button"
-            className={styles.fab}
-            aria-label="Add event"
-            data-lifted={undo.pending ? "" : undefined}
-            onClick={() => addOn(view === "month" ? pickedDay : date)}
-          >
-            <PlusIcon />
-          </button>
+          // A phone's one way to add an event, on the day picked.
+          <AddButton
+            label="Add event"
+            undo={undo.pending ? undo : tickUndo}
+            onClick={() => {
+              holdKeyboard();
+              addOn(phoneMonth ? pickedDay : date);
+            }}
+          />
         )}
       </div>
       {wide && (
         // A computer's: the small month, then the calendars, on the left of the toolbar and the
         // grid but after them for the keyboard: they are what the page is for.
         <aside className={styles.side} aria-label="Days and calendars">
-          <MiniMonth
-            group={group}
-            date={date}
-            marked={marked}
-            now={now}
-            shown={shown}
-            tasks={tasks}
-            onPick={(day) => move(day)}
-            compact
-          />
-          <Layers group={group} hidden={hidden} onToggle={toggleLayer} followed={followed} />
+          <MiniMonth {...mini} onPick={(day) => go(day)} compact />
+          <Layers group={group} hidden={data.hidden} onToggle={data.toggleLayer} followed={followed} />
         </aside>
       )}
       {panel === "calendars" && (
-        <Sheet title="Calendars" onClose={closePanel} styles={dialog}>
+        <Sheet title="Calendars" onClose={closePanel}>
           <div className={sideStyles.sideSheet}>
             <MiniMonth
-              group={group}
-              date={date}
-              marked={marked}
-              now={now}
-              shown={shown}
-              tasks={tasks}
+              {...mini}
               onPick={(day) => {
                 closePanel();
-                move(day);
+                go(day);
+                if (phoneMonth) setPicked(day);
               }}
             />
-            <Layers group={group} hidden={hidden} onToggle={toggleLayer} followed={followed} />
+            <Layers group={group} hidden={data.hidden} onToggle={data.toggleLayer} followed={followed} />
           </div>
         </Sheet>
       )}
@@ -576,7 +652,15 @@ export function Calendar({ group, userId }: { group: Group; userId: string }) {
         <CalendarSearch text={searched} onText={setSearched} group={group} onOpen={openEvent} onClose={closePanel} />
       )}
       {openTask && (
-        <TaskPeek {...openTask} group={group} onClose={closePanel} onTick={() => tickOff(openTask.task.id)} />
+        <TaskPeek
+          {...openTask}
+          group={group}
+          onClose={closePanel}
+          onTick={() => {
+            closePanel();
+            tickOff(openTask.task.id);
+          }}
+        />
       )}
       {quick && (
         <QuickEvent
@@ -595,30 +679,33 @@ export function Calendar({ group, userId }: { group: Group; userId: string }) {
           }}
         />
       )}
-      {(selected || newEvent) && (
+      {(selectedId || newEvent) && (
         <EventDialog
           key={panel}
-          event={selected}
-          gone={!found && gone}
+          id={selectedId}
+          editing={typed === panel}
+          event={newEvent ? undefined : opened.event}
+          absent={newEvent ? null : opened.absent}
+          gone={opened.gone}
+          next={opened.next}
           date={newEvent?.date ?? date}
           time={newEvent?.time}
-          draft={!selected && draft && draft.panel === panel ? draft : undefined}
+          draft={newEvent && draft && draft.panel === panel ? draft : undefined}
           group={group}
           userId={userId}
-          onClose={closePanel}
-          onSave={save}
-          onDelete={(event, scope) => {
+          onClose={() => {
+            setTyped(null);
             closePanel();
-            // Gone from the calendar at once; deleted for everyone when the Undo goes.
-            undo.schedule({
-              id: hiddenBy(event, scope),
-              label: `Deleted ${scope === "this" ? "" : scope === "all" ? "every " : "this and later "}“${event.title}”`,
-              commit: () => changes.change({ kind: "deleteEvent", id: event.id, ...(scope !== "this" && { scope }) }),
-            });
           }}
+          onSave={save}
+          onMove={move}
+          onDelete={remove}
+          onOpen={(event) => replacePanel(`event:${event.id}`)}
         />
       )}
-      <UndoToast undo={undo} />
+      {loaded && <OfflineLine asOf={query.dataUpdatedAt} />}
+      <UndoToast undo={undoes} />
+      <UndoToast undo={tickUndo} />
     </section>
   );
 }

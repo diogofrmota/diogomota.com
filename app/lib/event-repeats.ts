@@ -130,7 +130,10 @@ function clockAt(instant: string, zone: string) {
   return { date: wall.slice(0, 10), time: wall.slice(11, 16) };
 }
 
-/** An event's times moved to another day, at the same hour of its zone's clock and as long. */
+/**
+ * An event's times moved to another day, starting and ending at the same hours of its zone's
+ * clock: a night from 23:00 to 07:00 ends at 07:00 when the clocks change in it too.
+ */
 function timesOn(event: Pick<CalendarEvent, "startsAt" | "endsAt" | "allDay" | "timeZone">, day: string) {
   const { startsAt, endsAt } = event;
   const start = clockAt(startsAt, zoneOf(event));
@@ -140,11 +143,19 @@ function timesOn(event: Pick<CalendarEvent, "startsAt" | "endsAt" | "allDay" | "
     const midnight = (date: string) => new Date(instantIn(calendarZone, Date.parse(date))).toISOString();
     return { startsAt: midnight(day), endsAt: midnight(datePlus(day, days)) };
   }
-  const at = instantIn(zoneOf(event), Date.parse(`${day}T${start.time}:00Z`));
-  return {
-    startsAt: new Date(at).toISOString(),
-    endsAt: new Date(at + Date.parse(endsAt) - Date.parse(startsAt)).toISOString(),
-  };
+  const zone = zoneOf(event);
+  const at = instantIn(zone, Date.parse(`${day}T${start.time}:00Z`));
+  const [first, last] = [Date.parse(startsAt), Date.parse(endsAt)];
+  const changes = (from: number, to: number) => offsetAt(zone, from) !== offsetAt(zone, to);
+  let until = at + last - first;
+  // Asked of the same hour whole days later: the zone's offsets are kept, and the next dates ask for that one.
+  if (changes(first, last) || changes(at, at + Math.ceil((last - first) / dayMs) * dayMs)) {
+    const end = clockAt(endsAt, zone);
+    const ends = instantIn(zone, Date.parse(`${datePlus(day, daysBetween(start.date, end.date))}T${end.time}:00Z`));
+    // An hour the clocks skip has no end to go by: as long as it always is.
+    if (ends > at && clockAt(new Date(at).toISOString(), zone).time === start.time) until = ends;
+  }
+  return { startsAt: new Date(at).toISOString(), endsAt: new Date(until).toISOString() };
 }
 
 /** A repeating event as it is stored: its rule says its days whole, and its first date is one of them. */
@@ -223,6 +234,30 @@ export function nextOrLast(event: RepeatingEvent, now: string): CalendarEvent | 
     if (from <= first) break;
   }
   return null;
+}
+
+/** Its date nearest a day (the later of two as near), for one that has moved off it; null when every one was deleted. */
+export function nearestDate(event: RepeatingEvent, day: string): CalendarEvent | null {
+  const first = startDay(event);
+  const skips = new Set(event.skips);
+  let after: string | null = null;
+  for (const each of repeatDays(event.repeat, first, day))
+    if (!skips.has(each)) {
+      after = each;
+      break;
+    }
+  let before: string | null = null;
+  for (let span = 400; !before; span *= 2) {
+    const from = datePlus(day, -span);
+    for (const each of repeatDays(event.repeat, first, from)) {
+      if (each >= day) break;
+      if (!skips.has(each)) before = each;
+    }
+    if (from <= first) break;
+  }
+  const near =
+    after && before ? (daysBetween(before, day) < daysBetween(day, after) ? before : after) : after || before;
+  return near ? occurrence(event, near) : null;
 }
 
 /** As the server orders them (lib/events.ts): by when they start. */

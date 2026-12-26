@@ -248,6 +248,15 @@ export function dateTimeLabel(instant: string | Date): string {
   return dateTimeFormatter.format(new Date(instant));
 }
 
+/**
+ * The days an event is listed on: each of its days, but for one that only goes past
+ * midnight ("23:15 – 02:45"), which is a thing of the evening it starts.
+ */
+export function listedDates(event: Pick<CalendarEvent, "allDay" | "startsAt" | "endsAt">): [string, string] {
+  const { start, end } = eventDates(event);
+  return [start.date, inAllDayRow(event) ? end.date : start.date];
+}
+
 /** An event in a week of the month: the day it starts in the week (its column), how many of the week's days it covers, and its lane. */
 export type WeekEvent = { event: CalendarEvent; col: number; span: number; lane: number };
 
@@ -261,12 +270,12 @@ export function layoutWeek(week: readonly string[], events: CalendarEvent[]): We
   const first = week[0],
     last = week[week.length - 1];
   const items = events
-    .map((event) => ({ event, ...eventDates(event) }))
-    .filter(({ start, end }) => start.date <= last && end.date >= first)
-    .map(({ event, start, end }) => {
-      const col = week.indexOf(start.date < first ? first : start.date);
-      const to = week.indexOf(end.date > last ? last : end.date);
-      return { event, col, span: to - col + 1, long: start.date !== end.date };
+    .map((event) => ({ event, days: listedDates(event) }))
+    .filter(({ days: [start, end] }) => start <= last && end >= first)
+    .map(({ event, days: [start, end] }) => {
+      const col = week.indexOf(start < first ? first : start);
+      const to = week.indexOf(end > last ? last : end);
+      return { event, col, span: to - col + 1, long: start !== end };
     })
     .sort(
       (a, b) =>

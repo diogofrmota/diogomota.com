@@ -2,6 +2,7 @@
 import {
   closestCorners,
   DndContext,
+  DragOverlay,
   useDroppable,
   type Announcements,
   type DragEndEvent,
@@ -10,16 +11,21 @@ import {
   type UniqueIdentifier,
 } from "@dnd-kit/core";
 import { arrayMove, SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { useRef, useState } from "react";
-import { ChevronDownIcon, PlusIcon } from "@/components/common/icons";
+import { useMemo, useRef, useState } from "react";
+import { PlusIcon } from "@/components/common/icons";
+import { useMedia } from "@/hooks/useMedia";
+import { motion } from "@/lib/motion";
 import { memberName } from "@/lib/names";
 import type { Group } from "@/lib/group-types";
 import { newestDone, type Task, type TaskFilters, type TaskList } from "@/lib/task-types";
 import { AddTaskForm, type NewTask } from "./AddTaskForm";
 import { DoneTasks } from "./DoneTasks";
-import { useDragSensors } from "./Sortable";
+import { SectionHeading } from "./parts/layout";
+import { Select } from "./RepeatField";
+import { useRowSensors } from "./Sortable";
 import { SortableTask, TaskRow, type RowProps } from "./TaskItem";
-import styles from "./Tasks.module.css";
+import items from "./TaskItem.module.css";
+import styles from "./TaskBoard.module.css";
 
 // --- Filters -----------------------------------------------------------------
 
@@ -43,41 +49,36 @@ export function TaskFilterBar({
         type="search"
         className={styles.search}
         aria-label="Search all lists"
-        placeholder="Search all lists"
+        placeholder="Search"
         autoComplete="off"
         value={filters.search}
         onChange={(e) => onChange({ ...filters, search: e.target.value })}
       />
-      <span className={styles.select}>
-        <select
-          aria-label="Who it's for"
-          value={filters.who}
-          onChange={(e) => onChange({ ...filters, who: e.target.value })}
-        >
-          <option value="">Anyone</option>
-          {group.members.map((member) => (
-            <option key={member.id} value={member.id}>
-              {memberName(member)}
-            </option>
-          ))}
-          <option value="nobody">Nobody</option>
-        </select>
-        <ChevronDownIcon />
-      </span>
-      <span className={styles.select}>
-        <select
-          aria-label="When it's due"
-          value={filters.when}
-          onChange={(e) => onChange({ ...filters, when: e.target.value as TaskFilters["when"] })}
-        >
-          <option value="">Any date</option>
-          <option value="overdue">Overdue</option>
-          <option value="today">Due today</option>
-          <option value="week">Due this week</option>
-          <option value="none">No date</option>
-        </select>
-        <ChevronDownIcon />
-      </span>
+      <Select
+        className={styles.filter}
+        aria-label="Who it's for"
+        value={filters.who}
+        onChange={(e) => onChange({ ...filters, who: e.target.value })}
+      >
+        <option value="">Anyone</option>
+        {group.members.map((member) => (
+          <option key={member.id} value={member.id}>
+            {memberName(member)}
+          </option>
+        ))}
+        <option value="nobody">Nobody</option>
+      </Select>
+      <Select
+        aria-label="When it's due"
+        value={filters.when}
+        onChange={(e) => onChange({ ...filters, when: e.target.value as TaskFilters["when"] })}
+      >
+        <option value="">Any date</option>
+        <option value="overdue">Overdue</option>
+        <option value="today">Due today</option>
+        <option value="week">Due this week</option>
+        <option value="none">No date</option>
+      </Select>
       <p className={styles.summary}>
         {toDo} to do
         {overdue > 0 && <span className={styles.overdue}> · {overdue} overdue</span>}
@@ -89,6 +90,7 @@ export function TaskFilterBar({
 // --- The board -----------------------------------------------------------------
 
 const columnPrefix = "column:";
+const settling = { duration: motion.move, easing: motion.easeInOut };
 const instructions =
   "To move a task, press Space or Enter, then the arrow keys: up and down within its list, left and right to another list. Press Space or Enter again to drop it, or Escape to cancel.";
 
@@ -102,9 +104,10 @@ function columnOf(id: string, columns: Columns) {
 
 /**
  * Every list as a column, side by side, its open tasks as cards and Done folded
- * away under them, then a New list column. A card's handle drags it, by mouse,
- * finger or keyboard, within its list or to a place in another; while a filter
- * is on, a place among some of the tasks would mean little, so they don't move.
+ * away under them, then New list. A card is dragged by a mouse from anywhere on it, by a
+ * finger that holds it, or by its handle with the keyboard, within its list or to a
+ * place in another; while a filter is on, a place among some of the tasks would mean
+ * little, so they don't move.
  */
 export function TaskBoard({
   lists,
@@ -122,23 +125,26 @@ export function TaskBoard({
   lists: TaskList[];
   filter: ((task: Task) => boolean) | null;
   ticking: ReadonlySet<string>;
-  row: (task: Task, index: number) => RowProps;
+  row: (task: Task, index?: number) => RowProps;
   group: Group;
   userId: string;
-  onAdd: (task: NewTask) => void;
+  onAdd: (tasks: NewTask[]) => void;
   onMove: (listId: string, id: string, beforeId: string | null) => void;
   onMoveTo: (id: string, listId: string, beforeId: string | null) => void;
   /** Clear done: these tasks, the ones a column shows under Done. */
   onClear: (tasks: Task[]) => void;
   onNewList: () => void;
 }) {
-  const sensors = useDragSensors();
+  const sensors = useRowSensors();
+  const still = useMedia("(prefers-reduced-motion: reduce)");
   const shows = (task: Task) => !filter || filter(task);
   const settled: Columns = Object.fromEntries(
     lists.map((list) => [list.id, list.tasks.filter((t) => !t.isComplete && shows(t)).map((t) => t.id)]),
   );
   // While a card is held: the columns with it where it is now, and the task that followed it where it was.
-  const [drag, setDrag] = useState<{ from: string; wasBefore: string | null; columns: Columns } | null>(null);
+  const [drag, setDrag] = useState<{ id: string; from: string; wasBefore: string | null; columns: Columns } | null>(
+    null,
+  );
   const columns = drag?.columns ?? settled;
   // The same, for the announcements, which are made before the board shows a move.
   const latest = useRef(settled);
@@ -148,6 +154,8 @@ export function TaskBoard({
   const crossed = useRef(false);
   const dropped = useRef<string | null>(null);
   const tasks = new Map(lists.flatMap((list) => list.tasks.map((task) => [task.id, task])));
+
+  const held = drag && tasks.get(drag.id);
 
   const label = (id: UniqueIdentifier) => tasks.get(String(id))?.title ?? "Task";
   function place(id: UniqueIdentifier) {
@@ -179,7 +187,7 @@ export function TaskBoard({
     moved.current = false;
     dropped.current = null;
     const ids = settled[from];
-    setDrag({ from, wasBefore: ids[ids.indexOf(id) + 1] ?? null, columns: settled });
+    setDrag({ id, from, wasBefore: ids[ids.indexOf(id) + 1] ?? null, columns: settled });
   }
   // Over another list: the card goes into it, before the card it is over (after,
   // past that one's middle), or at the end of the list, so the others there make room.
@@ -249,11 +257,18 @@ export function TaskBoard({
             add={{ lists, group, userId, onAdd }}
           />
         ))}
-        <button type="button" className={styles.newColumn} onClick={onNewList}>
+        <button type="button" className={styles.newColumn} aria-label="New list" title="New list" onClick={onNewList}>
           <PlusIcon />
-          New list
         </button>
       </div>
+      {/* The card held, over the columns: in one, it would be cut off at its edge. */}
+      <DragOverlay dropAnimation={still ? null : settling}>
+        {held && (
+          <ul className={`${items.items} ${styles.cards} ${styles.held}`} inert>
+            <TaskRow {...row(held)} />
+          </ul>
+        )}
+      </DragOverlay>
     </DndContext>
   );
 }
@@ -273,40 +288,32 @@ function Column({
   done: Task[];
   filtering: boolean;
   ticking: ReadonlySet<string>;
-  row: (task: Task, index: number) => RowProps;
+  row: (task: Task, index?: number) => RowProps;
   onClear: (tasks: Task[]) => void;
-  add: { lists: TaskList[]; group: Group; userId: string; onAdd: (task: NewTask) => void };
+  add: { lists: TaskList[]; group: Group; userId: string; onAdd: (tasks: NewTask[]) => void };
 }) {
   // The whole column's tasks take a card dropped on them, an empty one's too.
   const { setNodeRef } = useDroppable({ id: columnPrefix + list.id, disabled: filtering });
   const [doneOpen, setDoneOpen] = useState(false);
   const heading = `column-${list.id}`;
-  const input = `add-task-${list.id}`;
+  // The same array while they are the same: a new one draws every card again.
+  const key = open.map((task) => task.id).join(" ");
+  const ids = useMemo(() => key.split(" ").filter(Boolean), [key]);
   const toDo = open.filter((t) => !ticking.has(t.id)).length;
   return (
     <section className={styles.column} aria-labelledby={heading}>
-      <div className={styles.columnHeader}>
-        <h2 id={heading}>
-          {list.name} <span className={styles.count}>({toDo})</span>
-        </h2>
-        <button
-          type="button"
-          className={styles.iconButton}
-          aria-label={`New task in ${list.name}`}
-          onClick={() => document.getElementById(input)?.focus()}
-        >
-          <PlusIcon />
-        </button>
-      </div>
+      <SectionHeading id={heading} count={toDo}>
+        {list.name}
+      </SectionHeading>
       <div ref={setNodeRef} className={styles.columnBody}>
         {open.length > 0 ? (
-          <SortableContext id={list.id} items={open.map((t) => t.id)} strategy={verticalListSortingStrategy}>
-            <ul className={`${styles.items} ${styles.cards}`} aria-label={`To do in ${list.name}`}>
+          <SortableContext id={list.id} items={ids} strategy={verticalListSortingStrategy}>
+            <ul className={`${items.items} ${styles.cards}`} aria-label={`To do in ${list.name}`}>
               {open.map((task, index) =>
                 filtering ? (
                   <TaskRow key={task.id} {...row(task, index)} />
                 ) : (
-                  <SortableTask key={task.id} {...row(task, index)} />
+                  <SortableTask key={task.id} {...row(task, index)} anywhere />
                 ),
               )}
             </ul>
@@ -316,23 +323,18 @@ function Column({
             {filtering ? "None match" : done.length ? "All done" : "Nothing to do yet"}
           </p>
         )}
+        {done.length > 0 && (
+          <DoneTasks
+            label={`Done in ${list.name}`}
+            tasks={done}
+            row={row}
+            open={doneOpen}
+            onOpen={setDoneOpen}
+            onClear={() => onClear(done)}
+          />
+        )}
       </div>
-      <AddTaskForm
-        id={input}
-        label={`Write a task in ${list.name}`}
-        placeholder="Add a task"
-        listId={list.id}
-        {...add}
-      />
-      {done.length > 0 && (
-        <DoneTasks open={doneOpen} onOpen={setDoneOpen} count={done.length} onClear={() => onClear(done)}>
-          <ul className={`${styles.items} ${styles.cards}`} aria-label={`Done in ${list.name}`}>
-            {done.map((task, index) => (
-              <TaskRow key={task.id} {...row(task, index)} />
-            ))}
-          </ul>
-        </DoneTasks>
-      )}
+      <AddTaskForm label={`Write a task in ${list.name}`} placeholder="Add a task" listId={list.id} {...add} />
     </section>
   );
 }

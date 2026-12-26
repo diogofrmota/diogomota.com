@@ -346,6 +346,10 @@ describe("quick add: which half of the day", () => {
     ["Work every evening at 7", "19:00", null],
     ["Work tonight at 20:00", "20:00", null],
     ["Work tonight 8 to 10", null, null],
+    // A bare hour right after the part of the day it is in.
+    ["Work tonight 8", "20:00", null],
+    ["Work tomorrow morning 9", "09:00", null],
+    ["Work friday night 9 with @Rita", "21:00", null],
     ["Work 8 to 10 tonight", "20:00", "22:00"],
     ["Work from 10 to 1 tonight", "22:00", "01:00"],
     ["Work tonight from 8 to 10", "20:00", "22:00"],
@@ -359,6 +363,10 @@ describe("quick add: which half of the day", () => {
   ])("%s", (text, time, endTime) => {
     expect(parse(text)).toMatchObject({ time, endTime });
     if (time) expect(parse(text).title).toBe("Work");
+  });
+  test("a number after the part of the day that isn't its hour stays in the title", () => {
+    expect(parse("Dinner tonight 8 people")).toMatchObject({ title: "Dinner tonight 8 people", time: null });
+    expect(parse("Dinner tonight 8", { times: false })).toMatchObject({ title: "Dinner tonight 8", time: null });
   });
   test("after midnight of a night is the next day", () => {
     expect(parse("Drinks friday night at 1am")).toMatchObject({ title: "Drinks", date: "2026-12-19", time: "01:00" });
@@ -419,6 +427,10 @@ describe("quick add: several days in a row", () => {
   test("days that aren't in a row, or go backwards, stay words, and it says so", () => {
     for (const title of ["Trip 30-27 dec", "Trip 2 and 5 feb", "Yoga mon and thu"])
       expect(parse(title)).toMatchObject({ title, date: null, endDate: null, severalDays: true });
+  });
+  test("days with more words after them aren't read as several, and it says so", () => {
+    expect(parse("Trip 27-30 dec to Porto")).toMatchObject({ title: "Trip 27-30 dec to Porto", severalDays: true });
+    expect(parse("Add 1/2-3/4 cup of milk")).toMatchObject({ severalDays: false });
   });
   test("a day and its hours, or a number of something, is one day", () => {
     expect(parse("Gym 16 dec 9-11am")).toMatchObject({
@@ -621,6 +633,8 @@ describe("quick add: people, only with an @", () => {
     ["Rent @João @Zé", "Rent", ["both", "joao"]],
     ["Rent @me", "Rent", ["me"]],
     ["Dinner @both", "Dinner", "everyone"],
+    ["Dinner with @João sat 8pm", "Dinner", ["joao", "me"]],
+    ["Dinner with @João sat", "Dinner", ["joao", "me"]],
     ["Dinner with @everyone 8pm", "Dinner", "everyone"],
     ["Jantar @todos", "Jantar", "everyone"],
     // Its name is the title's too.

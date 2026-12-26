@@ -66,6 +66,14 @@ export type ActivityItem = {
   };
 }[ActivityKind];
 
+/**
+ * What a line of a group's feed is about, while it is there to open: an event (`day`:
+ * which date of a repeating one), a task or a recipe; for a line about a list, the list.
+ */
+export type About = { app: "calendar" | "tasks" | "recipes"; id: string; day?: string };
+/** A line of a group's feed. */
+export type GroupItem = ActivityItem & { about?: About };
+
 /** The kinds that a run of is told as one line: "added 9 tasks to Home and Groceries". */
 const groupable = new Set<ActivityItem["kind"]>([
   "event-added",
@@ -105,8 +113,8 @@ const runSpan = 60 * 60_000;
  * after another (within the hour), which reads as one line rather than nine. In
  * Trackers, whatever came between them.
  */
-export function groupActivity(items: ActivityItem[]): ActivityItem[][] {
-  const lines: ActivityItem[][] = [];
+export function groupActivity<Item extends ActivityItem>(items: Item[]): Item[][] {
+  const lines: Item[][] = [];
   for (const item of items) {
     const run = trackerKinds.has(item.kind)
       ? lines.findLast((line) => line[0].kind === item.kind && line[0].person.id === item.person.id)

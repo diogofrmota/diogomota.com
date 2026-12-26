@@ -55,11 +55,11 @@ export function InvitePrompt({ group }: { group: Group }) {
         <h2 id="invite-prompt">Share this calendar</h2>
         <p className={ui.muted}>
           Send your partner, family or flatmates a link: they join your calendar, tasks and recipes. Got an invite code?{" "}
-          <Link href="/planner/settings">Join in settings</Link>.
+          <Link href="/planner/settings?open=join">Join with it</Link>.
         </p>
       </div>
       <div className={styles.inviteShare}>
-        <InviteLink group={group} />
+        <InviteLink group={group} variant="soft" />
       </div>
       <button type="button" className={styles.close} aria-label="Not now" onClick={() => dismissInvite(group.id)}>
         <CloseIcon />

@@ -1,12 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
+import { groupActivity, socialActivity } from "../lib/activity";
 import { feedCalendar, calendarFeed } from "../lib/calendar-feeds";
+import { localParts } from "../lib/calendar";
 import { getPool } from "../lib/db";
 import { createEvent, deleteEvent, updateEvent, listUpcomingEvents } from "../lib/events";
 import { HttpError } from "../lib/http";
+import type { Change } from "../lib/notification-types";
 import { listChanges, saveNotificationSettings, seeChanges, unseenChanges } from "../lib/notifications";
 import { addDevice, removeDevice } from "../lib/push";
-import { createRecipe } from "../lib/recipes";
+import { createRecipe, deleteRecipe } from "../lib/recipes";
 import { sendChanges, sendReminders } from "../lib/reminders";
 import {
   bringable,
@@ -23,7 +26,7 @@ import {
   readGroup,
   renameGroup,
 } from "../lib/groups";
-import { addTask, createList, deleteTask } from "../lib/tasks";
+import { addTask, createList, deleteList, deleteTask, renameList } from "../lib/tasks";
 import { assertTestIsolation } from "../e2e/isolation";
 
 // People in several groups (docs/decisions/0030), and what they are told: the
@@ -83,6 +86,23 @@ const status = (promise: Promise<unknown>) =>
     () => null,
     (error: unknown) => (error instanceof HttpError ? error.status : error),
   );
+const newTask = (title: string) => ({
+  title,
+  notes: "",
+  dueDate: null,
+  assigneeId: null,
+  isComplete: false,
+  repeat: null,
+});
+const newRecipe = (title: string) => ({
+  title,
+  servings: 2,
+  ingredients: ["1 leek"],
+  steps: [],
+  notes: "",
+  sourceUrl: null,
+  tags: [],
+});
 /** Opens the notifications: sees up to the newest shown, as the page does. */
 async function look(userId: string) {
   const [newest] = await listChanges(userId);
@@ -370,4 +390,148 @@ it("the subscribed calendar has every group's events, each with its alarm for wh
   await saveNotificationSettings(ana, { reminderMinutes: null, tasks: true, changes: true });
   events = await parts();
   expect(events.get("Ours")).not.toContain("VALARM");
+});
+
+it("a line about something says which, while it is there to open; Trackers' feeds never do", async () => {
+  const [ana, rui] = [await person("Ana"), await person("Rui")];
+  const group = await groupOf(ana, rui);
+  const change = <T>(fn: Parameters<typeof inGroup<T>>[1]) => inGroup(rui, fn);
+  const day = (ahead: number) => new Date(Date.now() + ahead * 86_400_000);
+  const date = (at: Date) => localParts(at).date;
+  const weekly = { every: 1, unit: "week" as const, weekdays: [], monthDay: null, until: null };
+  const abouts = async () => new Map((await listChanges(ana)).map((item) => [described(item), item.about]));
+  const described = (item: Change) => `${item.kind} ${"title" in item.data ? item.data.title : ""}`.trim();
+
+  const dinner = await change((db, s) => createEvent(db, s, rui, event("Dinner", day(3))));
+  // Weekly since two weeks ago: its next date, not the first.
+  const yoga = await change((db, s) => createEvent(db, s, rui, { ...event("Yoga", day(-13)), repeat: weekly }));
+  const series = yoga.series!.id;
+  const list = await change((db, s) => createList(db, s, rui, { name: "Home" }));
+  const task = await change((db, s) => addTask(db, s, rui, list.id, newTask("Bins")));
+  const soup = await createRecipe(rui, newRecipe("Soup"));
+  let about = await abouts();
+  expect(about.get("event-added Dinner")).toEqual({ app: "calendar", id: dinner.id });
+  expect(about.get("event-added Yoga")).toEqual({ app: "calendar", id: series, day: date(day(1)) });
+  expect(about.get("list-added")).toEqual({ app: "tasks", id: list.id });
+  expect(about.get("task-added Bins")).toEqual({ app: "tasks", id: task.id });
+  expect(about.get("recipe-added Soup")).toEqual({ app: "recipes", id: soup.id });
+  expect(about.has("joined")).toBe(true);
+  expect(about.get("joined")).toBeUndefined();
+  // The same in Recent activity, one's own too; what it was recorded with is never sent.
+  const recent = await inGroup(rui, (db, s) => groupActivity(db, s.id, rui));
+  expect(recent.find((item) => item.kind === "recipe-added")?.about).toEqual({ app: "recipes", id: soup.id });
+  expect(JSON.stringify([recent, await listChanges(ana)])).not.toContain('"key"');
+
+  // One date moved on its own: that one.
+  const moved = `${series}_${date(day(8))}`;
+  await change((db, s) => updateEvent(db, s, rui, moved, event("Yoga", day(9))));
+  about = await abouts();
+  expect(about.get("event-changed Yoga")).toEqual({ app: "calendar", id: series, day: date(day(8)) });
+
+  // Gone, or in the bin: told, with nothing to open. Another group's thing of the same id isn't given either.
+  await look(ana);
+  await change((db, s) => deleteEvent(db, s, rui, series, "all"));
+  await deleteRecipe(rui, soup.id);
+  await change((db, s) => deleteList(db, s, rui, list.id));
+  const flat = await createGroup(rui, "Flat");
+  await getPool().query("UPDATE events SET space_id = $2 WHERE id = $1", [dinner.id, flat.id]);
+  const left = await listChanges(ana);
+  expect(left.map(({ kind }) => kind)).toEqual(
+    expect.arrayContaining(["event-deleted", "recipe-deleted", "event-added"]),
+  );
+  expect(left.filter((item) => item.about)).toEqual([]);
+
+  // Trackers' share the table: nothing of the kind there.
+  await getPool().query(
+    "INSERT INTO activity (user_id, space_id, kind, data) VALUES ($1, NULL, 'book-planned', $2::jsonb)",
+    [rui, JSON.stringify({ title: "Emma", key: `book:${randomUUID()}` })],
+  );
+  await getPool().query("INSERT INTO friendships (user_id, friend_id, status) VALUES ($1, $2, 'accepted')", [ana, rui]);
+  for (const item of await socialActivity(ana)) expect(item).not.toHaveProperty("about");
+  expect((await listChanges(ana)).every((item) => item.group.id === group)).toBe(true);
+});
+
+it("a new member reads what happened since they joined, not before; one's own stays", async () => {
+  const [ana, rui, eva] = [await person("Ana"), await person("Rui"), await person("Eva")];
+  const group = await groupOf(ana);
+  const change = <T>(fn: Parameters<typeof inGroup<T>>[1]) => inGroup(ana, fn);
+  const list = await change((db, s) => createList(db, s, ana, { name: "Rui's presents" }));
+  await change((db, s) => renameList(db, s, ana, list.id, "Garden"));
+  await joinGroup(rui, (await createInvite(ana, group)).code);
+  expect(await listChanges(rui)).toEqual([]);
+  const recent = (who: string) =>
+    inGroup(who, async (db, s) => (await groupActivity(db, s.id, who)).map((item) => item.kind));
+  expect(await recent(rui)).toEqual(["joined"]);
+  expect(await recent(ana)).toEqual(expect.arrayContaining(["list-added", "list-renamed", "joined"]));
+  await change((db, s) => createList(db, s, ana, { name: "Flat" }));
+  expect((await listChanges(rui)).map(({ kind }) => kind)).toEqual(["list-added"]);
+
+  // A member from before joining was kept has their account's day (039): nothing is cut off for them.
+  await joinGroup(eva, (await createInvite(ana, group)).code);
+  await getPool().query(
+    "UPDATE space_members SET joined_at = now() - interval '1 year' WHERE space_id = $1 AND user_id = $2",
+    [group, eva],
+  );
+  expect((await listChanges(eva)).map(({ kind }) => kind)).toEqual(
+    expect.arrayContaining(["list-renamed", "joined", "list-added"]),
+  );
+  // Back after leaving: from now on.
+  await leaveGroup(rui, group);
+  await joinGroup(rui, (await createInvite(ana, group)).code);
+  expect(await listChanges(rui)).toEqual([]);
+});
+
+it("what something was before a member joined reaches them by no route, though its changes are told as one", async () => {
+  const [ana, rui] = [await person("Ana"), await person("Rui")];
+  const group = await groupOf(ana);
+  const change = <T>(fn: Parameters<typeof inGroup<T>>[1]) => inGroup(ana, fn);
+  const day = (days: number) => new Date(Date.now() + days * 24 * 3600_000);
+  const dinner = await change((db, s) => createEvent(db, s, ana, event("Surprise", day(3))));
+  // Known to nobody yet, it would still be told as added: seen, so it is told as moved.
+  await getPool().query("UPDATE activity SET created_at = now() - interval '1 hour' WHERE space_id = $1", [group]);
+  await change((db, s) => updateEvent(db, s, ana, dinner.id, event("Surprise", day(4))));
+  const list = await change((db, s) => createList(db, s, ana, { name: "Rui's presents" }));
+  await change((db, s) => renameList(db, s, ana, list.id, "Misc"));
+  await joinGroup(rui, (await createInvite(ana, group)).code);
+  await device(rui);
+  await change((db, s) => updateEvent(db, s, ana, dinner.id, event("Dinner", day(5))));
+  await change((db, s) => renameList(db, s, ana, list.id, "Stuff"));
+
+  const told = await listChanges(rui);
+  const recent = await inGroup(rui, (db, s) => groupActivity(db, s.id, rui));
+  for (const feed of [told, recent]) {
+    expect(feed.find(({ kind }) => kind === "list-renamed")?.data).toEqual({ name: "Stuff", was: "Misc" });
+    const change = feed.find(({ kind }) => kind === "event-changed");
+    // From the day it was on as they joined, not the one before that.
+    const { was, startsAt } = change?.data as { was: { startsAt: string }; startsAt: string };
+    expect(Math.round((Date.parse(startsAt) - Date.parse(was.startsAt)) / 3600_000)).toBe(24);
+    expect(JSON.stringify(feed)).not.toMatch(/presents|Surprise/);
+  }
+  await getPool().query("UPDATE activity SET created_at = created_at - interval '1 hour' WHERE space_id = $1", [group]);
+  await getPool().query(
+    "UPDATE space_members SET notified_at = notified_at - interval '1 hour', activity_seen_at = activity_seen_at - interval '1 hour' WHERE space_id = $1 AND user_id = $2",
+    [group, rui],
+  );
+  await sendChanges();
+  const push = sent.map(({ body }) => body).join("\n");
+  expect(push).toContain("renamed the list Misc to Stuff");
+  expect(push).toContain("moved Dinner from");
+  expect(push).not.toMatch(/presents|Surprise/);
+});
+
+it("a group's new name says what it was: one typed over somebody else's newer one is refused", async () => {
+  const [ana, rui] = [await person("Ana"), await person("Rui")];
+  const group = await groupOf(ana, rui);
+  expect((await renameGroup(ana, group, "Casa", { name: null })).name).toBe("Casa");
+  await expect(renameGroup(rui, group, "Home", { name: null })).rejects.toMatchObject({
+    status: 409,
+    message: "Somebody else named the group “Casa” meanwhile.",
+  });
+  // Sent twice, or typed by both: there already.
+  expect((await renameGroup(rui, group, "Casa", { name: null })).name).toBe("Casa");
+  expect((await renameGroup(rui, group, "Home", { name: "Casa" })).name).toBe("Home");
+  await renameGroup(ana, group, null, { name: "Home" });
+  expect(await status(renameGroup(rui, group, "Flat", { name: "Home" }))).toBe(409);
+  // An older page doesn't say: the last one stays.
+  expect((await renameGroup(rui, group, "Flat")).name).toBe("Flat");
 });

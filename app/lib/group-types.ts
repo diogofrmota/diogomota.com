@@ -32,8 +32,10 @@ export type Group = {
   members: (Named & { id: string; avatarUrl: string | null; color: string; role: "owner" | "member" })[];
 };
 
-/** One of the user's groups, to choose between them. */
-export type GroupSummary = Pick<Group, "id" | "name"> & { members: (Named & { id: string })[] };
+/** One of the user's groups, to choose between them; its people as they are drawn (their picture, their color in it). */
+export type GroupSummary = Pick<Group, "id" | "name"> & {
+  members: (Named & { id: string; avatarUrl?: string | null; color?: string })[];
+};
 
 /** What a group is called: its name, or without one its other people's ("Ana & João"), or "Just you". */
 export function groupLabel(group: GroupSummary, userId: string): string {
@@ -67,7 +69,7 @@ export type InvitePreview = {
   groupId: string;
   name: string | null;
   /** Who made it, or null for an older invite or a deleted account. */
-  from: { name: string | null; username: string } | null;
+  from: { name: string | null; username: string; color: string | null } | null;
   /** How many people the group has now. */
   members: number;
   /** "full": the group has groupSize people already. */

@@ -6,6 +6,7 @@ import {
   endBefore,
   firstOn,
   isOccurrence,
+  nearestDate,
   nextOrLast,
   occurrence,
   occurrenceOf,
@@ -124,6 +125,32 @@ describe("the dates of an event that repeats", () => {
     expect(times(whole, "2026-03-29T12:00:00.000Z", 1)[0]).toEqual([
       "2026-03-29T00:00:00.000Z",
       "2026-03-29T23:00:00.000Z",
+    ]);
+  });
+
+  test("a night ends at the clock's hour too, whichever date the clocks change on", () => {
+    const sleep = (day: string, until: string) => ({
+      ...event({ day, time: "23:00", repeat: {} }),
+      endsAt: until,
+    });
+    // Its first night is the short one (Saturday 27 March 2027): 07:00 on every date all the same.
+    const spring = sleep("2027-03-27", "2027-03-28T06:00:00.000Z");
+    expect(
+      occurrencesFrom(spring, "2027-03-27T00:00:00.000Z", 2).map(({ startsAt, endsAt }) => [startsAt, endsAt]),
+    ).toEqual([
+      ["2027-03-27T23:00:00.000Z", "2027-03-28T06:00:00.000Z"],
+      ["2027-04-03T22:00:00.000Z", "2027-04-04T06:00:00.000Z"],
+    ]);
+    // An ordinary one, on the night they go forward and the night they go back.
+    const usual = sleep("2026-03-21", "2026-03-22T07:00:00.000Z");
+    const on = (day: string) => occurrencesFrom(usual, `${day}T12:00:00.000Z`, 1)[0];
+    expect([on("2026-03-28").startsAt, on("2026-03-28").endsAt]).toEqual([
+      "2026-03-28T23:00:00.000Z",
+      "2026-03-29T06:00:00.000Z",
+    ]);
+    expect([on("2026-10-24").startsAt, on("2026-10-24").endsAt]).toEqual([
+      "2026-10-24T22:00:00.000Z",
+      "2026-10-25T07:00:00.000Z",
     ]);
   });
 
@@ -313,4 +340,20 @@ describe("for other calendars", () => {
     expect(google.get("location")).toBe("Rua A, 1");
     expect(localParts(yoga.startsAt).time).toBe("19:00");
   });
+});
+
+test("the date nearest a day it has moved off, the deleted ones left out", () => {
+  const near = (of: RepeatingEvent, day: string) => nearestDate(of, day)?.series?.day;
+  // Mondays, now Tuesdays: the 16th for the 15th, not the next from today.
+  const tuesdays = event({ day: "2027-02-02", time: "19:00", repeat: {} });
+  expect(near(tuesdays, "2027-02-15")).toBe("2027-02-16");
+  expect(near(tuesdays, "2027-02-18")).toBe("2027-02-16");
+  expect(near({ ...tuesdays, skips: ["2027-02-16"] }, "2027-02-15")).toBe("2027-02-09");
+  // Before its first, and after its last.
+  expect(near(tuesdays, "2027-01-01")).toBe("2027-02-02");
+  const ended = event({ day: "2027-02-02", repeat: { until: "2027-02-20" } });
+  expect(near(ended, "2030-01-01")).toBe("2027-02-16");
+  expect(near({ ...ended, skips: ["2027-02-02", "2027-02-09", "2027-02-16"] }, "2027-02-15")).toBeUndefined();
+  const rare = event({ day: "2020-06-01", repeat: { unit: "year", every: 5 } });
+  expect(near(rare, "2027-01-01")).toBe("2025-06-01");
 });

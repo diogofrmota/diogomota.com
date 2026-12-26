@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, expect, it } from "vitest";
 import { getPool } from "../lib/db";
-import { createGroup, inGroup } from "../lib/groups";
+import { createGroup, createInvite, inGroup, joinGroup } from "../lib/groups";
 import { plannerVersion } from "../lib/planner-version";
 import { taskCreate, taskPatch } from "../lib/schemas";
 import {
@@ -11,7 +11,9 @@ import {
   forgetDeletedLists,
   readDeletedLists,
   readLists,
+  renameList,
   restoreList,
+  taskChange,
   updateTask,
 } from "../lib/tasks";
 import { datePlus, localParts } from "../lib/calendar";
@@ -158,4 +160,130 @@ it("a deleted list is gone at once, and Undo puts it back whole, where it was, f
   ]);
   await forgetDeletedLists();
   await expect(restore(id)()).rejects.toMatchObject({ status: 404 });
+});
+
+/** A second person in the group, who changes it with `edit`. */
+async function withSecond() {
+  const one = await fixture();
+  const second = randomUUID();
+  await getPool().query("INSERT INTO users (id, username, email) VALUES ($1, $2, $3)", [
+    second,
+    `test_${second.replaceAll("-", "").slice(0, 12)}`,
+    `${second}@example.test`,
+  ]);
+  await joinGroup(second, (await createInvite(one.id, one.group.id)).code);
+  const told = async (kind: string) =>
+    (await getPool().query("SELECT 1 FROM activity WHERE space_id = $1 AND kind = $2", [one.group.id, kind])).rowCount;
+  return {
+    ...one,
+    second,
+    told,
+    edit: (taskId: string, fields: object) =>
+      inGroup(second, (db, s) => updateTask(db, s, second, taskId, taskChange.parse(fields))),
+    rename: (userId: string, name: string, was?: string) =>
+      inGroup(userId, (db, s) =>
+        renameList(db, s, userId, one.list.id, name, was === undefined ? undefined : { name: was }),
+      ),
+  };
+}
+
+it("a field the other changed since isn't lost: refused with what it was made on, other fields and older pages saved", async () => {
+  const { add, change, edit, tasks } = await withSecond();
+  const task = await add({ title: "Paint", notes: "Blue" });
+  await edit(task.id, { notes: "Green", was: { notes: "Blue" } });
+  // The very field, to something else: refused, and none of the change is made.
+  await expect(
+    change(task.id, { notes: "Red", title: "Paint it", was: { notes: "Blue", title: "Paint" } }),
+  ).rejects.toMatchObject({ status: 409, message: "The notes of this task changed meanwhile." });
+  expect((await tasks())[0]).toMatchObject({ title: "Paint", notes: "Green" });
+  // Another field, or the same words: nothing is lost.
+  expect(await change(task.id, { title: "Paint it", was: { title: "Paint" } })).toMatchObject({ notes: "Green" });
+  expect(await change(task.id, { notes: "Green", was: { notes: "Blue" } })).toMatchObject({ notes: "Green" });
+  // Sent twice, its answer lost, it is no clash with itself.
+  const mine = { notes: "Red", was: { notes: "Green" } };
+  await change(task.id, mine);
+  expect(await change(task.id, mine)).toMatchObject({ notes: "Red" });
+  // Without `was`, as an older page sends it, the last one stays.
+  expect(await edit(task.id, { notes: "Yellow" })).toMatchObject({ notes: "Yellow" });
+});
+
+it("two changes to one field at the same moment: one is made and the other refused", async () => {
+  const { id, second, add, change, edit, rename } = await withSecond();
+  const task = await add({ title: "Paint" });
+  const both = await Promise.allSettled([
+    change(task.id, { title: "Mine", was: { title: "Paint" } }),
+    edit(task.id, { title: "Theirs", was: { title: "Paint" } }),
+  ]);
+  expect(both.map((each) => each.status).sort()).toEqual(["fulfilled", "rejected"]);
+  expect(both.find((each) => each.status === "rejected")).toMatchObject({ reason: { status: 409 } });
+  const names = await Promise.allSettled([rename(id, "Mine", "Home"), rename(second, "Theirs", "Home")]);
+  expect(names.map((each) => each.status).sort()).toEqual(["fulfilled", "rejected"]);
+});
+
+it("people in another order, a rule that says no more, and who left the group are no clash", async () => {
+  const { id, second, add, change, edit } = await withSecond();
+  // 2099-06-01 is a Monday.
+  const task = await add({ dueDate: "2099-06-01", repeat: "weekly", assigneeIds: [second, id] });
+  const was = { assigneeIds: [id, second], repeat: "weekly", repeatRule: { every: 1, weekdays: [1] } };
+  expect(await change(task.id, { assigneeIds: [id], repeat: "daily", repeatRule: null, was })).toMatchObject({
+    assigneeIds: [id],
+    repeat: "daily",
+  });
+  const gone = randomUUID();
+  expect(await edit(task.id, { assigneeIds: [second], was: { assigneeIds: [gone, id] } })).toMatchObject({
+    assigneeIds: [second],
+  });
+  // A repeating task ticked off meanwhile has another date: one chosen for the last one is asked about.
+  await change(task.id, { isComplete: true, expectedDueDate: "2099-06-01" });
+  await expect(edit(task.id, { dueDate: "2099-06-05", was: { dueDate: "2099-06-01" } })).rejects.toMatchObject({
+    status: 409,
+    message: "The date of this task changed meanwhile.",
+  });
+});
+
+it("a list's name the other changed since isn't lost either", async () => {
+  const { id, second, rename } = await withSecond();
+  await rename(id, "House", "Home");
+  await expect(rename(second, "Flat", "Home")).rejects.toMatchObject({
+    status: 409,
+    message: "This list was renamed “House” meanwhile.",
+  });
+  expect(await rename(second, "House", "Home")).toMatchObject({ name: "House" });
+  expect(await rename(second, "Flat", "House")).toMatchObject({ name: "Flat" });
+  expect(await rename(id, "Home")).toMatchObject({ name: "Home" });
+});
+
+it("a tick undone isn't told to the others, unless they have seen it", async () => {
+  const { second, group, add, change, told } = await withSecond();
+  const milk = await add({ title: "Milk" });
+  const tick = (fields = {}) => change(milk.id, { isComplete: true, ...fields });
+  await tick();
+  expect(await told("task-done")).toBe(1);
+  await change(milk.id, { isComplete: false });
+  expect(await told("task-done")).toBe(0);
+  // Seen: it did happen.
+  await tick();
+  await getPool().query(
+    "UPDATE space_members SET activity_seen_at = now() + interval '1 second' WHERE user_id = $1 AND space_id = $2",
+    [second, group.id],
+  );
+  await change(milk.id, { isComplete: false });
+  expect(await told("task-done")).toBe(1);
+});
+
+it("a repeating task's tick undone leaves nothing to tell: neither the tick nor its date put back", async () => {
+  const { id, add, change, told } = await withSecond();
+  const bins = await add({ title: "Bins", dueDate: "2099-06-01", repeat: "weekly" });
+  await change(bins.id, { isComplete: true, expectedDueDate: "2099-06-01" });
+  expect(await told("task-done")).toBe(1);
+  const undo = { dueDate: "2099-06-01", repeatDay: null, movedFrom: null, was: { dueDate: "2099-06-08" } };
+  expect(await inGroup(id, (db, s) => updateTask(db, s, id, bins.id, taskChange.parse(undo)))).toMatchObject({
+    dueDate: "2099-06-01",
+  });
+  expect(await told("task-done")).toBe(0);
+  expect(await told("task-changed")).toBe(0);
+  // Its date changed by the other since: Undo leaves it.
+  await expect(
+    inGroup(id, (db, s) => updateTask(db, s, id, bins.id, taskChange.parse({ ...undo, dueDate: "2099-05-25" }))),
+  ).rejects.toMatchObject({ status: 409 });
 });

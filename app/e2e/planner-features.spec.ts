@@ -85,8 +85,10 @@ test("task Who? saves multiple people, keeps pictures after reload, and removes 
     );
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     expect((await saved).ok()).toBe(true);
+    await expect(dialog).toBeHidden();
     await page.reload();
-    await expect(row.locator("[title]")).toHaveCount(2);
+    // Everyone in the group: one circle for both.
+    await expect(row).toContainText("Together");
     await row.getByRole("button", { name: /^Plan a trip/ }).click();
     await expect(picker.getByRole("checkbox", { checked: true })).toHaveCount(2);
     await page.keyboard.press("Escape");
@@ -110,7 +112,27 @@ test("task Who? saves multiple people, keeps pictures after reload, and removes 
   }
 });
 
-test("a phone opens on the month and can switch to the agenda", async ({ page }) => {
+test.describe("on a touch screen", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("closing what Add event and Search events opened gives the focus back to them", async ({ page }) => {
+    await setup(page);
+    await page.goto("/calendar");
+    for (const name of ["Add event", "Search events"]) {
+      const opener = page.getByRole("button", { name, exact: true }).first();
+      await opener.focus();
+      await opener.tap();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      await expect(dialog.locator(":focus")).toHaveCount(1);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+      await expect(opener).toBeFocused();
+    }
+  });
+});
+
+test("a phone opens on the agenda and can switch to the month", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const { group } = await setup(page);
   for (const [title, day, time] of [
@@ -123,47 +145,36 @@ test("a phone opens on the month and can switch to the agenda", async ({ page })
     expect(created.status()).toBe(201);
   }
   await page.reload();
-  await expect(page.getByRole("region", { name: "month calendar" })).toBeVisible();
-  await page.getByRole("button", { name: "Agenda", exact: true }).click();
   const agenda = page.getByRole("region", { name: "agenda calendar" });
   await expect(agenda).toBeVisible();
   await expect(page.getByRole("button", { name: "Month", exact: true })).toBeVisible();
   // Today and the day after tomorrow, each with its events and times; nothing for the empty day between.
-  await expect(agenda.getByRole("heading", { level: 3 })).toHaveCount(2);
+  await expect(agenda.getByRole("region")).toHaveCount(2);
   await expect(agenda.getByRole("heading", { level: 3 }).first()).toHaveText("Today");
   await expect(agenda.getByRole("region", { name: "Today" })).toContainText("19:30 – 23:00");
   await expect(agenda.getByRole("button", { name: /^Cinema, 21:00/ })).toBeVisible();
   await expect(agenda.getByRole("heading", { name: "Tomorrow" })).toHaveCount(0);
 
-  // The toolbar in two rows, each together in the middle: ‹ Nov 2026 › and Today, then Month | Agenda (both
-  // there, Agenda pressed) and Search. Add event is the round button alone.
+  // The toolbar in one row: the month (which opens the days to go to), Search and Month | Agenda, Agenda
+  // pressed. Add event is the round button alone.
   const view = page.getByRole("group", { name: "Calendar view" });
   await expect(view.getByRole("button")).toHaveCount(2);
   await expect(view.getByRole("button").first()).toHaveAccessibleName("Month");
   await expect(view.getByRole("button").last()).toHaveAccessibleName("Agenda");
   await expect(view.getByRole("button", { name: "Agenda", exact: true })).toHaveAttribute("aria-pressed", "true");
   const controls = [
-    page.getByRole("button", { name: "Previous month" }),
     page.getByRole("heading", { level: 2, name: dateLabel(today(), { month: "long", year: "numeric" }) }),
-    page.getByRole("button", { name: "Next month" }),
-    page.getByRole("button", { name: "Today", exact: true }),
-    view,
     page.getByRole("button", { name: "Search events" }),
+    view,
   ];
   await expect(page.getByRole("button", { name: /^Add event/ })).toHaveCount(1);
   const boxes = await Promise.all(controls.map(async (control) => (await control.boundingBox())!));
   const pageWidth = await page.evaluate(() => document.body.clientWidth);
-  const rows = [boxes.slice(0, 4), boxes.slice(4)];
-  for (const row of rows) {
-    for (const [i, box] of row.entries()) {
-      expect(Math.abs(box.y + box.height / 2 - (row[0].y + row[0].height / 2))).toBeLessThan(3);
-      if (i) expect(box.x - (row[i - 1].x + row[i - 1].width)).toBeLessThan(12);
-    }
-    // In the middle of the page: as much room before its first as after its last.
-    const end = row.at(-1)!;
-    expect(Math.abs(row[0].x - (pageWidth - end.x - end.width))).toBeLessThanOrEqual(2);
+  for (const [i, box] of boxes.entries()) {
+    expect(Math.abs(box.y + box.height / 2 - (boxes[0].y + boxes[0].height / 2))).toBeLessThan(3);
+    if (i) expect(box.x).toBeGreaterThanOrEqual(boxes[i - 1].x + boxes[i - 1].width);
+    expect(box.x + box.width).toBeLessThanOrEqual(pageWidth);
   }
-  expect(rows[1][0].y).toBeGreaterThanOrEqual(rows[0][0].y + rows[0][0].height);
   // The agenda has the page's margins.
   expect((await agenda.boundingBox())!.x).toBeGreaterThanOrEqual(15);
 
@@ -190,7 +201,8 @@ test("the agenda lists every event from today on, 20 at a time with Show more, i
   ]);
   for (const [title, day] of [["Yesterday's", datePlus(today(), -1)], ...plans]) {
     const created = await page.request.post(events, {
-      data: { title, startsAt: at(day, "09:00"), endsAt: at(day, "10:00"), isGroup: true },
+      // Late, so that today's isn't over.
+      data: { title, startsAt: at(day, "22:30"), endsAt: at(day, "23:30"), isGroup: true },
     });
     expect(created.status()).toBe(201);
   }
@@ -263,7 +275,7 @@ test("an event can be for two people: both pictures on it, and both in its name"
     await expect(quick.getByRole("list", { name: "When and who" })).toContainText("Both of you");
     await quick.getByLabel("The event, in your words").clear();
     await quick.getByRole("button", { name: "More options" }).click();
-    const dialog = page.getByRole("dialog", { name: "Create a new event" });
+    const dialog = page.getByRole("dialog", { name: "New event" });
     await dialog.getByLabel("Event title", { exact: true }).fill("Dinner out");
     const who = dialog.getByRole("group", { name: "Who?" });
     await who.getByRole("checkbox", { name: ana.user.name, exact: true }).check();
@@ -271,7 +283,7 @@ test("an event can be for two people: both pictures on it, and both in its name"
     await expect(who.getByRole("checkbox", { name: user.name, exact: true })).toBeChecked();
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(dialog).toBeHidden();
-    const event = page.getByRole("button", { name: /^Dinner out,/ });
+    const event = page.getByRole("button", { name: /^(\d\d:\d\d )?Dinner out,/ });
     await expect(event).toHaveAccessibleName(
       new RegExp(`, (${user.name} and ${ana.user.name}|${ana.user.name} and ${user.name})$`),
     );
@@ -317,16 +329,18 @@ test("the group's settings follow Benfica's games: in the calendar once each, ke
 }) => {
   await setup(page);
   await openGroupSettings(page);
-  const card = page.getByRole("region", { name: "Import calendars" });
-  await expect(card).toContainText("Add events from another calendar.");
-  const benfica = card.getByRole("button", { name: "Benfica games", exact: true });
-  await expect(benfica).toHaveAttribute("aria-pressed", "false");
+  const row = page.getByRole("button", { name: /^Calendars you follow/ });
+  await row.click();
+  const card = page.getByRole("region", { name: "Calendars you follow" });
+  const benfica = card.getByRole("switch", { name: "Benfica games", exact: true });
+  await expect(benfica).not.toBeChecked();
   await benfica.click();
   await expect(card.getByRole("status")).toHaveText(
     "Added 2 Benfica games to your calendar. They're checked for changes every day.",
   );
-  // Followed: the button turns green, with a tick (pressed), and stays so.
-  await expect(benfica).toHaveAttribute("aria-pressed", "true");
+  // Followed: on, and the row says so while it is closed too.
+  await expect(benfica).toBeChecked();
+  await expect(row).toContainText("Benfica games");
   const imported = (await (await page.request.get(events)).json()).data as CalendarEvent[];
   expect(imported.map((event) => event.title)).toEqual(["Benfica vs Sporting CP", "FC Porto vs Benfica"]);
   for (const event of imported) {
@@ -349,17 +363,20 @@ test("the group's settings follow Benfica's games: in the calendar once each, ke
 
   // Pressed again: the games to come go from the calendar, once its Undo has gone.
   await openGroupSettings(page);
-  await expect(benfica).toHaveAttribute("aria-pressed", "true");
+  await row.click();
+  await expect(benfica).toBeChecked();
   await benfica.click();
-  await expect(benfica).toHaveAttribute("aria-pressed", "false");
+  await expect(benfica).not.toBeChecked();
   await page
     .getByRole("status")
     .filter({ hasText: "Removed Benfica games" })
     .getByRole("button", { name: "Undo" })
     .click();
-  await expect(benfica).toHaveAttribute("aria-pressed", "true");
+  await expect(benfica).toBeChecked();
   await benfica.click();
-  await expect(benfica).toHaveAttribute("aria-pressed", "false");
+  await expect(benfica).not.toBeChecked();
+  // Left alone, its Undo runs out: the focus isn't brought back to the switch.
+  await benfica.blur();
   await expect
     .poll(async () => (await (await page.request.get(events)).json()).data.length, { timeout: 15_000 })
     .toBe(0);
@@ -367,6 +384,8 @@ test("the group's settings follow Benfica's games: in the calendar once each, ke
     following: false,
     syncedAt: null,
   });
+  await expect(page.getByRole("status").filter({ hasText: "Removed Benfica games" })).toHaveCount(0);
+  await expect(benfica).not.toBeFocused();
 });
 
 test("the group follows a calendar by its link, and the holidays: read-only, hidden with a box, removed with Undo", async ({
@@ -391,12 +410,11 @@ test("the group follows a calendar by its link, and the holidays: read-only, hid
   try {
     const { port } = server.address() as AddressInfo;
     await openGroupSettings(page);
-    const card = page.getByRole("region", { name: "Import calendars" });
-    await card.getByRole("button", { name: "Portuguese holidays", exact: true }).click();
-    await expect(card.getByRole("button", { name: "Portuguese holidays", exact: true })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    const row = page.getByRole("button", { name: /^Calendars you follow/ });
+    await row.click();
+    const card = page.getByRole("region", { name: "Calendars you follow" });
+    await card.getByRole("switch", { name: "Portuguese holidays", exact: true }).click();
+    await expect(card.getByRole("status")).toHaveText("Your calendar has Portugal's national holidays.");
     await card.getByRole("button", { name: "Add a calendar by link" }).click();
     await card.getByLabel("Calendar link").fill("not a link");
     await card.getByRole("button", { name: "Follow calendar" }).click();
@@ -416,13 +434,16 @@ test("the group follows a calendar by its link, and the holidays: read-only, hid
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText("it can only be changed there");
     await expect(dialog.getByRole("button", { name: "Edit event" })).toHaveCount(0);
-    await dialog.getByRole("button", { name: "Close event" }).click();
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
     await page.getByRole("checkbox", { name: "School" }).uncheck();
     await expect(event).toHaveCount(0);
 
     await openGroupSettings(page);
+    await row.click();
     await card.getByRole("button", { name: "Remove School" }).click();
     await expect(card.getByRole("listitem")).toHaveCount(0);
+    // The last one: the focus goes to the way to add another.
+    await expect(card.getByRole("button", { name: "Add a calendar by link" })).toBeFocused();
     // Leaving the page is the end of its Undo.
     await page.goto("/calendar");
     await expect
@@ -443,6 +464,7 @@ test("the group's settings have a calendar link that calendar apps subscribe to;
     data: { title: "Anniversary", startsAt: at(today(), "20:00"), endsAt: at(today(), "22:00"), isGroup: true },
   });
   await openGroupSettings(page);
+  await page.getByRole("button", { name: /^Calendar in your phone/ }).click();
   const card = page.getByRole("region", { name: "Calendar in your phone" });
   // Hidden at first: blurred, its secret as dots, until Show, which goes once pressed.
   const link = card.getByLabel("Calendar link");
@@ -534,7 +556,7 @@ test("a repeating task comes back with its next due date when ticked off", async
   await dialog.getByLabel("Repeat?").selectOption("weekly");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole("button", { name: /^Bins out/ })).toContainText("Every week");
+  await expect(page.getByRole("listitem").filter({ hasText: "Bins out" })).toContainText("Every week");
 
   await page.getByRole("checkbox", { name: "Bins out" }).check();
   // Back in the list, unticked, due a week later; not in Done.
@@ -562,9 +584,12 @@ test("Tasks shows what the other member adds and ticks off while it is open, wit
 
     // And the group's settings have what each of them did.
     await openGroupSettings(page);
+    await page.getByRole("button", { name: /^Recent activity/ }).click();
     const activity = page.getByRole("region", { name: "Recent activity" });
-    await expect(activity).toContainText(`${ana.user.name} added Oat milk to Groceries`);
-    await expect(activity).toContainText(`${ana.user.name} joined the group`);
+    // In full: both of them are called Tester.
+    const first = ana.user.name;
+    await expect(activity).toContainText(`${first} added Oat milk`);
+    await expect(activity).toContainText(`${first} joined the group`);
   } finally {
     await ana.context.close();
   }

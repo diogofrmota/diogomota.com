@@ -1,9 +1,9 @@
 "use client";
 import ui from "@/components/common/ui.module.css";
-import type { CSSProperties } from "react";
-import { Avatar } from "@/components/common/Avatar";
 import { memberName } from "@/lib/names";
 import type { Group } from "@/lib/group-types";
+import { memberStyle } from "./parts/member-color";
+import { MemberCircle } from "./parts/MemberCircle";
 import styles from "./MemberPicker.module.css";
 
 export { memberName };
@@ -18,12 +18,15 @@ const firstName = (member: Group["members"][number]) => memberName(member).split
  */
 export function MemberPicker({
   legend,
+  hideLegend = false,
   name,
   members,
   values,
   onChangeMany,
 }: {
   legend: string;
+  /** Only for screen readers, where an icon says it. */
+  hideLegend?: boolean;
   name: string;
   members: Group["members"];
   multiple: true;
@@ -32,15 +35,10 @@ export function MemberPicker({
 }) {
   return (
     <fieldset className={styles.picker}>
-      <legend className={styles.legend}>{legend}</legend>
+      <legend className={hideLegend ? ui.srOnly : styles.legend}>{legend}</legend>
       <div className={styles.options}>
         {members.map((member) => (
-          <label
-            key={member.id}
-            className={styles.option}
-            title={memberName(member)}
-            style={{ "--member-color": member.color } as CSSProperties}
-          >
+          <label key={member.id} className={styles.option} title={memberName(member)} style={memberStyle(member.color)}>
             <input
               type="checkbox"
               className={styles.input}
@@ -53,7 +51,7 @@ export function MemberPicker({
                 )
               }
             />
-            <Avatar username={member.username} name={member.name} url={member.avatarUrl} className={styles.circle} />
+            <MemberCircle member={member} />
             <span className={styles.name} aria-hidden="true">
               {firstName(member)}
             </span>

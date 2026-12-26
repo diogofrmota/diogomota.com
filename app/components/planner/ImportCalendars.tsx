@@ -1,36 +1,21 @@
 "use client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type CSSProperties, type FormEvent } from "react";
-import { CalendarIcon, CheckIcon, PlusIcon } from "@/components/common/icons";
+import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { PlusIcon } from "@/components/common/icons";
+import { InlineUndo } from "@/components/common/InlineUndo";
+import { Switch } from "@/components/common/parts";
+import { focusAfterDelete, focusAfterUndo } from "@/components/common/refocus";
+import { Skeleton } from "@/components/common/States";
 import { Alert, Button, Notice } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
-import { UndoToast } from "@/components/common/Undo";
 import { calendarColors, dateTimeLabel, type FollowedCalendarInfo } from "@/lib/calendar";
 import type { BenficaImport, BenficaSync } from "@/lib/football-types";
+import { useOpenPart, Waiting } from "./GroupSettingsPart";
 import { followedQuery, plannerKeys, plannerRequest, useEventChanges } from "./planner-data";
 import styles from "./ImportCalendars.module.css";
 
-type Say = (notice: { text: string; error?: boolean } | null) => void;
-
-/** A calendar followed or not, at a tap: green with a tick while it is. */
-function FollowButton({
-  following,
-  busy,
-  onClick,
-  children,
-}: {
-  following: boolean;
-  busy: boolean;
-  onClick: () => void;
-  children: string;
-}) {
-  return (
-    <Button className={styles.follow} aria-pressed={following} busy={busy} onClick={onClick}>
-      {following ? <CheckIcon /> : <CalendarIcon />}
-      {children}
-    </Button>
-  );
-}
+type Said = { text: string; error?: boolean } | null;
+type Say = (notice: Said) => void;
 
 /** Its color, one of a few, each with its name. */
 function ColorField({ value }: { value: string }) {
@@ -61,7 +46,7 @@ function FollowedLink({
   onRemove: () => void;
   say: Say;
 }) {
-  const [editing, setEditing] = useState(false);
+  const { open: editing, button, show, hide } = useOpenPart();
   const [busy, setBusy] = useState<"check" | "save" | null>(null);
   async function run(what: "check" | "save", done: string, request: () => Promise<unknown>) {
     say(null);
@@ -69,7 +54,7 @@ function FollowedLink({
     try {
       await request();
       say({ text: done });
-      if (what === "save") setEditing(false);
+      if (what === "save") hide();
     } catch (error) {
       say({ text: (error as Error).message, error: true });
     } finally {
@@ -89,14 +74,14 @@ function FollowedLink({
     );
   }
   return (
-    <li>
+    <li data-row={calendar.id}>
       <div className={styles.about}>
         <span className={styles.dot} style={{ background: calendar.color }} aria-hidden="true" />
         <div>
           <strong>{calendar.name}</strong>
           <p className={ui.muted}>
             {calendar.site}
-            {calendar.syncedAt && `, up to date ${dateTimeLabel(calendar.syncedAt)}`}
+            {calendar.syncedAt && ` · checked ${dateTimeLabel(calendar.syncedAt)}`}
           </p>
           {calendar.problem && <p className={styles.problem}>The last check failed: {calendar.problem}</p>}
         </div>
@@ -113,6 +98,7 @@ function FollowedLink({
               required
               maxLength={60}
               autoComplete="off"
+              autoFocus
             />
           </div>
           <ColorField value={calendar.color} />
@@ -120,15 +106,18 @@ function FollowedLink({
             <Button type="submit" variant="primary" busy={busy === "save"}>
               Save
             </Button>
-            <Button onClick={() => setEditing(false)}>Cancel</Button>
+            <Button disabled={busy === "save"} onClick={hide}>
+              Cancel
+            </Button>
           </div>
         </form>
       ) : (
         <div className={ui.actions}>
-          <Button aria-label={`Edit ${calendar.name}`} disabled={!!busy} onClick={() => setEditing(true)}>
+          <Button aria-label={`Edit ${calendar.name}`} ref={button} variant="soft" disabled={!!busy} onClick={show}>
             Edit
           </Button>
           <Button
+            variant="soft"
             aria-label={`Check ${calendar.name} now`}
             busy={busy === "check"}
             onClick={() =>
@@ -139,7 +128,13 @@ function FollowedLink({
           >
             Check now
           </Button>
-          <Button variant="remove" aria-label={`Remove ${calendar.name}`} disabled={!!busy} onClick={onRemove}>
+          <Button
+            variant="quiet"
+            className={styles.remove}
+            aria-label={`Remove ${calendar.name}`}
+            disabled={!!busy}
+            onClick={onRemove}
+          >
             Remove
           </Button>
         </div>
@@ -150,7 +145,7 @@ function FollowedLink({
 
 /** Following a calendar by its link: the link, and if they like, what to call it and its color. */
 function AddLink({ next, onAdded, say }: { next: string; onAdded: () => void; say: Say }) {
-  const [open, setOpen] = useState(false);
+  const { open, button, show, hide } = useOpenPart();
   const [busy, setBusy] = useState(false);
   async function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -162,7 +157,7 @@ function AddLink({ next, onAdded, say }: { next: string; onAdded: () => void; sa
         method: "POST",
         body: { url: form.get("url"), name: form.get("name"), color: form.get("color") },
       });
-      setOpen(false);
+      hide();
       say({ text: `Your group follows ${added.name}. It's checked for changes every day.` });
       onAdded();
     } catch (error) {
@@ -174,14 +169,14 @@ function AddLink({ next, onAdded, say }: { next: string; onAdded: () => void; sa
   if (!open)
     return (
       <div className={ui.actions}>
-        <Button onClick={() => setOpen(true)}>
+        <Button ref={button} variant="soft" data-add="" onClick={show}>
           <PlusIcon />
           Add a calendar by link
         </Button>
       </div>
     );
   return (
-    <form className={styles.form} onSubmit={add}>
+    <form className={styles.boxed} onSubmit={add}>
       <div className={ui.field}>
         <label htmlFor="calendar-link">Calendar link</label>
         <input
@@ -195,6 +190,7 @@ function AddLink({ next, onAdded, say }: { next: string; onAdded: () => void; sa
           placeholder="https://…/basic.ics"
           autoComplete="off"
           autoCapitalize="none"
+          autoFocus
           spellCheck={false}
           aria-describedby="calendar-link-hint"
         />
@@ -220,11 +216,48 @@ function AddLink({ next, onAdded, say }: { next: string; onAdded: () => void; sa
         <Button type="submit" variant="primary" busy={busy}>
           {busy ? "Reading it…" : "Follow calendar"}
         </Button>
-        <Button disabled={busy} onClick={() => setOpen(false)}>
+        <Button disabled={busy} onClick={hide}>
           Cancel
         </Button>
       </div>
     </form>
+  );
+}
+
+/** One of the calendars offered by name: followed or not, at a switch. */
+function Offered({
+  row,
+  name,
+  note,
+  color,
+  on,
+  query,
+  onChange,
+}: {
+  /** Its id, to give the focus back to it (refocus.ts). */
+  row?: string;
+  name: string;
+  note: string;
+  /** Its events' color in the calendar. */
+  color: string;
+  on: boolean;
+  /** What says whether it is followed: until it has, there is nothing to switch. */
+  query: { data?: unknown; isPending: boolean };
+  onChange: () => void;
+}) {
+  const id = useId();
+  return (
+    <label className={styles.offered} data-row={row}>
+      <span className={styles.dot} style={{ background: color }} aria-hidden="true" />
+      <span className={styles.name}>
+        {name}
+        <small id={id}>{note}</small>
+      </span>
+      {query.data !== undefined && (
+        <Switch data-row-focus="" aria-label={name} aria-describedby={id} checked={on} onChange={onChange} />
+      )}
+      {query.isPending && <Skeleton width="3.25rem" height="2rem" radius="var(--radius-full)" />}
+    </label>
   );
 }
 
@@ -233,8 +266,10 @@ function AddLink({ next, onAdded, say }: { next: string; onAdded: () => void; sa
  * holidays, and any other by its link (lib/followed-calendars.ts). They are checked
  * every day. One removed goes from the calendar once its Undo has gone, then as any
  * other change to the events (planner-data.ts): kept here while there is no connection.
+ *
+ * Kept by the page, not by what unfolds in it: folded away, a removal still has its Undo.
  */
-export function ImportCalendarsCard() {
+export function useFollowing() {
   const client = useQueryClient();
   const benfica = useQuery({
     queryKey: plannerKeys.imports,
@@ -242,20 +277,24 @@ export function ImportCalendarsCard() {
   });
   const followed = useQuery(followedQuery);
   const [busy, setBusy] = useState<"benfica" | "holidays" | null>(null);
-  const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
+  const [notice, setNotice] = useState<Said>(null);
   const { change, pending, undo, error, dismissError } = useEventChanges(undefined);
   // Removing waits for its Undo, then to be sent: meanwhile, it shows removed.
   const removing = undo.pending?.id;
   const isWaiting = (id: string) => pending.some((change) => change.kind === "unfollow" && change.calendar === id);
   const isGone = (id: string) => id === removing || isWaiting(id);
-  const calendars = (followed.data ?? []).filter((calendar) => !isGone(calendar.id));
-  const holidays = calendars.find((calendar) => calendar.kind === "holidays");
-  const links = calendars.filter((calendar) => calendar.kind === "link");
-  // Followed again only once its removal was sent, which would otherwise take it away again.
-  const holidaysWaiting = !!followed.data?.some(({ id, kind }) => kind === "holidays" && isWaiting(id));
+  const all = followed.data ?? [];
+  const calendars = all.filter((calendar) => !isGone(calendar.id));
+  const holidays = all.find((calendar) => calendar.kind === "holidays");
   const followsBenfica = !!benfica.data?.following && !isGone("benfica");
-  const nextColor =
-    calendarColors.find((color) => !calendars.some((calendar) => calendar.color === color.hex)) ?? calendarColors[0];
+  const followsHolidays = !!holidays && !isGone(holidays.id);
+
+  // Put back, the focus goes to it: its Undo has gone. Not once it is removed for good.
+  const last = useRef(removing);
+  useEffect(() => {
+    if (last.current && !removing) focusAfterUndo(last.current);
+    last.current = removing;
+  }, [removing]);
 
   function refresh() {
     void client.invalidateQueries({ queryKey: followedQuery.queryKey });
@@ -273,9 +312,23 @@ export function ImportCalendarsCard() {
       setBusy(null);
     }
   }
-  function followBenfica() {
-    // Pressed again while stopping waits for its Undo: that is the Undo.
+  function remove(id: string, name: string) {
+    setNotice(null);
+    undo.schedule({
+      label: `Removed ${name}`,
+      id,
+      commit: () => {
+        last.current = undefined;
+        change({ kind: "unfollow", calendar: id, at: new Date().toISOString() });
+      },
+    });
+  }
+  function toggleBenfica() {
+    // Pressed again while it is being added, or before its removal is sent: that would cross with it.
+    if (busy || isWaiting("benfica")) return;
+    // And while stopping waits for its Undo: that is the Undo.
     if (removing === "benfica") return undo.undo();
+    if (followsBenfica) return remove("benfica", "Benfica games");
     void start("benfica", async () => {
       const { added, following, syncedAt } = await plannerRequest<BenficaSync & BenficaImport>("/import/benfica", {
         method: "POST",
@@ -286,69 +339,112 @@ export function ImportCalendarsCard() {
         : "Your calendar has all of Benfica's upcoming games. They're checked for changes every day.";
     });
   }
-  function followHolidays() {
-    if (removing && followed.data?.some((calendar) => calendar.id === removing && calendar.kind === "holidays"))
-      return undo.undo();
+  function toggleHolidays() {
+    if (busy || (holidays && isWaiting(holidays.id))) return;
+    if (holidays && removing === holidays.id) return undo.undo();
+    if (holidays) return remove(holidays.id, holidays.name);
     void start("holidays", async () => {
       await plannerRequest("/import/holidays", { method: "POST" });
       await client.invalidateQueries({ queryKey: followedQuery.queryKey });
       return "Your calendar has Portugal's national holidays.";
     });
   }
-  function remove(id: string, name: string) {
-    setNotice(null);
-    undo.schedule({
-      label: `Removed ${name}`,
-      id,
-      commit: () => change({ kind: "unfollow", calendar: id, at: new Date().toISOString() }),
-    });
-  }
 
+  const links = calendars.filter((calendar) => calendar.kind === "link");
+  const names = [
+    followsBenfica && "Benfica games",
+    followsHolidays && "Portuguese holidays",
+    ...links.map((calendar) => calendar.name),
+  ].filter((name) => name !== false);
+  return {
+    benfica: { query: benfica, on: followsBenfica || busy === "benfica", toggle: toggleBenfica },
+    holidays: { query: followed, now: holidays, on: followsHolidays || busy === "holidays", toggle: toggleHolidays },
+    links,
+    /** A color for the next one: none of theirs, while there is one. */
+    nextColor: (
+      calendarColors.find((color) => !calendars.some((calendar) => calendar.color === color.hex)) ?? calendarColors[0]
+    ).hex,
+    /** What is followed, in a line; null until it is known. */
+    summary:
+      benfica.isPending || followed.isPending
+        ? null
+        : names.length > 3
+          ? `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`
+          : names.join(", "),
+    remove,
+    refresh,
+    undo,
+    notice,
+    say: setNotice,
+    error,
+    dismissError,
+  };
+}
+
+/** "Calendars you follow", unfolded in Group settings: two to switch on, then any other by its link. */
+export function CalendarsYouFollow({ following }: { following: ReturnType<typeof useFollowing> }) {
+  const { benfica, holidays, links, undo, notice, say } = following;
+  const place = useRef<HTMLElement>(null);
+  const holidaysId = holidays.now?.id;
+  const failed = benfica.query.error ?? holidays.query.error;
   return (
-    <>
-      <section className={ui.card} aria-labelledby="import-heading">
-        <h2 id="import-heading" className={ui.cardHeading}>
-          Import calendars
-        </h2>
-        <p className={ui.muted}>
-          Add events from another calendar. They&rsquo;re kept up to date, and can be hidden in the calendar.
-        </p>
-        {benfica.isError && <Alert onRetry={() => void benfica.refetch()}>{benfica.error.message}</Alert>}
-        {followed.isError && <Alert onRetry={() => void followed.refetch()}>{followed.error.message}</Alert>}
-        <div className={ui.actions}>
-          <FollowButton
-            following={followsBenfica}
-            busy={busy === "benfica" || isWaiting("benfica") || benfica.isPending}
-            onClick={() => (followsBenfica ? remove("benfica", "Benfica games") : followBenfica())}
-          >
-            Benfica games
-          </FollowButton>
-          <FollowButton
-            following={!!holidays}
-            busy={busy === "holidays" || holidaysWaiting || followed.isPending}
-            onClick={() => (holidays ? remove(holidays.id, holidays.name) : followHolidays())}
-          >
-            Portuguese holidays
-          </FollowButton>
-        </div>
-        {links.length > 0 && (
-          <ul className={styles.links}>
-            {links.map((calendar) => (
-              <FollowedLink
-                key={calendar.id}
-                calendar={calendar}
-                onChanged={refresh}
-                onRemove={() => remove(calendar.id, calendar.name)}
-                say={setNotice}
-              />
-            ))}
-          </ul>
-        )}
-        <AddLink next={nextColor.hex} onAdded={refresh} say={setNotice} />
-        {error && <Alert onDismiss={dismissError}>{error}</Alert>}
-        {notice && <Notice error={notice.error}>{notice.text}</Notice>}
-      </section>
-      <UndoToast undo={undo} />
-    </>
+    <section ref={place} className={styles.follow} aria-label="Calendars you follow">
+      <p className={ui.muted}>For everyone in the group. Checked every day, and you can hide them in the calendar.</p>
+      {failed && (
+        <Alert
+          onRetry={() => [benfica.query, holidays.query].forEach((query) => query.isError && void query.refetch())}
+        >
+          {failed.message}
+        </Alert>
+      )}
+      {(benfica.query.isPending || holidays.query.isPending) && <Waiting>{null}</Waiting>}
+      <div className={styles.offers}>
+        <Offered
+          row="benfica"
+          name="Benfica games"
+          note="Football: every game to come"
+          color="var(--accent)"
+          on={benfica.on}
+          query={benfica.query}
+          onChange={benfica.toggle}
+        />
+        <Offered
+          row={holidaysId}
+          name="Portuguese holidays"
+          note="The national ones"
+          color={holidays.now?.color ?? "var(--muted)"}
+          on={holidays.on}
+          query={holidays.query}
+          onChange={holidays.toggle}
+        />
+      </div>
+      <InlineUndo undo={undo} id="benfica">
+        Removed Benfica games.
+      </InlineUndo>
+      {holidaysId && (
+        <InlineUndo undo={undo} id={holidaysId}>
+          Removed {holidays.now!.name}.
+        </InlineUndo>
+      )}
+      {links.length > 0 && (
+        <ul className={styles.links}>
+          {links.map((calendar) => (
+            <FollowedLink
+              key={calendar.id}
+              calendar={calendar}
+              onChanged={following.refresh}
+              onRemove={() => {
+                focusAfterDelete(calendar.id, place.current?.querySelector<HTMLElement>("[data-add]"));
+                following.remove(calendar.id, calendar.name);
+              }}
+              say={say}
+            />
+          ))}
+        </ul>
+      )}
+      <AddLink next={following.nextColor} onAdded={following.refresh} say={say} />
+      {following.error && <Alert onDismiss={following.dismissError}>{following.error}</Alert>}
+      {notice && <Notice error={notice.error}>{notice.text}</Notice>}
+    </section>
   );
 }

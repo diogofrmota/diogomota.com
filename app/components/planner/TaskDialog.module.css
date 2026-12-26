@@ -1,0 +1,214 @@
+/* A task's page (TaskDialog.tsx): its box and title as in the list, larger, then a line
+   for each thing about it, its icon under the box. */
+
+/* What the sheet is, said quietly: the task's own title is what is read. */
+.header.header h2 {
+  margin-top: var(--space-3);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0;
+}
+.header {
+  margin-bottom: var(--space-2);
+}
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+.form textarea {
+  display: block;
+  field-sizing: content;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-lg);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  resize: none;
+  overflow-wrap: break-word;
+}
+/* Words to change where they are: a field only as it is pointed at, or in use. */
+.form textarea:focus {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+}
+@media (hover: hover) {
+  .form textarea:hover:not(:focus) {
+    border-color: var(--border);
+  }
+}
+.title {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+.title > label {
+  flex: none;
+  /* In the middle of the title's first line. */
+  margin-top: calc(var(--space-1) + (var(--text-xl) * 1.35 - 1.5rem) / 2);
+}
+.title > textarea {
+  min-height: var(--control-height);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.015em;
+  line-height: var(--leading-snug);
+}
+.title > textarea[data-done] {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.5rem;
+  height: var(--control-height);
+  color: var(--muted);
+}
+.icon svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+.what {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.quick,
+.date,
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.quick.quick > button {
+  min-height: var(--control-height);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+.quick.quick > button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+@media (hover: hover) {
+  .quick.quick > button:hover:not([aria-pressed="true"]) {
+    background: var(--hover);
+  }
+}
+.hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.what > .notes {
+  min-height: var(--control-height);
+  /* Its words in line with the others', its box around them. */
+  margin-inline: calc(-1 * var(--space-3));
+  width: calc(100% + 2 * var(--space-3));
+  max-width: none;
+  padding: var(--space-2) var(--space-3);
+  line-height: var(--leading-normal);
+}
+/* Close under the notes they are in. */
+.links {
+  margin-top: calc(-1 * var(--space-2));
+}
+.links:empty {
+  display: none;
+}
+.links > a {
+  position: relative;
+  min-height: var(--control-height);
+  max-width: 100%;
+}
+
+/* Someone else's, under yours. */
+.clash {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--accent-soft);
+}
+.clash p {
+  flex: 1 1 10rem;
+  min-width: 0;
+  max-height: 12rem;
+  margin: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.clash strong {
+  display: block;
+  color: var(--accent);
+  font-size: var(--text-sm);
+}
+.clash > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.changed {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--hover);
+  font-size: var(--text-sm);
+}
+
+/* Last, and the bin on the other side from where Save is pressed. */
+.more {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+.more button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: 0;
+}
+.more button:last-child {
+  margin-inline-start: auto;
+}
+.more svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+.close.close {
+  width: 100%;
+  min-height: var(--button-main);
+}

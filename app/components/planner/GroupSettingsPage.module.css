@@ -1,0 +1,305 @@
+/* Group settings (GroupSettings.tsx): the group and its people, then rows that unfold
+   in place, then Leave. Its rows, buttons and fields are the apps' common ones
+   (components/common). */
+
+.page {
+  max-width: 40rem;
+  margin-inline: auto;
+}
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+}
+.rest {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-6);
+  min-width: 0;
+}
+@media (min-width: 64rem) {
+  .page {
+    max-width: 64rem;
+  }
+  .columns {
+    grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+/* --- The group ------------------------------------------------------------------------ */
+
+.group.group {
+  gap: var(--space-4);
+}
+.nameRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  min-width: 0;
+  /* The pencil itself, not the round target around it, is on the card's edge. */
+  margin-inline-end: calc(var(--space-3) * -1);
+}
+.name {
+  flex: 1 1 9rem;
+  min-width: 0;
+  margin: 0;
+  /* On the pencil's middle. */
+  padding-top: calc((var(--round) - var(--text-xl) * var(--leading-tight)) / 2);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+.name:focus {
+  outline: none;
+}
+.private {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.nameRow + .private {
+  margin-top: calc(var(--space-3) * -1);
+}
+.private svg {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+/* A form: its fields, then its buttons. */
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+}
+.clash {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--accent-soft);
+}
+.clash p {
+  margin: 0;
+  overflow-wrap: break-word;
+}
+
+/* --- Its people ------------------------------------------------------------------------ */
+
+.people {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+.people h3 {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+.members {
+  margin: calc(var(--space-2) * -1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.member {
+  display: flex;
+  /* With large text, Owner goes under the name rather than break it into letters. */
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  min-height: 3.5rem;
+  padding-block: var(--space-2);
+}
+.members li + li .member {
+  background: linear-gradient(var(--border), var(--border)) calc(2.25rem + var(--space-3)) 0 / 100% 1px no-repeat;
+}
+.memberName {
+  display: grid;
+  flex: 1 1 8rem;
+  min-width: 0;
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+.memberName small {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.role {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+/* Opened from a link to it (?open=), a row stops under the top bar. */
+.rows [aria-expanded] {
+  scroll-margin-top: 5rem;
+}
+
+/* --- The user's groups ------------------------------------------------------------------- */
+
+.part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+.part p {
+  margin: 0;
+}
+.groups {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.groups li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-height: 3.5rem;
+  padding-block: var(--space-1);
+}
+.groups li + li {
+  border-top: 1px solid var(--border);
+}
+/* As wide as two of them and how many more, so the names line up. */
+.faces {
+  min-width: 4.5rem;
+}
+.groupName {
+  display: grid;
+  flex: 1 1 5rem;
+  min-width: 0;
+  font-weight: var(--weight-medium);
+  overflow-wrap: break-word;
+}
+.groupName small {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+.boxed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-xl);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+/* --- The calendar's link -------------------------------------------------------------------- */
+
+/* Hidden until Show: its text blurred (only the text: the field's edge stays sharp), and
+   the whole field the Show button, its pill in the middle. Once shown, both go and the
+   link is there to select. */
+.secret {
+  position: relative;
+}
+.secret .hidden {
+  color: transparent;
+  text-shadow: 0 0 0.5rem var(--text);
+  user-select: none;
+  pointer-events: none;
+}
+.secret .show {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  z-index: 0;
+}
+.secret .show::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  width: 5rem;
+  height: 2rem;
+  margin: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+@media (hover: hover) {
+  .secret .show:hover::before {
+    border-color: var(--muted);
+  }
+}
+/* Shown, the link is unveiled: the blurred dots over it (a copy) are wiped away from left
+   to right by a mask, the sharp link under them as they go, old and new at once. */
+.veil {
+  position: absolute;
+  inset: 1px;
+  display: flex;
+  align-items: center;
+  padding: 0 calc(var(--space-3) - 1px);
+  overflow: hidden;
+  border-radius: calc(var(--radius-md) - 1px);
+  background: var(--bg);
+  color: transparent;
+  font-size: var(--text-md);
+  text-shadow: 0 0 0.5rem var(--text);
+  white-space: nowrap;
+  pointer-events: none;
+  mask-image: linear-gradient(90deg, transparent 40%, #000 60%);
+  mask-size: 250% 100%;
+  mask-position: 0 0;
+  animation: unveil var(--duration-move) var(--ease-in-out) backwards;
+}
+@keyframes unveil {
+  from {
+    mask-position: 100% 0;
+  }
+}
+.how {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.how ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-inline-start: var(--space-5);
+}
+.how a {
+  color: var(--accent);
+}
+
+/* --- Leaving --------------------------------------------------------------------------------- */
+
+.leaving {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.leaving h2:focus {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .veil {
+    display: none;
+  }
+}

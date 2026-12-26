@@ -27,11 +27,16 @@ async function generate(page: Page, id: string) {
   expect(response.ok()).toBe(true);
   return (await response.json()).data.code as string;
 }
+/** A part of the settings, unfolded in place. */
+async function unfold(page: Page, name: string) {
+  await page.getByRole("button", { name: new RegExp(`^${name}`), expanded: false }).click();
+  return page.getByRole("region", { name });
+}
 /** Joins from the group's settings, which show again, for the group joined. */
 async function join(page: Page, code: string) {
   await settings(page);
-  const card = page.getByRole("region", { name: "Your groups" });
-  await card.getByText("Join with a code").click();
+  const card = await unfold(page, "Your groups");
+  await card.getByRole("button", { name: "Join with a code" }).click();
   await card.getByLabel("Invite code").fill(code);
   await card.getByRole("button", { name: "Join group" }).click();
 }
@@ -70,6 +75,14 @@ test("two users create, copy invite, join, transfer ownership and delete the las
   expect(new Date(expiry!).getTime() - Date.now()).toBeGreaterThan(23.9 * 3600_000);
   await invite.getByRole("button", { name: "Copy link" }).click();
   await expect(invite.getByRole("status")).toHaveText("Link copied.");
+  // Pressed again it is the same link; another, for someone else, leaves it working.
+  await invite.getByRole("button", { name: "Share invite link" }).click();
+  await expect(invite.getByRole("status")).toContainText("Link copied. Send it");
+  await expect(linkInput).toHaveValue(link);
+  await invite.getByRole("button", { name: "Make another link" }).click();
+  await expect(invite.getByRole("status")).toHaveText("Another link copied. The one before still works.");
+  await expect(linkInput).not.toHaveValue(link);
+  await expect(invite.getByRole("button", { name: "Make another link" })).toBeFocused();
 
   const context = await browser.newContext(contextOptions());
   const other = await context.newPage();
@@ -82,19 +95,21 @@ test("two users create, copy invite, join, transfer ownership and delete the las
     // Each with their picture (or initials), name and @username.
     const members = other.getByRole("region", { name: "Members" });
     await expect(members.getByRole("listitem")).toHaveText([
-      new RegExp(`^${initials(owner.username, owner.name)}${owner.name} \\(@${owner.username}\\)Owner$`),
-      new RegExp(`^${initials(member.username, member.name)}${member.name} \\(@${member.username}\\) \\(you\\)$`),
+      `${initials(owner.username, owner.name)}${owner.name}@${owner.username}Owner`,
+      `${initials(member.username, member.name)}${member.name}@${member.username} · you`,
     ]);
     const data: Group = (await (await other.request.get(base)).json()).data;
     expect(new Set(data.members.map((member) => member.color)).size).toBe(2);
     // Any member can give it a name, which the others see.
-    const name = other.getByRole("region", { name: "Name", exact: true });
-    await name.getByLabel("Group name").fill("Home");
-    await name.getByRole("button", { name: "Save name" }).click();
-    await expect(name.getByRole("status")).toHaveText("Name saved.");
+    await other.getByRole("button", { name: "Name the group" }).click();
+    await expect(other.getByLabel("Group name")).toBeFocused();
+    await other.getByLabel("Group name").fill("Home");
+    await other.getByRole("button", { name: "Save name" }).click();
+    await expect(other.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
+    await expect(other.getByRole("button", { name: "Change the group’s name" })).toBeFocused();
     expect((await own(page)).name).toBe("Home");
     // An empty group of one's own went as they joined: this is the only one.
-    await expect(other.getByRole("region", { name: "Your groups" }).getByRole("listitem")).toHaveText(["HomeOpen now"]);
+    await expect((await unfold(other, "Your groups")).getByRole("listitem")).toHaveText([/HomeOpen now$/]);
 
     expect((await page.request.post("/api/recipes", { data: { title: "Soup", servings: 4 } })).status()).toBe(201);
     // It says what is lost, who keeps it and who owns it then; Stay keeps everything.
@@ -105,6 +120,7 @@ test("two users create, copy invite, join, transfer ownership and delete the las
     await expect(question).toContainText(`${member.name} becomes its owner`);
     await question.getByRole("button", { name: "Stay" }).click();
     await expect(question).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Leave the group", exact: true })).toBeFocused();
     expect((await own(page)).id).toBe(group.id);
     await leave(page, "You lose access");
     expect((await page.request.get(`${base}/${group.id}`)).status()).toBe(404);
@@ -134,6 +150,9 @@ test("invalid, expired and used invite codes show clear errors; a member can lea
   const other = await context.newPage();
   try {
     await register(other);
+    // Too short to be one: said without asking the server.
+    await join(other, "ABC");
+    await expect(other.getByRole("main").getByRole("alert")).toContainText("A code has 8 letters and numbers.");
     await join(other, "ZZZZZZZZ");
     await expect(other.getByRole("main").getByRole("alert")).toContainText("Invalid invite code");
     const expired = await generate(page, group.id);
@@ -243,7 +262,7 @@ test("one of two competing users gets in; who leaves needs a new invite, and the
     expect({ status: invite.status(), error: (await invite.json()).error }).toEqual(full);
     // Its link says so.
     await loser.goto(`/join/${outstandingCode}`);
-    await expect(loser.getByRole("heading", { level: 1 })).toHaveText("This invite doesn't work");
+    await expect(loser.getByRole("heading", { level: 1 })).toHaveText("This invite doesn’t work");
     await expect(loser.getByRole("main")).toContainText("This group is full: it has 10 people.");
     await withDatabase((db) =>
       db.query(
@@ -282,9 +301,10 @@ test("an invite link shows who sent it, and joins once logged in (never by itsel
   const context = await browser.newContext(contextOptions());
   const other = await context.newPage();
   try {
-    // Logged out: who sent it, then Log in and Sign up, which come back to it.
+    // Logged out: who sent it, then Sign up and Log in, which come back to it.
     await other.goto(`/join/${code}`);
     await expect(other.getByRole("heading", { level: 1 })).toHaveText(`${owner.name} invited you to their group`);
+    await expect(other.getByRole("main")).toContainText("1 person · calendar, tasks and recipes");
     await other.getByRole("main").getByRole("link", { name: "Sign up" }).click();
     const member = newUser();
     await other.getByLabel("Name", { exact: true }).fill(member.name);
@@ -295,7 +315,9 @@ test("an invite link shows who sent it, and joins once logged in (never by itsel
     await expect(other).toHaveURL(`/join/${code}`);
     // Opening it joined nothing: the button does.
     expect((await (await other.request.get(base)).json()).data?.id).not.toBe(group.id);
-    await other.getByRole("button", { name: `Join ${owner.name}'s group` }).click();
+    await other.getByRole("button", { name: `Join ${owner.name.split(" ")[0]}’s group` }).click();
+    // It says where they are, and with whom, once.
+    await expect(other.getByRole("status").filter({ hasText: "You’re in, with" })).toBeVisible();
     // Planner, on Calendar: its apps as tabs, and the way to the group's settings before Account.
     await expect(other).toHaveURL("/calendar");
     await expect(
@@ -306,10 +328,17 @@ test("an invite link shows who sent it, and joins once logged in (never by itsel
       "/planner/settings",
     );
     expect((await (await other.request.get(base)).json()).data.id).toBe(group.id);
-    // Used: it says so.
+    // Opened again, by who joined with it: they are in.
     await other.goto(`/join/${code}`);
-    await expect(other.getByRole("heading", { level: 1 })).toHaveText("This invite doesn't work");
+    await expect(other.getByRole("heading", { level: 1 })).toHaveText(/^You’re in the group with /);
+    await other.getByRole("link", { name: "Open Planner" }).click();
+    await expect(other).toHaveURL("/calendar");
+    // By anyone else: it is used, and who to ask.
+    await other.context().clearCookies();
+    await other.goto(`/join/${code}`);
+    await expect(other.getByRole("heading", { level: 1 })).toHaveText("This invite doesn’t work");
     await expect(other.getByRole("main")).toContainText("Someone already joined with it");
+    await expect(other.getByRole("main")).toContainText(`Ask ${owner.name.split(" ")[0]} for a new one.`);
   } finally {
     await context.close();
   }
@@ -323,7 +352,8 @@ test("someone with a group of their own joins another: theirs stays, or comes al
   const group = await own(page);
   // Your own invite is for someone else.
   await page.goto(`/join/${await generate(page, group.id)}`);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("This invite is yours to send");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("This is your own group");
+  await expect(page.getByRole("main")).toContainText("send its link to someone else");
   for (const bring of [false, true]) {
     const context = await browser.newContext(contextOptions());
     const other = await context.newPage();
@@ -360,16 +390,23 @@ test("someone in two groups goes from one to the other in the top bar, and a pag
   // With one, the bar says Planner.
   await expect(page.getByRole("banner").getByRole("combobox")).toHaveCount(0);
   await settings(page);
-  const card = page.getByRole("region", { name: "Your groups" });
-  await card.getByText("New group", { exact: true }).click();
+  const card = await unfold(page, "Your groups");
+  await card.getByRole("button", { name: "New group" }).click();
   await card.getByLabel("Name of the new group").fill("Flat");
   await card.getByRole("button", { name: "Create group" }).click();
-  await expect(card.getByRole("listitem")).toHaveText(["Just youOpen", "FlatOpen now"]);
+  await expect(page.getByRole("heading", { name: "Flat", exact: true })).toBeVisible();
+  await unfold(page, "Your groups");
+  await expect(card.getByRole("listitem")).toHaveText([/Just youOpen$/, /FlatOpen now$/]);
 
   await page.goto("/tasks");
   const chosen = page.getByRole("banner").getByRole("combobox", { name: "Group" });
   await expect(chosen.locator("option:checked")).toHaveText("Flat");
   await expect(page.getByRole("heading", { name: "Start your first list" })).toBeVisible();
+  // The list ends with making one more, which opens the settings on it.
+  await chosen.selectOption({ label: "New group…" });
+  await expect(page).toHaveURL("/planner/settings");
+  await expect(page.getByLabel("Name of the new group")).toBeFocused();
+  await page.goto("/tasks");
   // Another tab goes to the other group: what is added here is still this one's.
   const tab = await page.context().newPage();
   await tab.goto("/tasks");
@@ -416,19 +453,27 @@ test("the bell counts what the others changed, and its page says what @smoke", a
     // They joined, and added it.
     await page.getByRole("banner").getByRole("link", { name: "Notifications (2 new)" }).click();
     const changes = page.getByRole("region", { name: "What the others changed" });
-    await expect(changes.getByRole("listitem").first()).toContainText(`${name} added Dinner on 15 Jan`);
+    await expect(changes.getByRole("listitem").first()).toContainText(`${name} added Dinner`);
+    await expect(changes.getByRole("listitem").first()).toContainText("(Fri), 20:00");
     await expect(changes.getByRole("heading", { name: "New" })).toBeVisible();
+    // The line opens it.
+    await changes.getByRole("link", { name: /added Dinner/ }).click();
+    await expect(page.getByRole("dialog")).toContainText("Dinner");
+    await page.goto("/calendar");
     // Seen now: moved, it is told again, with where it was.
-    await page.getByRole("banner").getByRole("link", { name: "Planner" }).click();
     await expect(page.getByRole("banner").getByRole("link", { name: "Notifications", exact: true })).toBeVisible();
     await other.request.patch(`/api/planner/events/${id}`, {
       data: { ...event, startsAt: "2027-01-16T20:00:00.000Z", endsAt: "2027-01-16T21:00:00.000Z" },
     });
     await page.reload();
     await page.getByRole("banner").getByRole("link", { name: "Notifications (1 new)" }).click();
-    await expect(changes.getByRole("listitem").first()).toContainText(
-      `${name} moved Dinner from Fri 15 Jan, 20:00 to Sat 16 Jan, 20:00`,
-    );
+    await expect(changes.getByRole("listitem").first()).toContainText(`${name} moved Dinner`);
+    await expect(changes.getByRole("listitem").first()).toContainText(/\(Fri\), 20:00 to .*\(Sat\), 20:00/);
+    // Deleted, its line stays, and leads nowhere.
+    await other.request.delete(`/api/planner/events/${id}`);
+    await page.reload();
+    await expect(changes.getByRole("listitem").first()).toContainText("deleted Dinner");
+    await expect(changes.getByRole("link", { name: /Dinner/ })).toHaveCount(0);
 
     // What to be told is kept.
     const settingsCard = page.getByRole("region", { name: "What to tell you" });

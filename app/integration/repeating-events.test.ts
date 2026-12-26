@@ -157,6 +157,12 @@ it("one date and the ones after it: changed apart from those before, once howeve
   const { send, answer } = await change(user, `${id}_2026-01-19`, { ...at("19", "20"), scope: "following", newId });
   expect(answer.id).toBe(`${newId}_2026-01-19`);
   expect(await send()).toMatchObject({ id: `${newId}_2026-01-19` });
+  // Its line in Notifications opens the ones changed, not those before.
+  const { rows: told } = await getPool().query(
+    "SELECT data->>'key' AS key FROM activity WHERE user_id = $1 AND data->>'dates' = 'following'",
+    [user],
+  );
+  expect(told).toEqual([{ key: `event:${newId}` }]);
   expect(await shown(user)).toEqual(["05 19 Yoga", "12 19 Early", "19 20 Yoga", "26 20 Late", "02 20 Yoga"]);
   expect((await read(user, `${newId}_2026-01-26`)).title).toBe("Late");
   await remove(user, `${newId}_2026-01-26`, "following");

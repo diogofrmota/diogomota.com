@@ -5,6 +5,7 @@ import type { AppViewState } from "@/lib/app-views";
 import type { GroupSummary, Group } from "@/lib/group-types";
 import type { User } from "@/lib/users";
 import { Calendar } from "./Calendar";
+import { JoinedHello } from "./JoinedHello";
 import { PlannerData } from "./PlannerData";
 import { PlannerLinks, PlannerTitle, plannerNav } from "./PlannerNav";
 import { Tasks } from "./Tasks";
@@ -46,6 +47,12 @@ function PlannerView({
 }: Omit<PlannerAppProps, "version">) {
   const { group } = useGroup(initialGroup);
   const due = useTasksDue(user.id, tasksDue);
+  const page = (
+    <>
+      {view(group)}
+      <JoinedHello group={group} userId={user.id} />
+    </>
+  );
   return (
     <AppShell
       name={name}
@@ -58,7 +65,7 @@ function PlannerView({
       title={<PlannerTitle groups={groups} groupId={group.id} userId={user.id} />}
       beside={<PlannerLinks unseen={unseen} />}
       siblings={plannerNav(basePath === "/calendar" ? "calendar" : "tasks", due)}
-      tabs={[{ id: basePath.slice(1), label: name, icon, view: view(group) }]}
+      tabs={[{ id: basePath.slice(1), label: name, icon, view: page }]}
     />
   );
 }

@@ -1,16 +1,19 @@
 "use client";
-import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { ShareIcon } from "@/components/common/icons";
 import { CopiedIcon, useBriefly } from "@/components/common/motion";
 import { Button, Notice } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { dateTimeLabel } from "@/lib/calendar";
-import type { Invite, Group } from "@/lib/group-types";
-import { plannerRequest } from "./planner-data";
-import styles from "./GroupSettings.module.css";
+import type { Group, Invite } from "@/lib/group-types";
+import { groupQuery, plannerRequest } from "./planner-data";
+import styles from "./InviteLink.module.css";
 
 /** The link that joins a group with an invite code (app/join/[code]). */
 export const inviteUrl = (code: string) => new URL(`/join/${code}`, window.location.origin).href;
+
+const notCopied = { text: "Couldn't copy the link. Select it and copy it instead.", error: true };
 
 /** Copy, as its icon only, on the right of a link's field; a tick for a moment once copied. */
 export function CopyButton({ copied, onClick }: { copied: boolean; onClick: () => void }) {
@@ -22,23 +25,54 @@ export function CopyButton({ copied, onClick }: { copied: boolean; onClick: () =
 }
 
 /**
- * Inviting someone: a new single-use link, valid for 24 hours, sent with the
- * phone's share sheet (Messages, WhatsApp...) where there is one, and copied
- * otherwise. The code is shown too, for typing on another device. Any member
- * can invite.
+ * Inviting someone: a single-use link, valid for 24 hours, sent with the phone's
+ * share sheet (Messages, WhatsApp...) where there is one, and copied otherwise.
+ * The code is shown too, for typing on another device. Pressed again, it is the same
+ * one, while nobody has joined with it: each one left open is a way in. For a second
+ * person there is Make another link; the first still works. Any member can invite.
  */
-export function InviteLink({ group, label = "Share invite link" }: { group: Group; label?: string }) {
-  const [invite, setInvite] = useState<Invite | null>(null);
-  const [busy, setBusy] = useState(false);
+export function InviteLink({
+  group,
+  label = "Share invite link",
+  variant = "go",
+}: {
+  group: { id: string; members: readonly unknown[] };
+  label?: string;
+  /** "go" where inviting is the page's main thing. */
+  variant?: "go" | "soft";
+}) {
+  const client = useQueryClient();
+  const [invite, setInvite] = useState<(Invite & { members: number }) | null>(null);
+  const [busy, setBusy] = useState<"share" | "another" | null>(null);
+  // Disabled while it's made, the button pressed loses the focus: it gets it back.
+  const pressed = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (busy) return;
+    if (document.activeElement === document.body) pressed.current?.focus({ preventScroll: true });
+    pressed.current = null;
+  }, [busy]);
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
   const [copied, showCopied] = useBriefly();
+  // Someone came (with it, most likely), or left, which ends every invite: it isn't offered any more.
+  const latest = useQuery({ ...groupQuery, enabled: false }).data;
+  const usable = invite?.members === (latest ?? group).members.length ? invite : null;
 
-  async function share() {
-    setBusy(true);
+  /** The one made before, if it still works: nobody came or left since, and it has an hour or more to go. */
+  async function lastMade() {
+    if (!usable || Date.parse(usable.expiresAt) - Date.now() < 3_600_000) return null;
+    const now = await client.fetchQuery<Group | null>({ ...groupQuery, staleTime: 0 }).catch(() => null);
+    return now?.members.length === usable.members ? usable : null;
+  }
+  async function share(button: HTMLElement, another = false) {
+    pressed.current = button;
+    setBusy(another ? "another" : "share");
     setNotice(null);
     try {
-      const made = await plannerRequest<Invite>(`/spaces/${group.id}/invites`, { method: "POST" });
-      setInvite(made);
+      const made =
+        (another ? null : await lastMade()) ??
+        (await plannerRequest<Invite>(`/spaces/${group.id}/invites`, { method: "POST" }));
+      const now = client.getQueryData<Group | null>(groupQuery.queryKey) ?? group;
+      setInvite({ ...made, members: now.members.length });
       const url = inviteUrl(made.code);
       const text = "Join my group on diogomota.com: our calendar, tasks and recipes";
       if (typeof navigator.share === "function") {
@@ -46,17 +80,27 @@ export function InviteLink({ group, label = "Share invite link" }: { group: Grou
           await navigator.share({ title: "Planner", text, url });
           setNotice({ text: "Invite sent. It works once, for 24 hours." });
         } catch (error) {
-          // Closing the share sheet isn't an error: the link is below to copy.
-          if ((error as Error).name !== "AbortError") throw error;
+          // Closing the share sheet isn't an error: the link is there to copy.
+          if ((error as Error).name !== "AbortError")
+            setNotice({ text: "Couldn't open sharing. The link is above to copy.", error: true });
         }
       } else {
-        await navigator.clipboard.writeText(url);
-        setNotice({ text: "Link copied. Send it to them: it works once, for 24 hours." });
+        try {
+          await navigator.clipboard.writeText(url);
+          setNotice({
+            text: another
+              ? "Another link copied. The one before still works."
+              : "Link copied. Send it to them: it works once, for 24 hours.",
+          });
+        } catch {
+          // The link is made, and above to copy: not the browser's own words for it.
+          setNotice(notCopied);
+        }
       }
     } catch (error) {
       setNotice({ text: (error as Error).message || "Could not make an invite. Try again.", error: true });
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
@@ -67,18 +111,24 @@ export function InviteLink({ group, label = "Share invite link" }: { group: Grou
       setNotice({ text: "Link copied." });
       showCopied();
     } catch {
-      setNotice({ text: "Couldn't copy the link. Select it and copy it instead.", error: true });
+      setNotice(notCopied);
     }
   }
 
   return (
-    <div className={styles.inviteLink}>
-      <Button variant="primary" busy={busy} onClick={share}>
+    <div className={styles.invite}>
+      <Button
+        variant={variant}
+        className={styles.share}
+        busy={busy === "share"}
+        disabled={!!busy}
+        onClick={(event) => share(event.currentTarget)}
+      >
         <ShareIcon />
         {label}
       </Button>
-      {invite && (
-        <div className={styles.invite}>
+      {usable && (
+        <div className={styles.made}>
           <div className={ui.field}>
             <label htmlFor="invite-url">Invite link</label>
             <div className={styles.linkRow}>
@@ -86,21 +136,32 @@ export function InviteLink({ group, label = "Share invite link" }: { group: Grou
                 id="invite-url"
                 className={ui.input}
                 readOnly
-                value={inviteUrl(invite.code)}
+                value={inviteUrl(usable.code)}
                 onFocus={(e) => e.target.select()}
               />
               <CopyButton copied={copied} onClick={copy} />
             </div>
           </div>
-          <p className={ui.muted}>
+          <p>
             Or the code{" "}
             <strong className={styles.code}>
-              <span className={styles.codeGroup}>{invite.code.slice(0, 4)}</span>
-              <span className={styles.codeGroup}>{invite.code.slice(4)}</span>
+              <span>{usable.code.slice(0, 4)}</span>
+              <span>{usable.code.slice(4)}</span>
             </strong>
-            , in their group settings, under Join with a code. Works once, until{" "}
-            <time dateTime={invite.expiresAt}>{dateTimeLabel(invite.expiresAt)}</time>.
           </p>
+          <p>
+            For their Group settings, in Your groups, Join with a code. Works once, until{" "}
+            <time dateTime={usable.expiresAt}>{dateTimeLabel(usable.expiresAt)}</time>.
+          </p>
+          <Button
+            variant="quiet"
+            className={styles.another}
+            busy={busy === "another"}
+            disabled={!!busy}
+            onClick={(event) => share(event.currentTarget, true)}
+          >
+            Make another link
+          </Button>
         </div>
       )}
       {notice && <Notice error={notice.error}>{notice.text}</Notice>}

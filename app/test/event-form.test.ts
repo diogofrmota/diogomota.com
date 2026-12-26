@@ -1,6 +1,15 @@
 import { expect, test } from "vitest";
 import { agendaByDay } from "@/components/planner/CalendarAgenda";
-import { eventOf, fieldsOf, isFormFields, movedTo, newFields, startingAt } from "@/components/planner/event-form";
+import {
+  changedBoth,
+  eventOf,
+  fieldsOf,
+  isFormFields,
+  movedTo,
+  newFields,
+  startingAt,
+} from "@/components/planner/event-form";
+import { movedTo as whereMoved } from "@/components/planner/calendar-open";
 import { taskEvents } from "@/components/planner/calendar-tasks";
 import { localInstants, type CalendarEvent } from "@/lib/calendar";
 import type { Group } from "@/lib/group-types";
@@ -72,4 +81,26 @@ test("tasks to do are on the day they are due; the agenda has none past the even
   expect(tasks.map(({ id }) => id)).toEqual(["task:rent", "task:late"]);
   expect(agendaByDay(tasks, "2027-03-01", "2027-03-10").map(([day]) => day)).toEqual(["2027-03-02"]);
   expect(agendaByDay(tasks, "2027-03-01", null).map(([day]) => day)).toEqual(["2027-03-02", "2027-03-20"]);
+});
+
+test("what someone else changed too, in the parts typed in, is theirs beside yours", () => {
+  const base = { ...empty, who: ["ana", "rui"], notes: "start" };
+  const mine = { ...base, startTime: "20:30", notes: "ana's", place: "Porto" };
+  const draft = { fields: mine, base };
+  // Their place is as it was; the time is one part, whichever of its fields each changed.
+  expect(changedBoth(draft, { ...base, startDate: "2027-01-05", notes: "rui's" })).toEqual(["when", "notes"]);
+  expect(changedBoth(draft, { ...base, title: "Theirs", who: ["rui", "ana"], notes: "ana's" })).toEqual([]);
+});
+
+test("a date whose series moved is at its nearest one; one deleted, or past the last, is gone", () => {
+  const repeat = { every: 1, unit: "week" as const, weekdays: [2], monthDay: null, until: "2027-05-01" };
+  const [startsAt, endsAt] = ["2027-02-02T19:00:00.000Z", "2027-02-02T20:00:00.000Z"];
+  const series = { id: "yoga", day: "2027-02-02", startsAt, endsAt, skips: ["2027-03-01"] };
+  const yoga = { ...saved(empty), id: "yoga_2027-02-02", startsAt, endsAt, repeat, series } as CalendarEvent;
+  expect(whereMoved(yoga, "2027-02-15")).toMatchObject({
+    id: "yoga_2027-02-16",
+    startsAt: "2027-02-16T19:00:00.000Z",
+  });
+  expect(whereMoved(yoga, "2027-03-01")).toBeNull();
+  expect(whereMoved(yoga, "2027-05-03")).toBeNull();
 });

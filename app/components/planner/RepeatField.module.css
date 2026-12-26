@@ -1,0 +1,87 @@
+/* A choice of a few (Select), and how a task repeats (RepeatField.tsx). */
+
+.select {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
+}
+.select.select > select {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-height);
+  padding: 0 2.25rem 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  /* 16px, so iOS doesn't zoom in on it. */
+  font-size: max(16px, var(--text-md));
+  text-overflow: ellipsis;
+  appearance: none;
+  cursor: pointer;
+}
+.select > svg {
+  position: absolute;
+  top: 50%;
+  right: var(--space-3);
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+@media (hover: hover) {
+  .select.select > select:hover {
+    background: var(--hover);
+  }
+}
+
+/* Custom: Every [2] [weeks], then the days of the week. */
+.customRepeat {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.everySo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.everySo input[type="number"] {
+  width: 5rem;
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: max(16px, var(--text-md));
+  font-variant-numeric: tabular-nums;
+}
+.weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-1);
+  max-width: 24rem;
+}
+.weekdays.weekdays button {
+  min-width: 0;
+  min-height: var(--control-height);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  font-size: min(var(--text-sm), 18px);
+  cursor: pointer;
+}
+.weekdays.weekdays button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
+}

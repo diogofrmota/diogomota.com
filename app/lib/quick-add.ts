@@ -95,9 +95,10 @@ export function parseQuickAdd(typed: string, context: QuickAddContext): QuickAdd
   const days = findDays(line, hasTimes);
   // Days in a row are all day: a time beside them stays in the title.
   const times = hasTimes && !days.endDate ? findTimes(line) : null;
-  const people = findPeople(line, context.members, context.userId);
   const listId = findList(line, context.lists ?? []);
   days.date ??= days.severalDays ? null : findShortDay(line);
+  // After every day, "sat" too: "dinner with @Rui sat" and "… fri" leave the same title.
+  const people = findPeople(line, context.members, context.userId);
 
   let date = days.date;
   const schedule = repeating.said?.repeat ?? null;

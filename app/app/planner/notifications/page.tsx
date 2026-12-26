@@ -12,8 +12,8 @@ export const metadata: Metadata = { title: "notifications", robots: { index: fal
 export const viewport = appViewport;
 
 // Planner's notifications (docs/decisions/0030), opened from the bell before its
-// gear: what the others in the user's groups changed, turning notifications on on
-// this device, and what to be told. In the frame of the pages around the apps, as
+// gear: turning notifications on on this device, what the others in the user's
+// groups changed, and what to be told. In the frame of the pages around the apps, as
 // the group's settings are.
 export default async function PlannerNotificationsPage() {
   const { id } = await requireUser("/planner/notifications");
@@ -33,7 +33,7 @@ export default async function PlannerNotificationsPage() {
       <NotificationsPage
         userId={user.id}
         groupId={group.id}
-        severalGroups={groups.length > 1}
+        groups={groups}
         version={process.env.APP_VERSION ?? "dev"}
       />
     </AppFrame>

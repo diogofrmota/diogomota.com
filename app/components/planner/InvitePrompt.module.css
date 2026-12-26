@@ -1,8 +1,8 @@
-/* Inviting your partner, over the calendar of a group of one (it goes once
+/* Inviting your partner, beside the calendar of a group of one (it goes once
    someone joins, or with its ×). The × has a cell of its own, in the top
    right corner, so nothing goes under it: on a phone the words beside it,
    the share button (and the link, once made) under them. Inset as the toolbar
-   is, so the toolbar under it doesn't move. */
+   is. */
 .invitePrompt {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -13,10 +13,11 @@
   gap: var(--space-3) var(--space-2);
   margin: 0 max(var(--space-2), env(safe-area-inset-right)) var(--space-4)
     max(var(--space-2), env(safe-area-inset-left));
-  padding: var(--space-4);
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-lg);
-  background: var(--accent-soft);
+  padding: var(--space-5);
+  border: 1px solid color-mix(in oklch, var(--border) 55%, transparent);
+  border-radius: var(--card-radius);
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
 }
 .inviteText {
   grid-area: text;
@@ -54,7 +55,7 @@
   height: var(--icon-md);
 }
 
-/* On a wide screen, inviting a partner is one row over the calendar: the words,
+/* On a wide screen, inviting a partner is one row: the words,
    the share button, then the ×, so the grid keeps its room. */
 @media (min-width: 48rem) {
   .invitePrompt {

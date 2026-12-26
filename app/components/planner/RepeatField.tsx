@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { ChevronDownIcon } from "@/components/common/icons";
 import {
   everyMax,
@@ -11,7 +11,7 @@ import {
   type Repeat,
   type RepeatRule,
 } from "@/lib/task-types";
-import styles from "./Tasks.module.css";
+import styles from "./RepeatField.module.css";
 
 /** How a task repeats: one of the four, or more than one of them says (lib/task-types.ts). */
 export type RepeatValue = { repeat: Repeat | null; repeatRule: RepeatRule | null };
@@ -35,6 +35,16 @@ const optionOf = ({ repeat, repeatRule }: RepeatValue) =>
   )?.id ?? custom;
 const unitNames: Record<Repeat, string> = { daily: "days", weekly: "weeks", monthly: "months", yearly: "years" };
 
+/** A choice of a few, as wide as its words, its arrow after them. */
+export function Select({ className = "", ...props }: ComponentProps<"select">) {
+  return (
+    <span className={`${styles.select} ${className}`}>
+      <select {...props} />
+      <ChevronDownIcon />
+    </span>
+  );
+}
+
 /**
  * Repeat?: how often a task comes back. Custom asks every how many days, weeks,
  * months or years, and for weeks on which days.
@@ -54,29 +64,24 @@ export function RepeatField({ value, onChange }: { value: RepeatValue; onChange:
   };
   return (
     <>
-      <label>
-        Repeat?
-        <span className={styles.select}>
-          <select
-            value={option}
-            onChange={(e) => {
-              const picked = options.find(({ id }) => id === e.target.value);
-              setCustomised(!picked);
-              setTyped(null);
-              if (picked) onChange(picked.value);
-              else change({});
-            }}
-          >
-            {options.map(({ id, value: { repeat, repeatRule } }) => (
-              <option key={id} value={id}>
-                {repeat ? repeatText(repeat, repeatRule) : "Never"}
-              </option>
-            ))}
-            <option value={custom}>Custom…</option>
-          </select>
-          <ChevronDownIcon />
-        </span>
-      </label>
+      <Select
+        aria-label="Repeat?"
+        value={option}
+        onChange={(e) => {
+          const picked = options.find(({ id }) => id === e.target.value);
+          setCustomised(!picked);
+          setTyped(null);
+          if (picked) onChange(picked.value);
+          else change({});
+        }}
+      >
+        {options.map(({ id, value: { repeat, repeatRule } }) => (
+          <option key={id} value={id}>
+            {repeat ? repeatText(repeat, repeatRule) : "Doesn’t repeat"}
+          </option>
+        ))}
+        <option value={custom}>Custom…</option>
+      </Select>
       {option === custom && (
         <div className={styles.customRepeat} role="group" aria-label="Custom repeat">
           <div className={styles.everySo}>
@@ -95,20 +100,17 @@ export function RepeatField({ value, onChange }: { value: RepeatValue; onChange:
                 if (Number.isInteger(count) && count >= 1 && count <= everyMax) change({ every: count });
               }}
             />
-            <span className={styles.select}>
-              <select
-                aria-label="Days, weeks, months or years"
-                value={repeat}
-                onChange={(e) => change({ repeat: e.target.value as Repeat })}
-              >
-                {repeats.map((unit) => (
-                  <option key={unit} value={unit}>
-                    {unitNames[unit]}
-                  </option>
-                ))}
-              </select>
-              <ChevronDownIcon />
-            </span>
+            <Select
+              aria-label="Days, weeks, months or years"
+              value={repeat}
+              onChange={(e) => change({ repeat: e.target.value as Repeat })}
+            >
+              {repeats.map((unit) => (
+                <option key={unit} value={unit}>
+                  {unitNames[unit]}
+                </option>
+              ))}
+            </Select>
           </div>
           {repeat === "weekly" && (
             <div className={styles.weekdays} role="group" aria-label="On which days">

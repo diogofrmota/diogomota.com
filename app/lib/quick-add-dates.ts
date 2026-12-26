@@ -127,7 +127,14 @@ function findSpan(line: Line, read: boolean): QuickAddDays {
     const short = new RegExp(`^${ptShortWeekday}$`);
     if (short.test(first) !== short.test(last) && !/\d|feira|sabado|domingo/.test(`${first}${last}`)) return false;
     // "1/2-3/4 cup"; "27 dec to 30 people".
-    if (!line.ends(end) && (/^[\d/]+$/.test(first) || m[4])) return false;
+    if (!line.ends(end) && (/^[\d/]+$/.test(first) || m[4])) {
+      // "27-30 dec to Porto" may be a span: it isn't read as one, but says so.
+      if (m[1] && /^\d+$/.test(first) && monthOf(last) !== undefined && spanDates(first, last, line.today)) {
+        line.leave(start, end);
+        days.severalDays = true;
+      }
+      return false;
+    }
     const dates = spanDates(first, last, line.today);
     // "27 and 28 dec" are two days in a row; "2 and 5 feb" aren't, and neither is read alone.
     const inARow = !/^(?:e|and|&)$/.test(sep.trim()) || (!!dates && datePlus(dates[0], 1) === dates[1]);
@@ -165,7 +172,7 @@ const verbsOn =
 const counted =
   /^ (?:day|week|weekend|month|year|hour|minute|time|floor|page|mile|km|people|person)s?(?![\p{L}\p{N}])/u;
 
-function findDay(line: Line): string | null {
+function findDay(line: Line, hours: boolean): string | null {
   const { today } = line;
   let found: string | null = null;
   // "Friday 13", "friday 5 people": a number that isn't a time, which means little without its day.
@@ -185,7 +192,8 @@ function findDay(line: Line): string | null {
       found = date;
       const part = partOfDayIn(m[0]);
       if (part) line.part = part;
-      return { skip, inTitle: place !== true || (/\p{L}$/u.test(m[0]) && number.test(line.after(end))) };
+      const amount = /\p{L}$/u.test(m[0]) && number.test(line.after(end)) && !(hours && line.hourOf(m[0], end));
+      return { skip, inTitle: place !== true || amount };
     });
   };
   const complete = (end: number) => line.ends(end);
@@ -276,7 +284,7 @@ function findDay(line: Line): string | null {
 /** The day, or the days, the line says. `several`: whether days in a row can be saved; else they stay words. */
 export function findDays(line: Line, several: boolean): QuickAddDays {
   const days = findSpan(line, several);
-  if (!days.date) days.date = findDay(line);
+  if (!days.date) days.date = findDay(line, several);
   return days;
 }
 

@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { NavTab, TabNavProps } from "@/components/common/AppShell";
 import { BellIcon, BookIcon, CalendarIcon, ChevronDownIcon, SettingsIcon, TasksIcon } from "@/components/common/icons";
@@ -9,7 +10,7 @@ import { LinkPending } from "@/components/common/LinkPending";
 import shell from "@/components/common/AppShell.module.css";
 import ui from "@/components/common/ui.module.css";
 import { loadPlanner } from "@/lib/planner-pages";
-import { groupLabel, type GroupSummary } from "@/lib/group-types";
+import { groupLabel, maxGroups, type GroupSummary } from "@/lib/group-types";
 import { plannerKeys, plannerRequest } from "./planner-data";
 
 /** Planner's apps, which are each other's tabs (docs/decisions/0027). */
@@ -37,9 +38,13 @@ export async function openGroup(id: string, path: string) {
   await loadPlanner(path);
 }
 
+/** The list's last choice: not a group's id. */
+const newGroup = "new";
+
 /**
  * Planner's name in the top bar, or, for someone in more than one group, the one
- * shown, which opens the list of them to go to another.
+ * shown, which opens the list of them to go to another, or to make one more (in the
+ * group's settings).
  */
 export function PlannerTitle({
   groups,
@@ -50,6 +55,7 @@ export function PlannerTitle({
   groupId: string;
   userId: string;
 }) {
+  const router = useRouter();
   const [opening, setOpening] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   if (groups.length < 2) return <>Planner</>;
@@ -62,6 +68,7 @@ export function PlannerTitle({
         disabled={!!opening}
         onChange={async (event) => {
           const id = event.target.value;
+          if (id === newGroup) return router.push("/planner/settings?open=new-group");
           setOpening(id);
           setFailed(false);
           try {
@@ -77,6 +84,7 @@ export function PlannerTitle({
             {groupLabel(group, userId)}
           </option>
         ))}
+        {groups.length < maxGroups && <option value={newGroup}>New group…</option>}
       </select>
       <ChevronDownIcon />
       {failed && (

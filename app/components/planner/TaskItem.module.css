@@ -1,0 +1,483 @@
+/* A task in a list (TaskItem.tsx): the box to tick at the edge, the title over a quieter
+   line, and people at the right. The rows of a group are on one card, as a day's in
+   Calendar are. For a mouse, a row's <li> goes past the card on both sides (--out),
+   with its handle and its bin there. */
+
+.items {
+  --edge: var(--space-4);
+  --out: 0px;
+
+  margin: 0;
+  padding: 0;
+  border: 1px solid color-mix(in oklch, var(--border) 55%, transparent);
+  border-radius: var(--card-radius);
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+  list-style: none;
+}
+
+/* A row comes in from just below, easing out: the first time the list shows, one after
+   another (--delay); one added later, at once. Off screen it isn't laid out: a list can
+   have hundreds. */
+.item {
+  position: relative;
+  margin-inline: calc(-1 * var(--out));
+  padding-inline: var(--out);
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 3.5rem;
+  animation: row-in var(--duration) var(--ease-out) backwards;
+  animation-delay: var(--delay, 0ms);
+}
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.frame {
+  position: relative;
+  overflow: clip;
+}
+/* What is behind a swiped row has the card's corners. */
+.item:first-child .frame {
+  border-radius: calc(var(--card-radius) - 1px) calc(var(--card-radius) - 1px) 0 0;
+}
+.item:last-child .frame {
+  border-radius: 0 0 calc(var(--card-radius) - 1px) calc(var(--card-radius) - 1px);
+}
+.item:only-child .frame {
+  border-radius: calc(var(--card-radius) - 1px);
+}
+.slide {
+  position: relative;
+  padding-inline: var(--edge);
+  touch-action: pan-y;
+  /* Let go short of deleting: back into place, easing out. */
+  transition: transform var(--duration) var(--ease-out);
+}
+/* Under the finger: no transition, so it doesn't lag behind it. */
+.slide[data-held] {
+  transition: none;
+}
+.slide[data-moved] {
+  background: var(--surface);
+}
+.item:first-child .slide {
+  padding-top: var(--space-1);
+}
+.item:last-child .slide {
+  padding-bottom: var(--space-1);
+}
+/* Pressed, the title doesn't shrink (AppShell.module.css): its button is all of the row
+   (.open), and would be only as large as the title as it is let go. */
+.row :global([data-row-focus]) {
+  --press: none;
+}
+/* The line between two starts where their titles do. */
+.item + .item .slide::before {
+  content: "";
+  position: absolute;
+  inset: 0 var(--edge) auto calc(var(--edge) + 1.5rem + var(--space-3));
+  height: 1px;
+  background: color-mix(in oklch, var(--border) 60%, transparent);
+}
+.item[data-dragging] + .item .slide::before,
+.item[data-dragging] .slide::before {
+  opacity: 0;
+}
+
+/* Lifted: a little larger, over the others. */
+.item[data-dragging] {
+  z-index: 2;
+  content-visibility: visible;
+}
+.item[data-dragging] .frame {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  scale: 1.02;
+}
+.item[data-dragging] :is(.handle, .remove) {
+  opacity: 0;
+}
+.item[data-dragging] .slide {
+  background: var(--surface);
+}
+.item[data-dragging] .row :global([data-row-focus])::after {
+  background: none;
+}
+
+/* --- The box to tick ------------------------------------------------------------------ */
+
+.check {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--bg);
+  cursor: pointer;
+}
+/* 44px to tap. */
+.check::before {
+  content: "";
+  position: absolute;
+  inset: calc((1.5rem - var(--control-height)) / 2);
+}
+.check.check > input[type="checkbox"] {
+  position: relative;
+  grid-area: 1 / 1;
+  width: 1.5rem;
+  height: 1.5rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 2px solid var(--control-border);
+  border-radius: 50%;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+.check.check > input:checked {
+  border-color: var(--member, var(--accent));
+  background: var(--member, var(--accent));
+}
+.check > svg {
+  position: relative;
+  grid-area: 1 / 1;
+  width: 1.5rem;
+  height: 1.5rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  pointer-events: none;
+}
+.check > input:checked + svg {
+  stroke-dashoffset: 0;
+  opacity: 1;
+}
+@media (hover: hover) {
+  .check:hover > input:not(:checked) {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+}
+/* Just ticked: its tick is drawn, and a ring of the accent spreads from it once, to
+   confirm it. No bounce: it's done many times a day. */
+.check[data-ticking] > input:checked {
+  animation: ring 0.6s var(--ease-out);
+}
+.check[data-ticking] > input:checked + svg {
+  animation: draw var(--duration-fast) var(--ease-out);
+}
+@keyframes ring {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--member, var(--accent)) 45%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 0.5rem transparent;
+  }
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+/* --- Its second line --------------------------------------------------------------------- */
+
+/* When · how often · list · note · link. The dots are at the start of each and cut off at
+   the start of a line, so a line that wraps doesn't start with one. */
+.line {
+  --dot: 1.1em;
+
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  overflow-x: clip;
+}
+.line > * {
+  position: relative;
+  max-width: 100%;
+  margin-inline-start: calc(-1 * var(--dot));
+  padding-inline-start: var(--dot);
+  margin-inline-end: var(--dot);
+}
+/* Over the row's button, which is all of the row: a tap on them is on it, but for a link. */
+.line > :not(a) {
+  pointer-events: none;
+}
+.line > *::before {
+  content: "·";
+  position: absolute;
+  inset-inline-start: 0;
+  width: var(--dot);
+  text-align: center;
+}
+.line [data-due] {
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
+}
+.line [data-due="overdue"] {
+  color: var(--danger);
+}
+.line [data-due]::before {
+  color: var(--muted);
+  font-weight: 400;
+}
+.withIcon {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.withIcon svg {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+}
+/* On one line, however long: it is whole on the task's page. */
+.line > .listName {
+  max-width: min(100%, 12rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* As much of the note as there is room for, on one line. */
+.note {
+  flex: 1 1 7rem;
+  min-width: 0;
+}
+.note > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--accent);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+}
+.link > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.link svg {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+}
+/* Room for a finger beside it and under it; not above, where the date and the title are the task's. */
+.link::after {
+  content: "";
+  position: absolute;
+  inset: 0 -0.5rem -0.8rem;
+}
+@media (hover: hover) {
+  .link:hover > span {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+}
+
+/* --- Its Undo, at the end: what changed is in the row already -------------------------------- */
+
+.undo > div {
+  padding: 0;
+  background: none;
+}
+.undo > div > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* --- Swiped: what is behind it ------------------------------------------------------------------ */
+
+.swipeBehind {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: 0 var(--space-5);
+  background: var(--danger);
+  color: var(--bg);
+  font-weight: var(--weight-semibold);
+}
+.swipeBehind svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+.swipeAhead {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  background: var(--hover);
+}
+.swipeAhead button {
+  flex: none;
+  width: 96px;
+  height: 100%;
+  min-height: 0;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: 0;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: min(var(--text-sm), 18px);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+/* To the other member: their color, light enough for the text on it. */
+.swipeAhead button[data-member] {
+  background: color-mix(in srgb, var(--member) 26%, var(--surface));
+  color: var(--text);
+}
+
+/* --- With a mouse: a handle and a bin beside the card, as the row is pointed at or they have the focus -- */
+
+.handle.handle,
+.remove.remove {
+  position: absolute;
+  z-index: 2;
+  inset-block: 0;
+  display: grid;
+  place-items: center;
+  width: var(--out);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--muted);
+  opacity: 0;
+  cursor: pointer;
+}
+.handle.handle {
+  inset-inline-start: 0;
+  touch-action: none;
+  cursor: grab;
+}
+.handle.handle:active {
+  cursor: grabbing;
+}
+.remove.remove {
+  inset-inline-end: 0;
+}
+.handle svg,
+.remove svg {
+  width: min(1.125rem, 100%);
+  height: 1.125rem;
+}
+.handle:focus-visible,
+.remove:focus-visible {
+  min-width: 1rem;
+  opacity: 1;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .items {
+    --out: 1.25rem;
+  }
+  .item:not([data-dragging]):hover :is(.handle, .remove) {
+    opacity: 1;
+  }
+  .handle.handle:hover {
+    color: var(--text);
+  }
+  .remove.remove:hover {
+    color: var(--danger);
+  }
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 48rem) {
+  .items {
+    --out: 1.75rem;
+  }
+}
+/* Phones and tablets swipe, and hold the row to move it (its page deletes too). */
+@media (hover: none) and (pointer: coarse) {
+  .remove.remove {
+    display: none;
+  }
+  .handle.handle {
+    pointer-events: none;
+  }
+  /* Held, it is lifted: no text to select, no menu. */
+  .item {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+}
+
+/* --- Ticked off, it leaves ---------------------------------------------------------------------------- */
+
+/* The ticked rows leave together for Done, below: along an arc, across easing in and out
+   while it rises a little and drops (two animations, each its own curve), fading, in an
+   exit's time (as useTasks.ts waits), within the card. Where the browser can animate a
+   height, the row closes up too, so the rows under it slide up rather than jump. */
+.item[data-leaving] {
+  overflow: clip;
+  pointer-events: none;
+}
+.item[data-leaving] .slide {
+  animation:
+    task-out calc(var(--duration) * var(--exit)) var(--ease-in-out) forwards,
+    task-drop calc(var(--duration) * var(--exit)) cubic-bezier(0.45, -0.6, 0.75, 0.6) forwards;
+}
+@keyframes task-out {
+  to {
+    opacity: 0;
+    transform: translateX(1rem);
+  }
+}
+@keyframes task-drop {
+  to {
+    translate: 0 0.5rem;
+  }
+}
+@supports (interpolate-size: allow-keywords) {
+  .item[data-leaving] {
+    interpolate-size: allow-keywords;
+    animation: task-closing calc(var(--duration) * var(--exit)) var(--ease-in-out) forwards;
+  }
+  @keyframes task-closing {
+    to {
+      height: 0;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item,
+  .item[data-leaving],
+  .item[data-leaving] .slide,
+  .check[data-ticking] > input:checked,
+  .check[data-ticking] > input:checked + svg {
+    animation: none;
+  }
+  .slide,
+  .check.check > input[type="checkbox"] {
+    transition: none;
+  }
+  .item[data-dragging] .frame {
+    scale: none;
+  }
+}

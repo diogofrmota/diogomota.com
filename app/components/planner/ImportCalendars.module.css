@@ -1,20 +1,57 @@
-/* A calendar followed: its button green, with a tick. Doubled, to win over the
-   common button's own hover. */
-.follow.follow[aria-pressed="true"] {
-  border-color: var(--success);
-  background: color-mix(in oklch, var(--success) 14%, var(--surface));
-  color: var(--success);
-  font-weight: var(--weight-semibold);
+/* Calendars you follow (ImportCalendars.tsx), unfolded in Group settings. */
+.follow,
+.form,
+.boxed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  min-width: 0;
 }
-@media (hover: hover) {
-  .follow.follow[aria-pressed="true"]:hover {
-    background: color-mix(in oklch, var(--success) 22%, var(--surface));
-  }
+.follow p {
+  margin: 0;
+}
+.form,
+.boxed {
+  gap: var(--space-3);
+}
+.boxed {
+  padding: var(--space-4);
+  border-radius: var(--radius-xl);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+/* The ones offered by name: the whole row presses its switch. */
+.offered {
+  display: flex;
+  /* With large text the switch goes under the words. */
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-height: 3.5rem;
+  padding-block: var(--space-1);
+  cursor: pointer;
+}
+.offered + .offered {
+  border-top: 1px solid var(--border);
+}
+.name {
+  display: grid;
+  flex: 1 1 7rem;
+  min-width: 0;
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+.name small {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
 }
 
 /* The ones followed by their link: each its color, name and site, then its buttons. */
 .links {
   margin: 0;
+  border-top: 1px solid var(--border);
   padding: 0;
   list-style: none;
 }
@@ -28,6 +65,7 @@
 }
 .about {
   display: flex;
+  align-items: baseline;
   gap: var(--space-3);
   min-width: 0;
 }
@@ -43,17 +81,14 @@
   flex: none;
   width: 0.875rem;
   height: 0.875rem;
-  margin-top: 0.25rem;
   border-radius: 50%;
 }
 .about .problem {
   color: var(--danger);
 }
 
-.form {
-  display: grid;
-  gap: var(--space-3);
-  min-width: 0;
+.remove.remove {
+  color: var(--danger);
 }
 
 /* The colors to choose from, each a disc, big enough for a finger; the one chosen has a ring. */

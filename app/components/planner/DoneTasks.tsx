@@ -1,6 +1,9 @@
 "use client";
-import { ChevronDownIcon } from "@/components/common/icons";
+import { Fold } from "@/components/common/parts";
 import { Button } from "@/components/common/ui";
+import type { Task } from "@/lib/task-types";
+import { TaskRow, type RowProps } from "./TaskItem";
+import items from "./TaskItem.module.css";
 import styles from "./Tasks.module.css";
 
 /**
@@ -9,34 +12,30 @@ import styles from "./Tasks.module.css";
  * every tick. Clear done deletes the ones it shows, with Undo.
  */
 export function DoneTasks({
+  label,
+  tasks,
+  row,
   open,
   onOpen,
-  count,
   onClear,
-  children,
 }: {
+  label: string;
+  tasks: readonly Task[];
+  row: (task: Task) => RowProps;
   open: boolean;
   onOpen: (open: boolean) => void;
-  count: number;
   onClear: () => void;
-  children: React.ReactNode;
 }) {
   return (
-    <details className={styles.done} open={open} onToggle={(e) => onOpen(e.currentTarget.open)}>
-      <summary>
-        <ChevronDownIcon />
-        Done ({count})
-      </summary>
-      {open && (
-        <>
-          <div className={styles.clearDone}>
-            <Button variant="quiet" onClick={onClear}>
-              Clear done
-            </Button>
-          </div>
-          {children}
-        </>
-      )}
-    </details>
+    <Fold label={`Done (${tasks.length})`} open={open} onToggle={onOpen} className={styles.done}>
+      <ul className={items.items} aria-label={label}>
+        {tasks.map((task) => (
+          <TaskRow key={task.id} {...row(task)} />
+        ))}
+      </ul>
+      <Button variant="quiet" className={styles.clear} onClick={onClear}>
+        Clear done
+      </Button>
+    </Fold>
   );
 }

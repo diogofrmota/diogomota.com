@@ -43,3 +43,4 @@ One short record per decision that shapes the site: what was chosen, why, and wh
 | [0037](0037-fitness-goals-races-and-steps.md)         | Fitness is built around goals: races, lifts, the week; steps are back                    | 2026-12-23 |
 | [0038](0038-trackers-lead-with-the-next-thing.md)     | Trackers leads with the next thing to do                                                 | 2026-12-24 |
 | [0039](0039-fitness-leads-with-the-next-set.md)       | Fitness leads with the next set to do                                                    | 2026-12-24 |
+| [0040](0040-planner-leads-with-what-is-next.md)       | Planner leads with what is next                                                          | 2026-12-26 |

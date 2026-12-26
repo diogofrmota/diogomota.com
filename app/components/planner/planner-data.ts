@@ -1,5 +1,5 @@
 "use client";
-import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import { useMutationState, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { defineChanges, setupChanges, unlessGone, useChanges } from "@/components/common/changes";
 import { apiRequest } from "@/lib/api-request";
@@ -28,6 +28,7 @@ import {
   type StoredEvent,
 } from "@/lib/event-repeats";
 import type { BenficaImport } from "@/lib/football-types";
+import { keepDraft, readDraft, type FormDraft } from "@/lib/form-draft";
 import type { Group } from "@/lib/group-types";
 import { isShown, shownGroup } from "./shown-group";
 import { applyTaskFields, moveBefore, repeatDayOf, type Task, type TaskFields, type TaskList } from "@/lib/task-types";
@@ -96,14 +97,24 @@ export const followedQuery = {
 // it at once; sendTaskChange sends it, about the group it was made in (`group`).
 export type TaskChange = { group?: string } & (
   | { kind: "createList"; id: string; name: string }
-  | { kind: "renameList"; id: string; name: string }
+  // was: the name it had where it was changed (not from an older release), so one given meanwhile isn't lost.
+  | { kind: "renameList"; id: string; name: string; was?: { name: string } }
   | { kind: "deleteList"; id: string }
   // Its Undo: `list` as it was, before the list that followed it.
   | { kind: "restoreList"; id: string; list: TaskList; beforeId: string | null }
   | { kind: "moveList"; id: string; beforeId: string | null }
   // top: before the others (not from an older release, or a board column's field: at the end).
   | { kind: "addTask"; task: Task; top?: boolean }
-  | { kind: "updateTask"; id: string; fields: TaskFields; today: string }
+  // was: what those fields were where they were changed, as above. draft: what was typed in its page and by whom,
+  // back there if this is refused, days later too.
+  | {
+      kind: "updateTask";
+      id: string;
+      fields: TaskFields;
+      today: string;
+      was?: TaskFields;
+      draft?: { userId: string; fields: object; base: object };
+    }
   | { kind: "moveTask"; listId: string; id: string; beforeId: string | null }
   // beforeId: where in the list (none from an older release: at its end).
   | { kind: "moveTaskTo"; id: string; listId: string; beforeId?: string | null }
@@ -192,7 +203,8 @@ export function applyTaskChange(lists: TaskList[], change: TaskChange): TaskList
 /**
  * What puts tasks just ticked off back as they were in `before` (Undo), given the
  * lists `now`: each to do again and in its place, a repeating one due when it was.
- * One that has gone, or was put back already, is left alone.
+ * One that has gone, or was put back already, is left alone; so is a repeating one's
+ * date, once it isn't the one the tick gave it. `today`: the day they were ticked.
  */
 export function untickChanges(
   before: readonly TaskList[],
@@ -210,21 +222,19 @@ export function untickChanges(
       const task = all[index];
       const current = here.get(task.id);
       if (!ids.has(task.id) || !current) return [];
-      if (task.repeat)
-        return current.dueDate === task.dueDate
-          ? []
-          : [
-              {
-                kind: "updateTask",
-                id: task.id,
-                fields: {
-                  dueDate: task.dueDate,
-                  repeatDay: task.repeatDay ?? null,
-                  movedFrom: task.movedFrom ?? null,
-                },
-                today,
-              },
-            ];
+      if (task.repeat) {
+        const { dueDate } = applyTaskFields(task, { isComplete: true }, today);
+        if (current.dueDate !== dueDate) return [];
+        return [
+          {
+            kind: "updateTask",
+            id: task.id,
+            fields: { dueDate: task.dueDate, repeatDay: task.repeatDay ?? null, movedFrom: task.movedFrom ?? null },
+            was: { dueDate },
+            today,
+          },
+        ];
+      }
       if (!current.isComplete) return [];
       const next = all.slice(index + 1).find((t) => here.has(t.id));
       return [
@@ -248,7 +258,7 @@ function sendTaskChange(change: TaskChange): Promise<unknown> {
     case "createList":
       return send("/lists", "POST", { id: change.id, name: change.name });
     case "renameList":
-      return send(`/lists/${change.id}`, "PATCH", { name: change.name });
+      return send(`/lists/${change.id}`, "PATCH", { name: change.name, was: change.was });
     case "deleteList":
       return send(`/lists/${change.id}`, "DELETE").catch(unlessGone);
     case "restoreList":
@@ -264,6 +274,8 @@ function sendTaskChange(change: TaskChange): Promise<unknown> {
         repeat: change.task.repeat ?? null,
         repeatRule: change.task.repeatRule ?? null,
         assigneeIds: change.task.assigneeIds,
+        // Only one put back from its page has some.
+        ...(change.task.notes && { notes: change.task.notes }),
         top: change.top ?? false,
       });
     case "updateTask":
@@ -271,6 +283,7 @@ function sendTaskChange(change: TaskChange): Promise<unknown> {
         ...change.fields,
         // A tick counts for the day it was made, however late it goes. One queued by an older release has only that day.
         ...(change.fields.isComplete && { tickedAt: change.fields.tickedAt ?? `${change.today}T12:00:00.000Z` }),
+        was: change.was,
       });
     case "moveTask":
       return send(`/${change.id}/move`, "POST", { beforeId: change.beforeId });
@@ -304,30 +317,70 @@ export const taskChanges = defineChanges<TaskList[], TaskChange>({
   // Another group's, made offline before this one was opened: nothing of it shows here.
   isShown,
   reloadAfter: [403, 404, 409],
+  onRefused: (_client, change) => {
+    if (change.kind !== "updateTask" || !change.draft) return;
+    const { userId, fields, base } = change.draft;
+    const kept = readDraft(userId, "task", change.id, isObject);
+    const draft = kept ? laterDraft(kept, { fields, base }) : { fields, base };
+    keepDraft(userId, "task", change.id, draft.fields, draft.base);
+  },
+  undone(change) {
+    if (change.kind === "renameList") return `It wasn’t called “${change.name}”.`;
+    if (change.kind !== "updateTask") return "Your change was undone.";
+    if (change.draft) return "What you typed is kept in the task.";
+    return change.was ? "It stays as it is now." : "Your change was undone.";
+  },
 });
+const isObject = (value: unknown): value is object => typeof value === "object" && value !== null;
+
+/**
+ * Two saves of the same page refused, one after the other: the draft the first left, with
+ * what the second changed over it. A part typed in since is left as it is.
+ */
+export function laterDraft(kept: FormDraft<object>, later: FormDraft<object>): FormDraft<object> {
+  const [fields, base, next, from] = [kept.fields, kept.base, later.fields, later.base].map(
+    (each) => ({ ...each }) as Record<string, unknown>,
+  );
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  for (const part of Object.keys(next)) {
+    if (same(next[part], from[part])) continue;
+    // Not changed by the first: what the second was typed over is what was there.
+    if (same(fields[part], base[part])) base[part] = from[part];
+    else if (!same(fields[part], from[part])) continue;
+    fields[part] = next[part];
+  }
+  return { fields, base };
+}
 
 // --- Calendar ----------------------------------------------------------------
 
+/** A form's fields as they were sent, and what it is kept as (lib/form-draft.ts). */
+type TypedEvent = { userId: string; form: "event" | "quick-event"; id: string; fields: object; base: object };
+
 // A change to the calendar, as TaskChange is to the tasks.
-export type EventChange = { group?: string } & (
-  | { kind: "addEvent"; id: string; event: EventFields }
-  // `was`: the fields the form opened with, so only what differs from them is changed. `sourceId`: as the event has it.
-  // Of a repeating event (`series`, as the form opened on one of its dates), `scope`'s dates, only that one without
-  // it; `newId` is the event that date and the ones after it become, changed apart from those before.
-  | {
-      kind: "updateEvent";
-      id: string;
-      event: EventFields;
-      was: EventFields;
-      sourceId?: string | null;
-      scope?: RepeatScope;
-      series?: EventSeries | null;
-      newId?: string;
-    }
-  | { kind: "deleteEvent"; id: string; scope?: RepeatScope }
-  // No longer following a calendar (Import calendars): "benfica", whose games after `at` go, or another's id, with all its events.
-  | { kind: "unfollow"; calendar: string; at: string }
-);
+export type EventChange = { group?: string } &
+  // `draft`: what was typed in its form and by whom, kept for it again if this is refused (devices keep changes
+  // made before it, without).
+  (
+    | { kind: "addEvent"; id: string; event: EventFields; draft?: TypedEvent }
+    // `was`: the fields the form opened with, so only what differs from them is changed. `sourceId`: as the event has it.
+    // Of a repeating event (`series`, as the form opened on one of its dates), `scope`'s dates, only that one without
+    // it; `newId` is the event that date and the ones after it become, changed apart from those before.
+    | {
+        kind: "updateEvent";
+        id: string;
+        event: EventFields;
+        was: EventFields;
+        sourceId?: string | null;
+        scope?: RepeatScope;
+        series?: EventSeries | null;
+        newId?: string;
+        draft?: TypedEvent;
+      }
+    | { kind: "deleteEvent"; id: string; scope?: RepeatScope }
+    // No longer following a calendar (Import calendars): "benfica", whose games after `at` go, or another's id, with all its events.
+    | { kind: "unfollow"; calendar: string; at: string }
+  );
 /** What a form saves: an event, new or changed. */
 export type SavedEvent = Extract<EventChange, { event: EventFields }>;
 
@@ -393,6 +446,18 @@ function changeDates(
   return putStored(kept, after, key, day);
 }
 
+/**
+ * One date of a repeating event, changed or deleted on its own: the others know at once, as moving
+ * them all starts it over and says so first (startOver, calendar-move.ts).
+ */
+function withOwnDate(events: CalendarEvent[], id: string, day: string): CalendarEvent[] {
+  return events.map((event) => {
+    const { series } = event;
+    if (series?.id !== id || series.changed || series.day === day || series.skips?.includes(day)) return event;
+    return { ...event, series: { ...series, skips: [...(series.skips ?? []), day].sort() } };
+  });
+}
+
 /** A loaded list of events (`key`: its query's) with a change made: safe to repeat, as applyTaskChange is. */
 export function applyEventChange(events: CalendarEvent[], change: EventChange, key: QueryKey): CalendarEvent[] {
   switch (change.kind) {
@@ -404,6 +469,7 @@ export function applyEventChange(events: CalendarEvent[], change: EventChange, k
       if (change.series && change.scope && change.scope !== "this") return changeDates(events, change, key);
       // One date of a repeating event, from now on its own.
       const alone = change.series && { series: { ...change.series, changed: true }, repeat: null };
+      if (change.series) events = withOwnDate(events, change.series.id, change.series.day);
       const now = events.find(({ id }) => id === change.id);
       // Moved here from days that aren't in this list: all of it is as the form had it.
       if (!now)
@@ -429,7 +495,8 @@ export function applyEventChange(events: CalendarEvent[], change: EventChange, k
     }
     case "deleteEvent": {
       const date = occurrenceOf(change.id);
-      return events.filter(({ id, series }) => {
+      const kept = date && (change.scope ?? "this") === "this" ? withOwnDate(events, date.id, date.day) : events;
+      return kept.filter(({ id, series }) => {
         if (!date || !change.scope || change.scope === "this") return id !== change.id;
         return series?.id !== date.id || (change.scope === "following" && series.day < date.day);
       });
@@ -476,6 +543,14 @@ function isOfMany(change: EventChange): boolean {
   return change.kind === "updateEvent" && !!change.event.repeat && !change.series;
 }
 
+/** Back where its form keeps it. A new event being written since stays: one form keeps one. */
+function keepTyped({ userId, form, id, fields, base }: TypedEvent) {
+  const kept = readDraft(userId, form, id, isObject);
+  if (kept && id === "new") return;
+  const draft = kept ? laterDraft(kept, { fields, base }) : { fields, base };
+  keepDraft(userId, form, id, draft.fields, draft.base);
+}
+
 /** The group's events, in every period loaded, and how they are changed (components/common/changes.ts). */
 export const eventChanges = defineChanges<CalendarEvent[], EventChange>({
   queryKey: plannerKeys.events,
@@ -509,10 +584,17 @@ export const eventChanges = defineChanges<CalendarEvent[], EventChange>({
     // The agenda's next event takes its place.
     else if (change.kind === "deleteEvent") void client.invalidateQueries({ queryKey: plannerKeys.upcoming });
   },
-  onRefused: (client, change) =>
+  onRefused: (client, change) => {
+    if ("event" in change && change.draft) keepTyped(change.draft);
     void client.invalidateQueries({
       queryKey: change.kind === "unfollow" ? ["shared", "imports"] : plannerKeys.event(change.id),
-    }),
+    });
+  },
+  undone(change) {
+    if (change.kind === "addEvent") return `“${change.event.title}” wasn’t added.`;
+    if (change.kind === "updateEvent" && change.draft) return `What you typed in “${change.event.title}” is kept.`;
+    return "Your change was undone.";
+  },
 });
 
 /** What a delete waiting for its Undo hides (useChanges' `hidden`): a date, or a repeating event's from one on, or all. */
@@ -532,8 +614,14 @@ export function isHidden({ id, series }: CalendarEvent, hidden: ReadonlySet<stri
 /** useChanges for the group's events, each change with the group it was made in. */
 export function useEventChanges(events: CalendarEvent[] | undefined, key?: QueryKey) {
   const { change, save, ...rest } = useChanges(eventChanges, events, key);
+  // The change `error` is about, when what was typed for it is kept.
+  const refused = useMutationState({
+    filters: { mutationKey: eventChanges.changeKey, status: "error" },
+    select: (mutation) => mutation.state.variables as EventChange,
+  }).at(-1);
   return {
     ...rest,
+    refused: rest.error && refused && "event" in refused && refused.draft ? refused : null,
     change: useCallback((next: EventChange) => change({ ...next, group: shownGroup() }), [change]),
     save: useCallback((next: EventChange) => save({ ...next, group: shownGroup() }), [save]),
   };

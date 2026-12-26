@@ -10,6 +10,7 @@ import {
 } from "@/components/planner/planner-data";
 import { showGroup } from "@/components/planner/shown-group";
 import type { CalendarEvent } from "@/lib/calendar";
+import { readDraft } from "@/lib/form-draft";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -138,4 +139,66 @@ test("one date, it and the ones after, or all of them: changed and deleted, safe
   const left = (scope: "this" | "following" | "all") =>
     days(month.filter((each) => !isHidden(each, new Set([hiddenBy(third, scope)]))));
   expect([left("this"), left("following"), left("all")]).toEqual([remove(), remove("following"), remove("all")]);
+});
+
+test("what was typed in a change that is refused is kept for its form; a second refusal loses neither text", async () => {
+  vi.stubGlobal("window", globalThis);
+  const stored = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => void stored.set(key, value),
+    removeItem: (key: string) => void stored.delete(key),
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ error: "No." }, { status: 409 })),
+  );
+  const client = new QueryClient();
+  setupPlanner(client);
+  const isAny = (value: unknown): value is Record<string, string> => !!value;
+  const refuse = (change: object) =>
+    client
+      .getMutationCache()
+      .build(client, { mutationKey: eventChanges.changeKey })
+      .execute(change)
+      .catch(() => {});
+  const draft = (fields: object, base: object, id = "a", form = "event") => ({ userId: "ana", form, id, fields, base });
+  const edit = { kind: "updateEvent", id: "a", event: fields("a", 2), was: fields("a", 2) } as const;
+  const start = { title: "a", notes: "start", place: "" };
+  const first = { ...start, notes: "a long text" };
+  await refuse({ ...edit, draft: draft(first, start) });
+  expect(readDraft("ana", "event", "a", isAny)).toEqual({ fields: first, base: start });
+  // Made over the first, before that was refused.
+  await refuse({ ...edit, draft: draft({ ...first, place: "Porto" }, first) });
+  expect(readDraft("ana", "event", "a", isAny)).toEqual({ fields: { ...first, place: "Porto" }, base: start });
+  // A new event: back in quick add, unless another line is there by now.
+  const add = { kind: "addEvent", id: "new", event: fields("New", 4) } as const;
+  const none = { text: "", keep: [] };
+  await refuse({ ...add, draft: draft({ text: "one", keep: [] }, none, "new", "quick-event") });
+  await refuse({ ...add, draft: draft({ text: "two", keep: [] }, none, "new", "quick-event") });
+  expect(readDraft("ana", "quick-event", "new", isAny)?.fields.text).toBe("one");
+  // Moved without its form, there is nothing typed to keep.
+  await refuse({ ...edit, id: "moved" });
+  expect(readDraft("ana", "event", "moved", isAny)).toBeNull();
+  client.clear();
+});
+
+test("the other dates of a repeating event know at once of one changed or deleted on its own", () => {
+  const own = "0b7d6c1e-3f52-4a8b-9d10-5e6f7a8b9c0d";
+  const series = (day: string) => ({ id: own, day, startsAt: at(1), endsAt: at(1, 10), skips: [] });
+  const dates = ["01", "02", "03"].map((day) =>
+    event(`${own}_2027-03-${day}`, Number(day), { series: series(`2027-03-${day}`) }),
+  );
+  const skips = (events: CalendarEvent[]) => events.map((each) => each.series?.skips);
+  const changed = {
+    kind: "updateEvent",
+    id: dates[0].id,
+    event: fields("Moved", 1),
+    was: fields(dates[0].id, 1),
+    series: dates[0].series,
+    scope: "this",
+  } as const;
+  expect(skips(applyEventChange(dates, changed, firstWeek)).slice(1)).toEqual([["2027-03-01"], ["2027-03-01"]]);
+  const deleted = applyEventChange(dates, { kind: "deleteEvent", id: dates[0].id, scope: "this" }, firstWeek);
+  expect(skips(deleted)).toEqual([["2027-03-01"], ["2027-03-01"]]);
 });

@@ -4,7 +4,6 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, newUser, signUp, test } from "./fixtures";
 import { withDatabase } from "./db";
 import { allDayInstants, datePlus, localParts, localInstants, dateLabel, type CalendarEvent } from "../lib/calendar";
-import { initials } from "../lib/names";
 import type { Group } from "../lib/group-types";
 
 const base = "/api/planner/events";
@@ -54,16 +53,38 @@ async function add(page: Page, title: string, who: string, date = localParts(new
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }
-/** An event's exports are in its Add to my calendar menu: opens it, if it isn't. */
-async function addToCalendar(page: Page) {
-  const menu = page.getByRole("dialog").locator("details").filter({ hasText: "Add to my calendar" });
-  if (!(await menu.evaluate((details: HTMLDetailsElement) => details.open))) await menu.locator("summary").click();
-  return menu;
+/** Repeat, Place, Notes, Link and Time zone are in the form once asked for. */
+const addToIt = (form: Page | Locator, name: string) =>
+  form.getByRole("group", { name: "Add to it" }).getByRole("button", { name, exact: true }).click();
+/** What is behind ⋯ on an event's page: its exports, and Delete event. */
+async function openMore(page: Page) {
+  await page.getByRole("dialog").getByRole("button", { name: "More", exact: true }).click();
+  return page.getByRole("dialog", { name: "More", exact: true });
 }
+const deleteEvent = async (page: Page) =>
+  (await openMore(page)).getByRole("button", { name: "Delete event", exact: true }).click();
+/** The Google Calendar link of the event open, its menu closed again. */
+async function googleLink(page: Page) {
+  const menu = await openMore(page);
+  const href = await menu.getByRole("link", { name: "Google Calendar" }).getAttribute("href");
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  return new URL(href!);
+}
+/** What is over today, and the tasks due, are folded: opens them until the row is there. */
+async function unfold(row: Locator) {
+  const folds = row.page().getByRole("button", { name: /^\d+ (earlier today|tasks? due)$/, expanded: false });
+  await expect(async () => {
+    if (await folds.count()) await folds.first().click();
+    await expect(row.first()).toBeVisible({ timeout: 500 });
+  }).toPass();
+}
+/** Where an event just saved went, when its day isn't on screen. */
+const showIt = (page: Page) => page.getByRole("status").getByRole("button", { name: "Show", exact: true }).click();
 async function download(page: Page, name: string) {
-  await addToCalendar(page);
+  const menu = await openMore(page);
   const downloading = page.waitForEvent("download");
-  await page.getByRole("link", { name, exact: true }).click();
+  await menu.getByRole("link", { name, exact: true }).click();
   const file = await downloading;
   expect(file.suggestedFilename()).toMatch(/\.ics$/);
   return readFile((await file.path())!, "utf8");
@@ -72,50 +93,48 @@ async function download(page: Page, name: string) {
 test("calendar lifecycle, exports, views and back button", async ({ page }) => {
   const { group } = await setup(page);
   const me = group.members[0];
-  // The colors over the calendar: each member by their name, not their username.
-  const legend = page.getByRole("list", { name: "Event colors" });
-  await expect(legend).toHaveCount(0);
   // The form: Who?, each member's picture (or initial) and All, any of them; the one adding it chosen.
   await openForm(page);
   const who = page.getByRole("group", { name: "Who?" });
   await expect(who.getByRole("checkbox")).toHaveCount(1);
   await expect(who.getByRole("checkbox", { name: me.name!, exact: true })).toBeChecked();
   await expect(who.getByRole("checkbox", { name: "All", exact: true })).toHaveCount(0);
-  // No select for who it's for: only for the time zone (Lisbon's unless changed) and how it repeats.
-  await expect(page.getByRole("dialog").getByRole("combobox")).toHaveCount(2);
+  // The rest is a button until it is asked for: the time zone is Lisbon's, and it doesn't repeat.
+  const extras = page.getByRole("group", { name: "Add to it" });
+  await expect(extras.getByRole("button")).toHaveText(["Repeat", "Place", "Notes", "Link", "Time zone"]);
+  await expect(page.getByRole("dialog").getByRole("combobox")).toHaveCount(0);
+  await extras.getByRole("button", { name: "Time zone" }).click();
   await expect(page.getByLabel("Time zone")).toHaveValue("Europe/Lisbon");
+  await extras.getByRole("button", { name: "Repeat" }).click();
   await expect(page.getByLabel("Repeat?")).toHaveValue("");
   await page.keyboard.press("Escape");
   await add(page, "Morning walk", me.name!);
   await add(page, "Dinner together", "All");
-  const personal = page.getByRole("button", { name: /^Morning walk,/ });
-  const together = page.getByRole("button", { name: /^Dinner together,/ });
-  // Who it's for (their initials here, the group's icon) and the title: on a wide month, with its time.
+  const personal = page.getByRole("button", { name: /^(?:\d\d:\d\d )?Morning walk,/ });
+  const together = page.getByRole("button", { name: /^(?:\d\d:\d\d )?Dinner together,/ });
+  // Its title, with its time on a wide month; who it's for is its color, and in its name.
   await expect(personal).toBeVisible();
   await expect(together).toContainText("Dinner together");
-  await expect(personal).toHaveAccessibleName(`Morning walk, 09:30, ${me.name}`);
-  await expect(together).toHaveAccessibleName(`Dinner together, 09:30, ${me.name}`);
+  await expect(personal).toHaveAccessibleName(`09:30 Morning walk, ${me.name}`);
+  await expect(together).toHaveAccessibleName(`09:30 Dinner together, ${me.name}`);
   const today = localParts(new Date()).date;
   const todayLabel = dateLabel(today, { weekday: "long", day: "numeric", month: "long" });
   // Both fit in their day, under its number: it doesn't scroll.
-  const day = page.getByRole("button", { name: `${todayLabel}, add event` }).locator("..");
-  await expect(day.getByRole("button", { name: /^(Morning walk|Dinner together),/ })).toHaveCount(2);
+  const day = page.getByRole("button", { name: `${todayLabel}, 2 events` }).locator("..");
+  await expect(day.getByRole("button", { name: /^(?:\d\d:\d\d )?(Morning walk|Dinner together),/ })).toHaveCount(2);
   expect(await day.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
   const walk = ((await (await page.request.get(base)).json()).data as CalendarEvent[]).find(
     (e) => e.title === "Morning walk",
   )!;
   await page.reload();
 
-  // On screen (the rest is its name, for screen readers): the initials and the title, after its time on a wide month.
-  const letters = initials(group.members[0].username, group.members[0].name);
-  await expect(personal.locator(':scope > [aria-hidden="true"]')).toHaveText([letters, /^09:30\s*Morning walk$/]);
-  await expect(together.locator(':scope > [aria-hidden="true"]')).toHaveText([letters, /^09:30\s*Dinner together$/]);
-  expect(await personal.evaluate((el) => (el as HTMLElement).style.getPropertyValue("--event-color"))).toBe(
-    group.members[0].color,
-  );
-  expect(await together.evaluate((el) => (el as HTMLElement).style.getPropertyValue("--event-color"))).toBe(
-    group.members[0].color,
-  );
+  await expect(personal).toHaveText(/^09:30\s*Morning walk$/);
+  await expect(together).toHaveText(/^09:30\s*Dinner together$/);
+  // Alone in the group, everything is in the one color.
+  const colorOf = (event: Locator) =>
+    event.evaluate((el) => (el as HTMLElement).style.getPropertyValue("--member").trim());
+  expect(await colorOf(personal)).toMatch(/#[0-9a-f]{6}/);
+  expect(await colorOf(together)).toBe(await colorOf(personal));
   for (const view of ["Agenda", "Month"]) {
     await page.getByRole("button", { name: view, exact: true }).click();
     await expect(page.getByRole("region", { name: view.toLowerCase() + " calendar", exact: true })).toBeVisible();
@@ -128,7 +147,7 @@ test("calendar lifecycle, exports, views and back button", async ({ page }) => {
   const ics = await download(page, "Apple or Outlook (.ics)");
   expect(ics).toContain("SUMMARY:Morning walk\r\n");
   expect(ics).toContain(`DESCRIPTION:For: ${me.name}\r\n`);
-  const link = new URL((await page.getByRole("link", { name: "Google Calendar" }).getAttribute("href"))!);
+  const link = await googleLink(page);
   expect(link.searchParams.get("ctz")).toBe("Europe/Lisbon");
   expect(link.searchParams.get("dates")).toMatch(/^\d{8}T\d{6}Z\/\d{8}T\d{6}Z$/);
   expect(link.searchParams.get("details")).toBe(`For: ${me.name}`);
@@ -148,27 +167,27 @@ test("calendar lifecycle, exports, views and back button", async ({ page }) => {
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole("button", { name: /^Evening walk, 18:00/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^18:00 Evening walk,/ })).toBeVisible();
   // Exports are per event, from its dialog: none for the whole calendar, and no time zone line for one on Lisbon's.
   await expect(page.getByRole("link", { name: /Export calendar/ })).toHaveCount(0);
   await expect(page.getByText("Europe/Lisbon")).toHaveCount(0);
-  await page.getByRole("button", { name: /^Evening walk,/ }).click();
+  await page.getByRole("button", { name: /^(?:\d\d:\d\d )?Evening walk,/ }).click();
   const edited = await download(page, "Apple or Outlook (.ics)");
   expect(edited).toContain("SUMMARY:Evening walk");
   expect(edited).not.toContain("SUMMARY:Dinner together");
   await page.goBack();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   // Delete event: gone at once, with Undo for a few seconds (no "are you sure?").
-  await page.getByRole("button", { name: /^Evening walk,/ }).click();
-  await page.getByRole("button", { name: "Delete event", exact: true }).click();
+  await page.getByRole("button", { name: /^(?:\d\d:\d\d )?Evening walk,/ }).click();
+  await deleteEvent(page);
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^Evening walk,/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^(?:\d\d:\d\d )?Evening walk,/ })).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: "Deleted “Evening walk”" })).toBeVisible();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
-  await expect(page.getByRole("button", { name: /^Evening walk,/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(?:\d\d:\d\d )?Evening walk,/ })).toBeVisible();
   for (const title of ["Evening walk", "Dinner together"]) {
-    await page.getByRole("button", { name: new RegExp(`^${title},`) }).click();
-    await page.getByRole("button", { name: "Delete event", exact: true }).click();
+    await page.getByRole("button", { name: new RegExp(`^(?:\\d\\d:\\d\\d )?${title},`) }).click();
+    await deleteEvent(page);
     await expect(page.getByRole("dialog")).toHaveCount(0);
   }
   // The second delete sent the first; the second goes once its Undo has.
@@ -203,22 +222,21 @@ async function fourToday(page: Page) {
   return { today, label: dateLabel(today, { weekday: "long", day: "numeric", month: "long" }) };
 }
 
-test(`a day of the month shows two events, then a small "+2 more", which opens the day`, async ({ page }) => {
+test(`a day of the month shows as many events as fit, then "+2 more", which opens the day`, async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
   await setup(page);
   const { today, label } = await fourToday(page);
   await page.reload();
-  const day = page.getByRole("button", { name: `${label}, add event` }).locator("..");
-  const first = day.getByRole("button", { name: /^Breakfast,/ });
+  const day = page.getByRole("button", { name: `${label}, 4 events` }).locator("..");
+  const first = day.getByRole("button", { name: /^(?:\d\d:\d\d )?Breakfast,/ });
   await expect(first).toBeVisible();
-  await expect(day.getByRole("button", { name: /^Gym,/ })).toBeVisible();
-  await expect(day.getByRole("button", { name: /^(Lunch|Walk),/ })).toHaveCount(0);
-  // Under the first two: how many more, in small letters, smaller than an event. The day doesn't scroll.
+  await expect(day.getByRole("button", { name: /^(?:\d\d:\d\d )?Gym,/ })).toBeVisible();
+  await expect(day.getByRole("button", { name: /^(?:\d\d:\d\d )?(Lunch|Walk),/ })).toHaveCount(0);
+  // Under the first two: how many more. The day doesn't scroll.
   const more = day.getByRole("button", { name: `+2 more on ${label}`, exact: true });
   await expect(more).toContainText("+2 more");
   const [moreBox, firstBox] = [(await more.boundingBox())!, (await first.boundingBox())!];
   expect(moreBox.y).toBeGreaterThan(firstBox.y + firstBox.height);
-  expect(moreBox.height).toBeLessThan(firstBox.height);
-  expect(parseFloat(await more.evaluate((el) => getComputedStyle(el).fontSize))).toBeLessThanOrEqual(10);
   expect(await day.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
   // It opens the day, with all four.
   await more.click();
@@ -231,11 +249,12 @@ test(`a day of the month shows two events, then a small "+2 more", which opens t
       name: dateLabel(today, { month: "long", year: "numeric" }),
     }),
   ).toBeVisible();
+  await unfold(grid.getByRole("button", { name: /^(?:\d\d:\d\d )?Breakfast,/ }));
   for (const title of ["Breakfast", "Gym", "Lunch", "Walk"])
-    await expect(grid.getByRole("button", { name: new RegExp(`^${title},`) })).toBeAttached();
+    await expect(grid.getByRole("button", { name: new RegExp(`^(?:\\d\\d:\\d\\d )?${title},`) })).toBeVisible();
 });
 
-test("on a phone, a day of the month shows its first two events' titles, then +2, and a tap on it lists its events under the month", async ({
+test("on a phone, a day of the month has a bar for each event, and a tap on it lists its events under the month", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -248,29 +267,25 @@ test("on a phone, a day of the month shows its first two events' titles, then +2
   });
   await page.reload();
   await showMonth(page);
-  // In the month, the first two events, each a bar of its color with its title in it (cut short with a fade
-  // where it doesn't fit), then +2; not buttons of their own: a tap on the day lists them.
+  // In the month, each event is a bar of its color, without words and not a button of its own: a tap on the day lists them.
   const day = page.getByRole("button", { name: `${label}, 4 events` });
   const cell = day.locator("..");
-  const chips = cell.locator("[class*='bar']:not([class*='bars']):not([class*='barTitle'])");
-  await expect(chips).toHaveText(["Breakfast", "Gym"]);
-  await expect(cell).toContainText("+2");
-  await expect(cell).not.toContainText(/Lunch|Walk/);
-  await expect(cell.getByRole("button", { name: /^Breakfast,/ })).toHaveCount(0);
-  // Inside the day: each as wide as the day, at most, and all of them over the cell's bottom edge.
+  const bars = cell.locator("[class*='bar'][aria-hidden]");
+  await expect(bars).toHaveCount(4);
+  await expect(cell.getByRole("button")).toHaveCount(1);
+  // Inside the day: all of them over the cell's bottom edge.
   const box = (await cell.boundingBox())!;
-  for (const chip of await chips.all()) {
-    const each = (await chip.boundingBox())!;
+  for (const bar of await bars.all()) {
+    const each = (await bar.boundingBox())!;
     expect(each.width).toBeLessThanOrEqual(box.width);
-    // As wide as the day, however short its title.
-    expect(each.width).toBeGreaterThan(box.width - 8);
     expect(each.y + each.height).toBeLessThanOrEqual(box.y + box.height);
   }
   // Today is picked to start with: all four under the month, with their times.
   await expect(day).toHaveAttribute("aria-pressed", "true");
   const list = page.getByRole("region", { name: "Today" });
+  await unfold(list.getByRole("button", { name: /^(?:\d\d:\d\d )?Breakfast,/ }));
   for (const title of ["Breakfast", "Gym", "Lunch", "Walk"])
-    await expect(list.getByRole("button", { name: new RegExp(`^${title},`) })).toBeVisible();
+    await expect(list.getByRole("button", { name: new RegExp(`^(?:\\d\\d:\\d\\d )?${title},`) })).toBeVisible();
   await expect(list).toContainText("08:00 – 09:00");
   // Another day: picked, and nothing planned on it (unless the month moved past today's).
   const other = page.getByRole("button", { name: new RegExp(`^${tomorrow}, `) });
@@ -315,6 +330,12 @@ test("events and exports are isolated by current group; its members can collabor
     expect((await (await other.request.get(base)).json()).data).toEqual([]);
     for (const url of [`${base}/${event.id}`, `${base}/${event.id}/export`])
       expect((await other.request.get(url)).status()).toBe(404);
+    // A link says which group it is of, as another tab may have opened another: one they aren't in is refused.
+    expect((await page.request.get(`${base}/${event.id}/export?group=${group.id}`)).status()).toBe(200);
+    for (const p of [page, other])
+      expect(
+        (await p.request.get(`${base}/${event.id}/export?group=${p === page ? otherGroup.id : group.id}`)).status(),
+      ).toBe(403);
     // There is no whole-calendar export, for anyone.
     for (const p of [page, other]) expect((await p.request.get(`${base}/export`)).status()).toBe(404);
     expect((await other.request.patch(`${base}/${event.id}`, { data: payload })).status()).toBe(404);
@@ -378,9 +399,11 @@ test("calendar uses Lisbon in a different browser timezone, stores UTC, rejects 
   await page.getByLabel("Start occurrence").selectOption("1");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  // The calendar stays where it was, and offers to go there.
+  await showIt(page);
   events = (await (await page.request.get(base)).json()).data;
   expect(events.find((e) => e.title === "Clock change")!.startsAt).toBe("2026-10-25T01:30:00.000Z");
-  await page.getByRole("button", { name: /^Clock change,/ }).click();
+  await page.getByRole("button", { name: /^(?:\d\d:\d\d )?Clock change,/ }).click();
   await page.getByRole("button", { name: "Edit event", exact: true }).click();
   await expect(page.getByLabel("Start occurrence")).toHaveValue("1");
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -408,14 +431,16 @@ test("a tap on a day or an hour adds an event then; all-day events have no times
   const month = localParts(new Date()).date.slice(0, 8);
   const [first, last, after] = [15, 17, 18].map((day) => `${month}${day}`);
   // A tap on a day of the month, away from its number: a new event that day; in the form, at 09:00.
-  const number = page.getByRole("button", {
-    name: `${dateLabel(first, { weekday: "long", day: "numeric", month: "long" })}, add event`,
-  });
-  const cell = number.locator("..");
+  const cell = page.locator(`[data-cell="${first}"]`);
+  await expect(
+    cell.getByRole("button", {
+      name: `${dateLabel(first, { weekday: "long", day: "numeric", month: "long" })}, add event`,
+    }),
+  ).toBeVisible();
   const box = (await cell.boundingBox())!;
   await cell.click({ position: { x: box.width / 2, y: box.height - 6 } });
   await page.getByRole("dialog", { name: "New event" }).getByRole("button", { name: "More options" }).click();
-  const dialog = page.getByRole("dialog", { name: "Create a new event" });
+  const dialog = page.getByRole("dialog", { name: "New event" });
   // The day tapped, as dd/mm/yyyy, at 09:00 for an hour: text fields, not the browser's date and time ones.
   await expect(whenField(dialog, "Start date")).toHaveValue(typed(first));
   await expect(whenField(dialog, "End date")).toHaveValue(typed(first));
@@ -518,14 +543,14 @@ test("a tap on a day or an hour adds an event then; all-day events have no times
   const ics = await download(page, "Apple or Outlook (.ics)");
   expect(ics).toContain(`DTSTART;VALUE=DATE:${first.replace(/-/g, "")}\r\n`);
   expect(ics).toContain(`DTEND;VALUE=DATE:${after.replace(/-/g, "")}\r\n`);
-  const link = new URL((await event.getByRole("link", { name: "Google Calendar" }).getAttribute("href"))!);
+  const link = await googleLink(page);
   expect(link.searchParams.get("dates")).toBe(`${first.replace(/-/g, "")}/${after.replace(/-/g, "")}`);
   // Its form opens with All day on.
   await event.getByRole("button", { name: "Edit event" }).click();
   const edit = page.getByRole("dialog", { name: "Edit event" });
   await expect(edit.getByRole("switch", { name: "All day" })).toBeChecked();
-  await edit.getByRole("button", { name: "Cancel" }).click();
   await page.goBack();
+  await expect(edit).toBeHidden();
   await expect(event).toBeHidden();
 
   // The API takes all-day events only from midnight to midnight.
@@ -603,7 +628,7 @@ test("the week: events among their hours, side by side where they overlap; a day
   await quick.getByLabel("The event, in your words").fill("Dentist");
   await expect(read).toContainText("14:00 – 15:00");
   await quick.getByRole("button", { name: "More options" }).click();
-  const dialog = page.getByRole("dialog", { name: "Create a new event" });
+  const dialog = page.getByRole("dialog", { name: "New event" });
   await expect(whenField(dialog, "Start date")).toHaveValue(typed(today));
   await expectTime(dialog, "Start time", "14:00");
   await page.keyboard.press("Escape");
@@ -635,25 +660,28 @@ test("the calendars: one unchecked hides its events in every view, on this devic
   await showMonth(page);
   const sidebar = page.getByRole("complementary", { name: "Days and calendars" });
   const calendars = sidebar.getByRole("group", { name: "Calendars" });
-  const walk = page.getByRole("button", { name: /^Morning walk,/ });
-  const dinner = page.getByRole("button", { name: /^Dinner together,/ });
+  const walk = page.getByRole("button", { name: /^(?:\d\d:\d\d )?Morning walk,/ });
+  const dinner = page.getByRole("button", { name: /^(?:\d\d:\d\d )?Dinner together,/ });
   await expect(walk).toBeVisible();
   await calendars.getByRole("checkbox", { name: me.name!, exact: true }).uncheck();
   await expect(walk).toHaveCount(0);
   await expect(dinner).toBeVisible();
   for (const view of ["Week", "Agenda"]) {
     await page.getByRole("button", { name: view, exact: true }).click();
+    await unfold(dinner);
     await expect(dinner).toBeVisible();
     await expect(walk).toHaveCount(0);
   }
   // Kept on this device.
   await page.reload();
   await expect(calendars.getByRole("checkbox", { name: me.name!, exact: true })).not.toBeChecked();
+  await unfold(dinner);
   await expect(dinner).toBeVisible();
   await expect(walk).toHaveCount(0);
   await calendars.getByRole("checkbox", { name: "Together", exact: true }).uncheck();
   await expect(dinner).toHaveCount(0);
   await calendars.getByRole("checkbox", { name: me.name!, exact: true }).check();
+  await unfold(walk);
   await expect(walk).toBeVisible();
 
   // The small month pages on its own; a day picked moves the calendar there (the agenda starts on it).
@@ -718,7 +746,8 @@ test("on a phone, the period's name opens the small month and the calendars in a
   await page.getByRole("button", { name: "Agenda", exact: true }).click();
   await expect(page.getByText("Nothing showing from today on.")).toBeVisible();
   await page.getByRole("button", { name: "Show all calendars" }).click();
-  await expect(page.getByRole("button", { name: /^Morning walk,/ })).toBeVisible();
+  await unfold(page.getByRole("button", { name: /^(?:\d\d:\d\d )?Morning walk,/ }));
+  await expect(page.getByRole("button", { name: /^(?:\d\d:\d\d )?Morning walk,/ })).toBeVisible();
 });
 
 test("on a computer too, quick add writes an event, warns of a clash and takes several days, in Portuguese as well", async ({
@@ -764,12 +793,14 @@ test("on a phone, the agenda has the week's days over it, and quick add writes a
   await setup(page);
   const today = localParts(new Date()).date;
   const tomorrow = datePlus(today, 1);
-  const long = (day: string) => dateLabel(day, { weekday: "long", day: "numeric", month: "long" });
-  await page.getByRole("button", { name: "Agenda", exact: true }).click();
+  const named = (day: string) =>
+    `${dateLabel(day, { weekday: "short" })} ${dateLabel(day, { day: "numeric", month: "long" })}`;
+  // A phone opens on it.
+  await expect(agendaOf(page)).toBeVisible();
   // The week's days, the agenda's first (today) picked; another starts the agenda on it.
   const strip = page.getByRole("group", { name: "Days of the week" });
   await expect(strip.getByRole("button")).toHaveCount(7);
-  await expect(strip.getByRole("button", { name: new RegExp(`^${long(today)}`) })).toHaveAttribute(
+  await expect(strip.getByRole("button", { name: new RegExp(`^${named(today)}`) })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
@@ -787,7 +818,7 @@ test("on a phone, the agenda has the week's days over it, and quick add writes a
   await expect(sheet.getByRole("status")).toHaveText("You're free then");
   await sheet.getByRole("button", { name: "Add event", exact: true }).click();
   await expect(sheet).toBeHidden();
-  await expect(page.getByRole("button", { name: /^Dentist, 09:30/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(?:Dentist, 09:30|09:30 Dentist,)/ })).toBeVisible();
 
   // An event of the whole day isn't "free"; how often it repeats is read too.
   const whole = await page.request.post(base, {
@@ -809,7 +840,7 @@ test("on a phone, the agenda has the week's days over it, and quick add writes a
   // Not even that loses it: it is there the next time.
   await page.getByRole("button", { name: "Add event", exact: true }).click();
   await expect(words).toHaveValue("Yoga every tuesday 6pm");
-  await sheet.getByRole("button", { name: "Start again" }).click();
+  await sheet.getByRole("button", { name: "Start over" }).click();
   await expect(words).toHaveValue("");
   await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toBeHidden();
@@ -824,7 +855,7 @@ test("on a phone, the agenda has the week's days over it, and quick add writes a
   await words.clear();
   await words.fill("Lunch tomorrow 1pm");
   await sheet.getByRole("button", { name: "More options", exact: true }).click();
-  const form = page.getByRole("dialog", { name: "Create a new event" });
+  const form = page.getByRole("dialog", { name: "New event" });
   await expect(form.getByLabel("Event title", { exact: true })).toHaveValue("Lunch");
   await expectTime(form, "Start time", "13:00");
   await expectTime(form, "End time", "14:00");
@@ -834,7 +865,7 @@ test("on a phone, the agenda has the week's days over it, and quick add writes a
   await expect(form).toBeHidden();
   await expect(sheet).toBeHidden();
   // Another day, from the strip (when tomorrow is in this week).
-  const next = strip.getByRole("button", { name: new RegExp(`^${long(tomorrow)}`) });
+  const next = strip.getByRole("button", { name: new RegExp(`^${named(tomorrow)}`) });
   if (await next.count()) {
     await next.click();
     await expect(next).toHaveAttribute("aria-pressed", "true");
@@ -842,36 +873,28 @@ test("on a phone, the agenda has the week's days over it, and quick add writes a
   }
 });
 
-test("the agenda: a line at now among today's events, Now on what is on, and how soon the next one is", async ({
+test("the agenda: what is on now is on a card with the time left, and the next one says how soon it is", async ({
   page,
 }) => {
   await setup(page);
-  const now = Date.now();
-  const sameDay = (ms: number) => localParts(new Date(ms)).date === localParts(new Date(now)).date;
-  const iso = (ms: number) => new Date(Math.floor(ms / 60_000) * 60_000).toISOString();
-  test.skip(!sameDay(now - 31 * 60_000) || !sameDay(now + 3 * 3_600_000), "too near midnight for a day of events");
+  const at = (time: string) => localInstants("2027-01-12", time)[0];
   for (const data of [
-    { title: "On now", startsAt: iso(now - 30 * 60_000), endsAt: iso(now + 30 * 60_000), isGroup: true },
-    { title: "Soon", startsAt: iso(now + 2 * 3_600_000 + 60_000), endsAt: iso(now + 3 * 3_600_000), isGroup: true },
+    { title: "On now", startsAt: at("13:30"), endsAt: at("14:30"), isGroup: true },
+    { title: "Soon", startsAt: at("16:00"), endsAt: at("17:00"), isGroup: true },
   ])
     expect((await page.request.post(base, { data })).status()).toBe(201);
+  await page.clock.install({ time: new Date(at("14:00")) });
   await page.reload();
   await page.getByRole("button", { name: "Agenda", exact: true }).click();
   const today = page.getByRole("region", { name: "Today" });
-  const rows = today.getByRole("listitem");
-  await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0)).toContainText("Now");
-  await expect(rows.nth(1)).toContainText("in 2h");
-  // The line, between what has started and what hasn't.
-  const line = today.locator("li[aria-hidden='true']");
-  await expect(line).toHaveCount(1);
-  const [on, soon, at] = [
-    (await rows.nth(0).boundingBox())!,
-    (await rows.nth(1).boundingBox())!,
-    (await line.boundingBox())!,
-  ];
-  expect(at.y).toBeGreaterThanOrEqual(on.y + on.height - 1);
-  expect(at.y).toBeLessThanOrEqual(soon.y + 1);
+  await expect(today.getByText("Now", { exact: true })).toBeVisible();
+  await expect(today).toContainText(/(29|30) min left/);
+  // Only the next one is a row under it.
+  await expect(today.getByRole("listitem")).toHaveCount(1);
+  await expect(today.getByRole("listitem")).toContainText(/Soon.*in 2 h/);
+  // The card opens it, as a row does.
+  await today.getByRole("button", { name: /^(?:\d\d:\d\d )?On now,/ }).click();
+  await expect(page.getByRole("dialog", { name: "On now" })).toBeVisible();
 });
 
 test("a deleted event stays deleted when the page is left; what someone else changed meanwhile isn't undone by Save", async ({
@@ -913,7 +936,7 @@ test("a deleted event stays deleted when the page is left; what someone else cha
 
   // Deleted, and the page left before its Undo has gone.
   await page.goto(`/calendar?p=event:${id}`);
-  await dialog.getByRole("button", { name: "Delete event" }).click();
+  await deleteEvent(page);
   await expect(page.getByRole("status").filter({ hasText: "Deleted “Cinema”" })).toBeVisible();
   await page.reload();
   await expect.poll(async () => (await page.request.get(`${base}/${id}`)).status()).toBe(404);
@@ -932,7 +955,7 @@ test("an event whose answer is lost is asked for again and made once; meanwhile 
     else await route.continue();
   });
   await add(page, "Dentist", user.name);
-  await expect(page.getByRole("button", { name: /^Dentist, 09:30/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(?:Dentist, 09:30|09:30 Dentist,)/ })).toBeVisible();
   const waiting = page.getByRole("status").filter({ hasText: "1 change waiting to be sent." });
   await expect(waiting).toBeVisible();
   await expect(waiting).toBeHidden();
@@ -999,7 +1022,8 @@ test("without a mouse: Skip to content, N adds an event, and the days are one st
 
   // The days: one of them for Tab, and the arrows from there.
   const days = month.locator("button[data-day]");
-  await expect(days).toHaveCount(42);
+  // The weeks of the month, whole.
+  expect([28, 35, 42]).toContain(await days.count());
   await expect(month.locator("button[data-day][tabindex='0']")).toHaveCount(1);
   await days.nth(8).focus();
   await page.keyboard.press("ArrowRight");
@@ -1037,6 +1061,7 @@ test("an event repeats: made in the form, one date changed alone, the later ones
   await openForm(page);
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Event title", { exact: true }).fill("Class");
+  await addToIt(dialog, "Repeat");
   await dialog.getByLabel("Repeat?").selectOption("Every week");
   await dialog.getByLabel("Until").selectOption("A date");
   // Four weeks: today's and the three after it.
@@ -1044,24 +1069,28 @@ test("an event repeats: made in the form, one date changed alone, the later ones
   await expect(dialog).toContainText(/Every week on \w+day, until /);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  const classes = agendaOf(page).getByRole("button", { name: /^Class,/ });
+  const classes = agendaOf(page).getByRole("button", { name: /^(?:\d\d:\d\d )?Class,/ });
+  // Today's may be over by now, and folded.
+  const todays = (name: RegExp) => page.getByRole("region", { name: "Today" }).getByRole("button", { name });
+  await unfold(todays(/^(?:\d\d:\d\d )?Class,/));
   await expect(classes).toHaveCount(4);
 
   // Only the second one.
   await classes.nth(1).click();
   await expect(dialog).toContainText("Every week on");
   await dialog.getByRole("button", { name: "Edit event" }).click();
-  await expect(dialog.getByRole("radio", { name: "Only this one" })).toBeChecked();
+  const which = dialog.getByLabel("Which ones?");
+  await expect(which).toHaveValue("this");
   await expect(dialog.getByLabel("Repeat?")).toHaveCount(0);
   await dialog.getByLabel("Event title", { exact: true }).fill("Exam");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(classes).toHaveCount(3);
-  await expect(agendaOf(page).getByRole("button", { name: /^Exam,/ })).toHaveCount(1);
+  await expect(agendaOf(page).getByRole("button", { name: /^(?:\d\d:\d\d )?Exam,/ })).toHaveCount(1);
 
   // The third one and the ones after it, from its place on.
   await classes.nth(1).click();
-  await dialog.getByRole("button", { name: "Delete event" }).click();
+  await deleteEvent(page);
   await dialog.getByRole("button", { name: "This one and the ones after it" }).click();
   await expect(classes).toHaveCount(1);
   await page.getByRole("button", { name: "Undo", exact: true }).click();
@@ -1070,20 +1099,22 @@ test("an event repeats: made in the form, one date changed alone, the later ones
   // All of them, the one changed alone keeping its own title.
   await classes.nth(0).click();
   await dialog.getByRole("button", { name: "Edit event" }).click();
-  await dialog.getByRole("radio", { name: "All of them" }).check();
+  await which.selectOption("All of them");
   await dialog.getByLabel("Event title", { exact: true }).fill("Yoga");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(agendaOf(page).getByRole("button", { name: /^Yoga,/ })).toHaveCount(3);
+  await expect(agendaOf(page).getByRole("button", { name: /^(?:\d\d:\d\d )?Yoga,/ })).toHaveCount(3);
   await page.reload();
-  await expect(agendaOf(page).getByRole("button", { name: /^Yoga,/ })).toHaveCount(3);
-  await expect(agendaOf(page).getByRole("button", { name: /^Exam,/ })).toHaveCount(1);
+  await expect(agendaOf(page).getByRole("button", { name: /^(?:\d\d:\d\d )?Exam,/ })).toBeVisible();
+  await unfold(todays(/^(?:\d\d:\d\d )?Yoga,/));
+  await expect(agendaOf(page).getByRole("button", { name: /^(?:\d\d:\d\d )?Yoga,/ })).toHaveCount(3);
+  await expect(agendaOf(page).getByRole("button", { name: /^(?:\d\d:\d\d )?Exam,/ })).toHaveCount(1);
 });
 
 test("an event has a place, a link, notes and a time zone; its date is picked from a calendar", async ({ page }) => {
   await setup(page);
   await openForm(page);
-  const dialog = page.getByRole("dialog", { name: "Create a new event" });
+  const dialog = page.getByRole("dialog", { name: "New event" });
   await dialog.getByLabel("Event title", { exact: true }).fill("Broadway");
   await setDate(dialog, "Start date", "2027-07-05");
   await expect(dialog.getByRole("group", { name: "Starts" })).toContainText("Mon");
@@ -1093,22 +1124,29 @@ test("an event has a place, a link, notes and a time zone; its date is picked fr
   await page.keyboard.press("Escape");
   await expect(picker).toHaveCount(0);
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Pick the start date" }).click();
+  // From the keyboard: a second click at the same place this soon is taken for a double tap's (second-tap.ts).
+  await dialog.getByRole("button", { name: "Pick the start date" }).press("Enter");
   await picker.getByRole("button", { name: "Tuesday, 6 July 2027", exact: true }).click();
   await expect(whenField(dialog, "Start date")).toHaveValue("06/07/2027");
   await expect(whenField(dialog, "End date")).toHaveValue("06/07/2027");
   await setTime(dialog, "Start time", "19:00");
+  await addToIt(dialog, "Time zone");
   await dialog.getByLabel("Time zone").selectOption("America/New_York");
   await expect(dialog).toContainText("In Lisbon that is 00:00 – 01:00, the next day.");
+  await addToIt(dialog, "Place");
+  await expect(dialog.getByLabel("Place", { exact: true })).toBeFocused();
   await dialog.getByLabel("Place", { exact: true }).fill("Pier 3");
+  await addToIt(dialog, "Link");
   await dialog.getByLabel("Link", { exact: true }).fill("javascript:alert(1)");
+  await addToIt(dialog, "Notes");
   await dialog.getByRole("textbox", { name: "Notes", exact: true }).fill("Seats at https://example.com/seats");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog.getByRole("alert")).toContainText("isn't a website's");
   await dialog.getByLabel("Link", { exact: true }).fill("example.com/tickets");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByRole("button", { name: /^Broadway, 00:00, 19:00 in New York/ }).click();
+  await showIt(page);
+  await page.getByRole("button", { name: /^00:00 Broadway, 19:00 in New York/ }).click();
   const event = page.getByRole("dialog", { name: "Broadway" });
   await expect(event).toContainText("19:00 – 20:00 in New York");
   await expect(event).toContainText("00:00 – 01:00 in Lisbon");
@@ -1123,7 +1161,7 @@ test("an event has a place, a link, notes and a time zone; its date is picked fr
   expect(ics).toContain("URL:https://example.com/tickets\r\n");
 });
 
-test("what is typed in the event form is there again after Escape and a reload, until it is saved or cancelled", async ({
+test("what is typed in the event form is there again after Escape and a reload, until it is saved or started over", async ({
   page,
 }) => {
   await setup(page);
@@ -1131,6 +1169,7 @@ test("what is typed in the event form is there again after Escape and a reload, 
   const title = dialog.getByLabel("Event title", { exact: true });
   await openForm(page);
   await title.fill("Long story");
+  await addToIt(dialog, "Notes");
   await dialog.getByRole("textbox", { name: "Notes", exact: true }).fill("Chapter one");
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
@@ -1140,7 +1179,8 @@ test("what is typed in the event form is there again after Escape and a reload, 
   await page.reload();
   await expect(title).toHaveValue("Long story");
   await expect(dialog.getByRole("textbox", { name: "Notes", exact: true })).toHaveValue("Chapter one");
-  await dialog.getByRole("button", { name: "Start again" }).click();
+  await expect(dialog).toContainText("Kept from before, not saved yet.");
+  await dialog.getByRole("button", { name: "Start over" }).click();
   await expect(title).toHaveValue("");
   await title.fill("Short story");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
@@ -1157,15 +1197,16 @@ test("an open calendar shows what changed elsewhere; a form open on an event del
   const { group } = await setup(page);
   const { id } = await make(page, group, { title: "Dentist" });
   await page.reload();
-  const event = page.getByRole("button", { name: /^Dentist,/ });
+  const event = page.getByRole("button", { name: /^(?:\d\d:\d\d )?Dentist,/ });
   await expect(event).toBeVisible();
   // Added by someone else: here within its 20 seconds, without touching the page.
   await make(page, group, { title: "Surprise" });
-  await expect(page.getByRole("button", { name: /^Surprise,/ })).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByRole("button", { name: /^(?:\d\d:\d\d )?Surprise,/ })).toBeVisible({ timeout: 45_000 });
 
   await event.click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Edit event" }).click();
+  await addToIt(dialog, "Notes");
   await dialog.getByRole("textbox", { name: "Notes", exact: true }).fill("Bring the X-rays");
   expect((await page.request.delete(`${base}/${id}`)).ok()).toBe(true);
   await expect(dialog.getByRole("alert")).toContainText("This event has been deleted.", { timeout: 45_000 });
@@ -1230,4 +1271,260 @@ test("tasks due are on the calendar: opened, ticked off with Undo, and hidden as
   await expect(task).toBeVisible();
   await page.getByRole("group", { name: "Calendars" }).getByRole("checkbox", { name: "Tasks due" }).uncheck();
   await expect(task).toHaveCount(0);
+});
+
+test("an event opened from search, in a month that isn't on screen, is changed and saved from there", async ({
+  page,
+}) => {
+  const { group } = await setup(page);
+  const on = (day: string) => ({ startsAt: localInstants(day, "10:00")[0], endsAt: localInstants(day, "11:00")[0] });
+  const { id } = await make(page, group, { title: "Ferry", ...on("2025-03-04") });
+  await page.getByRole("button", { name: "Search events" }).click();
+  const search = page.getByRole("dialog", { name: "Search events" });
+  await search.getByRole("searchbox").fill("ferry");
+  await search.getByRole("button", { name: /^Ferry/ }).click();
+  const dialog = page.getByRole("dialog", { name: /^(Ferry|Edit event)$/ });
+  await dialog.getByRole("button", { name: "Edit event" }).click();
+  await dialog.getByLabel("Event title", { exact: true }).fill("Boat");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "Saved “Boat”" })).toBeVisible();
+  await expect
+    .poll(async () => ((await (await page.request.get(`${base}/${id}`)).json()).data as CalendarEvent).title)
+    .toBe("Boat");
+});
+
+test("Move: another day and time in a few taps, for one date of a repeating event or all of them", async ({ page }) => {
+  const { group } = await setup(page);
+  const today = localParts(new Date()).date;
+  const first = datePlus(today, 1);
+  const at = (day: string, time: string) => localInstants(day, time)[0];
+  const { id } = await make(page, group, {
+    title: "Class",
+    startsAt: at(first, "18:00"),
+    endsAt: at(first, "19:00"),
+    repeat: { every: 1, unit: "week", weekdays: [], monthDay: null, until: datePlus(first, 7) },
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Agenda", exact: true }).click();
+  const classes = agendaOf(page).getByRole("button", { name: /^(?:\d\d:\d\d )?Class,/ });
+  await expect(classes).toHaveCount(2);
+  await classes.first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Move", exact: true }).click();
+  await dialog.getByRole("button", { name: "15 minutes later" }).click();
+  await dialog.getByLabel("Which ones?").selectOption("All of them");
+  await dialog.getByRole("button", { name: "Move it" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "Moved to 18:15" })).toBeVisible();
+  await expect(agendaOf(page).getByRole("button", { name: /^Class, 18:15/ })).toHaveCount(2);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(agendaOf(page).getByRole("button", { name: /^Class, 18:00/ })).toHaveCount(2);
+
+  // Only one: it is on its own from then on, and the other stays.
+  await classes.first().click();
+  await dialog.getByRole("button", { name: "Move", exact: true }).click();
+  await dialog.getByRole("button", { name: "15 minutes earlier" }).click();
+  await dialog.getByRole("button", { name: "Move it" }).click();
+  await expect(agendaOf(page).getByRole("button", { name: /^Class, 17:45/ })).toHaveCount(1);
+  await expect(agendaOf(page).getByRole("button", { name: /^Class, 18:00/ })).toHaveCount(1);
+  // Sent when the page is left, as its Undo goes with it.
+  await page.reload();
+  await expect(agendaOf(page).getByRole("button", { name: /^Class, 17:45/ })).toHaveCount(1);
+  expect(((await (await page.request.get(`${base}/${id}`)).json()).data as CalendarEvent).startsAt).toBe(
+    at(first, "17:45"),
+  );
+
+  // On another day, the one changed on its own has no place among them: said before they move.
+  await agendaOf(page)
+    .getByRole("button", { name: /^Class, 18:00/ })
+    .click();
+  await dialog.getByRole("button", { name: "Move", exact: true }).click();
+  await dialog.locator(`[data-day="${datePlus(first, 6)}"]`).click();
+  await expect(dialog).not.toContainText("on its own");
+  await dialog.getByLabel("Which ones?").selectOption("All of them");
+  await expect(dialog).toContainText("The days change, so the one changed or deleted on its own starts over.");
+  // Closed any other way than by its button, nothing moves.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await page.reload();
+  await expect(agendaOf(page).getByRole("button", { name: /^Class, 17:45/ })).toHaveCount(1);
+  await expect(agendaOf(page).getByRole("button", { name: /^Class, 18:00/ })).toHaveCount(1);
+  // By its button they all move, and Undo has the one changed on its own back too.
+  await agendaOf(page)
+    .getByRole("button", { name: /^Class, 18:00/ })
+    .click();
+  await dialog.getByRole("button", { name: "Move", exact: true }).click();
+  await dialog.locator(`[data-day="${datePlus(first, 6)}"]`).click();
+  await dialog.getByLabel("Which ones?").selectOption("All of them");
+  await dialog.getByRole("button", { name: "Move it" }).click();
+  await expect(agendaOf(page).getByRole("button", { name: /^Class, 17:45/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(agendaOf(page).getByRole("button", { name: /^Class, 17:45/ })).toHaveCount(1);
+  await page.reload();
+  await expect(agendaOf(page).getByRole("button", { name: /^Class, 17:45/ })).toHaveCount(1);
+  await expect(agendaOf(page).getByRole("button", { name: /^Class, 18:00/ })).toHaveCount(1);
+});
+
+test("on a computer, an event is dragged to another day; Escape puts it back, and so does Undo", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const { group } = await setup(page);
+  const month = localParts(new Date()).date.slice(0, 8);
+  const [from, to] = [`${month}14`, `${month}17`];
+  const at = (day: string, time: string) => localInstants(day, time)[0];
+  const { id } = await make(page, group, {
+    title: "Dentist",
+    startsAt: at(from, "10:00"),
+    endsAt: at(from, "11:00"),
+  });
+  await page.reload();
+  await showMonth(page);
+  const cell = (day: string) => page.locator(`[data-cell="${day}"]`);
+  const on = (day: string) => cell(day).getByRole("button", { name: /^(?:\d\d:\d\d )?Dentist,/ });
+  const stored = async () => ((await (await page.request.get(`${base}/${id}`)).json()).data as CalendarEvent).startsAt;
+  const carry = async () => {
+    const [event, day] = [(await on(from).boundingBox())!, (await cell(to).boundingBox())!];
+    await page.mouse.move(event.x + 20, event.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(day.x + day.width / 2, day.y + day.height / 2, { steps: 8 });
+  };
+  await expect(on(from)).toBeVisible();
+  await carry();
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(on(from)).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await carry();
+  await page.mouse.up();
+  await expect(on(to)).toBeVisible();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(on(from)).toBeVisible();
+  expect(await stored()).toBe(at(from, "10:00"));
+
+  await carry();
+  await page.mouse.up();
+  await expect(on(to)).toBeVisible();
+  await page.mouse.move(5, 5);
+  await expect.poll(stored, { timeout: 15_000 }).toBe(at(to, "10:00"));
+});
+
+/** Holds the page's own changes to events back, as a slow connection does; the test's own go through. */
+async function holdChanges(page: Page, method: string) {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`**${base}**`, async (route) => {
+    if (route.request().method() === method) await released;
+    await route.continue();
+  });
+  return release;
+}
+
+test("a change refused after its form closed keeps what was typed, and opens it with theirs beside yours", async ({
+  page,
+}) => {
+  test.slow();
+  const { group } = await setup(page);
+  const { id } = await make(page, group, { title: "Dentist" });
+  const now = async () => (await (await page.request.get(`${base}/${id}`)).json()).data as CalendarEvent;
+  const theirs = async (change: object) => {
+    const { title, startsAt, endsAt, allDay, isGroup, assigneeIds } = await now();
+    const data = { title, startsAt, endsAt, allDay, isGroup, assigneeIds, ...change };
+    expect((await page.request.patch(`${base}/${id}`, { data })).ok()).toBe(true);
+  };
+  await page.goto(`/calendar?p=event:${id}`);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Edit event" }).click();
+  await addToIt(dialog, "Notes");
+  await dialog.getByLabel("Notes").fill("Bring the X-rays");
+  const release = await holdChanges(page, "PATCH");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  // It took too long: the form closes, and the change waits.
+  await expect(dialog).toHaveCount(0, { timeout: 15_000 });
+  await theirs({ notes: "At the new clinic" });
+  release();
+  const alert = page.getByRole("main").getByRole("alert");
+  await expect(alert).toContainText("What you typed in “Dentist” is kept.");
+  await alert.getByRole("button", { name: "Open it" }).click();
+  await expect(dialog.getByLabel("Notes")).toHaveValue("Bring the X-rays");
+  await expect(dialog.getByText("Notes: someone else’s is")).toBeVisible();
+  await expect(dialog.getByText("At the new clinic")).toBeVisible();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect((await now()).notes).toBe("Bring the X-rays");
+});
+
+test("a series moved while one of its dates is edited: the change goes to the nearest date, on its new day", async ({
+  page,
+}) => {
+  const { group } = await setup(page);
+  const at = (day: string, time: string) => localInstants(day, time)[0];
+  const weekly = { every: 1, unit: "week" as const, weekdays: [1], monthDay: null, until: null };
+  const times = (day: string) => ({ startsAt: at(day, "19:00"), endsAt: at(day, "20:00") });
+  const made = await make(page, group, { title: "Class", ...times("2027-02-01"), repeat: weekly });
+  const series = made.series!.id;
+  await page.goto(`/calendar?p=event:${series}_2027-02-15`);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Edit event" }).click();
+  await setTime(dialog, "Start time", "20:30");
+  const was = {
+    title: "Class",
+    ...times("2027-02-15"),
+    allDay: false,
+    isGroup: made.isGroup,
+    assigneeIds: made.assigneeIds,
+  };
+  const tuesdays = { ...was, ...times("2027-02-16"), repeat: { ...weekly, weekdays: [2] } };
+  const data = { ...tuesdays, was: { ...was, repeat: weekly }, scope: "all", first: made.series!.startsAt };
+  expect((await page.request.patch(`${base}/${series}_2027-02-15`, { data })).ok()).toBe(true);
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Save changes the nearest one, on 16 Feb 2027 (Tue)");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  const range = new URLSearchParams({ from: at("2027-02-01", "00:00"), to: at("2027-03-01", "00:00") });
+  const events = (await (await page.request.get(`${base}?${range}`)).json()).data as CalendarEvent[];
+  expect(events.map(({ startsAt }) => startsAt.slice(5, 16))).toEqual([
+    ...["02-02T19:00", "02-09T19:00", "02-16T20:30", "02-23T19:00"],
+  ]);
+});
+
+test("quick add opened again while its event is sent doesn't offer it twice, and keeps the next one", async ({
+  page,
+}) => {
+  await setup(page);
+  // By its role: the sheet on its way out has a copy, hidden.
+  const line = page.getByRole("textbox", { name: "The event, in your words" });
+  const release = await holdChanges(page, "POST");
+  const dialog = page.getByRole("dialog", { name: "New event" });
+  await page.getByRole("button", { name: "Add event", exact: true }).first().click();
+  await line.fill("Dentist 9am");
+  await dialog.getByRole("button", { name: "Add event", exact: true }).click();
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole("button", { name: "Add event", exact: true }).first().press("Enter");
+  await expect(line).toHaveValue("");
+  await line.fill("Lunch 1pm");
+  release();
+  await expect.poll(async () => (await (await page.request.get(base)).json()).data).toHaveLength(1);
+  await page.reload();
+  await expect(line).toHaveValue("Lunch 1pm");
+});
+
+test("while a month or a week loads, its days show grey shapes, not an empty calendar", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await setup(page);
+  await showMonth(page);
+  const grid = page.getByRole("region", { name: /^(month|week) calendar$/ });
+  const shapes = grid.locator("[class*='skeleton']");
+  await expect(shapes).toHaveCount(0);
+  const release = await holdChanges(page, "GET");
+  await page.getByRole("button", { name: "Next month", exact: true }).first().click();
+  await expect(shapes).not.toHaveCount(0);
+  await page.getByRole("button", { name: "Week", exact: true }).click();
+  await expect(shapes).not.toHaveCount(0);
+  // Scrolled meanwhile, it stays there.
+  await grid.evaluate((box) => (box.scrollTop = 120));
+  release();
+  await expect(shapes).toHaveCount(0);
+  expect(await grid.evaluate((box) => box.scrollTop)).toBe(120);
 });

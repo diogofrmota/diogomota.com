@@ -1,0 +1,84 @@
+/* Inviting someone (InviteLink.tsx): the button, then the link and its code. */
+.invite {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  justify-items: stretch;
+  width: 100%;
+  min-width: 0;
+}
+.share.share {
+  justify-self: stretch;
+}
+.made {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  text-align: start;
+  animation: made-in var(--duration) var(--ease-out);
+}
+.made p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  overflow-wrap: break-word;
+}
+/* For one more person: each link lets one in. Its words line up with the ones over it. */
+.another.another {
+  justify-self: start;
+  padding-inline: 0;
+}
+@keyframes made-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* The one place for a monospace font: a code to read out or type, character by
+   character, its eight in two groups of four, easier to hold in mind while typing them.
+   A gap only, the code itself unbroken, so it copies whole. Any spaces typed are read
+   away (lib/schemas.ts, inviteCodeOf). */
+.code {
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--text-lg);
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+}
+.code > span + span {
+  margin-left: 0.4em;
+}
+
+/* A link's field with Copy on its right, as an icon (this one, and the calendar's in
+   Group settings): the field takes the room. */
+.linkRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.linkRow > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.linkRow input {
+  text-overflow: ellipsis;
+}
+.copy.copy {
+  flex: none;
+  width: var(--round);
+  height: var(--round);
+  min-height: 0;
+  padding: 0;
+  border-color: transparent;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .made {
+    animation: none;
+  }
+}

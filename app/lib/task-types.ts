@@ -63,6 +63,8 @@ export type Task = {
   movedFrom?: string | null;
   /** When it was ticked off, a UTC instant. Null, or not sent: to do, or done before this was kept. */
   completedAt?: string | null;
+  /** Who ticked it off in the last minute; not sent otherwise. */
+  tickedBy?: string;
 };
 /** Tasks in position order, done ones included (the view splits them off). */
 export type TaskList = { id: string; name: string; tasks: Task[] };
@@ -78,6 +80,37 @@ export type TaskFields = Partial<
   /** Only Undo says it, putting back a task's due date: otherwise it follows from the date. */
   repeatDay?: number | null;
 };
+
+/** The parts of a task that a form changes, as they are said. How it repeats is one, with its rule. */
+export const taskParts = { title: "title", dueDate: "date", repeat: "repeat", assigneeIds: "people", notes: "notes" };
+export type TaskPart = keyof typeof taskParts;
+export const taskPartNames = Object.keys(taskParts) as TaskPart[];
+
+/** What a part says, to compare: people in any order, a rule that says no more than its repeat as none. */
+function partOf(task: TaskFields, part: TaskPart, date: string | null): string | null | undefined {
+  if (part === "assigneeIds") return task.assigneeIds && [...new Set(task.assigneeIds)].sort().join();
+  if (part !== "repeat") return task[part];
+  const rule = ruleOf(task.repeat ?? null, task.repeatRule, date);
+  return [task.repeat ?? "never", rule?.every ?? 1, ...(rule?.weekdays ?? [])].join();
+}
+
+/**
+ * The parts someone else changed since `was` that `mine` changes too, each their own way:
+ * saved now, theirs would be lost. Only the ones `was` speaks of. Asked by the form,
+ * to show both, and by the API as it saves (lib/tasks.ts).
+ */
+export function clashes(now: Task, mine: TaskFields, was: TaskFields): TaskPart[] {
+  const date = mine.dueDate === undefined ? now.dueDate : mine.dueDate;
+  return taskPartNames.filter((part) => {
+    if (mine[part] === undefined || was[part] === undefined) return false;
+    const theirs = partOf(now, part, date);
+    return theirs !== partOf(was, part, date) && theirs !== partOf(mine, part, date);
+  });
+}
+
+/** "The date and notes". */
+export const partsText = (parts: readonly TaskPart[]) =>
+  `The ${new Intl.ListFormat("en-GB").format(parts.map((part) => taskParts[part]))}`;
 
 const dayOf = (date: string) => Number(date.slice(8));
 const lastDayOf = (date: string) =>
@@ -219,13 +252,50 @@ export function moveBefore<T extends { id: string }>(
  */
 export function dueTasks(tasks: readonly Task[], userId: string, today: string) {
   const due = tasks.filter(
-    (task) =>
-      !task.isComplete &&
-      !!task.dueDate &&
-      task.dueDate <= today &&
-      (!task.assigneeIds.length || task.assigneeIds.includes(userId)),
+    (task) => !task.isComplete && !!task.dueDate && task.dueDate <= today && isMine(task, userId),
   );
   return { count: due.length, overdue: due.some((task) => task.dueDate! < today) };
+}
+
+/** Whether a task is for this one of the group, or for nobody in particular. */
+export const isMine = (task: Pick<Task, "assigneeIds">, userId: string) =>
+  !task.assigneeIds.length || task.assigneeIds.includes(userId);
+
+/**
+ * A list's tasks to do as they are shown: what is due (overdue, then today) first, the
+ * soonest on top, then the rest in the list's own order. Only on screen: their places
+ * in the list stay. `placed` is the date to go by for one just changed there, so it
+ * doesn't move away from the finger that changed it.
+ */
+export function dueFirst(
+  tasks: readonly Task[],
+  today: string,
+  placed?: ReadonlyMap<string, string | null>,
+): { due: Task[]; rest: Task[] } {
+  const dateOf = (task: Task) => (placed?.has(task.id) ? placed.get(task.id)! : task.dueDate);
+  const isDue = (task: Task) => {
+    const date = dateOf(task);
+    return !!date && date <= today;
+  };
+  return {
+    due: tasks.filter(isDue).sort((a, b) => dateOf(a)!.localeCompare(dateOf(b)!)),
+    rest: tasks.filter((task) => !isDue(task)),
+  };
+}
+
+/** Pasted lines as the tasks they are, without what a list puts before each ("- ", "1. ", "[ ]"); null for one line. */
+export function pastedTasks(text: string): string[] | null {
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) =>
+      line
+        .replace(/^\s*(?:(?:[-*+•–◦▪]|\d{1,3}[.)])\s+)?(?:\[[ xX]?\]\s*|[☐☑✓✔]\s*)?/u, "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 200),
+    )
+    .filter(Boolean);
+  return lines.length > 1 ? lines : null;
 }
 
 /**

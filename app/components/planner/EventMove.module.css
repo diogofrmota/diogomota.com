@@ -1,0 +1,40 @@
+/* Where to move an event (EventMove.tsx): what it will say, its time, and a month to pick its day of. */
+.move {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+.what p {
+  margin: 0;
+}
+.title {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+.when {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.015em;
+}
+.time {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--hover);
+}
+.clock {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+.problem {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+.done.done {
+  width: 100%;
+}

@@ -164,7 +164,7 @@ test("Planner: Calendar, Tasks and the group's settings, every view and dialog, 
     await quick.getByRole("button", { name: "More options" }).click();
   };
   await addEvent();
-  const newEvent = page.getByRole("dialog", { name: "Create a new event" });
+  const newEvent = page.getByRole("dialog", { name: "New event" });
   await expectFocusedWithMouse(page, newEvent.getByLabel("Event title"));
   await checkView(page, "new event");
   await page.goBack();
@@ -179,7 +179,12 @@ test("Planner: Calendar, Tasks and the group's settings, every view and dialog, 
   await newEvent.getByRole("button", { name: "Save", exact: true }).click();
   await expect(newEvent).toBeHidden();
 
-  await page.getByRole("button", { name: /^Dinner, 09:00/ }).click();
+  // At 9 today: over by now, most of the day, and folded in the agenda.
+  const over = page.getByRole("button", { name: "1 earlier today", expanded: false });
+  const dinner = page.getByRole("button", { name: /^(Dinner, 09:00|09:00 Dinner)/ });
+  await expect(over.or(dinner).first()).toBeVisible();
+  if (await over.isVisible()) await over.click();
+  await dinner.click();
   const event = page.getByRole("dialog", { name: "Dinner" });
   await expect(event.getByRole("button", { name: "Edit event" })).toBeVisible();
   await checkView(page, "event");
@@ -197,7 +202,7 @@ test("Planner: Calendar, Tasks and the group's settings, every view and dialog, 
   await checkView(page, "Tasks, no lists");
   await page.getByLabel("List name").fill("Groceries");
   await page.getByRole("button", { name: "Create list" }).click();
-  await expect(page.getByText("Nothing to do yet — add your first task!")).toBeVisible();
+  await expect(page.getByText("Nothing to do yet. Write the first task above.")).toBeVisible();
   await checkView(page, "Tasks, empty list");
   for (const title of ["Apples", "Bread", "Coffee"]) {
     await page.getByLabel("Write a task").fill(title);
@@ -212,7 +217,8 @@ test("Planner: Calendar, Tasks and the group's settings, every view and dialog, 
   await checkView(page, "Tasks");
   const chips = page.getByRole("group", { name: "Task lists" });
   await chips.getByRole("button", { name: "All lists" }).click();
-  await expect(page.getByLabel("Search all lists")).toBeVisible();
+  await page.getByRole("button", { name: "Search all lists" }).click();
+  await expect(page.getByRole("searchbox", { name: "Search all lists" })).toBeVisible();
   await checkView(page, "Tasks, all lists");
   await chips.getByRole("button", { name: "Groceries" }).click();
 
@@ -221,7 +227,7 @@ test("Planner: Calendar, Tasks and the group's settings, every view and dialog, 
   await checkView(page, "task");
   await page.goBack();
   await expect(task).toBeHidden();
-  await page.getByRole("button", { name: "Edit" }).click();
+  await page.getByRole("button", { name: "Edit lists" }).click();
   const lists = page.getByRole("dialog", { name: "Lists" });
   await checkView(page, "lists");
   await page.goBack();
@@ -234,7 +240,7 @@ test("Planner: Calendar, Tasks and the group's settings, every view and dialog, 
   const tasksView = page.getByRole("group", { name: "Tasks view" });
   if (await tasksView.isVisible()) {
     await tasksView.getByRole("button", { name: "Board" }).click();
-    await expect(page.getByRole("region", { name: /^Groceries \(/ })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Groceries", exact: true })).toBeVisible();
     await checkView(page, "Tasks, board");
     await tasksView.getByRole("button", { name: "List" }).click();
   }
@@ -246,6 +252,8 @@ test("Planner: Calendar, Tasks and the group's settings, every view and dialog, 
   await page.evaluate(() => Object.defineProperty(Navigator.prototype, "share", { value: undefined }));
   await page.getByRole("region", { name: "Members" }).getByRole("button", { name: "Share invite link" }).click();
   await expect(page.getByLabel("Invite link")).toHaveValue(/\/join\/.{8}$/);
+  // The settings rows start folded.
+  await page.getByRole("button", { name: /^Calendar in your phone/ }).click();
   await expect(page.getByLabel("Calendar link")).toHaveValue(/\/api\/calendar\//);
   await checkView(page, "Group settings");
   // The last member: leaving deletes the group, so it asks first.
@@ -321,6 +329,8 @@ test("Shows: every view and dialog, each closed with Back @smoke", async ({ page
   const title = page.getByRole("dialog", { name: "Harbor Lights" });
   await expect(title.getByRole("group", { name: "Add to Library" })).toBeVisible();
   await checkView(page, "title");
+  // It is where the card was: sooner, it would be the second tap of a double tap (second-tap.ts).
+  await page.waitForTimeout(400);
   await title.getByRole("group", { name: "Add to Library" }).getByRole("button", { name: "Watching" }).click();
   await expect(title.getByRole("status")).toHaveText("In your library");
   await checkView(page, "title in the library");
@@ -405,7 +415,7 @@ test("Recipes: every view and dialog, each closed with Back @smoke", async ({ pa
 
   await page.getByRole("button", { name: "Add your first recipe" }).click();
   const form = page.getByRole("dialog", { name: "New recipe" });
-  await expectFocusedWithMouse(page, form.getByLabel("Title"));
+  await expectFocusedWithMouse(page, form.getByLabel("Import from a link"));
   await checkView(page, "new recipe");
   await form.getByRole("button", { name: "Save" }).click();
   await expect(form.getByText("Enter a title.")).toBeVisible();
@@ -719,7 +729,7 @@ test("Fitness: every view and dialog, each closed with Back @smoke", async ({ pa
 test("a load that fails says so, and Retry loads it again", async ({ page, isMobile }) => {
   // What a failed load says is the same at any size; the phone walks the views above.
   test.skip(isMobile, "the same on a phone");
-  const offline = "Could not reach the server. Check your connection.";
+  const offline = /Could not reach the server\. Check your connection\.|couldn’t be loaded\./;
   const failing = async (path: string | RegExp, view: () => Promise<void>, name: string) => {
     await page.route(path, (route) =>
       route.request().method() === "GET" ? route.abort("internetdisconnected") : route.fallback(),
@@ -759,7 +769,7 @@ test("a load that fails says so, and Retry loads it again", async ({ page, isMob
     },
     "Group settings",
   );
-  await expect(page.getByRole("listitem").filter({ hasText: "(you)" })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "· you" })).toBeVisible();
 
   await failing(
     "**/api/shows/library",

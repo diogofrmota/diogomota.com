@@ -1,0 +1,143 @@
+/* The field for a new task (AddTaskForm.tsx), and the one row under it, there while it is
+   used: what was read from the words, and what a tap writes. It scrolls sideways, so
+   the tasks under it don't move as it fills. */
+
+.add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+.field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 3.25rem;
+  padding: 0 var(--space-1) 0 var(--space-3);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+}
+.field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.field > svg {
+  flex: none;
+  width: min(var(--icon-md), 28px);
+  height: min(var(--icon-md), 28px);
+  color: var(--accent);
+}
+
+.field > input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-height);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-overflow: ellipsis;
+}
+.field > input:focus {
+  outline: none;
+}
+.submit.submit {
+  flex: none;
+  min-height: var(--control-height);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--accent);
+  color: var(--surface);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+.beside.beside {
+  align-items: center;
+  margin-top: var(--space-1);
+}
+.read {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.read li {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.25rem;
+  padding-left: var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+/* 44px to tap, though the chip is lower. */
+
+.read li > button {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  min-height: var(--control-height);
+  margin: calc((2.25rem - var(--control-height)) / 2) 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.read svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.offers {
+  display: contents;
+}
+.offer.offer,
+.offers > button {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.25rem;
+  margin-block: calc((var(--control-height) - 2.25rem) / 2);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: none;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.offer::after,
+.offers > button::after {
+  content: "";
+  position: absolute;
+  inset: calc((2.25rem - var(--control-height)) / 2) 0;
+}
+.offers > button:has(> span) {
+  padding-inline-start: var(--space-2);
+}
+.offers > button > svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--muted);
+}
+@media (hover: hover) {
+  .submit.submit:hover {
+    background: color-mix(in srgb, var(--accent) 88%, var(--text));
+  }
+  .offer.offer:hover,
+  .offers > button:hover {
+    background: var(--hover);
+  }
+}

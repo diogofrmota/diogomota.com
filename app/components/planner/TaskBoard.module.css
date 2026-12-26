@@ -1,0 +1,175 @@
+/* The board (TaskBoard.tsx): the lists side by side, each its tasks as cards, as tall as
+   the window at most: a long one scrolls inside, its name and its field in sight. */
+
+/* With large text, on as many lines as it takes for each to be read. */
+.filters {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.search.search {
+  flex: 1 1 8rem;
+  min-width: 0;
+  max-width: 16rem;
+  min-height: var(--control-height);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.filter {
+  flex: 0 1 auto;
+  max-width: 11rem;
+}
+.summary {
+  margin: 0 var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.overdue {
+  color: var(--danger);
+  font-weight: var(--weight-semibold);
+}
+
+.board {
+  display: grid;
+  grid-auto-columns: minmax(17rem, 24rem);
+  grid-auto-flow: column;
+  justify-content: start;
+  align-items: start;
+  gap: var(--space-3);
+  /* Room for the focus rings and the shadows, which the scroll would cut off. */
+  margin: calc(-1 * var(--space-2));
+  padding: var(--space-2);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-height: calc(var(--app-view-height) - var(--control-height) - var(--space-4));
+  padding: var(--space-4) var(--space-3) var(--space-3);
+  border-radius: var(--card-radius);
+  background: var(--hover);
+}
+.column > :first-child {
+  flex: none;
+  padding-inline: var(--space-1);
+}
+.column h2 {
+  font-size: var(--text-md);
+}
+/* Where a card can be dropped: the whole of the cards, and an empty column's note. */
+.columnBody {
+  flex: 1;
+  min-height: 3rem;
+  margin-inline: calc(-1 * var(--space-1));
+  padding: var(--space-1);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+}
+.column > form {
+  flex: none;
+  padding-top: var(--space-2);
+}
+.columnEmpty {
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px dashed var(--control-border);
+  border-radius: var(--radius-xl);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+/* Cards: a row each, on a surface of its own. */
+.cards.cards {
+  --edge: var(--space-3);
+  --out: 0px;
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.cards.cards.cards > li > div {
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+}
+.cards.cards.cards > li > div > div {
+  padding-block: 0;
+}
+.cards.cards.cards > li > div > div::before {
+  display: none;
+}
+/* Deleting is in the task's page, or a swipe. */
+.cards button[aria-label^="Delete "] {
+  display: none;
+}
+/* All of the card drags with a mouse: the handle is for the keyboard. */
+.cards.cards.cards > li > button[data-drag-handle] {
+  inset-inline: auto 0;
+  width: 2rem;
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  opacity: 0;
+}
+.cards.cards.cards > li > button[data-drag-handle]:focus-visible {
+  opacity: 1;
+}
+/* Where the one held came from, or goes: its place, faintly. */
+.cards.cards > li[data-dragging] {
+  z-index: 0;
+  opacity: 0.35;
+}
+.cards.cards.cards > li[data-dragging] > div {
+  scale: none;
+  box-shadow: none;
+}
+.held.held.held > li > div {
+  box-shadow: var(--shadow-md);
+}
+.held {
+  cursor: grabbing;
+}
+@media (hover: hover) and (pointer: fine) {
+  .cards > li {
+    cursor: grab;
+  }
+}
+
+.newColumn.newColumn {
+  display: grid;
+  place-items: center;
+  width: var(--round);
+  height: var(--round);
+  padding: 0;
+  border: 1px dashed var(--control-border);
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.newColumn svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+@media (hover: hover) {
+  .newColumn.newColumn:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+}

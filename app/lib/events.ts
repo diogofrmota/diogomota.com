@@ -368,7 +368,7 @@ function mergeChange(group: Group, now: CalendarEvent, change: EventFields, was:
   return withParts(now, change, (part) => mine[part] !== opened[part]);
 }
 
-/** Tells the others an event changed: when it was before, too, if it moved. */
+/** Tells the others an event changed: when it was before, too, if it moved. `id`: what its line opens. */
 const recordChange = (
   db: PoolClient,
   group: Group,
@@ -376,12 +376,13 @@ const recordChange = (
   now: CalendarEvent,
   event: EventFields,
   dates?: "following" | "all",
+  id = dates && now.series ? now.series.id : now.id,
 ) =>
   recordActivity(db, {
     userId,
     groupId: group.id,
     kind: "event-changed",
-    key: `event:${dates && now.series ? now.series.id : now.id}`,
+    key: `event:${id}`,
     data: {
       title: event.title,
       startsAt: event.startsAt,
@@ -538,7 +539,8 @@ async function changeDates(
   // Every date before was deleted: nothing of it is left.
   if (before) await deleteIfOver(db, group, id);
   const [first] = repeats(after) ? occurrencesFrom(after, after.startsAt, 1) : [after];
-  await recordChange(db, group, userId, now, before ? (first ?? after) : change.event, change.scope);
+  // Cut in two, the changed ones are an event of their own: its line opens that one.
+  await recordChange(db, group, userId, now, before ? (first ?? after) : change.event, change.scope, after.id);
   // The one open, as it is now; or the first, when it is on other days.
   const open = repeats(after) && isOccurrence(after, day) ? occurrence(after, day) : first;
   return open ?? after;

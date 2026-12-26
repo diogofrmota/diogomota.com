@@ -1,21 +1,11 @@
 "use client";
 import { useState } from "react";
-import { ChevronDownIcon } from "@/components/common/icons";
 import ui from "@/components/common/ui.module.css";
 import { dateLabel, datePlus, type EventRepeat } from "@/lib/calendar";
 import { firstOn, repeatOn, repeatText } from "@/lib/event-repeats";
 import { DateField } from "./DateField";
-import styles from "./EventDialog.module.css";
-
-/** A select with its own arrow, clear of the field's right edge. */
-export function Select({ children, ...props }: React.ComponentProps<"select">) {
-  return (
-    <span className={styles.select}>
-      <select {...props}>{children}</select>
-      <ChevronDownIcon />
-    </span>
-  );
-}
+import { Select } from "./RepeatField";
+import styles from "./EventForm.module.css";
 
 const rule = (every: number, unit: EventRepeat["unit"], weekdays: number[] = []): EventRepeat => ({
   every,
@@ -76,7 +66,7 @@ export function EventRepeatField({
   const starts = now && first ? firstOn(now, date) : date;
   return (
     <>
-      <label>
+      <label className={styles.field}>
         Repeat?
         <Select
           value={option}
@@ -102,6 +92,7 @@ export function EventRepeatField({
           <div className={styles.everySo}>
             <span aria-hidden="true">Every</span>
             <input
+              className={ui.input}
               type="number"
               inputMode="numeric"
               aria-label="Every how many"
@@ -148,7 +139,7 @@ export function EventRepeatField({
       )}
       {now && (
         <>
-          <label>
+          <label className={styles.field}>
             Until
             <Select
               value={now.until ? "date" : ""}

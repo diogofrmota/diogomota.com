@@ -409,7 +409,7 @@ test("logged in, / is who is here and the apps, Planner, Trackers and Fitness, n
   await page.getByRole("banner").getByRole("link", { name: "Group settings", exact: true }).click();
   await expect(page).toHaveURL("/planner/settings");
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("Group settings");
-  await expect(main).toContainText("Private group: only its members see what’s in it.");
+  await expect(main).toContainText("Only its members see what’s in it.");
   await expect(
     main.getByRole("region", { name: "Members" }).getByRole("button", { name: "Share invite link" }),
   ).toBeVisible();

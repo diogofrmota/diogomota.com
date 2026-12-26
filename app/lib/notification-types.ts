@@ -1,7 +1,7 @@
 // What Planner tells you about: reminders, and what the others in your groups
 // changed (lib/notifications.ts, lib/reminders.ts), for the server and the browser.
 
-import type { ActivityItem } from "./activity-types";
+import type { GroupItem } from "./activity-types";
 
 export type NotificationSettings = {
   /** Minutes before an event it reminds you of it; 0 as it starts; null for no reminder. */
@@ -26,7 +26,7 @@ export const reminderChoices: readonly { minutes: number; label: string }[] = [
 export const morning = "09:00";
 
 /** Something another member of one of your groups did. */
-export type Change = ActivityItem & {
+export type Change = GroupItem & {
   /** The group, and what it is called. */
   group: { id: string; label: string };
   /** Since the last time you looked. */

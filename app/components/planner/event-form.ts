@@ -83,6 +83,28 @@ export function isFormFields(value: unknown): value is FormFields {
   );
 }
 
+// Its parts, for two people changing one event: when it is is one, however many fields it has.
+const partFields = {
+  title: ["title"],
+  when: ["allDay", "startDate", "startTime", "endDate", "endTime", "startAgain", "endAgain", "timeZone"],
+  who: ["who"],
+  repeat: ["repeat"],
+  place: ["place"],
+  link: ["link"],
+  notes: ["notes"],
+} as const satisfies Record<string, readonly (keyof FormFields)[]>;
+export type FormPart = keyof typeof partFields;
+export const partOf = (fields: FormFields, part: FormPart): Partial<FormFields> =>
+  Object.fromEntries(partFields[part].map((name) => [name, fields[name]]));
+const inOrder = (fields: FormFields) => ({ ...fields, who: [...fields.who].sort() });
+export const samePart = (a: FormFields, b: FormFields, part: FormPart) =>
+  JSON.stringify(partOf(inOrder(a), part)) === JSON.stringify(partOf(inOrder(b), part));
+/** The parts typed in that someone else has changed too since, to something else (`now`). */
+export const changedBoth = ({ fields, base }: { fields: FormFields; base: FormFields }, now: FormFields): FormPart[] =>
+  (Object.keys(partFields) as FormPart[]).filter(
+    (part) => !samePart(fields, base, part) && !samePart(base, now, part) && !samePart(fields, now, part),
+  );
+
 const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 const clock = (total: number) =>
   `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
@@ -161,7 +183,7 @@ export function fieldsOf(event: CalendarEvent, { members }: Pick<Group, "members
 }
 
 /** The rule once the date moves: a class on Mondays moved to a Tuesday is on Tuesdays. */
-function movedRepeat(rule: EventRepeat | null, from: string, to: string): EventRepeat | null {
+export function movedRepeat(rule: EventRepeat | null, from: string, to: string): EventRepeat | null {
   if (!rule || from === to) return rule;
   const [was, now] = [weekdayOf(from), weekdayOf(to)];
   return repeatOn({ ...rule, weekdays: rule.weekdays.map((day) => (day === was ? now : day)), monthDay: null }, to);

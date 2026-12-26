@@ -1,0 +1,187 @@
+/* The lists themselves (TaskListsDialog.tsx): the first one, a new one, and Edit lists. */
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  text-align: start;
+}
+.field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 3rem;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: 400;
+}
+.new {
+  padding-top: var(--space-4);
+}
+.first {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  width: min(22rem, 100%);
+}
+.first > button {
+  width: 100%;
+}
+.ideas {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.lists {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+}
+.rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.row {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-1);
+  min-height: 3.25rem;
+  background: var(--surface);
+}
+.row + .row {
+  border-top: 1px solid var(--border);
+}
+.row[data-dragging] {
+  z-index: 2;
+  border-radius: var(--radius-lg);
+  border-top-color: transparent;
+  background: var(--hover);
+  box-shadow: var(--shadow-md);
+}
+.row > form {
+  flex: 1 1 6rem;
+  min-width: 0;
+}
+
+.row > form > input {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-height);
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+}
+.row > form > input:focus {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+}
+@media (hover: hover) {
+  .row > form > input:hover:not(:focus) {
+    border-color: var(--border);
+  }
+}
+.count {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 26rem) {
+  .words {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+.icon.icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--round);
+  height: var(--round);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.icon[data-drag-handle] {
+  margin-inline-start: calc(-1 * var(--space-3));
+  touch-action: none;
+  cursor: grab;
+}
+.icon[data-drag-handle]:active {
+  cursor: grabbing;
+}
+.icon svg {
+  width: min(var(--icon-md), 28px);
+  height: min(var(--icon-md), 28px);
+}
+@media (hover: hover) {
+  .icon.icon:hover {
+    background: var(--hover);
+  }
+  .icon.icon:hover:not([data-drag-handle]) {
+    color: var(--danger);
+  }
+}
+.deleted {
+  justify-content: space-between;
+  padding-inline-start: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--hover);
+}
+.deleted > span {
+  flex: 1 1 8rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.clash {
+  display: flex;
+  flex: 0 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--accent-soft);
+}
+.clash > p {
+  flex: 1 1 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.add {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--space-2);
+}
+.add svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
