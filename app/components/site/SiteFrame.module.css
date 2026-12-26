@@ -19,6 +19,20 @@
 .main {
   flex: 1;
   min-width: 0;
+  animation: page-in var(--duration) var(--ease-out) backwards;
+}
+
+/* A page fades in; what is on it does the moving (FrontPage.module.css). */
+@keyframes page-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .main {
+    animation: none;
+  }
 }
 
 /* The footer: the year, two links and the version, small and muted, on the page's own

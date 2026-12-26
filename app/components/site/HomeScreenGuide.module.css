@@ -10,6 +10,8 @@
 
 /* Whose steps: two halves, the one on filled in. */
 .platforms {
+  /* Its own stacking context: the thumb (z-index -1) goes over its background and under the names. */
+  isolation: isolate;
   display: grid;
   grid-template-columns: 1fr 1fr;
   justify-self: center;
@@ -20,6 +22,7 @@
 }
 
 .platforms button {
+  position: relative;
   min-height: var(--control-height);
   border: 0;
   border-radius: var(--radius-full);
@@ -28,11 +31,18 @@
   font: inherit;
   font-weight: var(--weight-medium);
   cursor: pointer;
+  transition:
+    color var(--duration-move) var(--ease-in-out),
+    scale var(--duration-fast) var(--ease-out);
 }
 
 .platforms button[aria-pressed="true"] {
-  background: var(--surface);
   color: var(--accent);
+}
+
+/* The one on, raised: it slides from one phone to the other (SegmentThumb). */
+.platforms .platform {
+  background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
 
@@ -612,5 +622,11 @@
   .phone {
     width: 13rem;
     font-size: 0.625rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .platforms button {
+    transition: none;
   }
 }

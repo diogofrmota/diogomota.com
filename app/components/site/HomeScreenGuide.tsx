@@ -10,6 +10,7 @@ import {
   MoreIcon,
   ShareIcon,
 } from "@/components/common/icons";
+import { SegmentThumb } from "@/components/common/motion";
 import styles from "./HomeScreenGuide.module.css";
 
 type Screen =
@@ -315,6 +316,7 @@ export function HomeScreenGuide() {
         {platforms.map(({ id, label }) => (
           <button key={id} type="button" aria-pressed={id === current} onClick={() => setChosen(id)}>
             {label}
+            {id === current && <SegmentThumb layoutId="home-screen-phone" className={styles.platform} />}
           </button>
         ))}
       </div>

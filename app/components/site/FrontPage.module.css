@@ -153,6 +153,10 @@
 }
 
 .appTile img {
+  transition:
+    translate var(--duration) var(--ease-out),
+    scale var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration) var(--ease-out);
   display: block;
   width: 100%;
   height: auto;
@@ -161,7 +165,17 @@
   box-shadow: var(--shadow-sm);
 }
 
+/* Pressed, a picture gives; under the mouse, it lifts off its card. */
+.appTile:active img {
+  scale: 0.985;
+}
+
 @media (hover: hover) {
+  .appTile:hover img {
+    translate: 0 -3px;
+    box-shadow: var(--shadow-md);
+  }
+
   .appTile:hover span {
     color: var(--accent);
     text-decoration: underline;
@@ -299,5 +313,77 @@
 @media (min-width: 64rem) {
   .hero h1 {
     font-size: 3.75rem;
+  }
+}
+
+/* The website's motion (docs/decisions/0042): the hero's lines come in one after
+   another; below it, each part rises into place as it is scrolled to, tied to
+   the scroll, so it never makes anyone wait and goes back the same way. All of a
+   part is there once 10rem of it is on the screen. Where the browser can't, or
+   with reduced motion, everything is simply there. */
+@media (prefers-reduced-motion: no-preference) {
+  .hero > * {
+    animation: rise-in var(--duration-page) var(--ease-out) backwards;
+  }
+
+  .hero > :nth-child(2) {
+    animation-delay: calc(2 * var(--stagger));
+  }
+
+  .hero > :nth-child(3) {
+    animation-delay: calc(4 * var(--stagger));
+  }
+
+  @supports (animation-timeline: view()) {
+    .heading,
+    .sectionLead,
+    .group,
+    .step,
+    .band {
+      --late: 0rem;
+
+      animation: rise-in linear both;
+      animation-timeline: view();
+      animation-range: entry var(--late) entry calc(10rem + var(--late));
+    }
+
+    /* Lines of text are never 10rem tall: there once they are clear of the edge. */
+    .heading,
+    .sectionLead {
+      animation-range: entry 0% entry 200%;
+    }
+  }
+}
+
+/* In a row, one after another. */
+@media (prefers-reduced-motion: no-preference) and (min-width: 48rem) {
+  .group:nth-child(3),
+  .step:nth-child(2) {
+    --late: 1.5rem;
+  }
+
+  .step:nth-child(3) {
+    --late: 3rem;
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(1.25rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .appTile img {
+    transition: none;
+  }
+
+  .appTile:active img {
+    scale: none;
+  }
+
+  .appTile:hover img {
+    translate: none;
   }
 }

@@ -11,6 +11,24 @@
   background: var(--bg);
 }
 
+/* The line under it comes in as the page goes under it, as the apps' top bar's does (AppShell.module.css). */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .header {
+      border-bottom-color: transparent;
+      animation: edge-in linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 2rem;
+    }
+  }
+}
+
+@keyframes edge-in {
+  to {
+    border-bottom-color: var(--border);
+  }
+}
+
 .bar {
   display: flex;
   align-items: center;
@@ -60,16 +78,29 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  position: relative;
   height: 4rem;
   padding: 0 var(--space-3);
   border: 0;
-  border-bottom: 2px solid transparent;
   background: none;
   color: var(--muted);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   text-decoration: none;
   cursor: pointer;
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+/* The line under the page's: it grows in from the middle, and part of the way with the mouse over another. */
+.navLink::after {
+  content: "";
+  position: absolute;
+  inset: auto var(--space-3) 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent);
+  transform: scaleX(0);
+  transition: transform var(--duration-move) var(--ease-in-out);
 }
 
 .navButton svg {
@@ -83,8 +114,11 @@
 }
 
 .navLink[aria-current="page"] {
-  border-bottom-color: var(--accent);
   color: var(--text);
+}
+
+.navLink[aria-current="page"]::after {
+  transform: none;
 }
 
 @media (hover: hover) {
@@ -92,6 +126,10 @@
   .navButton:hover,
   .navButton[aria-expanded="true"] {
     color: var(--text);
+  }
+
+  .navLink:not([aria-current]):hover::after {
+    transform: scaleX(0.4);
   }
 }
 
@@ -201,6 +239,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .panel,
+  .navLink,
+  .navLink::after,
+  .navButton,
   .navButton svg {
     transition: none;
   }
