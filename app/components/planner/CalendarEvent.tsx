@@ -160,8 +160,8 @@ export function EventButton({
         {startFirst && <span className={styles.time}>{starts} </span>}
         {event.title}
       </span>
-      {times && !short && " "}
-      {times && !short && <span className={styles.times}>{times}</span>}
+      {/* The space inside, as the month's: between the two, axe reads "Dinner09:00", which isn't its name. */}
+      {times && !short && <span className={styles.times}> {times}</span>}
       {timed && onDrag && timed.end < 1440 && (
         <span
           className={styles.edge}
