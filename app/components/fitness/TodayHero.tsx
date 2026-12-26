@@ -1,6 +1,7 @@
 "use client";
 import { useId, useMemo, useRef } from "react";
 import { CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, FlameIcon } from "@/components/common/icons";
+import { RollingNumber } from "@/components/common/motion";
 import { Button, SrOnly } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { datePlus } from "@/lib/calendar";
@@ -208,7 +209,7 @@ export function DayHero({ day, today, data }: { day: string; today: string; data
       <div className={look.heroHead}>
         <h2 id={id}>Goals of the day</h2>
         <p className={look.score}>
-          {done} of {total} met
+          <RollingNumber value={done} /> of {total} met
         </p>
       </div>
       <div className={look.heroBody}>
@@ -230,7 +231,12 @@ export function DayHero({ day, today, data }: { day: string; today: string; data
                   )}
                 </span>
                 <span className={look.legendValue}>
-                  {value && <strong>{value}</strong>} {of}
+                  {value && (
+                    <strong>
+                      <RollingNumber value={(goal.id === "weight" ? weightKg : goal.value) ?? 0}>{value}</RollingNumber>
+                    </strong>
+                  )}{" "}
+                  {of}
                 </span>
               </li>
             );

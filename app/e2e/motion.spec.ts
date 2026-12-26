@@ -6,8 +6,9 @@ import { expect, newUser, signUp, test } from "./fixtures";
 // so nothing is caught half way. What is checked here is what can be measured
 // without racing the clock: where a popup grows from, that its exit is played
 // by a copy that then goes, that
-// a segmented control's thumb is one object that moves (and stretches), and
-// that reduced motion turns all of it off.
+// a segmented control's thumb is one object that moves (and stretches), that
+// the tab bar's marker does the same in every app, that an app opens out of its
+// icon, and that reduced motion turns all of it off.
 
 async function groupCalendar(page: Page) {
   await signUp(page, newUser(), "/signup?next=/calendar");
@@ -31,6 +32,22 @@ async function watchLeavingCopies(page: Page) {
 }
 const leavingCopies = (page: Page) =>
   page.evaluate(() => (window as unknown as { leavingCopies: { added: number; removed: number } }).leavingCopies);
+
+/** Every animation played from script from now on, by its id, on whatever page is showing. */
+async function recordAnimations(page: Page) {
+  await page.addInitScript(() => {
+    const played: { id: string; tab: string | null }[] = [];
+    Object.assign(window, { played });
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (keyframes, options) {
+      const id = typeof options === "object" ? (options.id ?? "") : "";
+      played.push({ id, tab: this.closest("[data-tab]")?.getAttribute("data-tab") ?? null });
+      return animate.call(this, keyframes, options);
+    };
+  });
+}
+type Played = { id: string; tab: string | null };
+const played = (page: Page) => page.evaluate(() => (window as unknown as { played: Played[] }).played);
 
 test.describe("with motion", () => {
   test.use({ reducedMotion: "no-preference" });
@@ -105,6 +122,75 @@ test.describe("with motion", () => {
       stretched: true,
     });
     await expect(group.getByRole("button", { name: "Agenda", exact: true })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test.describe("on a phone", () => {
+    test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+    test("every app's tabs are in the same floating pill, whose thumb slides to the tab pressed", async ({ page }) => {
+      await recordAnimations(page);
+      await signUp(page, newUser(), "/signup?next=/fitness");
+      await expect(page).toHaveURL("/fitness");
+      const pills: unknown[] = [];
+      for (const [path, name, next] of [
+        ["/fitness", "Fitness", "workouts"],
+        ["/shows", "Movies & TV Shows", "discover"],
+        ["/books", "Books", "discover"],
+        ["/calendar", "Planner", "tasks"],
+        ["/recipes", "Planner", "calendar"],
+      ]) {
+        await page.goto(path);
+        const bar = page.getByRole("navigation", { name, exact: true });
+        await expect(bar.locator("[data-on]")).toHaveCount(1);
+        const pill = bar.getByRole("list");
+        const { x, y, width, height } = (await pill.boundingBox())!;
+        pills.push([x, y, width, height, await pill.evaluate((list) => getComputedStyle(list).borderRadius)]);
+        await bar.locator(`[data-tab="${next}"]`).click();
+        // The view sliding in doesn't widen the page, which would move the pill.
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+        // Where the tab is a page, the thumb doesn't wait for it: aria-current does.
+        await expect.poll(() => played(page)).toContainEqual({ id: "layout", tab: next });
+        await expect(bar.locator("[data-on]")).toHaveAttribute("data-tab", next);
+        await expect(bar.locator("[data-on]")).toHaveAttribute("aria-current", "page");
+        // Once: the page that came didn't slide it again.
+        expect((await played(page)).filter(({ id }) => id === "layout")).toHaveLength(1);
+      }
+      expect(new Set(pills.map((pill) => JSON.stringify(pill))).size).toBe(1);
+    });
+
+    test("a tab that is a page is marked from the tap, while its page is still loading", async ({ page }) => {
+      let load = () => {};
+      const held = new Promise<void>((resolve) => (load = resolve));
+      await page.route(/\/recipes\b.*_rsc=/, async (route) => {
+        await held;
+        await route.continue();
+      });
+      await signUp(page, newUser(), "/signup?next=/calendar");
+      const bar = page.getByRole("navigation", { name: "Planner", exact: true });
+      await expect(bar.locator("[data-on]")).toHaveAttribute("data-tab", "calendar");
+      // The page takes taps: before that, a link is only a link.
+      const views = page.getByRole("group", { name: "Calendar view" });
+      await expect(views.getByRole("button", { name: "Agenda", exact: true })).toBeEnabled();
+      await bar.getByRole("link", { name: "Recipes", exact: true }).click();
+      await expect(bar.locator("[data-on]")).toHaveAttribute("data-tab", "recipes");
+      await expect(bar.locator("[aria-current]")).toHaveAttribute("data-tab", "calendar");
+      await expect(page).toHaveURL("/calendar");
+      load();
+      await expect(page).toHaveURL("/recipes");
+      await expect(bar.locator("[aria-current]")).toHaveAttribute("data-tab", "recipes");
+    });
+
+    test("an app opens out of its icon on home, and nothing of that is left after", async ({ page }) => {
+      await recordAnimations(page);
+      await signUp(page, newUser(), "/signup");
+      await expect(page.getByRole("link", { name: "Account settings", exact: true })).toBeVisible();
+      // The page takes taps: before that, a link is only a link.
+      await page.waitForLoadState("networkidle");
+      await page.getByRole("link", { name: /^Fitness/ }).click();
+      await expect(page).toHaveURL("/fitness");
+      await expect.poll(() => played(page)).toContainEqual({ id: "open", tab: null });
+      await expect(page.locator("body > img")).toHaveCount(0);
+    });
   });
 });
 

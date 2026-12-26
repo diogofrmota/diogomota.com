@@ -13,3 +13,5 @@
 - **On a phone the tabs float in a pill** (`AppShell.module.css`), only in Fitness.
 
 **Costs:** Fitness no longer matches the other apps' colors, and the days of the week no longer show their number: the date is over the day's name.
+
+**Update, 2026-12-26:** the floating pill is every app's ([0042](0042-one-floating-tab-bar-and-more-motion.md)).

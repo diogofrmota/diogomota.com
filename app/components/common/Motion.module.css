@@ -58,7 +58,45 @@
   }
 }
 
+/* RollingNumber: the new number rolls in from below when it went up, from above
+   when it went down. CountBadge: a count on an icon pops as it changes. Neither
+   when it first shows. */
+.rolling {
+  display: inline-block;
+}
+
+.rolling[data-change] {
+  --from: 0.5em;
+
+  animation: number-in var(--duration, 220ms) var(--ease-out, ease-out) backwards;
+}
+
+.rolling[data-change="down"] {
+  --from: -0.5em;
+}
+
+.badge[data-change] {
+  animation: badge-in var(--duration, 220ms) var(--ease-out, ease-out) backwards;
+}
+
+@keyframes number-in {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+    translate: 0 var(--from);
+  }
+}
+
+@keyframes badge-in {
+  from {
+    opacity: 0;
+    scale: 0.25;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .rolling[data-change],
+  .badge[data-change],
   .swap > .layer {
     animation: none;
   }

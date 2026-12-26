@@ -9,3 +9,5 @@
 **Costs:** the bottom 60 px of a phone's screen; what sits at the bottom (the Undo message) goes over it.
 
 **Update, 2026-11-22:** the tabs are only an app's own views, and only when it has more than one; Apps is gone from them. ‹ Home, the app's name and Account are in a top bar on every page of the apps' frame ([0024](0024-a-top-bar-with-home.md)).
+
+**Update, 2026-12-26:** they float in a pill over the end of the page, in every app ([0042](0042-one-floating-tab-bar-and-more-motion.md)).

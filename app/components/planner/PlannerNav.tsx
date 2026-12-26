@@ -7,6 +7,7 @@ import { useState } from "react";
 import type { NavTab, TabNavProps } from "@/components/common/AppShell";
 import { BellIcon, BookIcon, CalendarIcon, ChevronDownIcon, SettingsIcon, TasksIcon } from "@/components/common/icons";
 import { LinkPending } from "@/components/common/LinkPending";
+import { CountBadge } from "@/components/common/motion";
 import shell from "@/components/common/AppShell.module.css";
 import ui from "@/components/common/ui.module.css";
 import { loadPlanner } from "@/lib/planner-pages";
@@ -115,11 +116,7 @@ export function PlannerLinks({ unseen }: { unseen: number }) {
     <>
       <Link href="/planner/notifications" className={shell.barIcon}>
         <LinkPending icon={<BellIcon />} />
-        {count > 0 && (
-          <b className={shell.tabCount} aria-hidden="true">
-            {count > 9 ? "9+" : count}
-          </b>
-        )}
+        <CountBadge count={count} className={shell.tabCount} />
         <span className={ui.srOnly}>Notifications{count > 0 && ` (${count} new)`}</span>
       </Link>
       <Link href="/planner/settings" className={shell.barIcon}>

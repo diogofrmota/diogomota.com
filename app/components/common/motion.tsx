@@ -167,6 +167,42 @@ export function IconSwap({
   );
 }
 
+/** Whether `value` went up or down since it first showed; null until it has changed. */
+function useChange(value: number): "up" | "down" | null {
+  const [last, setLast] = useState<{ value: number; change: "up" | "down" | null }>({ value, change: null });
+  if (last.value !== value) setLast({ value, change: value > last.value ? "up" : "down" });
+  return last.change;
+}
+
+/**
+ * A number that changes in place, as a phone's do: the new one rolls in from
+ * below when it went up, from above when it went down. The first is just there.
+ * `children` is how it is written, `value` itself without it.
+ */
+export function RollingNumber({ value, children }: { value: number; children?: ReactNode }) {
+  const change = useChange(value);
+  return (
+    <span key={value} className={styles.rolling} data-change={change ?? undefined}>
+      {children ?? value}
+    </span>
+  );
+}
+
+/**
+ * How many are waiting, on an icon's corner ("9+" past nine): none shows nothing.
+ * It pops when it changes, or comes while the page is open; the first is just
+ * there. Decorative: whatever it is on says the count in words.
+ */
+export function CountBadge({ count, className }: { count: number; className: string }) {
+  const change = useChange(count);
+  if (count <= 0) return null;
+  return (
+    <b key={count} className={`${styles.badge} ${className}`} data-change={change ?? undefined} aria-hidden="true">
+      {count > 9 ? "9+" : count}
+    </b>
+  );
+}
+
 /** True for a moment (`ms`) after `show()`: a Copied tick, for one. */
 export function useBriefly(ms = 2000): [boolean, () => void] {
   const [until, setUntil] = useState(0);
@@ -232,7 +268,7 @@ export function stagger(index: number, settled: boolean): CSSProperties {
 }
 
 /** Puts `element` over everything (the top layer, above an open dialog) where the browser can, else on the page. */
-function overEverything(element: HTMLElement) {
+export function overEverything(element: HTMLElement) {
   element.setAttribute("popover", "manual");
   document.body.append(element);
   try {
@@ -308,10 +344,10 @@ export function successPulse(element: Element | null | undefined) {
   });
 }
 
-/** A beat on `element`: it grows a little and back, to say something reached it. */
-export function pulse(element: Element) {
-  if (reducedMotion()) return;
-  element.animate([{ transform: "scale(1)" }, { transform: "scale(1.22)", offset: 0.35 }, { transform: "scale(1)" }], {
+/** A beat on `element`: it grows a little (`by`) and back, to say something reached it. */
+export function pulse(element: Element | null | undefined, by = 1.22) {
+  if (!element || reducedMotion()) return;
+  element.animate([{ transform: "scale(1)" }, { transform: `scale(${by})`, offset: 0.35 }, { transform: "scale(1)" }], {
     duration: 320,
     easing: motion.easeOut,
   });

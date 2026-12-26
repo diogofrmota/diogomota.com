@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { Avatar } from "./Avatar";
 import { ChevronLeftIcon } from "./icons";
 import { LinkPending } from "./LinkPending";
-import { scrollToTop, SegmentThumb } from "./motion";
+import { CountBadge, IconSwap, pulse, scrollToTop, SegmentThumb } from "./motion";
+import { InlineSpinner } from "./Spinner";
+import { useTabLinks } from "./useTabLinks";
 
 import type { NavTab, TabNavProps } from "./AppShell";
 import shell from "./AppShell.module.css";
@@ -46,9 +48,9 @@ function BackLink({ back }: { back: BackTarget }) {
   );
 }
 
-/** The current tab's underline: one per tab bar (its layoutId), sliding from tab to tab. */
-function Underline({ bar }: { bar: string }) {
-  return <SegmentThumb layoutId={`tab-underline:${bar}`} className={shell.underline} />;
+/** What marks the current tab: a phone's thumb behind it, a wide screen's underline. One per tab bar (its layoutId), sliding from tab to tab. */
+function Marker({ bar }: { bar: string }) {
+  return <SegmentThumb layoutId={`tab:${bar}`} className={shell.marker} />;
 }
 
 /** A tab's icon, with what is waiting in it on its corner, and its name, which says that count too. */
@@ -57,7 +59,7 @@ function TabFace({ tab, icon }: { tab: NavTab; icon: React.ReactNode }) {
     <>
       <span aria-hidden="true">
         {icon}
-        {!!tab.count && <b className={shell.tabCount}>{tab.count > 9 ? "9+" : tab.count}</b>}
+        <CountBadge count={tab.count ?? 0} className={shell.tabCount} />
       </span>
       {tab.label}
       {!!tab.count && (
@@ -71,12 +73,19 @@ function TabFace({ tab, icon }: { tab: NavTab; icon: React.ReactNode }) {
 }
 
 /**
- * An app's tabs, each its icon and name: along the bottom of a phone's screen,
- * in the middle of the top bar on a wider one (AppShell.module.css). For an
- * app with views of its own to switch between, or (tabs with an `href`, as
- * Planner's) pages to go to, the icon of the one loading turning into a spinner.
+ * An app's tabs, each its icon and name: in a pill floating at the bottom of a
+ * phone's screen, in the middle of the top bar on a wider one
+ * (AppShell.module.css). For an app with views of its own to switch between, or
+ * (tabs with an `href`, as Planner's) pages to go to (useTabLinks), the icon of one
+ * that takes a moment to load turning into a spinner. Either way the marker slides
+ * to the tab pressed at once, and its icon gives a beat.
  */
 function TabBar({ label, tabs, current, onSelect }: TabNavProps) {
+  const { shown, loading, go } = useTabLinks(
+    current,
+    tabs.map((tab) => tab.id),
+  );
+  const beat = (tab: Element) => pulse(tab.querySelector("svg"), 1.15);
   return (
     <nav aria-label={label} className={shell.tabBar}>
       <ul>
@@ -87,25 +96,38 @@ function TabBar({ label, tabs, current, onSelect }: TabNavProps) {
                 href={tab.href}
                 aria-current={tab.id === current ? "page" : undefined}
                 data-tab={tab.id}
-                // Already there: nothing to load, so back to its top, as a phone's apps do.
+                data-on={tab.id === shown || undefined}
                 onClick={(event) => {
-                  if (tab.id !== current) return;
+                  if (tab.id !== current) return beat(event.currentTarget);
+                  // Already there: nothing to load, so back to its top, as a phone's apps do.
                   event.preventDefault();
                   scrollToTop();
                 }}
+                onNavigate={(event) => go(event, tab.id, tab.href!)}
               >
-                <TabFace tab={tab} icon={<LinkPending icon={tab.icon} />} />
-                {tab.id === current && <Underline bar={label} />}
+                <TabFace
+                  tab={tab}
+                  icon={
+                    <IconSwap swapKey={loading === tab.id ? "pending" : "icon"}>
+                      {loading === tab.id ? <InlineSpinner /> : tab.icon}
+                    </IconSwap>
+                  }
+                />
+                {tab.id === shown && <Marker bar={label} />}
               </Link>
             ) : (
               <button
                 type="button"
                 aria-current={tab.id === current ? "page" : undefined}
                 data-tab={tab.id}
-                onClick={() => onSelect(tab.id)}
+                data-on={tab.id === shown || undefined}
+                onClick={(event) => {
+                  if (tab.id !== current) beat(event.currentTarget);
+                  onSelect(tab.id);
+                }}
               >
                 <TabFace tab={tab} icon={tab.icon} />
-                {tab.id === current && <Underline bar={label} />}
+                {tab.id === shown && <Marker bar={label} />}
               </button>
             )}
           </li>
@@ -121,8 +143,8 @@ function TabBar({ label, tabs, current, onSelect }: TabNavProps) {
  * right, the user's picture, the way to Account (not on /account itself, nor
  * logged out), with what goes beside it before it (Planner's bell and gear).
  * An app's tabs, when it has more than one, are in it too:
- * on a phone they are fixed along the bottom of the screen, within reach of a
- * thumb; on a wider screen, in the middle of the bar.
+ * on a phone they float at the bottom of the screen, within reach of a
+ * thumb; on a wider screen, they are in the middle of the bar.
  */
 export function TopBar({
   title,

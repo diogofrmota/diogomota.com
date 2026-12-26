@@ -22,6 +22,8 @@ export const motion = {
   base: 220,
   /** Something moving across the screen: a tab's underline, a switch's thumb. */
   move: 260,
+  /** A whole page: an app opening out of its icon, the front page's first lines. */
+  page: 360,
   /** An exit's length, as a share of its entrance's. */
   exit: 0.8,
   /** Between one row of a list coming in and the next. */

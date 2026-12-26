@@ -89,7 +89,8 @@
      change both together). Only for what tells the user something, and the
      more often it's seen the quicker and quieter (a tick, a tab: frequency of
      use); a press or an icon 150ms, a dropdown 180ms (150-200), a dialog or
-     a message 220ms, something crossing the screen 260ms, all under the
+     a message 220ms, something crossing the screen 260ms, a whole page (an app
+     opening out of its icon) 360ms, all under the
      400ms where a wait starts to be felt
      (the Doherty threshold).
      - Entrances ease out: they start at once, and settle.
@@ -111,6 +112,7 @@
   --duration-dropdown: 180ms;
   --duration: 220ms;
   --duration-move: 260ms;
+  --duration-page: 360ms;
   --exit: 0.8;
   --stagger: 30ms;
   --press: 0.97;
@@ -295,6 +297,12 @@
   min-width: 0;
 }
 
+/* A view sliding in sticks out of the side it comes from: cut off there, or a
+   phone makes the page wider for as long as it moves, and the tab bar with it. */
+.main:has(> .views) {
+  overflow-x: clip;
+}
+
 .views > * {
   animation: view-from-end var(--duration) var(--ease-out) backwards;
 }
@@ -317,8 +325,21 @@
   }
 }
 
+/* A page around the apps (home, Account) has no tab to come from: it rises a little. */
+.withoutNav .main:not(:has(.views)) {
+  animation: page-in var(--duration) var(--ease-out) backwards;
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .views > * {
+  .views > *,
+  .withoutNav .main:not(:has(.views)) {
     animation: none;
   }
 }
@@ -351,6 +372,26 @@
   padding: env(safe-area-inset-top) max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left));
   border-bottom: 1px solid var(--border);
   background: var(--bg);
+}
+
+/* The line under it comes in as the page goes under it, as on a phone: at the
+   top of the page there is nothing to divide. Where the browser can't tie it to
+   the scroll, or with reduced motion, it is always there. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .topBar {
+      border-bottom-color: transparent;
+      animation: edge-in linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 2rem;
+    }
+  }
+}
+
+@keyframes edge-in {
+  to {
+    border-bottom-color: var(--border);
+  }
 }
 
 /* On a phone, ‹ Home and the app's name are cells of the bar's grid: Home on
@@ -586,12 +627,14 @@
   }
 }
 
-/* An app's tabs (HeaderTabs), when it has more than one view. On a phone,
-   fixed along the bottom, within reach of a thumb: each tab its icon over its
-   name, clear of the home indicator. --bottom-bar is its height, for what sits
-   at the bottom of the screen too (the Undo message). */
+/* An app's tabs (HeaderTabs), when it has more than one view. On a phone, in a
+   pill floating over the end of the page, which fades out under it, within reach
+   of a thumb: each tab its icon over its name, clear of the home indicator. The
+   nav is across the bottom, to its edge, but only the pill takes a tap.
+   --bottom-bar is its height, for what sits at the bottom of the screen too (the
+   Undo message). */
 .withTabs {
-  --bottom-bar: 3.75rem;
+  --bottom-bar: 4.5rem;
 }
 
 .withTabs .main {
@@ -605,20 +648,30 @@
   bottom: 0;
   left: 0;
   padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-  border-top: 1px solid var(--border);
-  background: var(--bg);
+  background: linear-gradient(to bottom, transparent, var(--bg) 85%);
+  pointer-events: none;
 }
 
 .tabBar ul {
+  /* Its own stacking context: the marker (z-index -1) goes over its background and under the names. */
+  isolation: isolate;
   display: grid;
-  /* Longer names on one line, so their row stays above the safe area; as wide as the screen, never wider. */
+  /* Longer names on one line, so their row stays above the safe area; as wide as the pill, never wider. */
   grid-auto-columns: minmax(min-content, 1fr);
   grid-auto-flow: column;
-  max-width: 48rem;
-  height: var(--bottom-bar);
-  margin: 0 auto;
-  padding: 0;
+  width: calc(100% - 2 * var(--space-5));
+  max-width: 26rem;
+  height: calc(var(--bottom-bar) - var(--space-3));
+  margin: 0 auto var(--space-3);
+  padding: var(--space-1);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--text) 9%, transparent),
+    var(--card-shadow);
+  backdrop-filter: blur(20px) saturate(1.6);
   list-style: none;
+  pointer-events: auto;
 }
 
 .tabBar :is(button, a) {
@@ -627,12 +680,12 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.125rem;
   width: 100%;
   height: 100%;
   min-height: var(--control-height);
   padding: var(--space-1) 0;
   border: 0;
+  border-radius: var(--radius-full);
   background: none;
   color: var(--muted);
   /* With large text, as large as three or four names in a row leave room for. */
@@ -641,6 +694,13 @@
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
+  transition:
+    color var(--duration-move) var(--ease-in-out),
+    scale var(--duration-fast) var(--ease-out);
+}
+
+.tabBar :is(button, a):active {
+  scale: var(--press);
 }
 
 .tabBar :is(button, a) > span {
@@ -661,7 +721,7 @@
   min-width: 1.125rem;
   height: 1.125rem;
   padding: 0 0.2rem;
-  border: 2px solid var(--bg);
+  border: 2px solid var(--badge-ring, var(--bg));
   border-radius: var(--radius-full);
   background: var(--accent);
   color: var(--bg);
@@ -676,80 +736,45 @@
   height: 1.5rem;
 }
 
-.tabBar [aria-current="page"] {
+/* The tab shown (data-on): from the tap, before a tab that is a page has loaded (useTabLinks). */
+.tabBar [data-on] {
   color: var(--accent);
   font-weight: var(--weight-semibold);
 }
 
 @media (hover: hover) {
-  .tabBar :is(button, a):hover {
+  .tabBar :is(button, a):not([data-on]):hover {
     color: var(--text);
   }
-
-  .tabBar [aria-current="page"]:hover {
-    color: var(--accent);
-  }
 }
 
-/* The current tab's underline (HeaderTabs, a SegmentThumb): one object, which
-   slides (and stretches) from the tab that was current to the one chosen. Only
-   on a wide screen; a phone's tabs say it with their color. */
-.tabBar .underline {
-  display: none;
-}
-
-/* Fitness's bars (AppFrame's `look`): nothing between the top one and the page,
-   and on a phone its tabs in a pill floating over the end of the page, which
-   fades out under it. The nav is still across the bottom, to its edge, but only
-   the pill takes a tap. */
-.shell[data-look="fitness"] .topBar {
-  border-bottom-color: transparent;
+/* What marks it (HeaderTabs, a SegmentThumb): one object, which slides (and
+   stretches) from the tab that was current to the one chosen. On a phone, a
+   thumb behind the tab, as a segmented control's; on a wide screen, a line under
+   it (below). */
+.tabBar .marker {
+  background: var(--hover);
 }
 
 @media (max-width: 47.99rem) {
-  .withTabs[data-look="fitness"] {
-    --bottom-bar: 4.5rem;
-  }
-
-  .shell[data-look="fitness"] .tabBar {
-    border-top: 0;
-    background: linear-gradient(to bottom, transparent, var(--bg) 85%);
-    pointer-events: none;
-  }
-
-  .shell[data-look="fitness"] .tabBar ul {
-    box-sizing: border-box;
-    width: calc(100% - 2 * var(--space-5));
-    max-width: 26rem;
-    height: calc(var(--bottom-bar) - var(--space-3));
-    margin-bottom: var(--space-3);
-    padding: var(--space-1);
-    border-radius: var(--radius-full);
-    background: color-mix(in srgb, var(--surface) 88%, transparent);
-    box-shadow:
-      inset 0 0 0 1px color-mix(in srgb, var(--text) 9%, transparent),
-      var(--card-shadow);
-    backdrop-filter: blur(20px) saturate(1.6);
-    pointer-events: auto;
-  }
-
-  .shell[data-look="fitness"] .tabBar button {
-    gap: 0;
-    border-radius: var(--radius-full);
-    transition:
-      background-color var(--duration) var(--ease-out),
-      scale var(--duration-fast) var(--ease-out);
-  }
-
-  .shell[data-look="fitness"] .tabBar [aria-current="page"] {
-    background: var(--hover);
+  .tabBar {
+    --badge-ring: var(--surface);
   }
 }
 
-@media (max-width: 47.99rem) and (prefers-reduced-motion: reduce) {
-  .shell[data-look="fitness"] .tabBar button {
+@media (prefers-reduced-motion: reduce) {
+  .tabBar :is(button, a) {
     transition: none;
   }
+
+  .tabBar :is(button, a):active {
+    scale: none;
+  }
+}
+
+/* Fitness's top bar (AppFrame's `look`): nothing between it and the page at the top. */
+.shell[data-look="fitness"] .topBar {
+  border-bottom-color: transparent;
 }
 
 /* On a wider screen, one bar across the top, as the page's header: ‹ Home and
@@ -814,16 +839,23 @@
     grid-column: 2;
     align-self: stretch;
     padding: 0;
-    border-top: 0;
     background: none;
+    pointer-events: auto;
   }
 
   .tabBar ul {
     grid-auto-columns: minmax(8.5rem, max-content);
     justify-content: center;
     gap: var(--space-1);
+    width: auto;
     max-width: none;
     height: 100%;
+    margin: 0;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    backdrop-filter: none;
   }
 
   .tabBar :is(button, a) {
@@ -838,12 +870,11 @@
     height: var(--icon-md);
   }
 
-  .tabBar [aria-current="page"] {
+  .tabBar [data-on] {
     font-weight: var(--weight-medium);
   }
 
-  .tabBar .underline {
-    display: block;
+  .tabBar .marker {
     z-index: 0;
     inset: auto var(--space-3) -1px;
     height: 2px;

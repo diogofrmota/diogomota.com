@@ -18,3 +18,5 @@
 - Everything stops with reduced motion; the e2e tests run with it, and `e2e/motion.spec.ts` checks the system with motion on.
 
 **Costs:** every new animation should take its numbers from the tokens (and `lib/motion.ts` and the CSS must change together). The exit copy is a clone of the dialog's DOM for 176 ms: a canvas in it would show blank, and a dialog under a closing one shows its copy above it. `::details-content`, `@starting-style` and `interpolate-size` are recent: older browsers open and close those parts at once.
+
+**Update, 2026-12-26:** the tab bar's marker is a thumb on a phone too, an app opens out of its icon, numbers roll, and the website moves with the scroll ([0042](0042-one-floating-tab-bar-and-more-motion.md)).

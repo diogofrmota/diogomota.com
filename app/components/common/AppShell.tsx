@@ -1,8 +1,9 @@
 "use client";
 
-import { Activity, useCallback, useMemo, useState } from "react";
+import { Activity, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppViewContext, useAppViewHistory, type AppViewState } from "@/hooks/useAppView";
 import type { Look, Theme } from "@/lib/themes";
+import { openOut, turned, turnedTo, type Direction } from "./arrival";
 import { TopBar, type BackTarget } from "./HeaderTabs";
 import { scrollToTop } from "./motion";
 import { InFrame, OfflineNotice } from "./OfflineNotice";
@@ -71,8 +72,8 @@ function SkipLink() {
  * logged in, the profile and the apps; logged out, the front page), the
  * app's name in an app, and the user's picture on the right, the way to
  * Account (Planner's bell and gear before it). An app with views of its own
- * has its tabs in it too: along the bottom of a phone's screen, within reach of a thumb, and in the middle of
- * the bar on a wider one. In an app (its tabs, or its one view, as Calendar's)
+ * has its tabs in it too: in a pill floating at the bottom of a phone's screen, within reach of a thumb, and
+ * in the middle of the bar on a wider one. In an app (its tabs, or its one view, as Calendar's)
  * the page has the whole width; without (/account and the rest) it is a
  * centered column. `bare` leaves the bar
  * out: on / logged in, whose profile and apps are the way to everything,
@@ -122,8 +123,14 @@ export function AppFrame({
 }) {
   const app = inApp || !!nav;
   const tabs = !bare && !!nav && nav.tabs.length > 1;
+  // Opened from its icon on home, an app opens out of it (arrival.ts).
+  const shell = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (app) openOut(shell.current!);
+  }, [app]);
   return (
     <div
+      ref={shell}
       className={`${themeStyles.theme} ${styles.shell} ${nav ? "" : styles.withoutNav} ${bare ? "" : styles.withTopBar} ${tabs ? styles.withTabs : ""}`}
       data-theme={theme}
       data-look={look}
@@ -167,7 +174,8 @@ export function AppFrame({
 // view shown slides in from the side of its tab (AppShell.module.css: a hidden
 // view's animation starts again when it is shown): from the right for a tab
 // further right, from the left for one further left. The switch itself is
-// immediate, so nothing waits on the animation.
+// immediate, so nothing waits on the animation. A tab that is another page
+// (`siblings`, `sections`) brings its page in from its side too (arrival.ts).
 export function AppShell({
   name,
   basePath,
@@ -200,7 +208,7 @@ export function AppShell({
   avatarUrl?: string | null;
   /** The user's saved theme, rendered by the server. It is changed in /account. */
   theme: Theme;
-  /** The app's own colors on the theme, and its floating tab bar (Fitness). */
+  /** The app's own colors on the theme (Fitness). */
   look?: Look;
   /** The app's name in the top bar, when its tabs are one part of it (Trackers' Shows): `name` without it. */
   title?: React.ReactNode;
@@ -224,7 +232,8 @@ export function AppShell({
   const { view, setView: showView } = history;
   // Which side the next view comes in from: every switch of view, from the
   // tabs or from inside a view (a link to Discover), says.
-  const [direction, setDirection] = useState<"forward" | "back">("forward");
+  const [direction, setDirection] = useState<Direction>(turnedTo);
+  useEffect(turned, []);
   const setView = useCallback(
     (next: string) => {
       if (next !== view) setDirection(ids.indexOf(next) > ids.indexOf(view) ? "forward" : "back");

@@ -45,3 +45,4 @@ One short record per decision that shapes the site: what was chosen, why, and wh
 | [0039](0039-fitness-leads-with-the-next-set.md)       | Fitness leads with the next set to do                                                    | 2026-12-24 |
 | [0040](0040-planner-leads-with-what-is-next.md)       | Planner leads with what is next                                                          | 2026-12-26 |
 | [0041](0041-fitness-has-its-own-look.md)              | Fitness has a look of its own, after Apple's Fitness                                     | 2026-12-26 |
+| [0042](0042-one-floating-tab-bar-and-more-motion.md)  | One floating tab bar in every app, and the motion phone apps have                        | 2026-12-26 |

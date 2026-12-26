@@ -38,7 +38,13 @@
   font-size: 0.9375rem;
   font-weight: var(--weight-medium);
   text-decoration: none;
-  transition: color var(--duration-fast) var(--ease-out);
+  transition:
+    color var(--duration-move) var(--ease-in-out),
+    scale var(--duration-fast) var(--ease-out);
+}
+
+.section:active {
+  scale: var(--press);
 }
 
 /* The narrowest phones: "TV Shows" whole, on one line. */
@@ -60,7 +66,7 @@
   }
 }
 
-.section[aria-current="page"] {
+.section[data-on] {
   color: var(--accent);
   font-weight: var(--weight-semibold);
 }
@@ -74,7 +80,7 @@
 }
 
 @media (hover: hover) {
-  .section:not([aria-current="page"]):hover {
+  .section:not([data-on]):hover {
     color: var(--text);
   }
 }
@@ -99,5 +105,9 @@
 @media (prefers-reduced-motion: reduce) {
   .section {
     transition: none;
+  }
+
+  .section:active {
+    scale: none;
   }
 }

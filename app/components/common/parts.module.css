@@ -29,7 +29,9 @@
   font: inherit;
   font-weight: var(--weight-semibold);
   cursor: pointer;
-  transition: color var(--duration-move) var(--ease-in-out);
+  transition:
+    color var(--duration-move) var(--ease-in-out),
+    scale var(--duration-fast) var(--ease-out);
 }
 .segments button svg {
   width: var(--icon-md);
@@ -248,6 +250,12 @@
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   cursor: pointer;
+  /* The one on fades to the one pressed: they are too far apart, and scroll, for a thumb to slide. */
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    scale var(--duration-fast) var(--ease-out);
 }
 .chip svg {
   flex: none;

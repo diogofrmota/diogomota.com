@@ -3,6 +3,8 @@
 import Image from "next/image";
 import Link, { useLinkStatus } from "next/link";
 import { useId } from "react";
+import { openFrom } from "@/components/common/arrival";
+import { CountBadge } from "@/components/common/motion";
 import type { AppInfo } from "@/lib/apps";
 import styles from "./AppGrid.module.css";
 
@@ -16,9 +18,6 @@ export type GridApp = {
   /** What the badge counts, for screen readers: "2 tasks due". */
   badgeLabel: string;
 };
-
-/** "9+" past nine, as a phone's badges do: the count is a nudge, not a total. */
-export const badgeText = (count: number) => (count > 9 ? "9+" : String(count));
 
 // A ring over the icon from the tap until the app has loaded (the apps have no
 // loading screen: their theme is only known once the server has rendered them).
@@ -45,6 +44,11 @@ export function AppGrid({ apps, className = "" }: { apps: readonly GridApp[]; cl
             // With a badge, the count is read out with the name: "Planner, 2 waiting".
             aria-label={badge > 0 ? `${app.name}, ${badgeLabel}` : undefined}
             aria-describedby={`${id}-${i}`}
+            // Its app opens out of the icon pressed.
+            onClick={(event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              openFrom(event.currentTarget.querySelector("img"));
+            }}
           >
             <span className={styles.icon}>
               {/* Eager: it is there as the page comes in, not a moment after. */}
@@ -57,11 +61,7 @@ export function AppGrid({ apps, className = "" }: { apps: readonly GridApp[]; cl
                 loading="eager"
                 className={styles.logo}
               />
-              {badge > 0 && (
-                <span className={styles.badge} aria-hidden="true">
-                  {badgeText(badge)}
-                </span>
-              )}
+              <CountBadge count={badge} className={styles.badge} />
               <PendingRing />
             </span>
             <span className={styles.name}>{app.name}</span>
