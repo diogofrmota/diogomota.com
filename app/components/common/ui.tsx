@@ -8,12 +8,22 @@ import ui from "./ui.module.css";
 // Planner, Shows, home and /account uses these, so a button or a message looks
 // and behaves the same everywhere, and its styles are in one place.
 
-type Variant = "primary" | "danger" | "remove" | "quiet";
+type Variant = "primary" | "go" | "soft" | "danger" | "remove" | "quiet";
+const variants: Record<Variant, string> = {
+  primary: ui.primary,
+  go: `${ui.primary} ${ui.go}`,
+  soft: ui.soft,
+  danger: ui.danger,
+  remove: ui.remove,
+  quiet: ui.quiet,
+};
 
 /**
- * A button: plain, `primary` (a card's or dialog's main action), `remove` (red
- * text, to start something destructive), `danger` (filled red, to confirm it) or
- * `quiet` (text). `busy` shows it working: disabled, and aria-busy.
+ * A button: plain, `go` (tall, round and filled: the one main thing on a screen
+ * or in a form), `soft` (round, on a tint: a quieter one beside it), `primary` (a
+ * card's or dialog's main action), `remove` (red text, to start something
+ * destructive), `danger` (filled red, to confirm it) or `quiet` (text). `busy`
+ * shows it working: disabled, and aria-busy.
  */
 export function Button({
   variant,
@@ -26,7 +36,7 @@ export function Button({
   return (
     <button
       type={type}
-      className={`${ui.button} ${variant ? ui[variant] : ""} ${className}`}
+      className={`${ui.button} ${variant ? variants[variant] : ""} ${className}`}
       disabled={disabled || busy}
       aria-busy={busy || undefined}
       {...props}

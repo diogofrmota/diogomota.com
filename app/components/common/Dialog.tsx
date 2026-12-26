@@ -1,16 +1,38 @@
 "use client";
 import { useLayoutEffect, useRef } from "react";
 import { exitMs, motion } from "@/lib/motion";
+import { focusedBefore, keyboardHeld } from "./hold-keyboard";
 import { reducedMotion } from "./motion";
+import { popupChanged } from "./second-tap";
 import styles from "./Dialog.module.css";
 
 /**
  * Whether a popup can start with its text field focused: with a mouse, yes; on
  * a touch screen, no, since the keyboard would come up over the popup before
- * it's seen (the field is a tap away). False on the server.
+ * it's seen (the field is a tap away), unless the tap was for typing
+ * (holdKeyboard). False on the server.
  */
 export function typesFirst(): boolean {
-  return typeof window !== "undefined" && window.matchMedia("(pointer: fine)").matches;
+  return typeof window !== "undefined" && (keyboardHeld() || window.matchMedia("(pointer: fine)").matches);
+}
+
+/**
+ * Where the focus starts in a popup that has just opened: the element marked
+ * data-autofocus (a text field only where typesFirst), else its heading, so a
+ * screen reader starts with what it is and Tab goes to the first thing in it. A
+ * menu, or a popup without a heading, is left as the browser does it: on the
+ * first thing that takes the focus.
+ */
+function focusFirst(popup: HTMLElement) {
+  const marked = popup.querySelector<HTMLElement>("[data-autofocus]");
+  if (marked && (typesFirst() || !marked.matches("input, textarea"))) return marked.focus();
+  if (popup.dataset.kind === "menu") return;
+  const label = popup.getAttribute("aria-labelledby");
+  const named = label ? document.getElementById(label) : null;
+  const heading = named && popup.contains(named) ? named : popup.querySelector<HTMLElement>("h1, h2, h3");
+  if (!heading) return;
+  if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
+  heading.focus({ preventScroll: true });
 }
 
 type Box = Pick<DOMRect, "left" | "top" | "width" | "height">;
@@ -74,11 +96,13 @@ export function openPopup(popup: HTMLDialogElement, trigger: Trigger | null) {
   const root = document.documentElement;
   if (innerWidth - root.clientWidth > 0) root.style.setProperty("scrollbar-gutter", "stable");
   popup.showModal();
+  popupChanged();
   placeOrigin(popup, trigger);
 }
 
 /** Once the last popup has closed, the page's scrollbar takes its room back. */
 export function releasePage() {
+  popupChanged();
   if (!document.querySelector("dialog[open]")) document.documentElement.style.removeProperty("scrollbar-gutter");
 }
 
@@ -171,15 +195,16 @@ export function leavingCopy(popup: HTMLElement, trigger: Trigger | null): { play
 // (onClose goes back in history), but not a click on the backdrop once something
 // was typed in a form (keepTyped); closing hands focus back to where it was.
 // Focus starts on the element marked data-autofocus, if any (a text field only
-// where typesFirst), else on the first focusable one (showModal ignores React's
+// where typesFirst), else on the heading (focusFirst; showModal ignores React's
 // autoFocus). Dialogs can stack, and the page behind doesn't scroll while one is
-// open (AppShell.module.css).
+// open (AppShell.module.css). The second tap of a double tap reaches neither a
+// dialog just opened nor what is under one just closed (second-tap.ts).
 //
 // Origin-aware: it grows in from 0.95 of its size, from what opened it (the
 // button or card pressed, `origin` for a menu opened at a point), and leaves
 // back into it, 20% quicker (leavingCopy: a copy plays the exit once React has
 // taken the dialog away). A `menu` (a short list of actions by its trigger) is
-// as quick as a dropdown.
+// as quick as a dropdown. A `full` one is the whole screen (cooking).
 export function Dialog({
   className,
   style,
@@ -195,7 +220,7 @@ export function Dialog({
   onClose: () => void;
   /** Where it was opened from, when that isn't the element pressed (a right click's point). */
   origin?: Box;
-  kind?: "dialog" | "menu";
+  kind?: "dialog" | "menu" | "full";
   /** A form: once something in it has been typed or changed, a click on the backdrop (a stray tap) doesn't close it. */
   keepTyped?: boolean;
   children: React.ReactNode;
@@ -209,13 +234,12 @@ export function Dialog({
   // Before the first paint, so it never shows still closed, nor in place before growing in.
   useLayoutEffect(() => {
     const dialog = ref.current!;
-    const previous = document.activeElement as HTMLElement | null;
+    const previous = focusedBefore();
     const trigger: Trigger | null = initialOrigin.current
       ? { box: initialOrigin.current }
       : triggerOf(dialog, previous);
     openPopup(dialog, trigger);
-    const first = dialog.querySelector<HTMLElement>("[data-autofocus]");
-    if (first && (typesFirst() || !first.matches("input, textarea"))) first.focus();
+    focusFirst(dialog);
     return () => {
       // Still on the page here (React takes it away after): copied as it looks now.
       const leaving = leavingCopy(dialog, trigger);

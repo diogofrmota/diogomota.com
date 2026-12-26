@@ -614,47 +614,7 @@ p + .section.section {
   }
 }
 
-/* --- Nothing here: an icon, a line, and what to do. --- */
-.empty {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-1);
-  padding: var(--space-6) var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: var(--surface);
-  text-align: center;
-}
-.emptyIcon {
-  display: grid;
-  place-items: center;
-  width: 3rem;
-  height: 3rem;
-  margin-bottom: var(--space-2);
-  border-radius: 50%;
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.emptyIcon svg {
-  width: 1.5rem;
-  height: 1.5rem;
-}
-.emptyText.emptyText {
-  margin: 0;
-  font-weight: var(--weight-semibold);
-  overflow-wrap: anywhere;
-}
-.emptyHint.emptyHint {
-  max-width: 26rem;
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-.retry.retry {
-  justify-self: center;
-  margin-top: var(--space-2);
-  border-radius: var(--radius-full);
-}
+/* --- A search, before and under what it finds. --- */
 .typing {
   margin: var(--space-6) 0;
   color: var(--muted);

@@ -1,27 +1,15 @@
 "use client";
-import { useRef, useState, type FocusEvent, type ReactNode, type RefObject } from "react";
+import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { ChevronDownIcon, ChevronUpIcon } from "@/components/common/icons";
-import { SegmentThumb } from "@/components/common/motion";
-import { Alert, Button } from "@/components/common/ui";
-import { FailedState } from "@/components/trackers/ViewStates";
+import { FailedState } from "@/components/common/States";
+import { Alert } from "@/components/common/ui";
 import { useFitness } from "./fitness-data";
 import styles from "./Fitness.module.css";
 
+export { CardHeader, DraftNote, FormFooter, Segments, selectOnFocus } from "@/components/common/parts";
+
 /** What a card or a number is about, which gives it its color (data-metric, Fitness.module.css). */
 export type Metric = "steps" | "water" | "supplements" | "weight" | "lifting" | "running";
-
-/**
- * For a field with a number: focused, what it holds is selected, so typing takes
- * its place. A moment later, as a tap puts the caret in the field after focusing
- * it; not if something was typed by then.
- */
-export function selectOnFocus(event: FocusEvent<HTMLInputElement>) {
-  const field = event.currentTarget;
-  const { value } = field;
-  requestAnimationFrame(() => {
-    if (document.activeElement === field && field.value === value) field.select();
-  });
-}
 
 /** The last refused change, with a button to dismiss it. */
 export function ChangeError() {
@@ -39,97 +27,6 @@ export function LoadError() {
   const { data, loadError, reload } = useFitness();
   if (!loadError) return null;
   return data ? <Alert onRetry={reload}>{loadError}</Alert> : <FailedState message={loadError} onRetry={reload} />;
-}
-
-/**
- * A few options side by side, the one on raised on a thumb that slides to the
- * one picked. `small` for a second one under another (a period under a section).
- */
-export function Segments<T extends string>({
-  label,
-  layoutId,
-  options,
-  value,
-  onChange,
-  small = false,
-}: {
-  label: string;
-  /** This control's own (SegmentThumb). */
-  layoutId: string;
-  options: readonly { id: T; label: string; icon?: ReactNode }[];
-  value: T;
-  onChange: (id: T) => void;
-  small?: boolean;
-}) {
-  return (
-    <div className={styles.segments} role="group" aria-label={label} data-small={small || undefined}>
-      {options.map((option) => (
-        <button key={option.id} type="button" aria-pressed={value === option.id} onClick={() => onChange(option.id)}>
-          {option.icon}
-          <span>{option.label}</span>
-          {value === option.id && <SegmentThumb layoutId={layoutId} className={styles.thumb} />}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/**
- * The end of a form: Save, across the sheet and always in reach of a thumb, and
- * under it what else can be done (Delete), quieter. In a data-metric, Save has its color.
- */
-export function FormFooter({ save = "Save", children }: { save?: string; children?: ReactNode }) {
-  return (
-    <>
-      <div className={styles.formFooter}>
-        <Button type="submit" variant="primary" className={styles.go}>
-          {save}
-        </Button>
-      </div>
-      {children && <div className={styles.formMore}>{children}</div>}
-    </>
-  );
-}
-
-/**
- * Said over a form that has what was typed in it before (useFormDraft), with the way
- * to start again. `changedSince`: the thing itself was changed meanwhile.
- */
-export function DraftNote({ changedSince, onStartOver }: { changedSince: boolean; onStartOver: () => void }) {
-  return (
-    <p className={styles.draftNote}>
-      <span>
-        Kept from before, not saved yet.
-        {changedSince && " It was changed somewhere else since: check it before you save."}
-      </span>
-      <Button variant="quiet" onClick={onStartOver}>
-        Start over
-      </Button>
-    </p>
-  );
-}
-
-/** A card's heading: its icon, its title, and an action on the right (Edit, the goal, Show less). */
-export function CardHeader({
-  id,
-  icon,
-  title,
-  action,
-}: {
-  id: string;
-  icon: React.ReactNode;
-  title: string;
-  action?: React.ReactNode;
-}) {
-  return (
-    <div className={styles.cardHeader}>
-      <span className={styles.cardIcon} aria-hidden="true">
-        {icon}
-      </span>
-      <h3 id={id}>{title}</h3>
-      {action}
-    </div>
-  );
 }
 
 /**

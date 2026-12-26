@@ -1,17 +1,11 @@
 "use client";
 
-import { onlineManager, QueryClientContext, useMutationState } from "@tanstack/react-query";
-import { useContext, useEffect, useState, useSyncExternalStore } from "react";
+import { QueryClientContext, useMutationState } from "@tanstack/react-query";
+import { useContext, useEffect, useState } from "react";
 import { slowMs } from "./changes";
 import styles from "./OfflineNotice.module.css";
-
-/** Whether the browser has a connection; the server can't know, so yes there. */
-const useOnline = () =>
-  useSyncExternalStore(
-    (changed) => onlineManager.subscribe(changed),
-    () => onlineManager.isOnline(),
-    () => true,
-  );
+import { useOnline } from "./States";
+import { whenStill } from "./still";
 
 /** Whether `on` has been true for `ms`. */
 function useLasting(on: boolean, ms: number) {
@@ -54,7 +48,10 @@ export function useWaiting(): number {
 
 function Waiting() {
   const count = useWaiting();
-  return count ? <WaitingMessage count={count} /> : null;
+  // It moves the page down or up, so it comes and goes while no finger is about to tap something.
+  const [shown, setShown] = useState(0);
+  useEffect(() => whenStill(() => setShown(count)), [count]);
+  return shown ? <WaitingMessage count={shown} /> : null;
 }
 
 /**

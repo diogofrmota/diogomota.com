@@ -379,24 +379,11 @@
 }
 
 .skeleton {
-  background: linear-gradient(90deg, var(--hover) 25%, var(--border) 50%, var(--hover) 75%);
-  background-size: 300% 100%;
-  animation: shimmer 1.4s ease-in-out infinite;
+  composes: skeleton from "../common/States.module.css";
   box-shadow: none;
   outline: none;
 }
-@keyframes shimmer {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: 0 0;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
-  .skeleton {
-    animation: none;
-  }
   .poster,
   .posterFrame,
   .cardMenu.cardMenu {

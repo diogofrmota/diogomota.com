@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { beforeLeaving } from "@/lib/before-leaving";
 import { exitMs, motion } from "@/lib/motion";
+import { useUndoInPlace } from "./InlineUndo";
 import { usePresence } from "./motion";
 import ui from "./ui.module.css";
 
@@ -10,7 +11,7 @@ export const undoSeconds = 10;
 
 /** Something done, but only sent once its Undo has gone: a delete, leaving a group. */
 export type Undoable = {
-  /** What the message says: "Deleted “Groceries”". */
+  /** What the message says: "Deleted “Groceries”". A long name in quotes is shortened in the message, so how it ends is read. */
   label: string;
   /** Does it for real: when the Undo goes, another takes its place, or the page or view is left. */
   commit: () => void;
@@ -18,6 +19,10 @@ export type Undoable = {
   onUndo?: () => void;
   /** Optional: the id of what it is about, e.g. a task's, so the view can hide it meanwhile (several: a space between them). */
   id?: string;
+  /** A second button, before Undo: "Show" where it went. Pressed, what was done stays done. */
+  action?: { label: string; run: () => void };
+  /** Only a message, with nothing to undo (`tell`). */
+  telling?: true;
 };
 
 /** Every Undo offered on the page, the newest last: Ctrl+Z is for that one. */
@@ -55,6 +60,12 @@ export function useUndo() {
   }, []);
   const commit = useCallback(() => take()?.commit(), [take]);
   const undo = useCallback(() => take()?.onUndo?.(), [take]);
+  /** Its action: what was done is done, then on to it. */
+  const act = useCallback(() => {
+    const taken = take();
+    taken?.commit();
+    taken?.action?.run();
+  }, [take]);
   const start = useCallback(() => {
     clearTimeout(timer.current);
     if (current.current && !holding.current.size) timer.current = setTimeout(commit, undoSeconds * 1000);
@@ -72,6 +83,11 @@ export function useUndo() {
       start();
     },
     [commit, start],
+  );
+  /** Says what was done, with nothing to undo, and perhaps a way to it: tell("Added to Sat 26 Dec", { label: "Show", run }). */
+  const tell = useCallback(
+    (label: string, action?: Undoable["action"]) => schedule({ label, action, commit: () => {}, telling: true }),
+    [schedule],
   );
   const holdBy = useCallback(
     (what: "pointer" | "focus", held: boolean) => {
@@ -108,7 +124,7 @@ export function useUndo() {
   }, [commit, start]);
 
   useEffect(() => {
-    if (!pending) return;
+    if (!pending || pending.telling) return;
     offered.push(pending);
     const key = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== "z" || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey)
@@ -129,13 +145,15 @@ export function useUndo() {
       /** What waits for its Undo now, if anything. */
       pending,
       schedule,
+      tell,
       undo,
+      act,
       commit,
       resume,
       /** For the element with the Undo button: {...undo.hold} pauses it while the pointer or focus is there. */
       hold,
     }),
-    [pending, schedule, undo, commit, resume, hold],
+    [pending, schedule, tell, undo, act, commit, resume, hold],
   );
 }
 
@@ -159,20 +177,50 @@ export function useTabToUndo(offering: boolean) {
   return button;
 }
 
+/** The longest a name in quotes is in the message. */
+const nameMax = 32;
+
+/** A message's words, a long name in it cut short: how it ends ("to Fri 25 Dec") matters more than all of the name. */
+export const shortened = (label: string) =>
+  label.replace(/“([^”]+)”/g, (whole, name: string) => {
+    const letters = Array.from(name);
+    return letters.length > nameMax
+      ? `“${letters
+          .slice(0, nameMax - 4)
+          .join("")
+          .trimEnd()}…”`
+      : whole;
+  });
+
 /**
  * The message with Undo, at the bottom of the screen (over the tab bar on a
- * phone). Once it's done with, it sinks away (20% quicker than it rose),
+ * phone), and with its action (Show), if it has one. Once it's done with, it sinks away (20% quicker than it rose),
  * taking no taps meanwhile. Its place is always on the page, so screen readers
- * say what comes in it.
+ * say what comes in it. It stays away while the same Undo is beside what was
+ * changed (InlineUndo), and goes on from there once that is out of reach.
  */
 export function UndoToast({ undo }: { undo: ReturnType<typeof useUndo> }) {
+  const inPlace = useUndoInPlace(undo.pending?.id);
+  return (
+    <div className={ui.toastPlace} role="status">
+      {!inPlace && <Message undo={undo} />}
+    </div>
+  );
+}
+
+function Message({ undo }: { undo: ReturnType<typeof useUndo> }) {
   const { shown, leaving } = usePresence(undo.pending, exitMs(motion.base));
   const button = useTabToUndo(!!undo.pending);
   return (
-    <div className={ui.toastPlace} role="status">
-      {shown && (
-        <div className={ui.toast} data-leaving={leaving || undefined} inert={leaving} {...undo.hold}>
-          <span>{shown.label}</span>
+    shown && (
+      <div className={ui.toast} data-leaving={leaving || undefined} inert={leaving} {...undo.hold}>
+        <span>{shortened(shown.label)}</span>
+        {shown.action && (
+          <button ref={shown.telling && button} type="button" className={ui.toastUndo} onClick={undo.act}>
+            {shown.action.label}
+          </button>
+        )}
+        {!shown.telling && (
           <button
             ref={button}
             type="button"
@@ -183,8 +231,8 @@ export function UndoToast({ undo }: { undo: ReturnType<typeof useUndo> }) {
           >
             Undo
           </button>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+    )
   );
 }

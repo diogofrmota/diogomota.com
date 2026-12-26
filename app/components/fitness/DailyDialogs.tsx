@@ -465,11 +465,7 @@ export function CardsDialog() {
           </li>
         ))}
       </ul>
-      <div className={styles.formFooter}>
-        <Button variant="primary" className={styles.go} onClick={closePanel}>
-          Done
-        </Button>
-      </div>
+      <FormFooter save="Done" onSave={closePanel} />
     </Sheet>
   );
 }
@@ -516,11 +512,7 @@ export function RestDialog() {
         <span>Sound and vibration when it&rsquo;s over</span>
       </label>
       <p className={styles.sheetNote}>Where your device allows it. A locked phone stays silent.</p>
-      <div className={styles.formFooter}>
-        <Button variant="primary" className={styles.go} onClick={closePanel}>
-          Done
-        </Button>
-      </div>
+      <FormFooter save="Done" onSave={closePanel} />
     </Sheet>
   );
 }

@@ -89,7 +89,13 @@ function layoutProblems({ phone, bottomInset }: { phone: boolean; bottomInset: n
     let box = el.getBoundingClientRect();
     // Checkboxes and radios are tapped through their label.
     const label = el.matches("input[type=checkbox], input[type=radio]") ? el.closest("label") : null;
-    if (label) box = label.getBoundingClientRect();
+    if (label) {
+      box = label.getBoundingClientRect();
+      // One drawn smaller than it is to tap, by a ::before around it (a task's).
+      const around = getComputedStyle(label, "::before");
+      if (around.content !== "none" && around.position === "absolute")
+        box = new DOMRect(box.x, box.y, parseFloat(around.width), parseFloat(around.height));
+    }
     // A link stretched over its card by an ::after.
     const after = getComputedStyle(el, "::after");
     if (after.content !== "none" && after.position === "absolute" && el.offsetParent)

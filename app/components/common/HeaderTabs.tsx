@@ -41,7 +41,7 @@ function BackLink({ back }: { back: BackTarget }) {
       }}
     >
       <LinkPending icon={<ChevronLeftIcon />} />
-      {back.label}
+      <span className={shell.backLabel}>{back.label}</span>
     </Link>
   );
 }

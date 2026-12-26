@@ -30,9 +30,14 @@
    or growing to fill a popup of a set height (Shows' search). Not the
    modules' flex: 1, a basis of 0: Safari on iPhones sizes a popup that is as
    tall as its content from that basis, and draws an empty box as tall as the
-   padding (WebKit bug 202184). */
-.popup.popup[open] > * {
+   padding (WebKit bug 202184). A foot under it (Sheet) keeps its own height. */
+.popup.popup[open] > :where(:not([data-foot])) {
   flex: 1 1 auto;
+}
+
+/* The heading has the focus as it opens: it is where reading starts, not something to press, so no ring. */
+.popup :is(h1, h2, h3)[tabindex="-1"]:focus {
+  outline: none;
 }
 
 .popup.popup[data-kind="menu"][open] {
@@ -68,9 +73,26 @@
     border-radius: var(--radius-xl);
   }
 
-  .popup.popup > div {
+  .popup.popup > div:where(:not([data-foot])) {
     padding: 1rem;
   }
+}
+
+/* The whole screen, on any screen, its content clear of the notch and the home indicator. */
+.popup.popup[data-kind="full"][open] {
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.popup.popup[data-kind="full"] > div:first-child {
+  padding-top: max(1rem, env(safe-area-inset-top));
+  padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
 }
 
 /* Last, so it wins over the rules above. */

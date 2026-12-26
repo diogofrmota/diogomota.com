@@ -13,6 +13,13 @@
   color: var(--text);
   box-shadow: var(--shadow-lg);
 }
+/* Its width without one of the app's own, which any rule of theirs wins over. */
+:where(.dialog) {
+  width: min(36rem, calc(100% - 2rem));
+}
+:where(.wide) {
+  width: min(44rem, calc(100% - 2rem));
+}
 .dialog[open] {
   display: flex;
   flex-direction: column;
@@ -25,6 +32,23 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: var(--space-6);
+}
+/* A form's Save at the end of the body, stuck there (FormFooter): a field focused with the keyboard isn't left under it. */
+.body:has([data-form-footer]) {
+  scroll-padding-bottom: 6rem;
+}
+/* Always in sight under the body, which scrolls; clear of the home indicator where the sheet reaches it. */
+.foot {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  padding: var(--space-3) var(--space-6) var(--space-4);
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+.dialog[data-kind="full"] .foot {
+  padding-bottom: max(var(--space-4), env(safe-area-inset-bottom));
+  padding-inline: max(var(--space-6), env(safe-area-inset-left)) max(var(--space-6), env(safe-area-inset-right));
 }
 .header {
   display: flex;
@@ -72,6 +96,12 @@
 @media (max-width: 47.99rem) {
   .body {
     padding: var(--space-4);
+  }
+  .foot {
+    padding-inline: var(--space-4);
+  }
+  .dialog[data-kind="full"] .foot {
+    padding-inline: max(var(--space-4), env(safe-area-inset-left)) max(var(--space-4), env(safe-area-inset-right));
   }
 }
 

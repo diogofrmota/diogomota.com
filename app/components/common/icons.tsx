@@ -561,3 +561,22 @@ export function MedalIcon() {
     </Icon>
   );
 }
+
+/** A cloud with a line through it: no connection. */
+export function OfflineIcon() {
+  return (
+    <Icon>
+      <path d="M8.5 6.6A6 6 0 0 1 17.6 10a4 4 0 0 1 2.7 6.6M17 18H7.5A4.5 4.5 0 0 1 6 9.3M4 4l16 16" />
+    </Icon>
+  );
+}
+
+/** Something went wrong. */
+export function ProblemIcon() {
+  return (
+    <Icon>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 8v4.5M12 16h.01" />
+    </Icon>
+  );
+}

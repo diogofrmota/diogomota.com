@@ -151,6 +151,27 @@
   font-weight: var(--weight-semibold);
 }
 
+/* A screen's or a form's one main button: tall, round and filled (with .primary,
+   ui.tsx). --tone is the color of what it is about, where there is one (Fitness's
+   metrics); the accent everywhere else. */
+.go.go.go {
+  min-height: var(--button-main);
+  padding-inline: var(--space-5);
+  border-color: transparent;
+  border-radius: var(--radius-full);
+  background: var(--tone, var(--accent));
+  color: var(--bg);
+}
+
+/* A quieter one beside it: round, on a tint of the same color. */
+.soft.soft.soft {
+  border-color: transparent;
+  border-radius: var(--radius-full);
+  background: var(--tone-soft, var(--accent-soft));
+  color: var(--tone, var(--accent));
+  font-weight: var(--weight-semibold);
+}
+
 /* Confirms something that can't be undone. */
 .button.danger {
   --spinner-color: var(--bg);
@@ -223,6 +244,18 @@
       background: oklch(from var(--danger) calc(l - 0.05) c h);
       filter: none;
     }
+
+    .go.go.go:hover {
+      background: oklch(from var(--tone, var(--accent)) calc(l - 0.05) c h);
+    }
+  }
+
+  .go.go.go:hover {
+    background: var(--tone, var(--accent));
+  }
+
+  .soft.soft.soft:hover {
+    background: color-mix(in oklch, var(--tone, var(--accent)) 22%, var(--surface));
   }
 
   .button.remove:hover {
@@ -408,11 +441,13 @@
   }
 }
 
+/* On as many lines as it needs (a long name in it is shortened, so two): how it ends, "to Fri 25 Dec", is what is read. */
 .toast span {
+  flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  padding-block: var(--space-2);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
 }
 
 /* A class, not .toast button: the views style their own buttons (.tasks button), and this has to win. */

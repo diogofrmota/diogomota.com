@@ -11,81 +11,14 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Button } from "@/components/common/ui";
-import styles from "./Discover.module.css";
-import { EmptyNote, EmptyState } from "./Empty";
+import { OfflineIcon } from "@/components/common/icons";
+import { EmptyNote, FailedState, OfflineState } from "@/components/common/States";
 
 // What a view made of lists (Discover, search) says when they can't load: once,
 // for all of them, not a message or a grey row in each. Each list tells the
 // view how it is doing (useListState).
 
-/** A cloud with a line through it, in the apps' icon style (components/common/icons.tsx): no connection. */
-function OfflineIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path d="M8.5 6.6A6 6 0 0 1 17.6 10a4 4 0 0 1 2.7 6.6M17 18H7.5A4.5 4.5 0 0 1 6 9.3M4 4l16 16" />
-    </svg>
-  );
-}
-
-function ProblemIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="M12 8v4.5M12 16h.01" />
-    </svg>
-  );
-}
-
-/** No connection, and nothing kept to show instead. What waits for it loads by itself (TanStack Query). */
-export function OfflineState({ what }: { what: string }) {
-  return (
-    <EmptyState
-      status
-      icon={<OfflineIcon />}
-      text="You’re offline."
-      hint={`${what} by itself once you’re connected again.`}
-    />
-  );
-}
-
-/** Nothing could be loaded: why, and Retry. */
-export function FailedState({ message, onRetry }: { message: string; onRetry: () => void }) {
-  return (
-    <div role="alert">
-      <EmptyState icon={<ProblemIcon />} text={message}>
-        <Button
-          className={styles.retry}
-          onClick={() => {
-            onRetry();
-            // The button goes as it loads again: the focus stays in the page.
-            document.querySelector("main")?.focus({ preventScroll: true });
-          }}
-        >
-          Retry
-        </Button>
-      </EmptyState>
-    </div>
-  );
-}
+export { FailedState, OfflineState };
 
 type ListState = {
   /** It has something to show. */

@@ -18,7 +18,7 @@
 
 /* Two initials take the room of one, at whatever size the place gives. */
 .avatar[data-initials="2"] > .letters {
-  font-size: 0.82em;
+  font-size: max(0.82em, var(--text-2xs));
   letter-spacing: -0.02em;
 }
 

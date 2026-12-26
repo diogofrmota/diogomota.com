@@ -559,6 +559,8 @@ test("Back closes a popup and stays on Account, with what was typed still there 
   await page.goBack();
   await expect(name).toBeHidden();
   await expect(page).toHaveURL("/account");
+  // At the same place, and not the second tap of a double tap (second-tap.ts).
+  await page.waitForTimeout(400);
   await openSetting(page, "Name");
   await expect(name.getByLabel("Name", { exact: true })).toHaveValue("Half typed");
   // A password isn't kept.
@@ -568,6 +570,7 @@ test("Back closes a popup and stays on Account, with what was typed still there 
   await email.getByLabel("Current password").fill("secret");
   await page.goBack();
   await expect(email).toBeHidden();
+  await page.waitForTimeout(400);
   await openSetting(page, "Email");
   await expect(email.getByLabel("Email", { exact: true })).toHaveValue("half@typed");
   await expect(email.getByLabel("Current password")).toHaveValue("");

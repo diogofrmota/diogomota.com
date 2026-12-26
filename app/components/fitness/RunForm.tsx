@@ -393,7 +393,12 @@ function RunFormBody({
         />
       </label>
       {question ? (
-        <div className={`${styles.formFooter} ${own.question}`} role="group" aria-labelledby={`${id}-question`}>
+        <div
+          className={`${styles.formFooter} ${own.question}`}
+          data-form-footer=""
+          role="group"
+          aria-labelledby={`${id}-question`}
+        >
           <p id={`${id}-question`} tabIndex={-1} ref={focusOnce}>
             <TargetIcon />
             <span>

@@ -76,7 +76,7 @@ test.describe("at 320px wide", () => {
       await expect(popup).toBeInViewport({ ratio: 1 });
       await expectNoHorizontalScroll(page);
       if (name !== "Theme") {
-        await expect(popup.getByRole("button", { name: "Close" })).toBeFocused();
+        await expect(popup.getByRole("heading").first()).toBeFocused();
         await expect(popup.getByRole("textbox").first()).not.toBeFocused();
         await popup.getByRole("textbox").first().tap();
         await expect(popup.getByRole("textbox").first()).toBeFocused();
