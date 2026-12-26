@@ -376,6 +376,31 @@ test.describe("on a phone", () => {
   });
 });
 
+test("search results keep their small posters and their + whichever page's styles loaded first", async ({ page }) => {
+  const user = await openShows(page);
+  // A friend link's page loads the results' styles without the cards' own, which
+  // then come after them: going on from there drew posters as wide as the line.
+  await page.goto(`/friends/${user.username}`);
+  await page.getByRole("link", { name: "Open your profile" }).click();
+  await expect(page).toHaveURL("/shows/profile");
+  await tab(page, "Discover").click();
+  await fakeBookSearch(page, [
+    { catalogId: "OL999000001W", title: "The Harbor", author: "Someone", coverId: null, totalPages: 200 },
+  ]);
+  await discoverSearch(page).fill("Harbor");
+  for (const line of [
+    card(grid(page, "Movies and TV shows found"), "Harbor Lights"),
+    card(grid(page, "Books found"), "The Harbor"),
+  ]) {
+    const poster = line.locator("> :first-child");
+    await expect(poster).toHaveCSS("width", "56px");
+    await expect(poster).toHaveCSS("height", "84px");
+  }
+  const add = page.getByRole("button", { name: "Add Harbor Lights to your library", exact: true });
+  await expect(add).toHaveCSS("right", "-6px");
+  await expect(add).toHaveCSS("padding", "0px");
+});
+
 test("the library API checks what it adds, and who asks", async ({ page, baseURL, playwright }) => {
   const user = await openShows(page);
   const add = (data: object, headers: Record<string, string> = {}) =>
