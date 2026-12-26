@@ -1,0 +1,253 @@
+/* What Calendar, Tasks and Recipes are laid out with (layout.tsx). Their views style
+   the buttons in them, so the rules for one here repeat their class to win. */
+
+/* --- The one row of controls -------------------------------------------------------- */
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: var(--control-height);
+  margin-bottom: var(--space-4);
+}
+.barStart {
+  display: flex;
+  /* With large text the buttons go to a second line, rather than leave no room for this. */
+  flex: 1 1 6rem;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.barEnd {
+  display: flex;
+  flex: none;
+  align-items: center;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+
+/* --- A section's heading ------------------------------------------------------------- */
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  min-width: 0;
+  margin-bottom: var(--space-2);
+}
+.heading :is(h2, h3) {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.015em;
+  overflow-wrap: break-word;
+}
+.heading h3 {
+  font-size: var(--text-md);
+}
+.heading :is(h2, h3):focus {
+  outline: none;
+}
+.count,
+.alert {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.alert {
+  color: var(--danger);
+  font-weight: var(--weight-semibold);
+}
+.headingEnd {
+  align-self: center;
+  margin-inline-start: auto;
+}
+
+/* --- A button that is its whole row or card --------------------------------------------- */
+
+.open.open {
+  display: inline-block;
+  max-width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: start;
+  cursor: pointer;
+  /* Its own press, not one that would shrink the title in a row that stays still. */
+  --press: none;
+}
+.open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.open:focus-visible {
+  outline: none;
+}
+.open:focus-visible::after {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* --- What is in progress, or next ---------------------------------------------------------- */
+
+.next {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-3);
+  padding: var(--space-5);
+  overflow: clip;
+  border: 1px solid color-mix(in oklch, var(--border) 55%, transparent);
+  border-radius: var(--card-radius);
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+}
+.next::before {
+  --bar: 6px;
+}
+.nextText {
+  display: grid;
+  /* With large text the people go under it. */
+  flex: 1 1 9rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+  min-width: 0;
+}
+.nextText > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.nextText > .overline {
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
+}
+.nextTitle {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.015em;
+  line-height: var(--leading-tight);
+  overflow-wrap: break-word;
+}
+.nextPeople {
+  align-self: start;
+}
+.next > :not(.nextText, .nextPeople) {
+  flex: 0 0 100%;
+  min-width: 0;
+}
+.nextAction {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.nextAction > :first-child {
+  flex: 1 1 12rem;
+}
+@media (min-width: 40rem) {
+  .nextAction > :first-child {
+    flex: none;
+  }
+}
+
+/* --- A row --------------------------------------------------------------------------------- */
+
+.row {
+  container-type: inline-size;
+  min-width: 0;
+}
+.rowGrid {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-height: 3.5rem;
+  padding-block: var(--space-2);
+  border-radius: var(--radius-md);
+}
+.row[data-colored] > .rowGrid {
+  padding-inline-start: var(--space-3);
+}
+.rowLead {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  flex: none;
+  place-items: center;
+}
+.rowText {
+  display: grid;
+  flex: 1 1 0;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 0.125rem;
+  min-width: 0;
+}
+.rowTitle.rowTitle {
+  max-width: 100%;
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+  overflow-wrap: break-word;
+}
+.rowLine {
+  max-width: 100%;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+/* A link in the second line is pressed by itself, over the row's own button. */
+.rowLine :is(a, button) {
+  position: relative;
+  z-index: 1;
+}
+.rowPeople {
+  display: flex;
+  flex: none;
+}
+.rowEnd {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.row[data-done] .rowTitle {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+@media (hover: hover) {
+  .rowGrid:has(.open:hover) {
+    background: color-mix(in srgb, var(--text) 4%, transparent);
+  }
+}
+/* No room beside the text (large text, a narrow column): the people under it. */
+@container (max-width: 13rem) {
+  .rowGrid {
+    flex-wrap: wrap;
+  }
+  .rowPeople {
+    order: 1;
+    flex-basis: 100%;
+  }
+  /* Under the title, past the checkbox. */
+  .rowLead ~ .rowPeople {
+    padding-inline-start: calc(1.5rem + var(--space-3));
+  }
+}

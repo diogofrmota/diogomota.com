@@ -1,4 +1,4 @@
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import sharp from "sharp";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -7,7 +7,8 @@ import { exportedFiles } from "./export";
 import { otherPerson } from "./shows";
 
 // The Recipes app (/recipes): a recipe's form and page, its ingredients scaled
-// to the servings chosen, photos, tags and search, all on one page, and the
+// to the servings chosen, photos, tags and search, all on one page, cooking it a
+// step at a time with timers, and the
 // API's rules: only your group's recipes (Planner, docs/decisions/0023),
 // shared by its two people, and what it refuses.
 
@@ -21,6 +22,19 @@ async function openRecipes(page: Page) {
   await expect(page.getByRole("heading", { name: "Your recipes, in one place" })).toBeVisible();
   // One page: no tab bar.
   await expect(page.getByRole("navigation", { name: "Recipes", exact: true })).toHaveCount(0);
+}
+
+/** The form's tags, source and notes, folded away in a new recipe. */
+const openMore = (form: Locator) => form.getByRole("button", { name: "More: tags, source and notes" }).click();
+const servings = (recipe: Locator) => recipe.getByRole("group", { name: "Servings" }).getByRole("status");
+
+/** Two quick taps in the same place, as a thumb does: what the first closes or opens isn't there for the second. */
+async function doubleTap(page: Page, button: Locator, gap = 200) {
+  const box = (await button.boundingBox())!;
+  const at = [box.x + box.width / 2, box.y + box.height / 2] as const;
+  await page.mouse.click(...at);
+  await page.waitForTimeout(gap);
+  await page.mouse.click(...at);
 }
 
 const photo = (color: string, width = 1200, height = 900) =>
@@ -52,6 +66,7 @@ test("a recipe's form keeps what was typed, closed or loaded again, until it's s
   await title.fill("Caldo verde");
   await form.getByLabel("Ingredients").fill("1 kg potatoes\n300 g kale");
   await form.getByLabel("Serves").fill("4");
+  await openMore(form);
   await form.getByLabel("New tag").fill("Soup");
   // A tap outside doesn't close it; Back does, and it opens again as it was.
   await page.mouse.click(5, 5);
@@ -59,7 +74,7 @@ test("a recipe's form keeps what was typed, closed or loaded again, until it's s
   await page.goBack();
   await expect(form).toBeHidden();
   await page.getByRole("button", { name: "Add your first recipe" }).click();
-  await expect(form.getByRole("status")).toContainText("Your draft from before.");
+  await expect(form.getByRole("status")).toContainText("Kept from before, not saved yet.");
   await expect(title).toHaveValue("Caldo verde");
   await expect(form.getByLabel("New tag")).toHaveValue("Soup");
   await page.reload();
@@ -72,6 +87,7 @@ test("a recipe's form keeps what was typed, closed or loaded again, until it's s
   await recipe.getByRole("button", { name: "Edit" }).click();
   const edit = page.getByRole("dialog", { name: "Edit recipe" });
   await expect(edit.getByRole("status")).toHaveCount(0);
+  // Its tag is in there: open already.
   await edit.getByLabel("Notes").fill("Better with chouriço");
   await page.goBack();
   await expect(edit).toBeHidden();
@@ -82,10 +98,10 @@ test("a recipe's form keeps what was typed, closed or loaded again, until it's s
   expect((await page.request.patch(`/api/recipes/${id}`, { data: { title: "Green soup" } })).ok()).toBe(true);
   await page.reload();
   await page.getByRole("dialog", { name: "Green soup" }).getByRole("button", { name: "Edit" }).click();
-  await expect(edit.getByRole("status")).toContainText("The recipe has changed since");
+  await expect(edit.getByRole("status")).toContainText("It was changed somewhere else since");
   await expect(edit.getByLabel("Title", { exact: true })).toHaveValue("Green soup");
   await expect(edit.getByLabel("Notes")).toHaveValue("Better with chouriço");
-  await edit.getByRole("button", { name: "Start again" }).click();
+  await edit.getByRole("button", { name: "Start over" }).click();
   await expect(edit.getByLabel("Notes")).toHaveValue("");
   await expect(edit.getByRole("status")).toHaveCount(0);
 });
@@ -93,14 +109,13 @@ test("a recipe's form keeps what was typed, closed or loaded again, until it's s
 test("a new recipe: its form, then its page, with the ingredients scaled and a photo added", async ({ page }) => {
   await openRecipes(page);
   await expect(page.getByRole("heading", { name: "Your recipes, in one place" })).toBeVisible();
-  // One big block in the middle of the page: as far from its left edge as from its right.
+  // In the middle of the page: as far from its left edge as from its right.
   const welcome = (await page
     .getByRole("heading", { name: "Your recipes, in one place" })
     .locator("..")
     .boundingBox())!;
   const main = (await page.getByRole("main").boundingBox())!;
   expect(Math.abs(welcome.x - main.x - (main.x + main.width - welcome.x - welcome.width))).toBeLessThanOrEqual(2);
-  expect(welcome.width).toBeGreaterThan(main.width * 0.6);
   // Its button too, under the text.
   const add = (await page.getByRole("button", { name: "Add your first recipe" }).boundingBox())!;
   expect(Math.abs(add.x + add.width / 2 - (welcome.x + welcome.width / 2))).toBeLessThanOrEqual(2);
@@ -120,6 +135,7 @@ test("a new recipe: its form, then its page, with the ingredients scaled and a p
   await form.getByLabel(/^Ingredients/).fill("For the batter:\n- 200 g flour\n- 2 eggs\n- 300 ml milk\nSalt, to taste");
   await form.getByLabel(/^Method/).fill("1. Whisk everything together.\n2. Fry in a hot pan.");
   // Enter adds a tag, and so does a comma; a tag typed but not added counts on Save.
+  await openMore(form);
   await form.getByLabel("New tag").fill("Breakfast");
   await form.getByLabel("New tag").press("Enter");
   await form.getByLabel("New tag").pressSequentially("Sweet,");
@@ -136,7 +152,7 @@ test("a new recipe: its form, then its page, with the ingredients scaled and a p
   await expect(recipe).toBeVisible();
   expect((await created).status()).toBe(201);
   await expect(page).toHaveURL(/\/recipes\?p=recipe%3A[0-9a-f-]{36}$/);
-  await expect(recipe).toContainText("Serves 4");
+  await expect(servings(recipe)).toHaveText("4");
   const source = recipe.getByRole("link", { name: /bbcgoodfood\.com/ });
   await expect(source).toHaveAttribute("href", "https://bbcgoodfood.com/recipes/pancakes");
   await expect(source).toHaveAttribute("target", "_blank");
@@ -184,7 +200,142 @@ test("a new recipe: its form, then its page, with the ingredients scaled and a p
   await expect(cardTitles(page)).toHaveText(["Pancakes"]);
   const thumb = cards(page).locator("img");
   await expect.poll(() => thumb.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(640);
-  await expect(page.getByText("1 recipe", { exact: true })).toBeVisible();
+});
+
+test("two quick taps on Save make one recipe, and don't reach what opens under them", async ({ page }) => {
+  await openRecipes(page);
+  for (const [i, gap] of [80, 200, 300].entries()) {
+    await page.goto("/recipes?p=new");
+    const form = page.getByRole("dialog", { name: "New recipe" });
+    await form.getByLabel("Title").fill(`Toast ${i + 1}`);
+    await form.getByLabel("Serves").fill("2");
+    await form.getByLabel(/^Method/).fill("Toast the bread.");
+    await doubleTap(page, form.getByRole("button", { name: "Save" }), gap);
+    await expect(page.getByRole("dialog", { name: `Toast ${i + 1}` })).toBeVisible();
+    // Neither deleted nor being cooked.
+    await expect(page).toHaveURL(/\/recipes\?p=recipe%3A[0-9a-f-]{36}$/);
+    await expect
+      .poll(async () => (await (await page.request.get("/api/recipes")).json()).data.length, { message: `${gap} ms` })
+      .toBe(i + 1);
+  }
+});
+
+test("a whole recipe pasted in the ingredients goes to its boxes, with Undo", async ({ page }) => {
+  await openRecipes(page);
+  await page.getByRole("button", { name: "Add your first recipe" }).click();
+  const form = page.getByRole("dialog", { name: "New recipe" });
+  const ingredients = form.getByLabel(/^Ingredients/);
+  await ingredients.evaluate((box) => {
+    const data = new DataTransfer();
+    data.setData(
+      "text/plain",
+      "Arroz doce\nServe 6\n\nIngredientes\n200 g arroz\n1 l leite\n\nPreparação\nCoza 20 minutos.",
+    );
+    box.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(form.getByLabel("Title")).toHaveValue("Arroz doce");
+  await expect(ingredients).toHaveValue("Serve 6\n200 g arroz\n1 l leite");
+  await expect(form.getByLabel(/^Method/)).toHaveValue("Coza 20 minutos.");
+  await form.getByRole("button", { name: "Undo" }).click();
+  await expect(form.getByLabel(/^Method/)).toHaveValue("");
+  // All of it, where it was pasted.
+  await expect(ingredients).toHaveValue(/^Arroz doce\nServe 6\n[^]*Coza 20 minutos\.$/);
+});
+
+/** As the page is looked at again: what others have changed meanwhile loads. */
+const lookAgain = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+
+test("of two edits made offline and refused, Edit opens with the last", async ({ page }) => {
+  await openRecipes(page);
+  const { id } = await createRecipe(page.request, { title: "Chilli", notes: "Hot." });
+  await page.goto(`/recipes?p=recipe:${id}`);
+  const recipe = page.getByRole("dialog", { name: "Chilli" });
+  const form = page.getByRole("dialog", { name: "Edit recipe" });
+  await expect(recipe.getByText("Hot.")).toBeVisible();
+  await page.context().setOffline(true);
+  for (const notes of ["Hot. First.", "Hot. First. And the second."]) {
+    await recipe.getByRole("button", { name: "Edit" }).click();
+    await form.getByLabel("Notes").fill(notes);
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(form).toBeHidden();
+  }
+  const data = { notes: "Mild.", was: { notes: "Hot." } };
+  expect((await page.request.patch(`/api/recipes/${id}`, { data })).ok()).toBe(true);
+  await page.context().setOffline(false);
+  await expect(recipe.getByRole("alert")).toContainText("Edit opens with what you typed.");
+  await expect(recipe.getByText("Mild.")).toBeVisible();
+  await recipe.getByRole("button", { name: "Edit" }).click();
+  await expect(form.getByLabel("Notes")).toHaveValue("Hot. First. And the second.");
+  await expect(form.getByText("Mild.")).toBeVisible();
+});
+
+test("a recipe deleted while it is edited: the form is over its page after a reload, and puts it back", async ({
+  page,
+}) => {
+  await openRecipes(page);
+  const { id } = await createRecipe(page.request, { title: "Chilli", ingredients: ["500 g beef"] });
+  await page.goto(`/recipes?p=recipe:${id}&p=edit:${id}`);
+  const form = page.getByRole("dialog", { name: "Edit recipe" });
+  const ingredients = form.getByLabel(/^Ingredients/);
+  await ingredients.fill("500 g beef\n1 onion");
+  await page.reload();
+  await expect(ingredients).toHaveValue("500 g beef\n1 onion");
+  // A real tap: nothing covers it.
+  await ingredients.click();
+
+  expect((await page.request.delete(`/api/recipes/${id}`)).ok()).toBe(true);
+  await lookAgain(page);
+  await expect(form.getByText("This recipe has been deleted.")).toBeVisible();
+  await expect(ingredients).toHaveValue("500 g beef\n1 onion");
+  await form.getByRole("button", { name: "Put it back and save" }).click();
+  await expect(form).toBeHidden();
+  await expect
+    .poll(async () => (await (await page.request.get(`/api/recipes/${id}`)).json()).data?.ingredients)
+    .toEqual(["500 g beef", "1 onion"]);
+});
+
+test("a recipe deleted while it is cooked can be restored there, also after a reload", async ({ page }) => {
+  await openRecipes(page);
+  const { id } = await createRecipe(page.request, { title: "Chilli", steps: ["Chop.", "Fry."] });
+  await page.goto(`/recipes?p=cook:${id}`);
+  const cook = page.getByRole("dialog", { name: "Chilli" });
+  await cook.getByRole("button", { name: "Next" }).click();
+  const remove = async () => expect((await page.request.delete(`/api/recipes/${id}`)).ok()).toBe(true);
+  await remove();
+  await lookAgain(page);
+  await expect(cook.getByText("This recipe has just been deleted.")).toBeVisible();
+  await cook.getByRole("button", { name: "Restore" }).click();
+  await expect(cook.getByText("This recipe has just been deleted.")).toBeHidden();
+
+  await remove();
+  await page.reload();
+  // As kept on this device, still to be cooked from, or gone where nothing was: either way it can be restored.
+  await page.getByRole("dialog").getByRole("button", { name: "Restore" }).click();
+  await expect(cook.getByText("Fry.")).toBeVisible();
+  await expect(cook.getByText("This recipe has just been deleted.")).toBeHidden();
+});
+
+test("what is typed while a link is read stays: the import fills in the rest, and asks", async ({ page }) => {
+  await openRecipes(page);
+  let answer = () => {};
+  const answered = new Promise<void>((done) => (answer = done));
+  await page.route("**/api/recipes/import", async (route) => {
+    await answered;
+    const found = { title: "Mac", servings: 4, ingredients: ["1 egg"], steps: ["Boil."], notes: "", tags: [] };
+    await route.fulfill({ json: { data: { ...found, sourceUrl: "https://example.com/mac" } } });
+  });
+  await page.goto("/recipes?p=new");
+  const form = page.getByRole("dialog", { name: "New recipe" });
+  await form.getByLabel("Import from a link").fill("example.com/mac");
+  await form.getByRole("button", { name: "Import" }).click();
+  await form.getByLabel(/^Ingredients/).fill("2 eggs");
+  answer();
+  await expect(form.getByLabel("Title", { exact: true })).toHaveValue("Mac");
+  await expect(form.getByLabel(/^Ingredients/)).toHaveValue("2 eggs");
+  await form.getByRole("button", { name: "Keep mine" }).click();
+  await expect(form.getByRole("button", { name: "Replace it" })).toBeHidden();
+  await expect(form.getByLabel(/^Ingredients/)).toHaveValue("2 eggs");
+  await expect(form.getByLabel("Serves")).toHaveValue("4");
 });
 
 test("an edit saves only what was changed in it: what the other person changes meanwhile stays", async ({ page }) => {
@@ -237,6 +388,7 @@ test("a new recipe waits while the server is down, and one it refuses is in the 
   await page.goto("/recipes?p=new");
   await form.getByLabel("Title").fill("Pancakes");
   await form.getByLabel("Serves").fill("2");
+  await openMore(form);
   await form.getByLabel("Notes").fill("With lemon.");
   await form.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("New recipe opens with what you typed.").first()).toBeVisible();
@@ -256,13 +408,12 @@ test("tags, search and sort find a recipe; Edit changes it", async ({ page }) =>
   ])
     await createRecipe(page.request, recipe);
   await page.reload();
-  await expect(page.getByText("3 recipes", { exact: true })).toBeVisible();
   // The newest first.
   await expect(cardTitles(page)).toHaveText(["Chilli", "Crème brûlée", "Lentil soup"]);
 
-  // A tag, in any case, once.
+  // A tag, in any case, once; the ones most recipes have first.
   const tags = page.getByRole("group", { name: "Tags" }).getByRole("button");
-  await expect(tags).toHaveText(["All", "Dessert", "Dinner", "Vegan"]);
+  await expect(tags).toHaveText(["All", "Dinner", "Dessert", "Vegan"]);
   await tags.filter({ hasText: "Dinner" }).click();
   await expect(cardTitles(page)).toHaveText(["Chilli", "Lentil soup"]);
   await expect(page.getByText("2 of 3 recipes")).toBeVisible();
@@ -275,6 +426,12 @@ test("tags, search and sort find a recipe; Edit changes it", async ({ page }) =>
   await search.fill("lentils");
   await expect(cardTitles(page)).toHaveText(["Lentil soup"]);
   await search.fill("next day");
+  await expect(cardTitles(page)).toHaveText(["Chilli"]);
+  // Every word, wherever it is; the search stays while the app is used.
+  await search.fill("beef, chilli");
+  await expect(cardTitles(page)).toHaveText(["Chilli"]);
+  await page.reload();
+  await expect(search).toHaveValue("beef, chilli");
   await expect(cardTitles(page)).toHaveText(["Chilli"]);
   await search.fill("custard");
   await expect(page.getByText("No recipes match “custard”.")).toBeVisible();
@@ -303,12 +460,12 @@ test("tags, search and sort find a recipe; Edit changes it", async ({ page }) =>
   await form.getByRole("button", { name: "Save" }).click();
   await expect(form).toBeHidden();
   const edited = page.getByRole("dialog", { name: "Beef chilli" });
-  await expect(edited).toContainText("Serves 6");
+  await expect(servings(edited)).toHaveText("6");
   await expect(edited.getByRole("list", { name: "Tags" })).toHaveCount(0);
   expect((await saved).ok()).toBe(true);
   // On the server: a reload opens it from the URL as it is now.
   await page.reload();
-  await expect(page.getByRole("dialog", { name: "Beef chilli" })).toContainText("Serves 6");
+  await expect(servings(edited)).toHaveText("6");
 });
 
 test("old links to Favourites and the shopping list open the recipes", async ({ page }) => {
@@ -447,7 +604,7 @@ test("a recipe is imported from a link into the form, to check and save", async 
     await form.getByLabel("Title", { exact: true }).fill("Mine");
     await importLink.fill(link);
     await form.getByRole("button", { name: "Import" }).click();
-    // Something is typed: asked first.
+    // Something is typed: only the rest is filled in, and it asks.
     await form.getByRole("button", { name: "Replace it" }).click();
     await expect(form.getByRole("status")).toContainText("The page doesn’t say how many it serves");
     await expect(form.getByLabel("Title", { exact: true })).toHaveValue("Mac & cheese");
@@ -455,7 +612,7 @@ test("a recipe is imported from a link into the form, to check and save", async 
     await expect(form.getByLabel(/^Source link/)).toHaveValue(link);
     await form.getByLabel("Serves").fill("3");
     await form.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByRole("dialog", { name: "Mac & cheese" })).toContainText("Serves 3");
+    await expect(servings(page.getByRole("dialog", { name: "Mac & cheese" }))).toHaveText("3");
   } finally {
     site.close();
   }
@@ -481,6 +638,96 @@ test("cooking: the ingredients are in sight on a phone, and their ticks and the 
   await expect(recipe.getByRole("checkbox", { name: "1½ egg" })).not.toBeChecked();
   await recipe.getByRole("button", { name: "Untick all" }).click();
   await expect(recipe.getByRole("checkbox", { name: "150 g flour" })).not.toBeChecked();
+});
+
+test("cook mode: a step at a time, kept through a reload and someone's change to the method, and Done with Undo", async ({
+  page,
+}) => {
+  await openRecipes(page);
+  const { id } = await createRecipe(page.request, {
+    title: "Bread",
+    ingredients: ["500 g flour"],
+    steps: ["Mix it all.", "Rest for 30 minutes.", "Bake at 220 °C for 40 minutes."],
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/recipes?p=recipe:${id}`);
+  const recipe = page.getByRole("dialog", { name: "Bread" });
+  await recipe.getByRole("button", { name: "Cook", exact: true }).click();
+  const cook = page.locator("dialog[data-kind='full']");
+  const next = cook.getByRole("button", { name: "Next", exact: true });
+  const at = (step: string) => expect(cook.getByText(step, { exact: true }).first()).toBeAttached();
+  await expect(page).toHaveURL(/cook%3A/);
+  await at("Step 1 of 3");
+  await expect(cook).toContainText("Mix it all.");
+  expect((await next.boundingBox())!.height).toBeGreaterThanOrEqual(72);
+  // A knuckle that bounces is one step.
+  await doubleTap(page, next, 60);
+  await at("Step 2 of 3");
+  await page.reload();
+  await at("Step 2 of 3");
+
+  // A step put in before it: still on the same one, and told so.
+  const steps = ["Mix it all.", "Knead it.", "Rest for 30 minutes.", "Bake at 220 °C for 40 minutes."];
+  expect((await page.request.patch(`/api/recipes/${id}`, { data: { steps } })).ok()).toBe(true);
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await at("Step 3 of 4");
+  await expect(cook.getByRole("status").filter({ hasText: "The method has been changed." })).toBeVisible();
+  await cook.getByRole("button", { name: "OK" }).click();
+
+  // The ingredients are a tap away, with the step still in sight.
+  await cook.getByRole("button", { name: "Ingredients" }).click();
+  await expect(cook.getByRole("checkbox", { name: "500 g flour" })).toBeInViewport();
+  await expect(cook.getByRole("button", { name: /30 minutes/ })).toBeInViewport();
+  await cook.getByRole("button", { name: "Ingredients" }).click();
+
+  // Closed, the list has it first; a key goes on, but never finishes.
+  await page.goto("/recipes");
+  const now = page.getByRole("region", { name: "Cooking now: Bread" });
+  await expect(now).toContainText("Step 3 of 4");
+  await now.getByRole("button", { name: "Continue" }).click();
+  await page.keyboard.press("ArrowRight");
+  await at("Step 4 of 4");
+  await page.waitForTimeout(500);
+  await page.keyboard.press("ArrowRight");
+  await cook.getByRole("button", { name: "Done" }).click();
+  await expect(cook).toBeHidden();
+  await expect(now).toBeHidden();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(now).toContainText("Step 4 of 4");
+});
+
+test("a time in a step starts a timer, which goes on through a reload and says when it is over", async ({ page }) => {
+  await openRecipes(page);
+  const { id } = await createRecipe(page.request, {
+    title: "Eggs",
+    steps: ["Boil at 100 °C for 10 minutes.", "Peel."],
+  });
+  await page.goto(`/recipes?p=cook:${id}`);
+  const cook = page.locator("dialog[data-kind='full']");
+  // The temperature isn't one.
+  await expect(cook.getByRole("button", { name: /start a timer/ })).toHaveCount(1);
+  await cook.getByRole("button", { name: /10 minutes/ }).click();
+  const timers = cook.getByRole("list", { name: "Timers" });
+  await expect(timers).toContainText(/10:00|9:5\d/);
+  await expect(cook.getByText("Keep this open to hear it.")).toBeVisible();
+  await page.reload();
+  await expect(timers).toContainText(/9:[45]\d/);
+  await timers.getByRole("button", { name: /^\+1 min/ }).click();
+  await expect(timers).toContainText(/10:[345]\d/);
+  await timers.getByRole("button", { name: /^Stop/ }).click();
+  await expect(timers).toBeHidden();
+  await cook.getByRole("button", { name: "Undo" }).click();
+  await expect(timers).toBeVisible();
+
+  // Its end is a time of day: brought to now, it is over.
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((name) => name.endsWith(":recipe-timers"))!;
+    localStorage.setItem(key, localStorage.getItem(key)!.replace(/"endsAt":\d+/, `"endsAt":${Date.now() - 1000}`));
+  });
+  await page.reload();
+  await expect(timers).toContainText("Time’s up");
+  await timers.getByRole("button", { name: /^OK/ }).click();
+  await expect(timers).toBeHidden();
 });
 
 test("ingredients go to a task list, those chosen and as scaled, with Undo", async ({ page }) => {
@@ -510,7 +757,8 @@ test("ingredients go to a task list, those chosen and as scaled, with Undo", asy
     const dialog = page.getByRole("dialog", { name: "Add to a task list" });
     await dialog.getByRole("combobox", { name: "List" }).selectOption("New list…");
     await expect(dialog.getByLabel("The new list’s name")).toHaveValue("Shopping");
-    await dialog.getByRole("button", { name: "Add 2 ingredients" }).click();
+    // Two quick taps: added once.
+    await doubleTap(page, dialog.getByRole("button", { name: "Add 2 ingredients" }), 100);
     await expect(dialog).toBeHidden();
   };
   await send();
@@ -521,11 +769,40 @@ test("ingredients go to a task list, those chosen and as scaled, with Undo", asy
   await expect(sent).toBeHidden();
   await expect.poll(lists).toEqual([]);
 
+  // One that somebody has ticked meanwhile isn't Undo's to take off.
   await send();
   await expect.poll(lists).toEqual([["200 g flour", "2 egg"]]);
+  const all = (await (await page.request.get("/api/planner/tasks")).json()).data as { tasks: Created[] }[];
+  const flour = all.flatMap(({ tasks }) => tasks).find(({ title }) => title === "200 g flour")!;
+  expect((await page.request.patch(`/api/planner/tasks/${flour.id}`, { data: { isComplete: true } })).ok()).toBe(true);
+  await sent.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(lists).toEqual([["200 g flour"]]);
+  await page.request.delete(`/api/planner/tasks/${flour.id}`);
+
+  await send();
+  await expect.poll(async () => (await lists()).at(-1)).toEqual(["200 g flour", "2 egg"]);
+  // The very list, not the one Tasks was left on.
+  await page.evaluate(() => localStorage.setItem("shared-tasks-list", "another"));
   await sent.getByRole("link", { name: "Shopping" }).click();
-  await expect(page).toHaveURL("/tasks");
+  await expect(page).toHaveURL(/\/tasks/);
+  await expect(page.getByRole("heading", { name: "Shopping" })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "200 g flour" })).toBeVisible();
+});
+
+test("without a connection, the task lists are there to send ingredients to", async ({ page }) => {
+  await openRecipes(page);
+  const { id } = await createRecipe(page.request, { title: "Toast", ingredients: ["2 slices of bread"] });
+  expect((await page.request.post("/api/planner/tasks/lists", { data: { name: "Groceries" } })).ok()).toBe(true);
+  const loaded = page.waitForResponse((r) => r.url().endsWith("/api/planner/tasks") && r.ok());
+  await page.goto(`/recipes?p=recipe:${id}`);
+  await loaded;
+  const recipe = page.getByRole("dialog", { name: "Toast" });
+  await expect(recipe).toBeVisible();
+  await page.context().setOffline(true);
+  await recipe.getByRole("button", { name: "Add to a task list" }).click();
+  const list = page.getByRole("dialog", { name: "Add to a task list" }).getByRole("combobox", { name: "List" });
+  await expect(list.getByRole("option", { name: "Groceries" })).toBeAttached();
+  await page.context().setOffline(false);
 });
 
 test("the API: only your group's recipes and photos, and what it refuses @smoke", async ({

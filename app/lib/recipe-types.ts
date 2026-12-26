@@ -56,6 +56,13 @@ export const binDays = 30;
 /** A recipe in the bin, as its list shows it. */
 export type BinnedRecipe = { id: string; title: string; photos: number; deletedAt: string };
 
+/** When one in the bin goes for good: "Goes in 3 days". Never more than it is kept, whatever this device's clock says. */
+export function goesIn(deletedAt: string, now: number): string {
+  const day = 24 * 60 * 60_000;
+  const days = Math.min(binDays, Math.ceil((Date.parse(deletedAt) + binDays * day - now) / day));
+  return days <= 1 ? "Goes today" : `Goes in ${days} days`;
+}
+
 /** What an import from a link found: a recipe's fields, but for how many it serves when the page doesn't say. */
 export type ImportedRecipe = Omit<RecipeFields, "servings"> & { servings: number | null };
 
@@ -76,6 +83,11 @@ const bullet = /^[-–•*·▢□☐◦‣]\s+/;
 // Not "1.5 cups …": the number's mark is followed by a space.
 const stepNumber = /^(?:step\s*)?\d{1,3}\s*[.):]\s+|^step\s*\d{1,3}\s+/i;
 
+// The title a list pasted whole starts with, which would be ticked, bought or cooked: "Ingredients", "Modo de preparação:".
+const ingredientsTitle = /^(?:the\s+)?(?:ingredients|ingredientes)\s*:?$/i;
+const methodTitle =
+  /^(?:the\s+)?(?:method|instructions|directions|preparation|steps|how to make it|preparação|preparacao|modo de prepar(?:ação|acao|o)|preparo|instruções|instrucoes|passos|confecção|confeção|confeccao)\s*:?$/i;
+
 /** The lines of a text field: trimmed, without empty ones. */
 export function linesOf(text: string): string[] {
   return text
@@ -88,13 +100,36 @@ export function linesOf(text: string): string[] {
 export const ingredientsOf = (text: string) =>
   linesOf(text)
     .map((line) => line.replace(bullet, "").trim())
-    .filter(Boolean);
+    .filter((line) => line && !ingredientsTitle.test(line));
 
 /** A method field's steps, one a line, without the numbers a pasted list has (they are shown numbered). */
 export const stepsOf = (text: string) =>
   linesOf(text)
     .map((line) => line.replace(bullet, "").replace(stepNumber, "").trim())
-    .filter(Boolean);
+    .filter((line) => line && !methodTitle.test(line));
+
+/**
+ * A whole recipe pasted in one go, taken apart at its own titles: its first line,
+ * likely the recipe's name, when "Ingredients" is under it; the steps under "Method";
+ * and as ingredients every other line ("Serves 6" too), so that none is lost unseen. Null for a text without the title of a method and
+ * something under it: that is one list, and stays where it was pasted.
+ */
+export function splitRecipe(text: string): { title: string; ingredients: string; steps: string } | null {
+  const lines = linesOf(text);
+  const method = lines.findIndex((line) => methodTitle.test(line));
+  if (method < 1 || method === lines.length - 1) return null;
+  const from = lines.findIndex((line) => ingredientsTitle.test(line));
+  // The method first: rare, and not worth a guess.
+  if (from > method) return null;
+  return {
+    title: from > 0 ? lines[0] : "",
+    ingredients: lines
+      .slice(from > 0 ? 1 : 0, method)
+      .filter((line) => !ingredientsTitle.test(line))
+      .join("\n"),
+    steps: lines.slice(method + 1).join("\n"),
+  };
+}
 
 /** An ingredient line that is a heading of the ones under it: "For the sauce:". Not scaled, not bought. */
 export const isHeading = (line: string) => line.endsWith(":") && line.length <= 60;
@@ -128,6 +163,14 @@ export function allTags(recipes: readonly Pick<Recipe, "tags" | "createdAt">[]):
   for (const recipe of oldestFirst)
     for (const tag of recipe.tags) if (!byFold.has(fold(tag))) byFold.set(fold(tag), tag);
   return [...byFold.values()].sort((a, b) => fold(a).localeCompare(fold(b)));
+}
+
+/** The same tags, the ones on the most recipes first (then A to Z). */
+export function tagsByUse(recipes: readonly Pick<Recipe, "tags" | "createdAt">[]): string[] {
+  const uses = new Map<string, number>();
+  for (const recipe of recipes)
+    for (const tag of new Set(recipe.tags.map(fold))) uses.set(tag, (uses.get(tag) ?? 0) + 1);
+  return allTags(recipes).sort((a, b) => uses.get(fold(b))! - uses.get(fold(a))!);
 }
 
 export const hasTag = (recipe: Pick<Recipe, "tags">, tag: string) => recipe.tags.some((t) => fold(t) === fold(tag));
@@ -185,10 +228,12 @@ const vulgar = Object.keys(vulgarFractions).join("");
 // An amount: "1 1/2", "1-1/2" (as Americans write it), "1½", "1/2", "½", "1,000" or "1.000", "1.5" or "1,5" (a
 // decimal comma).
 const amount = String.raw`(?:\d+(?:\s+|-)[1-9]\/\d+|\d+\s*[${vulgar}]|\d+\/\d+|[${vulgar}]|\d{1,3}(?:,\d{3})+(?!\d)|\d+(?:[.,]\d+)?)`;
-// The first amount in a line, or a range of two ("2-3", "2 to 3"): not inside a
+// Between the two ends of a range, in English and Portuguese. Not \b, which takes the é of "até" for its end.
+const rangeWord = String.raw`(?:-|–|—|(?<!\p{L})(?:to|or|a|ou|até)(?!\p{L}))`;
+// The first amount in a line, or a range of two ("2-3", "2 to 3", "1 a 2"): not inside a
 // word or another number ("E330", "1.5" is one), nor a percentage or a temperature.
 const amountsInLine = new RegExp(
-  String.raw`(?<![\p{L}\d.,/])(${amount})(?:(\s*(?:-|–|—|\bto\b|\bor\b)\s*)(${amount}))?(?![\d%°/])`,
+  String.raw`(?<![\p{L}\d.,/])(${amount})(?:(\s*${rangeWord}\s*)(${amount}))?(?![\d%°/])`,
   "gu",
 );
 
@@ -203,7 +248,7 @@ const inOtherUnits = new RegExp(
 // The rest of the amount after its unit: the end of a range with its unit twice ("200 g - 250 g"), another
 // part of it ("1 cup plus 2 tbsp", "1lb 2oz"), or another way to measure it ("1 cup or 240 ml").
 const restOfAmount = new RegExp(
-  String.raw`^(\s*${unit}\s*\)?\s*(?:-|–|—|\+|&|\bto\b|\bor\b|\bplus\b|\band\b)\s*|\s*(?:lbs?|pounds?)\.?\s*(?=[\d${vulgar}][^\p{L}]*(?:oz|ounces?)(?!\p{L})))(${amount})(?=\s*${unit})`,
+  String.raw`^(\s*${unit}\s*\)?\s*(?:${rangeWord}|\+|&|(?<!\p{L})(?:plus|and|mais|e)(?!\p{L}))\s*|\s*(?:lbs?|pounds?)\.?\s*(?=[\d${vulgar}][^\p{L}]*(?:oz|ounces?)(?!\p{L})))(${amount})(?=\s*${unit})`,
   "iu",
 );
 // Units small enough that thousands of them are cooked with, and thousandths aren't: what "1.500" and "1,500"
@@ -314,24 +359,39 @@ export const servingsFactor = (recipe: Pick<Recipe, "servings">, servings: numbe
 
 // --- Searching ------------------------------------------------------------------
 
+/** What is searched in each recipe, folded once: with a thousand of them, doing it at every letter typed is felt. */
+const searched = new WeakMap<Recipe, string>();
+function searchedText(recipe: Recipe): string {
+  let text = searched.get(recipe);
+  if (text === undefined) {
+    text = fold([recipe.title, ...recipe.tags, ...recipe.ingredients, recipe.notes].join("\n"));
+    searched.set(recipe, text);
+  }
+  return text;
+}
+
 /**
- * Whether a recipe matches what was typed in the search: every word of it is
- * in its title, tags, ingredients or notes, in any case and without accents
- * ("creme" finds "Crème brûlée").
+ * Whether a recipe matches what was typed in the search: every word of it (a
+ * space or a comma between them: "potato, egg") is in its title, tags, ingredients
+ * or notes, in any case and without accents ("creme" finds "Crème brûlée").
  */
 export function matchesSearch(recipe: Recipe, search: string): boolean {
-  const words = fold(search).split(/\s+/).filter(Boolean);
+  const words = fold(search)
+    .split(/[\s,;]+/)
+    .filter(Boolean);
   if (!words.length) return true;
-  const text = fold([recipe.title, ...recipe.tags, ...recipe.ingredients, recipe.notes].join("\n"));
+  const text = searchedText(recipe);
   return words.every((word) => text.includes(word));
 }
 
 /** How a list of recipes is sorted: the newest first, or A to Z by title. */
 export type RecipeSort = "newest" | "az";
 
+const byLetters = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+
 export function sortRecipes(recipes: readonly Recipe[], sort: RecipeSort): Recipe[] {
   return sort === "az"
-    ? [...recipes].sort((a, b) => fold(a.title).localeCompare(fold(b.title)))
+    ? [...recipes].sort((a, b) => byLetters.compare(a.title, b.title))
     : [...recipes].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 

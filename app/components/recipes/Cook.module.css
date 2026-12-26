@@ -1,0 +1,654 @@
+/* Cook mode (CookMode.tsx) and the timers (timers.tsx): read from across the
+   worktop, and pressed with a knuckle. */
+
+/* --- Cook mode: the whole screen -------------------------------------------------- */
+
+.sheetBody.sheetBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.sheetHeader.sheetHeader {
+  flex: none;
+  align-items: center;
+  width: 100%;
+  max-width: 72rem;
+  margin-inline: auto;
+}
+/* The recipe is known by now: the step is what is large. */
+.sheetHeader.sheetHeader h2 {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--text-md);
+  letter-spacing: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.columns {
+  display: grid;
+  flex: 1 0 auto;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  max-width: 44rem;
+  margin-inline: auto;
+}
+/* Beside each other, each scrolls by itself: a long list never takes the step away. */
+.sheetBody.sheetBody:has(> .columns[data-wide]) {
+  overflow: hidden;
+}
+.columns[data-wide] {
+  flex: 1 1 0;
+  grid-template-columns: minmax(15rem, 2fr) minmax(0, 3fr);
+  gap: var(--space-8);
+  min-height: 0;
+  max-width: 72rem;
+}
+.columns[data-wide]:not(:has(> .ingredients)) {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 44rem;
+}
+.columns[data-wide] > * {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Room for a focus ring, which the scrolling would cut off. */
+  padding: var(--space-1);
+}
+
+.stepArea {
+  display: grid;
+  align-content: start;
+  gap: var(--space-5);
+  min-width: 0;
+}
+.progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+.progress p {
+  margin: 0;
+}
+.where {
+  color: var(--accent);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.015em;
+  line-height: var(--leading-tight);
+}
+.where span {
+  color: var(--muted);
+  font-weight: var(--weight-medium);
+}
+.screen {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.bar {
+  flex: 0 0 100%;
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--muted) 28%, transparent);
+}
+.bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transform-origin: left;
+  transition: scale var(--duration-move) var(--ease-in-out);
+}
+
+/* 26px on a phone, 24 on the narrowest, 28 with room; it stops growing where a word would fill the line. */
+.step {
+  margin: 0;
+  color: var(--text);
+  font-size: min(clamp(1.5rem, 1.1rem + 2.2vw, 1.75rem), 40px);
+  font-weight: var(--weight-medium);
+  letter-spacing: -0.01em;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+/* It comes in from the side it is on: a little, so it is seen to be another. */
+.step[data-direction] {
+  animation: step-on var(--duration) var(--ease-out);
+}
+.step[data-direction="back"] {
+  animation-name: step-back;
+}
+@keyframes step-on {
+  from {
+    opacity: 0;
+    translate: 1.25rem 0;
+  }
+}
+@keyframes step-back {
+  from {
+    opacity: 0;
+    translate: -1.25rem 0;
+  }
+}
+.after {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.after strong {
+  margin-inline-end: var(--space-1);
+  color: var(--text);
+  font-weight: var(--weight-semibold);
+}
+/* Someone changed the recipe while it is cooked. */
+.changed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--accent-soft);
+  flex-wrap: wrap;
+}
+.changed > span {
+  flex: 1 1 10rem;
+}
+.changed > button {
+  flex: none;
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
+}
+
+/* --- The foot --------------------------------------------------------------------------- */
+
+.foot {
+  container-type: inline-size;
+  display: grid;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: 72rem;
+  margin-inline: auto;
+}
+/* Back a third, Next two: at least 72px high. With large text they stop growing where they would take the step's room. */
+.controls {
+  --knuckle: min(4.5rem, 92px);
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: var(--space-2);
+}
+.controls button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: var(--knuckle);
+  padding: 0 min(var(--space-3), 12px);
+  border: 0;
+  border-radius: var(--radius-xl);
+  font-size: min(var(--text-lg), 30px);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+}
+.controls svg {
+  flex: none;
+  width: min(1.5rem, 32px);
+  height: min(1.5rem, 32px);
+}
+.controls .back {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.controls .back[aria-disabled] {
+  background: var(--hover);
+  color: var(--muted);
+  cursor: default;
+  --press: none;
+}
+.controls .back[aria-disabled] > * {
+  opacity: 0.55;
+}
+/* No room for the arrow beside the word (large text): the word. */
+@container (max-width: 14rem) {
+  .controls .back svg {
+    display: none;
+  }
+}
+.controls .next {
+  background: var(--accent);
+  color: var(--bg);
+}
+.controls .listButton {
+  grid-column: 1 / -1;
+  min-height: min(3.5rem, 60px);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: min(var(--text-md), 26px);
+}
+.listButton svg:last-child {
+  margin-inline-start: auto;
+  color: var(--muted);
+  transition: rotate var(--duration-fast) var(--ease-out);
+}
+.listButton svg:first-child {
+  color: var(--accent);
+}
+.listButton[aria-expanded="true"] svg:last-child {
+  rotate: 180deg;
+}
+@media (hover: hover) {
+  .controls .next:hover {
+    background: color-mix(in srgb, var(--accent) 90%, var(--text));
+  }
+  .controls .back:not([aria-disabled]):hover {
+    background: color-mix(in oklch, var(--accent) 22%, var(--surface));
+  }
+  .controls .listButton:hover {
+    background: var(--hover);
+  }
+}
+@media (min-width: 44rem) {
+  .controls {
+    grid-template-columns: minmax(0, 12rem) minmax(0, 24rem);
+    justify-content: end;
+  }
+}
+
+/* The ingredients: under the step on a phone, which stays in sight over them; beside it with room. */
+.ingredients {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.foot > .ingredients {
+  max-height: 42dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* From the foot's edges, as the list is its own place. */
+  margin-inline: calc(-1 * var(--space-1));
+  padding-inline: var(--space-1);
+  animation: drawer-in var(--duration) var(--ease-out);
+}
+/* With a timer too, less of the list, so that two lines of the step are still in sight. */
+.foot:has(> .timers) > .ingredients {
+  max-height: 29dvh;
+}
+.foot:has(> .ingredients) .timersNote {
+  display: none;
+}
+@container (max-width: 14rem) {
+  .foot.foot > .ingredients {
+    max-height: 24dvh;
+  }
+  .foot.foot:has(> .timers) > .ingredients {
+    max-height: 19dvh;
+  }
+}
+@keyframes drawer-in {
+  from {
+    opacity: 0;
+    translate: 0 1rem;
+  }
+}
+/* Pressed with a knuckle too: 56px a line. */
+.ingredients label {
+  min-height: 3.5rem;
+  font-size: min(1.125rem, 32px);
+}
+
+/* A phone on its side: what there is goes to the step. The title makes room for it, and
+   the timer is beside the buttons. (min-width: not a phone upright with large text.) */
+@media (max-height: 30rem) and (min-width: 30rem) {
+  .sheetBody.sheetBody {
+    gap: 0;
+    padding-block: var(--space-2) 0;
+  }
+  .sheetHeader.sheetHeader {
+    position: absolute;
+    z-index: 1;
+    top: var(--space-2);
+    right: max(var(--space-3), env(safe-area-inset-right));
+    width: auto;
+  }
+  .sheetHeader.sheetHeader h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .stepArea {
+    gap: var(--space-2);
+  }
+  .progress {
+    padding-right: calc(var(--control-height) + var(--space-3));
+  }
+  .sheetFoot.sheetFoot {
+    padding-block: var(--space-2) max(var(--space-2), env(safe-area-inset-bottom));
+  }
+  .foot {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-columns: minmax(0, 1.4fr);
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+  .foot > .timers {
+    gap: 0;
+  }
+  .foot > .timers ul {
+    max-height: 3.5rem;
+  }
+  .foot > .timers .timerOf {
+    display: none;
+  }
+  .foot > .timers + .controls,
+  .foot > .timers ~ .controls {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .foot > .ingredients {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    order: -1;
+    max-height: 34dvh;
+  }
+  .foot:has(> .ingredients) > :is(.timers, .controls) {
+    grid-row: 3;
+  }
+  .controls[data-with-list] {
+    grid-template-columns: minmax(0, 3fr) minmax(5.75rem, 3fr) minmax(0, 5fr);
+  }
+  .controls .listButton {
+    grid-area: auto;
+    order: 1;
+    min-height: var(--knuckle);
+    padding-inline: var(--space-1);
+    font-size: var(--text-sm);
+  }
+  .controls .next {
+    order: 2;
+  }
+  .listButton svg,
+  .controls[data-with-list] .back svg {
+    display: none;
+  }
+}
+
+/* --- Timers -------------------------------------------------------------------------------- */
+
+/* A time in a step's text, to start a timer from. */
+.time.time {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  max-width: 100%;
+  min-height: 1.75em;
+  margin-block: -0.2em;
+  padding: 0 0.55em;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  letter-spacing: inherit;
+  line-height: 1.25;
+  text-align: start;
+  cursor: pointer;
+}
+/* 44px to tap, whatever the text's size. */
+.time::after {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  height: max(100%, var(--control-height));
+  translate: 0 -50%;
+}
+.time svg {
+  flex: none;
+  width: 0.9em;
+  height: 0.9em;
+  stroke-width: 2.4;
+}
+.time[data-running] {
+  background: var(--accent);
+  color: var(--bg);
+  cursor: default;
+}
+@media (hover: hover) {
+  .time.time:not([data-running]):hover {
+    background: color-mix(in oklch, var(--accent) 22%, var(--surface));
+  }
+}
+
+.timers {
+  container-type: inline-size;
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.timers ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--space-2);
+  max-height: 9.5rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+.timer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: min(3.25rem, 60px);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
+  border-radius: var(--radius-xl);
+  background: var(--accent-soft);
+  color: var(--text);
+  animation: timer-in var(--duration) var(--ease-out);
+}
+@keyframes timer-in {
+  from {
+    opacity: 0;
+    translate: 0 0.5rem;
+  }
+}
+.timer > svg {
+  flex: none;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: var(--accent);
+}
+.timerText {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  min-width: 0;
+}
+.timerLeft {
+  font-size: min(var(--text-lg), 28px);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.015em;
+  line-height: var(--leading-tight);
+}
+.timerOf {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.timer button {
+  flex: none;
+  min-width: var(--control-height);
+  min-height: min(var(--control-height), 52px);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: none;
+  color: var(--accent);
+  font-size: min(var(--text-sm), 20px);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+}
+/* With large text, the buttons go under the time and what it is for. */
+@container (max-width: 14rem) {
+  .timer {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0 var(--space-1);
+    padding: 6px 8px 0 14px;
+  }
+  .timer > svg {
+    display: none;
+  }
+  .timerText {
+    flex: 1 0 100%;
+    flex-wrap: nowrap;
+  }
+  .timerLeft {
+    flex: none;
+  }
+  .timerOf {
+    font-size: min(var(--text-sm), 20px);
+  }
+  .timer button {
+    min-height: 44px;
+    padding: 0 12px;
+  }
+}
+@media (hover: hover) {
+  .timer button:hover {
+    background: color-mix(in srgb, currentcolor 12%, transparent);
+  }
+}
+/* Over: the one thing on the screen that is filled, until it is seen to. */
+.timer[data-over] {
+  background: var(--accent);
+  color: var(--bg);
+}
+.timer[data-over] :is(svg, .timerOf, button) {
+  color: inherit;
+}
+.timer[data-over] button:last-child {
+  background: var(--bg);
+  color: var(--accent);
+}
+.timersNote {
+  margin: 0;
+  color: var(--muted);
+  font-size: min(var(--text-xs), 18px);
+}
+
+/* On the list, over the tab bar, beside the round +. */
+.pillPlace {
+  position: fixed;
+  z-index: 15;
+  right: calc(min(3.5rem, 64px) + 2 * var(--space-4));
+  bottom: calc(var(--bottom-bar, 0px) + env(safe-area-inset-bottom) + var(--space-4));
+  left: max(var(--space-4), env(safe-area-inset-left));
+  display: flex;
+  pointer-events: none;
+  transition: translate var(--duration-move) var(--ease-out);
+}
+/* Over the Undo message, out of its way, as the + is. */
+.pillPlace[data-raised] {
+  translate: 0 -4.5rem;
+}
+.pill.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: min(100%, 26rem);
+  min-height: min(3.5rem, 64px);
+  padding: var(--space-2) var(--space-5) var(--space-2) var(--space-4);
+  border: 1px solid color-mix(in oklch, var(--accent) 40%, var(--surface));
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-md);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  pointer-events: auto;
+  animation: timer-in var(--duration) var(--ease-out);
+}
+.pill > svg {
+  flex: none;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: var(--accent);
+}
+.pillLeft {
+  flex: none;
+  font-size: min(var(--text-lg), 28px);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-bold);
+}
+.pillName {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pillMore {
+  flex: none;
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
+}
+.pill.pill[data-over] {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--bg);
+}
+.pill[data-over] > * {
+  color: inherit;
+}
+@media (min-width: 48rem) {
+  .pillPlace {
+    right: var(--space-6);
+    bottom: var(--space-6);
+    left: auto;
+  }
+}
+
+/* Last, so it wins over the rules above. */
+@media (prefers-reduced-motion: reduce) {
+  .step[data-direction],
+  .foot > .ingredients,
+  .timer,
+  .pill.pill {
+    animation: none;
+  }
+  .bar > span,
+  .listButton svg:last-child,
+  .pillPlace {
+    transition: none;
+  }
+}

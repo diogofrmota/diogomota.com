@@ -141,11 +141,29 @@ function isFields(value: unknown): value is RecipeDraftFields {
 
 export function readDraft(userId: string, recipeId: string | undefined, current: RecipeDraftFields) {
   try {
+    if (!recipeId) takeWaiting(userId);
     const draft = JSON.parse(localStorage.getItem(draftKey(userId, recipeId)) ?? "null");
     return isFields(draft?.fields) && isFields(draft?.base) ? restoreDraft(draft, current) : null;
   } catch {
     return null;
   }
+}
+
+/** Where refused new recipes wait for New recipe to open with them, one at a time. */
+const waitingKey = (userId: string) => `${draftKey(userId)}-next`;
+function readWaiting(userId: string): RecipeDraft[] {
+  const drafts = JSON.parse(localStorage.getItem(waitingKey(userId)) ?? "[]");
+  return Array.isArray(drafts) ? drafts.filter((draft) => isFields(draft?.fields) && isFields(draft?.base)) : [];
+}
+
+/** With nothing else half typed there, New recipe opens with one that was refused. */
+function takeWaiting(userId: string) {
+  if (localStorage.getItem(draftKey(userId)) !== null) return;
+  const [next, ...others] = readWaiting(userId);
+  if (!next) return;
+  localStorage.setItem(draftKey(userId), JSON.stringify(next));
+  if (others.length) localStorage.setItem(waitingKey(userId), JSON.stringify(others));
+  else localStorage.removeItem(waitingKey(userId));
 }
 
 /** Keeps the form as it is, or nothing when it is as the recipe is (`base`). */
@@ -161,7 +179,7 @@ export function keepDraft(
       names.map((name) => base[name]),
     )
   )
-    return dropDraft(userId, recipeId);
+    return removeDraft(userId, recipeId);
   try {
     localStorage.setItem(draftKey(userId, recipeId), JSON.stringify({ fields, base }));
   } catch {
@@ -169,10 +187,65 @@ export function keepDraft(
   }
 }
 
+/** Whether two forms say the same in a part, however it was typed: "- 2 eggs " is "2 eggs". */
+function reads(part: (typeof names)[number], a: RecipeDraftFields, b: RecipeDraftFields) {
+  if (part === "tagText") return true;
+  const field = fieldNames[part];
+  // A source that isn't a link would read as none.
+  return same(a[part], b[part]) || (part !== "source" && same(readFields(a)[field], readFields(b)[field]));
+}
+
+/**
+ * The refused changes to each recipe since the page loaded, under its draft's key. What was
+ * typed over one of them, in a form that is open or kept, was typed over something
+ * the recipe never got to say: `baseUnder` finds what it did say.
+ */
+const refused = new Map<string, RecipeDraft[]>();
+
+/** What the recipe said before the refused changes that `base` has in it. */
+export function baseUnder(userId: string, recipeId: string | undefined, base: RecipeDraftFields): RecipeDraftFields {
+  const changes = recipeId ? refused.get(draftKey(userId, recipeId)) : undefined;
+  if (!changes) return base;
+  const under = { ...base };
+  for (const change of [...changes].reverse())
+    for (const part of names)
+      if (!reads(part, change.fields, change.base) && reads(part, under, change.fields))
+        Object.assign(under, { [part]: change.base[part] });
+  return under;
+}
+
+/** One of its changes was saved: the ones refused before it are no longer what the next is typed over. */
+export const forgetRefused = (userId: string, recipeId: string) => void refused.delete(draftKey(userId, recipeId));
+
+/**
+ * A draft and a refused change (`later`), as one: the latest text of each part, over
+ * the oldest base. The draft is of the refused change before it, or of a form that
+ * was typed in since. Null when they are two texts, neither typed over the other.
+ */
+export function laterDraft(kept: RecipeDraft, later: RecipeDraft): RecipeDraft | null {
+  const fields = { ...kept.fields };
+  const base = { ...kept.base };
+  const set = (to: RecipeDraftFields, part: (typeof names)[number], from: RecipeDraftFields) =>
+    Object.assign(to, { [part]: from[part] }, part === "tags" && { tagText: from.tagText });
+  for (const part of names) {
+    if (reads(part, later.fields, later.base)) continue;
+    if (reads(part, kept.fields, kept.base)) {
+      set(fields, part, later.fields);
+      set(base, part, later.base);
+    } else if (reads(part, kept.fields, later.base)) set(fields, part, later.fields);
+    // The draft was typed over this one, which wasn't saved: what is there is what was under it.
+    else if (reads(part, kept.base, later.fields)) set(base, part, later.base);
+    else if (!reads(part, kept.fields, later.fields)) return null;
+  }
+  return { fields, base };
+}
+
 /**
  * Puts a change to a recipe the server refused back in its form, for another try:
- * a new recipe's fields, or an edit's over the recipe as it is (`current`).
- * `was` is what the edit's fields were before it. Returns whether it did: not over another draft.
+ * a new recipe's fields, or an edit's over the recipe as it is (`current`), with
+ * what was kept of the changes before it. `was` is what the edit's fields were before it.
+ * Returns whether the form opens with it: a new recipe waits for the one that is half
+ * typed, and an edit isn't put over another text.
  */
 export function returnDraft(
   userId: string,
@@ -181,18 +254,34 @@ export function returnDraft(
   current?: Recipe,
   was?: RecipeChange,
 ): boolean {
+  const from = { ...current, ...was };
+  const later: RecipeDraft = { fields: fieldsOf({ ...from, ...change }), base: fieldsOf(from) };
+  const key = draftKey(userId, recipeId);
   try {
-    if (localStorage.getItem(draftKey(userId, recipeId)) !== null) return false;
-    const base = fieldsOf(current || was ? { ...current, ...was } : undefined);
-    keepDraft(userId, recipeId, fieldsOf({ ...current, ...was, ...change }), base);
-    return localStorage.getItem(draftKey(userId, recipeId)) !== null;
+    if (!recipeId) {
+      // Never over the form's own draft, which may be open and empty.
+      localStorage.setItem(waitingKey(userId), JSON.stringify([...readWaiting(userId), later]));
+      return localStorage.getItem(key) === null;
+    }
+    refused.set(key, [...(refused.get(key) ?? []), later]);
+    const kept = JSON.parse(localStorage.getItem(key) ?? "null");
+    const both = isFields(kept?.fields) && isFields(kept?.base) ? laterDraft(kept, later) : later;
+    if (!both) return false;
+    keepDraft(userId, recipeId, both.fields, baseUnder(userId, recipeId, both.base));
+    return localStorage.getItem(key) !== null;
   } catch {
     return false;
   }
 }
 
-export function dropDraft(userId: string, recipeId?: string) {
+function removeDraft(userId: string, recipeId?: string) {
   try {
     localStorage.removeItem(draftKey(userId, recipeId));
   } catch {}
+}
+
+/** Saved, or started over. */
+export function dropDraft(userId: string, recipeId?: string) {
+  removeDraft(userId, recipeId);
+  if (recipeId) forgetRefused(userId, recipeId);
 }

@@ -1,16 +1,21 @@
 /* The Recipes app. Its colors are the theme's (components/common/themes.module.css)
    and its sizes the shell's scales (AppShell.module.css); its buttons, alerts and
    notices are the apps' common ones (components/common/ui.module.css). The
-   dialogs are rendered inside the AppShell, so its variables reach them too. */
+   dialogs are rendered inside the AppShell, so its variables reach them too.
+   Cook mode and the timers have their own (Cook.module.css). */
 
 .view {
-  display: grid;
-  gap: var(--space-4);
-  align-content: start;
   max-width: 72rem;
   margin: auto;
+  /* The last cards can be scrolled clear of the round +. */
+  padding-bottom: var(--add-room);
 }
-
+.list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-content: start;
+}
 .viewError {
   margin: 0;
 }
@@ -24,15 +29,10 @@
 }
 
 .inlineLink {
-  padding: 0;
-  border: 0;
-  background: none;
   color: inherit;
-  font: inherit;
   font-weight: var(--weight-semibold);
   text-decoration: underline;
   text-underline-offset: 0.15em;
-  cursor: pointer;
 }
 @media (hover: hover) {
   .inlineLink:hover {
@@ -40,123 +40,129 @@
   }
 }
 
-/* --- Recipes -------------------------------------------------------------- */
+/* --- The list ----------------------------------------------------------------- */
 
-/* The search, then the sort and New recipe; on a phone the search on a line of its own. */
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-.search,
-.sort {
+.search {
   position: relative;
   display: flex;
+  flex: 1 1 8rem;
   align-items: center;
-}
-.search {
-  flex: 1 1 16rem;
   min-width: 0;
-  max-width: 32rem;
+  max-width: 28rem;
 }
-.search svg,
-.sort svg {
+.search > svg {
   position: absolute;
-  width: var(--icon-sm);
-  height: var(--icon-sm);
+  left: 0.875rem;
+  width: min(var(--icon-md), 28px);
+  height: min(var(--icon-md), 28px);
   color: var(--muted);
   pointer-events: none;
 }
-.search svg {
-  left: var(--space-3);
-}
-.sort svg {
-  right: var(--space-3);
-}
-.search input,
-.sort select {
-  width: 100%;
-  min-height: var(--control-height);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--text-md);
-}
 .search input {
-  padding: 0 var(--space-3) 0 calc(var(--space-3) + var(--icon-sm) + var(--space-2));
-}
-.sort select {
-  padding: 0 calc(var(--space-3) + var(--icon-sm) + var(--space-1)) 0 var(--space-3);
-  appearance: none;
-  cursor: pointer;
-}
-.newRecipe {
-  margin-left: auto;
-}
-@media (max-width: 47.99rem) {
-  .search {
-    flex-basis: 100%;
-    max-width: none;
-  }
-  .newRecipe {
-    flex: 1;
-  }
-}
-
-/* The tags, as chips in a row that scrolls sideways; the one picked in the accent. */
-.tagChips {
-  display: flex;
-  gap: var(--space-2);
-  margin: 0 calc(-1 * var(--space-1));
-  padding: var(--space-1);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.tagChips button,
-.knownTags button,
-.chosenTags button {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
+  width: 100%;
+  min-width: 0;
   min-height: var(--control-height);
-  max-width: 14rem;
-  padding: 0 var(--space-4);
-  overflow: hidden;
+  padding: 0 var(--control-height) 0 calc(0.875rem + min(var(--icon-md), 28px) + var(--space-2));
   border: 1px solid var(--border);
   border-radius: var(--radius-full);
   background: var(--surface);
   color: var(--text);
   font: inherit;
-  font-size: var(--text-sm);
+  font-size: var(--text-md); /* 16px, so iOS doesn't zoom in on it */
   text-overflow: ellipsis;
-  white-space: nowrap;
+  appearance: none;
+}
+/* The browser's own ×, which isn't in every one, nor 44px. */
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+.search button {
+  position: absolute;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
   cursor: pointer;
-  transition: scale var(--duration-fast) var(--ease-out);
 }
-.tagChips button:active,
-.knownTags button:active,
-.chosenTags button:active {
-  scale: var(--press);
+.search button svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
 }
-.tagChips button[aria-pressed="true"] {
-  border-color: var(--accent);
+
+/* How it is sorted: a round button on a phone, with its word where there is room. */
+.sort {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: var(--round);
+  height: var(--round);
+  border-radius: var(--radius-full);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+.sort svg {
+  flex: none;
+  width: min(var(--icon-md), 28px);
+  height: min(var(--icon-md), 28px);
+}
+/* Sorted another way than it comes. */
+.sort[data-changed] {
   background: var(--accent-soft);
   color: var(--accent);
-  font-weight: var(--weight-semibold);
+}
+.sort select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-md);
+  cursor: pointer;
+}
+.sort:has(select:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 @media (hover: hover) {
-  .tagChips button:hover,
-  .knownTags button:hover,
-  .chosenTags button:hover {
+  .sort:not([data-changed]):hover {
     background: var(--hover);
+    color: var(--text);
   }
-  .tagChips button[aria-pressed="true"]:hover {
-    background: var(--accent-soft);
+}
+@media (max-width: 47.99rem) {
+  .sort > span,
+  .newRecipe.newRecipe {
+    display: none;
   }
+}
+@media (min-width: 48rem) {
+  .sort {
+    padding-inline: var(--space-4);
+  }
+  .newRecipe.newRecipe.newRecipe.newRecipe {
+    min-height: var(--control-height);
+    margin-left: var(--space-2);
+  }
+}
+
+.moreTags.moreTags {
+  border-color: transparent;
+  background: none;
+  color: var(--accent);
 }
 
 .count {
@@ -166,19 +172,81 @@
   font-variant-numeric: tabular-nums;
 }
 
-.empty {
-  margin: 0;
-  color: var(--muted);
+/* What is being cooked, before anything else; two side by side with room. */
+.cookingNow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--space-3);
+}
+@media (min-width: 48rem) {
+  .cookingNow {
+    grid-template-columns: repeat(auto-fit, minmax(22rem, 32rem));
+  }
+}
+.cookingTimer {
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
+}
+.smallCover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(4rem, 96px);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+  background: var(--hover);
+  font-size: min(var(--text-xl), 36px);
+  font-weight: var(--weight-bold);
+}
+.smallCover img {
+  object-fit: cover;
 }
 
-/* The cards: two across on a phone, more on wider screens. */
+/* A recipe without a photo has a tint of its own, picked from its id
+   (RecipeCard.tsx, tintOf): the same quiet strength in every one, in the light
+   and in the dark, as each is a hue mixed into the theme's own colors. */
+.smallCover[data-tint],
+.titleCover[data-tint] {
+  --hue: oklch(0.62 0.14 var(--h, 25));
+
+  background: color-mix(in oklab, var(--hue) 17%, var(--surface));
+  color: color-mix(in oklab, var(--hue) 38%, var(--text));
+}
+.smallCover[data-tint="1"],
+.titleCover[data-tint="1"] {
+  --h: 75;
+}
+.smallCover[data-tint="2"],
+.titleCover[data-tint="2"] {
+  --h: 140;
+}
+.smallCover[data-tint="3"],
+.titleCover[data-tint="3"] {
+  --h: 200;
+}
+.smallCover[data-tint="4"],
+.titleCover[data-tint="4"] {
+  --h: 265;
+}
+.smallCover[data-tint="5"],
+.titleCover[data-tint="5"] {
+  --h: 340;
+}
+
+/* The cards: two across on a phone, the narrowest too, more on wider screens. */
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(8rem, 100%), 1fr));
   gap: var(--space-4) var(--space-3);
   margin: 0;
   padding: 0;
   list-style: none;
+}
+@media (min-width: 30rem) {
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  }
 }
 @media (min-width: 48rem) {
   .grid {
@@ -186,10 +254,9 @@
     gap: var(--space-6) var(--space-5);
   }
 }
-
 /* Cards fade up into place one after another (--delay: motion.tsx, stagger), easing out. */
 .cardItem {
-  position: relative;
+  display: flex;
   min-width: 0;
   animation: card-in var(--duration) var(--ease-out) backwards;
   animation-delay: var(--delay, 0ms);
@@ -200,14 +267,16 @@
     transform: translateY(6px);
   }
 }
-
 /* The whole card is its button. */
 .card {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-1);
   width: 100%;
+  min-width: 0;
   padding: 0;
   border: 0;
+  border-radius: var(--radius-xl);
   background: none;
   color: var(--text);
   font: inherit;
@@ -218,46 +287,77 @@
 .card:active {
   scale: var(--press);
 }
+.cover,
+.titleCover,
+.loadingCover {
+  aspect-ratio: 4 / 3;
+  width: 100%;
+  border-radius: var(--radius-xl);
+}
 .cover {
   position: relative;
   display: block;
-  aspect-ratio: 4 / 3;
+  flex: none;
   overflow: hidden;
-  border-radius: var(--radius-lg);
-  background: var(--accent-soft);
-  box-shadow: var(--shadow-sm);
+  background: var(--hover);
+}
+/* A line around it, so a pale photo has an edge on a pale page. */
+.cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent);
 }
 .cover img {
   object-fit: cover;
   transition: scale var(--duration-move) var(--ease-out);
 }
-@media (hover: hover) {
-  .card:hover .cover img {
-    scale: 1.04;
-  }
+/* No photo: the title is the cover, as tall as its neighbour with one and its title. */
+.titleCover {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex: 1 0 auto;
+  align-items: flex-end;
+  padding: var(--space-3);
+  overflow: hidden;
 }
-/* No photo: the book, on the accent's tint. */
-.coverEmpty {
+.letter {
   position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  color: var(--accent);
+  z-index: -1;
+  top: -0.2em;
+  right: -0.04em;
+  font-size: 7rem;
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  opacity: 0.1;
 }
-.coverEmpty svg {
-  width: 2.5rem;
-  height: 2.5rem;
-  opacity: 0.55;
+.cardTitle,
+.cardTitleLarge {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: break-word;
+  hyphens: auto;
+  -webkit-box-orient: vertical;
 }
 .cardTitle {
-  display: -webkit-box;
   margin-top: var(--space-1);
-  overflow: hidden;
   font-weight: var(--weight-semibold);
   line-height: var(--leading-snug);
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+.cardTitleLarge {
+  min-width: 0;
+  font-size: min(var(--text-lg), 32px);
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.015em;
+  line-height: var(--leading-tight);
+  -webkit-line-clamp: 4;
+}
+.cardTitleLarge[data-long] {
+  font-size: min(var(--text-md), 28px);
+  -webkit-line-clamp: 5;
 }
 .cardTags {
   overflow: hidden;
@@ -266,66 +366,42 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-/* Loading: grey shapes, shimmering. */
-.skeleton {
-  background: linear-gradient(90deg, var(--hover) 25%, var(--border) 50%, var(--hover) 75%);
-  background-size: 300% 100%;
-  animation: shimmer 1.4s ease-in-out infinite;
-  box-shadow: none;
-}
-@keyframes shimmer {
-  from {
-    background-position: 100% 0;
+@media (hover: hover) {
+  .card:hover .cover img {
+    scale: 1.04;
   }
-  to {
-    background-position: 0 0;
+  .card:hover .titleCover {
+    background: color-mix(in oklab, var(--hue) 24%, var(--surface));
   }
 }
-.skeletonLine {
-  display: block;
-  width: 70%;
-  height: 0.85rem;
-  margin-top: var(--space-2);
-  border-radius: var(--radius-xs);
-}
 
-/* No recipes yet: one big block in the middle of the page, as wide as there
-   is room for (up to 56rem), with the page's margins either side; what it
-   says centered in it. */
-.welcome {
+.loading,
+.loading > [aria-hidden] {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
-  justify-items: center;
-  justify-self: center;
-  width: min(100%, 56rem);
-  margin-top: var(--space-4);
-  padding: calc(var(--space-8) * 1.5) var(--space-8);
-  border-radius: var(--radius-xl);
-  background: var(--accent-soft);
-  text-align: center;
 }
-.welcome h2 {
-  margin: 0;
-  color: var(--accent);
-  font-size: var(--text-xl);
-  letter-spacing: var(--tracking-tight);
-  line-height: var(--leading-tight);
+.loadingTags {
+  display: flex;
+  gap: var(--space-2);
+  overflow: hidden;
 }
-.welcome p {
-  margin: 0;
-  max-width: var(--measure);
-  text-wrap: pretty;
+.loadingTags > * {
+  flex: none;
 }
-/* Under the text, in the middle like it (a button keeps to the start otherwise). */
-.welcome > button {
-  justify-self: center;
+.loadingCard {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
 }
-@media (max-width: 47.99rem) {
-  .welcome {
-    margin-top: 0;
-    padding: var(--space-8) var(--space-5);
-  }
+.loadingLists {
+  display: grid;
+  gap: var(--space-1);
+  padding-top: 1.375rem; /* the label's line, so nothing under it moves */
+}
+.openBin.openBin {
+  justify-self: start;
+  color: var(--muted);
 }
 
 /* --- Dialogs --------------------------------------------------------------- */
@@ -345,85 +421,428 @@
 }
 /* A recipe's page: a larger title. Two classes, so it wins over the sheet's own. */
 .wide .dialogHeader h2 {
-  font-size: var(--text-2xl);
+  font-size: min(var(--text-2xl), 44px);
+}
+/* Only a timer that is over is in some, and most of the time there is none. */
+.dialogFoot:empty {
+  display: none;
+}
+.dialogFoot > * + * {
+  margin-top: var(--space-3);
 }
 
 /* --- A recipe's page ---------------------------------------------------------- */
 
-/* The cover, across the top. Low on a phone, where the ingredients are to be in sight under it. */
+/* Its small one, here already from the list, is under it until it has loaded. */
 .topCover {
   position: relative;
-  display: block;
-  height: 7rem;
-  margin-bottom: var(--space-3);
-  overflow: hidden;
-  border-radius: var(--radius-lg);
-  background: var(--hover);
+  overflow: clip;
+  background: var(--hover) center / cover;
 }
 .topCover img {
   object-fit: cover;
 }
-@media (min-width: 48rem) {
-  .topCover {
-    height: 16rem;
-    margin-bottom: var(--space-4);
+/* The page's own layout. On a phone the photo is its top, edge to edge, and the × stays in sight over it. */
+.side {
+  display: contents;
+}
+@media (max-width: 47.99rem) {
+  .dialogBody:has(> .side) {
+    display: flex;
+    flex-direction: column;
   }
+  .dialogBody:has(> .side) > *,
+  .side > * {
+    flex: none;
+  }
+  .topCover {
+    order: -1;
+    height: min(13rem, 34dvh);
+    margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) var(--space-3);
+  }
+  .dialogBody:has(.topCover) > .dialogHeader > button {
+    position: absolute;
+    z-index: 3;
+    top: var(--space-3);
+    right: var(--space-3);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+    color: var(--text);
+  }
+  .method {
+    margin-top: var(--space-8);
+  }
+}
+/* With room, the photo and the ingredients are down one side, and the title and the
+   method down the other. Without a photo the title is over both. */
+@media (min-width: 48rem) {
+  .dialogBody:has(> .side) {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    /* min-content: an item over several rows, one of them 1fr, is taken for no height at all otherwise. */
+    grid-template-rows: auto auto auto minmax(min-content, 1fr);
+    align-content: start;
+    column-gap: var(--space-8);
+  }
+  .dialogBody:has(> .side) > * {
+    grid-column: 1 / -1;
+  }
+  .dialogBody:has(> .side) > .pageError {
+    grid-row: 3;
+  }
+  .dialogBody > .after {
+    grid-row: 5;
+  }
+  .dialogBody > .side {
+    display: grid;
+    grid-row: 4;
+    grid-column: 1;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+    align-content: start;
+  }
+  .dialogBody > .method {
+    grid-row: 4;
+    grid-column: 2;
+  }
+  .dialogBody > .side:has(> .topCover) {
+    grid-row: 1 / span 4;
+  }
+  .dialogBody:has(.topCover) > :is(.dialogHeader, .recipeTop, .pageError) {
+    grid-column: 2;
+  }
+  .topCover {
+    aspect-ratio: 4 / 3;
+    border-radius: var(--radius-xl);
+  }
+}
+.dialogBody > .dialogHeader:has(+ input + .recipeTop) {
+  margin-bottom: var(--space-1);
 }
 .pageError {
   margin: 0 0 var(--space-3);
 }
-
-/* The photos, after the recipe. */
-.photos {
+.pageFoot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.pageFoot > button,
+.wayBack > button {
+  width: 100%;
+}
+.wayBack {
   display: grid;
   gap: var(--space-2);
-  margin-top: var(--space-6);
+}
+
+/* Under the title: where it's from, and Edit. */
+.recipeTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: start;
+  gap: 0 var(--space-4);
+  margin-bottom: var(--space-4);
+}
+.recipeTop.recipeTop button {
+  padding-inline: 0;
+}
+.source {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  min-height: var(--control-height);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.source span {
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.source svg {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.ingredients h3,
+.method h3,
+.notes h3,
+.photos h3 {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.015em;
+}
+.ingredients,
+.method {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.sectionHeader,
+.method h3 {
+  min-height: var(--control-height);
+}
+.method h3 {
+  display: flex;
+  align-items: center;
+}
+.sectionHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-2);
+}
+/* Servings: − and + around the number (tabular, so it doesn't jump), as one thing. */
+.servings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+}
+.servingsWord {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-full);
+  background: var(--hover);
+}
+.stepper button {
+  display: grid;
+  place-items: center;
+  width: var(--round);
+  height: var(--round);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+}
+.stepper button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+.stepper svg {
+  width: min(var(--icon-md), 28px);
+  height: min(var(--icon-md), 28px);
+}
+.stepper output {
+  min-width: 2.5ch;
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.reset.reset {
+  min-height: var(--control-height);
+  padding: 0 var(--space-1);
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .stepper button:hover:not(:disabled) {
+    background: var(--border);
+  }
+  .reset:hover {
+    text-decoration: underline;
+  }
+}
+.ingredientList {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ingredientList li {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.ingredientList li + li:not(.ingredientHeading) {
+  border-top: 1px solid var(--border);
+}
+.ingredientList .ingredientHeading {
+  padding: var(--space-5) 0 var(--space-1);
+  font-weight: var(--weight-bold);
+}
+.ingredientList .ingredientHeading:first-child {
+  padding-top: var(--space-2);
+}
+.ingredientList .ingredientHeading + li.ingredientHeading + li,
+.ingredientList .ingredientHeading + li:not(.ingredientHeading) {
+  border-top: 0;
+}
+/* A line with its tick: all of it is the tap target. Ticked off, it steps back. */
+.form .tickLine,
+.tickLine {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: center;
+  min-height: var(--control-height);
+  padding: var(--space-2) 0;
+  font-size: var(--text-md);
+  line-height: var(--leading-snug);
+  cursor: pointer;
+}
+.form .tickLine input,
+.tickLine input {
+  width: min(1.5rem, 32px);
+  height: min(1.5rem, 32px);
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.ingredientList .tickLine input:checked + span {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.untick.untick {
+  color: var(--muted);
+}
+/* What was just sent to a task list. */
+.sent {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--accent-soft);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+/* Choosing which ingredients go to the list. */
+.toBuy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow-wrap: anywhere;
+}
+.toBuy legend {
+  padding: 0 0 var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+.toBuy .tickLine + .tickLine {
+  border-top: 1px solid var(--border);
+}
+
+/* The steps, to read from a little further: 18px, each after its number. */
+.steps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.steps li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  max-width: var(--measure);
+  counter-increment: step;
+  font-size: min(1.125rem, 34px);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.steps li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: min(1.875rem, 44px);
+  height: min(1.875rem, 44px);
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: min(var(--text-sm), 22px);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+/* The one cook mode was left on. */
+.steps li[data-now]::before {
+  background: var(--accent);
+  color: var(--bg);
+}
+.notes {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-8);
+}
+.notes p {
+  margin: 0;
+  max-width: var(--measure);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-6) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.tags li {
+  max-width: 100%;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--hover);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+/* The photos, after the recipe: thumbnails and +, in a row that scrolls sideways. */
+.photos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  margin-top: var(--space-8);
 }
 .photos[data-dragging] .thumbs {
   outline: 2px dashed var(--accent);
   outline-offset: 2px;
 }
-/* The one picked, whole. */
-.picked {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-}
-.photo {
-  position: relative;
-  display: block;
-  aspect-ratio: 4 / 3;
-  max-height: 28rem;
-  overflow: hidden;
-  border-radius: var(--radius-lg);
-  background: var(--hover);
-}
-.photo img {
-  object-fit: contain;
-}
-/* The thumbnails, then Add a photo, in a row that scrolls sideways. */
 .thumbs {
   display: flex;
   gap: var(--space-2);
   margin: 0;
-  padding: 2px;
+  padding: 3px;
   overflow-x: auto;
   list-style: none;
 }
 .thumbs li {
-  flex-shrink: 0;
+  flex: none;
 }
 .thumbs button,
 .thumbUploading {
   position: relative;
   display: grid;
   place-items: center;
-  width: 4.5rem;
-  height: 3.375rem;
+  width: 5rem;
+  height: 3.75rem;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border: 0;
+  border-radius: var(--radius-lg);
   background: var(--hover);
   color: var(--muted);
   cursor: pointer;
@@ -436,7 +855,7 @@
   outline-offset: 1px;
 }
 .thumbs .addThumb {
-  border-style: dashed;
+  border: 1.5px dashed var(--border);
   background: none;
 }
 .thumbs .addThumb svg {
@@ -447,298 +866,56 @@
   cursor: not-allowed;
   opacity: 0.6;
 }
-/* A photo just removed, with its Undo. */
-.photoRemoved {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding-left: var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--hover);
-  animation: feedback-in var(--duration) var(--ease-out);
-}
-.photoRemoved button {
-  color: var(--accent);
-  font-weight: var(--weight-semibold);
-}
-
-/* No photo yet: a place to drop one, or a tap to choose it. */
-.dropZone {
+/* The one picked, whole. */
+.picked {
   display: grid;
-  justify-items: center;
-  gap: var(--space-1);
+  gap: var(--space-3);
+  margin: 0;
+}
+.photo {
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 3;
   width: 100%;
-  padding: var(--space-6) var(--space-4);
-  border: 2px dashed var(--border);
-  border-radius: var(--radius-lg);
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  cursor: pointer;
-  transition:
-    border-color var(--duration-fast) var(--ease-out),
-    background-color var(--duration-fast) var(--ease-out);
-}
-.dropZone svg {
-  width: 2rem;
-  height: 2rem;
-  color: var(--accent);
-}
-.dropZone[data-dragging] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-.dropZone:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-@media (hover: hover) {
-  .dropZone:hover:not(:disabled) {
-    border-color: var(--accent);
-    background: var(--hover);
-  }
-}
-.dropTitle {
-  color: var(--text);
-  font-weight: var(--weight-semibold);
-}
-.dropHint {
-  font-size: var(--text-sm);
-}
-
-/* Under the title: how many it serves and where it's from, and Edit. */
-.recipeTop {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-bottom: var(--space-4);
-}
-.recipeMeta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
-  margin: 0;
-  color: var(--muted);
-}
-.source {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  color: var(--accent);
-  font-weight: var(--weight-medium);
-}
-.source svg {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-}
-.tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin: var(--space-6) 0 0;
-  padding: 0;
-  list-style: none;
-}
-.tags li {
-  padding: var(--space-1) var(--space-3);
-  border-radius: var(--radius-full);
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-}
-
-/* The ingredients beside the method on a wide screen, over it on a phone. */
-.columns {
-  display: grid;
-  gap: var(--space-6);
-  align-items: start;
-}
-@media (min-width: 48rem) {
-  .columns {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    gap: var(--space-8);
-  }
-}
-.columns h3,
-.notes h3,
-.photos h3 {
-  margin: 0;
-  font-size: var(--text-lg);
-  font-weight: var(--weight-semibold);
-}
-.ingredients,
-.method {
-  display: grid;
-  gap: var(--space-3);
-  min-width: 0;
-}
-.sectionHeader {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-/* Servings, with − and + around the number (tabular, so it doesn't jump). */
-.servings {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1);
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-.servings span {
-  margin-right: var(--space-1);
-}
-.servings button:not(.reset) {
-  display: grid;
-  place-items: center;
-  width: var(--control-height);
-  height: var(--control-height);
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 50%;
-  background: var(--surface);
-  color: var(--text);
-  cursor: pointer;
-  transition: scale var(--duration-fast) var(--ease-out);
-}
-.servings button:not(.reset):active:not(:disabled) {
-  scale: 0.9;
-}
-.servings button:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
-}
-.servings svg {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-}
-.servings output {
-  min-width: 2ch;
-  color: var(--text);
-  font-size: var(--text-lg);
-  font-weight: var(--weight-semibold);
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-}
-.servings .reset {
-  min-height: var(--control-height);
-  padding: 0 var(--space-2);
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font: inherit;
-  font-weight: var(--weight-medium);
-  cursor: pointer;
-}
-@media (hover: hover) {
-  .servings button:not(.reset):hover:not(:disabled) {
-    background: var(--hover);
-  }
-  .servings .reset:hover {
-    text-decoration: underline;
-  }
-}
-.ingredientList {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.ingredientList li {
-  border-bottom: 1px solid var(--border);
-  overflow-wrap: anywhere;
-  font-variant-numeric: tabular-nums;
-}
-.ingredientList .ingredientHeading {
-  padding: var(--space-4) 0 var(--space-2);
-  border-bottom: 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
-}
-.ingredientList .ingredientHeading:first-child {
-  padding-top: 0;
-}
-/* A line with its tick: all of it is the tap target. Ticked off, it steps back. */
-.form .tickLine,
-.tickLine {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--space-3);
-  align-items: center;
-  min-height: 2.75rem;
-  padding: var(--space-2) 0;
-  font-size: inherit;
-  cursor: pointer;
-}
-.form .tickLine input,
-.tickLine input {
-  width: 1.25rem;
-  height: 1.25rem;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  accent-color: var(--accent);
-  cursor: pointer;
-}
-.ingredientList .tickLine input:checked + span {
-  color: var(--muted);
-  text-decoration: line-through;
-}
-/* What was just sent to a task list, with its Undo. */
-.sent {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  min-height: 2.75rem;
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-md);
+  max-height: 28rem;
+  overflow: hidden;
+  border-radius: var(--radius-xl);
   background: var(--hover);
-  overflow-wrap: anywhere;
-  animation: feedback-in var(--duration) var(--ease-out);
 }
-.sent button {
-  color: var(--accent);
-  font-weight: var(--weight-semibold);
+.photo img {
+  object-fit: contain;
 }
-/* Choosing which ingredients go to the list. */
-.toBuy {
-  display: grid;
-  min-width: 0;
+
+.deleteRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-8);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.deleteRow p {
   margin: 0;
-  padding: 0;
-  border: 0;
-  overflow-wrap: anywhere;
-}
-.toBuy legend {
-  padding: 0;
   font-size: var(--text-sm);
 }
 
-/* The bin: at the end of the page, and its recipes. */
-.openBin {
-  justify-self: start;
-}
+/* --- The bin ---------------------------------------------------------------------- */
+
 .bin {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .bin li {
   display: grid;
-  gap: var(--space-2);
-  padding: var(--space-3) 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+  padding: var(--space-4) 0;
+}
+.bin li + li {
   border-top: 1px solid var(--border);
 }
 .binTitle {
@@ -746,74 +923,30 @@
   overflow-wrap: anywhere;
 }
 .binNote {
+  margin-bottom: var(--space-1);
   color: var(--muted);
   font-size: var(--text-sm);
-}
-
-.steps {
-  display: grid;
-  gap: var(--space-4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: step;
-}
-/* Each step after its number, in a circle of the accent's tint. */
-.steps li {
-  display: grid;
-  grid-template-columns: 2rem minmax(0, 1fr);
-  gap: var(--space-3);
-  max-width: var(--measure);
-  counter-increment: step;
-  overflow-wrap: anywhere;
-  text-wrap: pretty;
-}
-.steps li::before {
-  content: counter(step);
-  display: grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: 50%;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-bold);
-  font-variant-numeric: tabular-nums;
-}
-.notes {
-  display: grid;
-  gap: var(--space-2);
-  margin-top: var(--space-6);
-}
-.notes p {
-  margin: 0;
-  max-width: var(--measure);
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-}
-.deleteRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  margin-top: var(--space-6);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--border);
 }
 
 /* --- A recipe's form -------------------------------------------------------------- */
 
 .form {
   display: grid;
-  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
 }
 .form label,
 .tagPicker {
   display: grid;
+  align-content: start;
   gap: var(--space-1);
   min-width: 0;
   font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+.form label > *,
+.form .tickLine {
+  font-weight: 400;
 }
 .form input,
 .form select,
@@ -823,29 +956,89 @@
   min-height: var(--control-height);
   padding: 0.625rem var(--space-3);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--bg);
   color: var(--text);
   font: inherit;
   font-size: var(--text-md); /* 16px, so iOS doesn't zoom in on it */
+  font-weight: 400;
 }
+/* Which list: a pill, as every other choice of one in Planner. */
+.form .pick {
+  position: relative;
+  display: block;
+}
+.form .pick select {
+  padding-inline: var(--space-4) 2.5rem;
+  border-radius: var(--radius-full);
+  text-overflow: ellipsis;
+  appearance: none;
+  cursor: pointer;
+}
+.pick svg {
+  position: absolute;
+  top: 50%;
+  right: var(--space-3);
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+/* As tall as what is in it, so the page scrolls and not the box in it (RecipeForm.tsx, grow, for browsers without this). */
 .form textarea {
-  resize: vertical;
+  min-height: 7.5rem;
   line-height: var(--leading-normal);
+  resize: none;
+  field-sizing: content;
 }
 .form input:focus-visible,
 .form select:focus-visible,
 .form textarea:focus-visible {
   border-color: var(--accent);
 }
-/* A form opened with what was typed in it before. */
+.form [aria-invalid="true"] {
+  border-color: var(--danger);
+}
+/* The two long ones beside each other where there is room. */
+.boxes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+}
+@media (min-width: 48rem) {
+  .boxes {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+  .boxes textarea {
+    min-height: 14rem;
+  }
+}
+.more > div > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+}
 .draft {
   margin: 0;
   color: var(--muted);
   font-size: var(--text-sm);
 }
-.form [aria-invalid="true"] {
-  border-color: var(--danger);
+/* What was filled in for them, and the way back. */
+.filled {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--accent-soft);
+  font-size: var(--text-sm);
+}
+.filled > span {
+  flex: 1 1 12rem;
+  padding-block: var(--space-2);
 }
 .hint {
   color: var(--muted);
@@ -853,9 +1046,10 @@
 /* A link to fill the form in from, apart from the form's own fields. */
 .import {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
-  padding: var(--space-3);
-  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+  border-radius: var(--radius-xl);
   background: var(--accent-soft);
   font-size: var(--text-sm);
 }
@@ -883,7 +1077,7 @@
 /* Title, and Serves beside it, narrow. */
 .titleRow {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 6rem;
+  grid-template-columns: minmax(0, 1fr) minmax(4rem, min(5.5rem, 26%));
   gap: var(--space-3);
   align-items: start;
 }
@@ -899,65 +1093,78 @@
   margin-bottom: var(--space-1);
   padding: 0;
 }
-.chosenTags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin: 0 0 var(--space-1);
-  padding: 0;
-  list-style: none;
-}
-.chosenTags button {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-weight: var(--weight-semibold);
-}
-.chosenTags svg,
-.knownTags svg {
-  width: 0.875rem;
-  height: 0.875rem;
-}
-.inputRow {
-  display: flex;
-  gap: var(--space-2);
-}
+.chosenTags,
 .knownTags {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+.chosenTags {
+  margin: 0 0 var(--space-1);
+  padding: 0;
+  list-style: none;
+}
+.knownTags {
   margin-top: var(--space-1);
 }
+.chosenTags button,
 .knownTags button {
-  border-style: dashed;
-  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  min-height: var(--control-height);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.chosenTags button {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.chosenTags svg,
+.knownTags svg {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+}
+@media (hover: hover) {
+  .knownTags button:hover {
+    background: var(--hover);
+  }
+}
+.inputRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.inputRow input {
+  flex: 1 1 9rem;
+  width: auto;
+}
+.inputRow button {
+  flex: none;
 }
 
 /* Last, so it wins over the rules above. */
 @media (prefers-reduced-motion: reduce) {
   .cardItem,
-  .fieldError,
-  .photoRemoved,
-  .sent,
-  .skeleton {
+  .fieldError {
     animation: none;
   }
   .card,
-  .cover img,
-  .tagChips button,
-  .knownTags button,
-  .chosenTags button,
-  .servings button,
-  .dropZone {
+  .cover img {
     transition: none;
   }
   .card:active,
-  .tagChips button:active,
-  .knownTags button:active,
-  .chosenTags button:active,
-  .servings button:not(.reset):active:not(:disabled) {
-    scale: none;
-  }
   .card:hover .cover img {
     scale: none;
   }

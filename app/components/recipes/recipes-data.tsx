@@ -1,15 +1,17 @@
 "use client";
-import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useMemo } from "react";
 import { defineChanges, setupChanges, unlessGone, useChanges } from "@/components/common/changes";
 import type { useUndo } from "@/components/common/Undo";
 import { isShown, showGroup, shownGroup } from "@/components/planner/shown-group";
 import { apiRequest, ApiError } from "@/lib/api-request";
 import { loadPlanner } from "@/lib/planner-pages";
-import { returnDraft } from "@/lib/recipe-draft";
+import { forgetRefused, returnDraft } from "@/lib/recipe-draft";
 import { mergeRecipe } from "@/lib/recipe-merge";
-import type { ImportedRecipe, Recipe, RecipeChange, RecipeFields } from "@/lib/recipe-types";
+import { stillAsSent, type NewTask } from "@/lib/recipe-tasks";
+import type { BinnedRecipe, ImportedRecipe, Recipe, RecipeChange, RecipeFields } from "@/lib/recipe-types";
 import { shrinkPhoto } from "@/lib/shrink-photo";
+import type { TaskList } from "@/lib/task-types";
 
 // The Recipes app's data for the whole app (RecipesApp): the group's recipes,
 // loaded with the app, again when the page is shown again, and kept in this
@@ -34,8 +36,35 @@ export function recipesRequest<T>(
 export const recipesKey = ["recipes", "/"] as const;
 /** The deleted ones that can be put back (RecipeBin). */
 export const binKey = ["recipes", "bin"] as const;
+export const binQuery = queryOptions({
+  queryKey: binKey,
+  queryFn: ({ signal }) => recipesRequest<BinnedRecipe[]>("/bin", { signal }),
+});
 /** The group's task lists, to send ingredients to (AddToTasks). */
 export const listsKey = ["recipe-lists"] as const;
+
+/**
+ * Those lists. Loaded with Recipes (ListsKept) and kept on this device, not only as
+ * Add to a task list opens: offline there, none to choose from would mean a second shopping list.
+ */
+export const listsQuery = queryOptions({
+  queryKey: listsKey,
+  queryFn: async ({ signal }) => {
+    const lists = await apiRequest<TaskList[]>("/api/planner/tasks", {
+      signal,
+      group: shownGroup(),
+      fallback: "Could not load your task lists.",
+    });
+    return lists.map(({ id, name }) => ({ id, name }));
+  },
+  meta: { persist: true },
+});
+
+/** Loads them, and keeps them: shows nothing, and is by itself so that nothing else renders for them. */
+export function ListsKept() {
+  useQuery(listsQuery);
+  return null;
+}
 
 /** A new recipe as the form makes it: its fields, and the id and time it was made on this device. */
 export type NewRecipe = RecipeFields & { id: string; createdAt: string };
@@ -50,13 +79,12 @@ type Change = { group?: string } & (
   | { kind: "update"; id: string; fields: RecipeChange; was?: RecipeChange }
   | { kind: "delete"; id: string }
   | { kind: "photo-remove"; id: string }
-  // Ingredients sent to a task list, a new one or not; and its Undo.
+  // Ingredients sent to a task list, a new one or not; and its Undo (only `ids` from an older release).
   | { kind: "tasks-add"; list: ListChoice; tasks: NewTask[] }
-  | { kind: "tasks-remove"; list: ListChoice; ids: string[] }
+  | { kind: "tasks-remove"; list: ListChoice; ids: string[]; tasks?: NewTask[] }
 );
 /** One of the group's task lists, or one to make (isNew) with the first ingredients. */
 export type ListChoice = { id: string; name: string; isNew: boolean };
-export type NewTask = { id: string; title: string; notes: string };
 
 /** The recipe a new one is shown as until the server has it. */
 const draftRecipe = ({ createdAt, ...recipe }: NewRecipe): Recipe => ({
@@ -102,10 +130,16 @@ async function sendTasks(change: Extract<Change, { kind: "tasks-add" | "tasks-re
   if (change.kind === "tasks-add") {
     if (list.isNew) await ask("/lists", "POST", { id: list.id, name: list.name });
     for (const task of change.tasks) await ask(`/lists/${list.id}/tasks`, "POST", task);
+  } else {
+    const ids = change.tasks ? stillAsSent((await ask("", "GET")) as TaskList[], list.id, change.tasks) : change.ids;
+    for (const id of ids) await ask(`/${id}`, "DELETE").catch(unlessGone);
+    // A list made for them goes with them, unless someone has put something of theirs in it meanwhile.
+    if (list.isNew) {
+      const lists = (await ask("", "GET")) as TaskList[];
+      if (lists.some(({ id, tasks }) => id === list.id && !tasks.length))
+        await ask(`/lists/${list.id}`, "DELETE").catch(unlessGone);
+    }
   }
-  // A list made for them goes with them.
-  else if (list.isNew) await ask(`/lists/${list.id}`, "DELETE").catch(unlessGone);
-  else for (const id of change.ids) await ask(`/${id}`, "DELETE").catch(unlessGone);
   return null;
 }
 
@@ -140,6 +174,9 @@ function withRecipe(recipes: Recipe[], recipe: Recipe, keepPhotos: boolean): Rec
   return known ? recipes.map((r) => (r.id === recipe.id ? merged : r)) : [merged, ...recipes];
 }
 
+/** Of each refused change, where what was typed in it is. */
+const whereTyped = new WeakMap<Change, string>();
+
 const recipeChanges = defineChanges<Recipe[], Change>({
   queryKey: recipesKey,
   changeKey: ["recipes", "change"],
@@ -152,14 +189,9 @@ const recipeChanges = defineChanges<Recipe[], Change>({
       : applyChange(recipes, change),
   isShown,
   reloadKey: ["recipes"],
-  undone: ({ kind }) =>
-    kind === "create"
-      ? "The recipe wasn't saved: New recipe opens with what you typed."
-      : kind === "update"
-        ? "Your change was undone: Edit opens with what you typed."
-        : kind === "tasks-add"
-          ? "Not all the ingredients were added to the list."
-          : "Your change was undone.",
+  undone: (change) =>
+    whereTyped.get(change) ??
+    (change.kind === "tasks-add" ? "Not all the ingredients were added to the list." : "Your change was undone."),
   onSaved: (client, { kind }) => {
     if (kind === "delete") void client.invalidateQueries({ queryKey: binKey });
     if (kind === "tasks-add" || kind === "tasks-remove") void client.invalidateQueries({ queryKey: listsKey });
@@ -170,13 +202,31 @@ const recipeChanges = defineChanges<Recipe[], Change>({
 export const sendRecipes = (client: QueryClient, userId: string) =>
   setupChanges(client, {
     ...recipeChanges,
-    onRefused: (client, change) => {
-      if (change.kind === "create") returnDraft(userId, undefined, change.recipe);
-      else if (change.kind === "update") {
+    onSaved: (client, change, answer) => {
+      if (change.kind === "update") forgetRefused(userId, change.id);
+      recipeChanges.onSaved?.(client, change, answer);
+    },
+    onRefused: (client, change, error) => {
+      if (change.kind === "create") {
+        const next = returnDraft(userId, undefined, change.recipe);
+        whereTyped.set(
+          change,
+          next
+            ? "The recipe wasn't saved: New recipe opens with what you typed."
+            : "The recipe wasn't saved. It is kept: New recipe opens with it after the one that is half typed there.",
+        );
+      } else if (change.kind === "update") {
         const recipes = client.getQueryData<Recipe[]>(recipesKey);
         const recipe = recipes?.find((r) => r.id === change.id);
-        // Not one that is gone. None loaded: it was sent from home (WaitingElsewhere).
-        if (recipe || !recipes) returnDraft(userId, change.id, change.fields, recipe, change.was);
+        // None loaded: it was sent from home (WaitingElsewhere).
+        if (!returnDraft(userId, change.id, change.fields, recipe, change.was)) return;
+        const gone = error instanceof ApiError && error.status === 404;
+        whereTyped.set(
+          change,
+          gone
+            ? "It may have been deleted. Restore it from the bin, and Edit opens with what you typed."
+            : "Your change was undone: Edit opens with what you typed.",
+        );
       } else if (change.kind === "tasks-add") void client.invalidateQueries({ queryKey: listsKey });
     },
   });
@@ -188,10 +238,15 @@ export function setupRecipes(client: QueryClient, userId: string, group: string)
 }
 
 export type RecipesData = {
+  /** Whose what is kept on this device is: how far cooking has got, the timers. */
+  userId: string;
   /** The user's recipes, the newest first; null until they have loaded. */
   recipes: Recipe[] | null;
   /** Why the last load failed ("" once one works), also while what was kept from before is shown. */
   loadError: string;
+  /** When they were loaded; and whether they wait for a connection, with none kept here. */
+  loadedAt: number;
+  waiting: boolean;
   /** Why the last refused change was undone. */
   error: string;
   dismissError: () => void;
@@ -213,9 +268,9 @@ export type RecipesData = {
   restore: (id: string) => Promise<void>;
   /** Deletes one that is in it, for good. */
   deleteForGood: (id: string) => Promise<void>;
-  /** Adds tasks to one of the group's lists, and takes them off again. */
+  /** Adds tasks to one of the group's lists, and takes off again those nobody has touched since. */
   addTasks: (list: ListChoice, tasks: NewTask[]) => void;
-  removeTasks: (list: ListChoice, ids: string[]) => void;
+  removeTasks: (list: ListChoice, tasks: NewTask[]) => void;
   /** The lists that are still to be made. */
   newLists: ListChoice[];
   /** Deletes wait for their Undo (components/common/Undo). */
@@ -232,7 +287,7 @@ export function useRecipes(): RecipesData {
   return data;
 }
 
-export function RecipesProvider({ children }: { children: React.ReactNode }) {
+export function RecipesProvider({ userId, children }: { userId: string; children: React.ReactNode }) {
   const client = useQueryClient();
   const recipesQuery = useQuery({
     queryKey: recipesKey,
@@ -258,6 +313,7 @@ export function RecipesProvider({ children }: { children: React.ReactNode }) {
     [pending],
   );
 
+  const waiting = !recipesQuery.data && recipesQuery.fetchStatus === "paused";
   const data = useMemo<RecipesData>(() => {
     const make = (next: Change) => change({ ...next, group: shownGroup() });
     // Photos: sent at once, and their answer (the recipe) put in what the server last sent.
@@ -274,8 +330,11 @@ export function RecipesProvider({ children }: { children: React.ReactNode }) {
       }
     };
     return {
+      userId,
       recipes: shown ?? null,
       loadError: recipesQuery.error?.message ?? "",
+      loadedAt: recipesQuery.dataUpdatedAt,
+      waiting,
       error,
       dismissError,
       reload,
@@ -302,14 +361,17 @@ export function RecipesProvider({ children }: { children: React.ReactNode }) {
         await client.invalidateQueries({ queryKey: binKey });
       },
       addTasks: (list, tasks) => make({ kind: "tasks-add", list, tasks }),
-      removeTasks: (list, ids) => make({ kind: "tasks-remove", list, ids }),
+      removeTasks: (list, tasks) => make({ kind: "tasks-remove", list, ids: tasks.map(({ id }) => id), tasks }),
       newLists,
       undo,
       hidden,
     };
   }, [
+    userId,
     shown,
     recipesQuery.data,
+    recipesQuery.dataUpdatedAt,
+    waiting,
     recipesQuery.error,
     error,
     dismissError,

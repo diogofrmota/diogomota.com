@@ -87,6 +87,21 @@ function textOf(value: unknown): string {
 }
 const lineOf = (value: unknown) => textOf(value).replace(/\s+/g, " ").trim();
 
+/**
+ * An ingredient as sites' own scripts put it together, tidied: "1 onion , chopped ((Note 1))"
+ * is "1 onion, chopped (Note 1)", and the brackets of a note that is empty go.
+ */
+export const tidyIngredient = (line: string) =>
+  line
+    .replace(/\(\s*\(([^()]*)\)\s*\)/g, "($1)")
+    .replace(/\(\s*\)/g, "")
+    .replace(/\(\s*,\s*/g, "(")
+    .replace(/\s+([,;)])/g, "$1")
+    .replace(/,(?:\s*,)+/g, ",")
+    .replace(/\s{2,}/g, " ")
+    .replace(/[\s,;]+$/, "")
+    .trim();
+
 /** One or several, as a list. */
 const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : value == null ? [] : [value]);
 
@@ -144,6 +159,8 @@ function recipeOf(node: Json): Omit<ImportedRecipe, "sourceUrl"> | null {
   const ingredients = listOf(node.recipeIngredient ?? node.ingredients)
     .flatMap((line) => ingredientsOf(textOf(line)))
     .flatMap((line) => pieces(line, recipeLimits.ingredient))
+    .map(tidyIngredient)
+    .filter(Boolean)
     .slice(0, recipeLimits.ingredients);
   const steps = stepLines(node.recipeInstructions)
     .flatMap((step) => pieces(step, recipeLimits.step))

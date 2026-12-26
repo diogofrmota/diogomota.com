@@ -1,16 +1,17 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { newId } from "@/components/common/changes";
-import { Spinner } from "@/components/common/Spinner";
-import { Button } from "@/components/common/ui";
+import { useOnce } from "@/components/common/form-guards";
+import { ChevronDownIcon } from "@/components/common/icons";
+import { FormFooter } from "@/components/common/parts";
+import { Skeleton } from "@/components/common/States";
+import { SrOnly } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
-import { shownGroup } from "@/components/planner/shown-group";
 import { useAppView } from "@/hooks/useAppView";
-import { apiRequest } from "@/lib/api-request";
+import type { NewTask } from "@/lib/recipe-tasks";
 import { countOf, isHeading, scaleIngredient, servingsFactor, type Recipe } from "@/lib/recipe-types";
-import type { TaskList } from "@/lib/task-types";
-import { listsKey, useRecipes, type ListChoice } from "./recipes-data";
+import { listsQuery, useRecipes, type ListChoice } from "./recipes-data";
 import { Sheet } from "./Sheet";
 import type { useCooking } from "./useCooking";
 import styles from "./Recipes.module.css";
@@ -23,7 +24,7 @@ const forShopping = /shop|grocer|supermarket|food|compras|mercearia|supermercado
 const makeNew = "new";
 
 /** What was just sent, for the recipe's page to say, with its Undo. */
-export type SentToTasks = { list: ListChoice; ids: string[] };
+export type SentToTasks = { list: ListChoice; tasks: NewTask[] };
 
 /**
  * Sends a recipe's ingredients to one of the group's task lists, or a new one (panel
@@ -41,18 +42,10 @@ export function AddToTasks({
 }) {
   const { addTasks, newLists } = useRecipes();
   const { closePanel } = useAppView();
-  const loaded = useQuery({
-    queryKey: listsKey,
-    queryFn: async ({ signal }) => {
-      const lists = await apiRequest<TaskList[]>("/api/planner/tasks", {
-        signal,
-        group: shownGroup(),
-        fallback: "Could not load your task lists.",
-      });
-      return lists.map(({ id, name }) => ({ id, name }));
-    },
-    meta: { persist: true },
-  });
+  const form = useId();
+  const once = useOnce();
+  // Loaded with Recipes, and kept (ListsKept): here at once, and offline.
+  const loaded = useQuery(listsQuery);
   const known = loaded.data ?? [];
   // With those made here that the server doesn't have yet (no connection).
   const lists = [...known, ...newLists.filter((list) => !known.some(({ id }) => id === list.id))];
@@ -79,34 +72,54 @@ export function AddToTasks({
       notes: text.length > titleMax ? text : "",
     }));
     addTasks(to, tasks);
-    onSent({ list: to, ids: tasks.map(({ id }) => id) });
+    onSent({ list: to, tasks });
     closePanel();
   }
 
   // Asked and not answered yet: the lists would change under a choice made now.
   const waiting = loaded.isPending && loaded.fetchStatus === "fetching";
   return (
-    <Sheet title="Add to a task list" onClose={closePanel}>
+    <Sheet
+      title="Add to a task list"
+      onClose={closePanel}
+      foot={
+        <FormFooter
+          form={form}
+          save={`Add ${countOf(chosen.length, "ingredient")}`}
+          disabled={waiting || !chosen.length || (list === makeNew && !name.trim())}
+        />
+      }
+    >
       <form
+        id={form}
         className={styles.form}
         onSubmit={(e) => {
           e.preventDefault();
-          send();
+          // Two quick taps would add everything twice, each with ids of its own.
+          once(send);
         }}
       >
         {waiting ? (
-          <Spinner label="Loading your lists…" />
+          <div className={styles.loadingLists}>
+            <SrOnly>
+              <span role="status">Loading your lists…</span>
+            </SrOnly>
+            <Skeleton height="var(--control-height)" radius="var(--radius-md)" />
+          </div>
         ) : (
           <label>
             List
-            <select value={list} onChange={(e) => setPicked(e.target.value)}>
-              {lists.map(({ id, name }) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-              <option value={makeNew}>New list…</option>
-            </select>
+            <span className={styles.pick}>
+              <select value={list} onChange={(e) => setPicked(e.target.value)}>
+                {lists.map(({ id, name }) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+                <option value={makeNew}>New list…</option>
+              </select>
+              <ChevronDownIcon />
+            </span>
           </label>
         )}
         {!waiting && !loaded.data && (
@@ -136,15 +149,6 @@ export function AddToTasks({
             </label>
           ))}
         </fieldset>
-        <div className={ui.actions}>
-          <Button
-            variant="primary"
-            type="submit"
-            disabled={waiting || !chosen.length || (list === makeNew && !name.trim())}
-          >
-            Add {countOf(chosen.length, "ingredient")}
-          </Button>
-        </div>
       </form>
     </Sheet>
   );

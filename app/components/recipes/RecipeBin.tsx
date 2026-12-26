@@ -1,22 +1,15 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Spinner } from "@/components/common/Spinner";
+import { TrashIcon } from "@/components/common/icons";
+import { EmptyNote, Loading, OfflineState, SkeletonRows } from "@/components/common/States";
 import { Alert, Button, Confirm, Notice } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { useAppView } from "@/hooks/useAppView";
-import { binDays, countOf, type BinnedRecipe } from "@/lib/recipe-types";
-import { binKey, recipesRequest, useRecipes } from "./recipes-data";
+import { binDays, countOf, goesIn, type BinnedRecipe } from "@/lib/recipe-types";
+import { binQuery, useRecipes } from "./recipes-data";
 import { Sheet } from "./Sheet";
 import styles from "./Recipes.module.css";
-
-const day = 24 * 60 * 60_000;
-
-/** When it goes for good: "Goes in 3 days". */
-function goesIn(deletedAt: string, now: number): string {
-  const days = Math.ceil((Date.parse(deletedAt) + binDays * day - now) / day);
-  return days <= 1 ? "Goes today" : `Goes in ${days} days`;
-}
 
 /**
  * The bin (panel "bin"): the group's deleted recipes, each kept for 30 days with its
@@ -25,10 +18,7 @@ function goesIn(deletedAt: string, now: number): string {
 export function RecipeBin() {
   const { restore, deleteForGood } = useRecipes();
   const { closePanel } = useAppView();
-  const bin = useQuery({
-    queryKey: binKey,
-    queryFn: ({ signal }) => recipesRequest<BinnedRecipe[]>("/bin", { signal }),
-  });
+  const bin = useQuery(binQuery);
   const [openedAt] = useState(() => Date.now());
   const [busy, setBusy] = useState<string | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
@@ -100,10 +90,17 @@ export function RecipeBin() {
               ))}
             </ul>
           ) : (
-            <p className={ui.muted}>The bin is empty.</p>
+            <EmptyNote icon={<TrashIcon />}>The bin is empty.</EmptyNote>
           )
         ) : (
-          !bin.error && <Spinner label="Loading the bin…" />
+          !bin.error &&
+          (bin.fetchStatus === "paused" ? (
+            <OfflineState what="The bin opens" />
+          ) : (
+            <Loading label="Loading the bin…">
+              <SkeletonRows rows={3} lead={false} />
+            </Loading>
+          ))
         )}
       </div>
     </Sheet>

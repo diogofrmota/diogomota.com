@@ -12,34 +12,40 @@ import { PlannerLinks, PlannerTitle, plannerNav } from "@/components/planner/Pla
 import type { AppViewState } from "@/lib/app-views";
 import type { GroupSummary } from "@/lib/group-types";
 import type { Theme } from "@/lib/themes";
+import { CookMode } from "./CookMode";
 import { RecipeBin } from "./RecipeBin";
-import { photoUndoId, RecipeDialog, tasksUndoId } from "./RecipeDialog";
+import { RecipeDialog } from "./RecipeDialog";
 import { RecipeForm } from "./RecipeForm";
 import { RecipeList } from "./RecipeList";
-import { RecipesProvider, setupRecipes, useRecipes } from "./recipes-data";
+import { ListsKept, RecipesProvider, setupRecipes, useRecipes } from "./recipes-data";
+import { TimerAlarm } from "./timers";
 
 // The panels, in the URL (hooks/useAppView.ts): a recipe's page
 // (recipe:<id>), its form over it (edit:<id>), sending its ingredients to a task
-// list (shop:<id>, by the recipe's page), a new recipe's form (new) and the bin (bin).
+// list (shop:<id>, by the recipe's page), cooking it a step at a time, over its page
+// or the list (cook:<id>), a new recipe's form (new) and the bin (bin).
 // A new recipe's page opens once its form has closed (useOpenAfterClose).
 
 function Panels({ userId }: { userId: string }) {
   const { panels } = useAppView();
   const { undo } = useRecipes();
   useOpenQueuedPanel();
-  const recipe = panels.find((panel) => panel.startsWith("recipe:"))?.slice(7);
+  // The last: a recipe that is gone for good, saved again as a new one, opens over the page it had.
+  const recipe = panels.findLast((panel) => panel.startsWith("recipe:"))?.slice(7);
   const top = panels.at(-1);
   const edit = top?.startsWith("edit:") ? top.slice(5) : null;
-  // These have their Undo in the recipe's page while that is open (behind the modal, the page's can't be reached).
-  const undoInPage =
-    !!recipe && [photoUndoId(""), tasksUndoId("")].some((start) => undo.pending?.id?.startsWith(start));
+  const cook = top?.startsWith("cook:") ? top.slice(5) : null;
   return (
     <>
-      {recipe && <RecipeDialog key={`recipe:${recipe}`} id={recipe} userId={userId} />}
+      {recipe && <RecipeDialog key={`recipe:${recipe}`} id={recipe} />}
       {top === "bin" && <RecipeBin />}
       {top === "new" && <RecipeForm key="new" userId={userId} />}
       {edit && <RecipeForm key={`edit:${edit}`} id={edit} userId={userId} />}
-      {!undoInPage && <UndoToast undo={undo} />}
+      {cook && <CookMode key={`cook:${cook}`} id={cook} />}
+      {/* What was done in a recipe's page has its Undo there (InlineUndo), and this stays away meanwhile. */}
+      <UndoToast undo={undo} />
+      <TimerAlarm />
+      <ListsKept />
     </>
   );
 }
@@ -78,7 +84,7 @@ export function RecipesApp({
       setup={setup}
       theme={theme}
     >
-      <RecipesProvider>
+      <RecipesProvider userId={user.id}>
         <OpenAfterCloseProvider>
           <AppShell
             name="Recipes"

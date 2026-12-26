@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readRecipePage } from "@/lib/recipe-page";
+import { readRecipePage, tidyIngredient } from "@/lib/recipe-page";
 import { recipeLimits } from "@/lib/recipe-types";
 
 const page = (data: unknown) =>
@@ -85,6 +85,28 @@ describe("reading a recipe from a page", () => {
       ingredients: ["1 l leite"],
       steps: ["Coza o arroz.", "Junte o leite."],
     });
+  });
+
+  it("tidies the brackets and commas sites' scripts leave in an ingredient", () => {
+    expect(
+      [
+        "1 tsp garam masala ((Note 1))",
+        "1 onion , chopped",
+        "2 cups rice (, rinsed)",
+        "Salt ()",
+        "1 cup milk (whole (3.5%))",
+        "6 eggs, , beaten,",
+        "( )",
+      ].map(tidyIngredient),
+    ).toEqual([
+      "1 tsp garam masala (Note 1)",
+      "1 onion, chopped",
+      "2 cups rice (rinsed)",
+      "Salt",
+      "1 cup milk (whole (3.5%))",
+      "6 eggs, beaten",
+      "",
+    ]);
   });
 
   it("has nothing for a page without a recipe, or a broken one", () => {

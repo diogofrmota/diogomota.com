@@ -3,6 +3,7 @@ import {
   allTags,
   formatAmount,
   hasTag,
+  goesIn,
   ingredientsOf,
   isHeading,
   matchesSearch,
@@ -11,7 +12,9 @@ import {
   scaleIngredient,
   sortRecipes,
   sourceHost,
+  splitRecipe,
   stepsOf,
+  tagsByUse,
   type Recipe,
 } from "@/lib/recipe-types";
 import { recipeCreate, recipePatch } from "@/lib/schemas";
@@ -44,6 +47,14 @@ describe("scaling an ingredient", () => {
     // A decimal comma stays a comma.
     expect(scaleIngredient("0,75 l water", 2)).toBe("1,5 l water");
     expect(scaleIngredient("1,000 ml stock", 0.5)).toBe("500 ml stock");
+  });
+
+  test("both ends of a range in Portuguese too", () => {
+    expect(scaleIngredient("1 a 2 dentes de alho", 2)).toBe("2 a 4 dentes de alho");
+    expect(scaleIngredient("1 ou 2 cebolas", 2)).toBe("2 ou 4 cebolas");
+    expect(scaleIngredient("200 g até 250 g de farinha", 2)).toBe("400 g até 500 g de farinha");
+    expect(scaleIngredient("2 até 3 ovos", 2)).toBe("4 até 6 ovos");
+    expect(scaleIngredient("1 a gosto", 2)).toBe("2 a gosto");
   });
 
   test("a dot or a comma before three digits is thousands of grams or millilitres, thousandths of a kilo or a litre", () => {
@@ -128,8 +139,38 @@ describe("reading what was typed", () => {
       "Fry.",
       "1.5 cups go in last.",
     ]);
+    // The title of the list pasted with it isn't one of them; another heading is.
+    expect(ingredientsOf("Ingredients\nFor the sauce:\n2 eggs")).toEqual(["For the sauce:", "2 eggs"]);
+    expect(ingredientsOf("INGREDIENTES:\n2 ovos\nIngredients from the garden")).toEqual([
+      "2 ovos",
+      "Ingredients from the garden",
+    ]);
+    expect(stepsOf("Modo de preparação:\n1. Bata os ovos.\nPreparation is key.")).toEqual([
+      "Bata os ovos.",
+      "Preparation is key.",
+    ]);
     expect(isHeading("For the sauce:")).toBe(true);
     expect(isHeading("2 eggs")).toBe(false);
+  });
+
+  test("a whole recipe pasted in one go is taken apart at its titles", () => {
+    expect(
+      splitRecipe("Arroz doce\nServe 6\n\nIngredientes\n1 l leite\n200 g arroz\n\nPreparação\n1. Coza.\n2. Sirva."),
+    ).toEqual({ title: "Arroz doce", ingredients: "Serve 6\n1 l leite\n200 g arroz", steps: "1. Coza.\n2. Sirva." });
+    // No line is lost: the parts over "Ingredients" are the ingredients' too.
+    expect(splitRecipe("Bolo\nServes 6\nFor the dough:\n200 g flour\nIngredients\n2 eggs\nMethod\nMix")).toEqual({
+      title: "Bolo",
+      ingredients: "Serves 6\nFor the dough:\n200 g flour\n2 eggs",
+      steps: "Mix",
+    });
+    expect(splitRecipe("2 eggs\nMethod:\nBoil them.")).toEqual({
+      title: "",
+      ingredients: "2 eggs",
+      steps: "Boil them.",
+    });
+    // One list, or nothing under the title: as it was pasted.
+    for (const text of ["2 eggs\nSalt", "Method\nBoil.", "2 eggs\nMethod", "Method\nBoil.\nIngredients\n2 eggs", ""])
+      expect(splitRecipe(text), text).toBeNull();
   });
 
   test("tags are trimmed, without #, once each in any case", () => {
@@ -141,6 +182,8 @@ describe("reading what was typed", () => {
     const recipes = [recipe({ tags: ["Dinner", "Vegan"] }), recipe({ tags: ["dinner", "Baking"] })];
     expect(allTags(recipes)).toEqual(["Baking", "Dinner", "Vegan"]);
     expect(hasTag(recipes[1], "DINNER")).toBe(true);
+    // For the list: the most used first.
+    expect(tagsByUse(recipes)).toEqual(["Dinner", "Baking", "Vegan"]);
   });
 
   test("a source link is read generously, and refused if it isn't a web link", () => {
@@ -159,6 +202,21 @@ test("search finds every word in the title, tags, ingredients or notes, without 
   expect(matchesSearch(brulee, "dessert yolks")).toBe(true);
   expect(matchesSearch(brulee, "dessert chocolate")).toBe(false);
   expect(matchesSearch(brulee, "   ")).toBe(true);
+  expect(matchesSearch(brulee, "egg, cream")).toBe(true);
+  expect(matchesSearch(brulee, "egg,potato")).toBe(false);
+  // Changed, it is another recipe: found by what it says now.
+  expect(matchesSearch({ ...brulee, title: "Flan" }, "flan yolks")).toBe(true);
+  expect(matchesSearch({ ...brulee, title: "Flan", ingredients: [] }, "creme")).toBe(false);
+});
+
+test("the bin says how long is left, never more than it keeps", () => {
+  const now = Date.parse("2026-12-24T12:00:00Z");
+  const ago = (days: number) => new Date(now - days * 86_400_000).toISOString();
+  expect(goesIn(ago(0), now)).toBe("Goes in 30 days");
+  // Deleted after the bin was opened, or by a server whose clock is ahead.
+  expect(goesIn(ago(-0.01), now)).toBe("Goes in 30 days");
+  expect(goesIn(ago(27.5), now)).toBe("Goes in 3 days");
+  expect(goesIn(ago(29.5), now)).toBe("Goes today");
 });
 
 test("recipes sort by newest first, or A to Z", () => {
