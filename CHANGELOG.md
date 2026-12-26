@@ -13,6 +13,7 @@ What changed for the people who use the site, newest first, under the version it
 - **An app opens out of its icon** on home, and a page comes in from the side of its tab.
 - **Numbers roll and badges pop** when they change.
 - **The front page and About come in as you scroll**, and the line under the top bar shows only once you've scrolled.
+- **The front page's pictures** of Planner and Trackers show the new bar.
 - **Fixed**: on a phone, changing tabs could make the page wider for a moment.
 - With reduced motion set on your device, none of this moves.
 
