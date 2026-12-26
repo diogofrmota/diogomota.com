@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider, IsRestoringProvider, MutationCache, d
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { OfflineNotice } from "@/lib/offline-notice";
 import { offlinePersister } from "@/lib/offline-storage";
-import { defaultTheme, type Theme } from "@/lib/themes";
+import { defaultTheme, type Look, type Theme } from "@/lib/themes";
 
 import { openOfflineClient } from "@/lib/offline-client";
 import { ApiError } from "@/lib/api-request";
@@ -64,6 +64,7 @@ export function QueryProvider({
   version,
   setup,
   theme,
+  look,
   children,
 }: {
   userId: string;
@@ -72,6 +73,7 @@ export function QueryProvider({
   setup?: (client: QueryClient) => void;
   /** The user's, for the page that takes the app's place when its changes can't be kept (not needed inside AppFrame). */
   theme?: Theme;
+  look?: Look;
   children: React.ReactNode;
 }) {
   const handoff = useRef<Promise<void>>(Promise.resolve());
@@ -215,7 +217,7 @@ export function QueryProvider({
     inFrame ? (
       content
     ) : (
-      <AppFrame theme={theme ?? defaultTheme} username={null}>
+      <AppFrame theme={theme ?? defaultTheme} look={look} username={null}>
         {content}
       </AppFrame>
     );

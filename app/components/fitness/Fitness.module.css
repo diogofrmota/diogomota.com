@@ -1,4 +1,5 @@
-/* The Fitness app. Its colors are the theme's (components/common/themes.module.css)
+/* The Fitness app. Its colors are its own on the theme's (data-look="fitness" in
+   components/common/themes.module.css: black with dark gray cards, or light gray with white ones)
    and its sizes the shell's scales (AppShell.module.css); its buttons, alerts and
    notices are the apps' common ones (components/common/ui.module.css). The
    dialogs are rendered inside the AppShell, so its variables reach them too. */
@@ -7,20 +8,23 @@
    icon, ring, bar, line and button, never alone: its name is always by it), and
    rounded numbers. data-metric gives a card and what is in it their color,
    --metric. As text and on fills each passes 4.5:1 on --bg, --surface and
-   --hover, in both themes (test/themes.test.ts). */
+   --hover, in both themes (test/themes.test.ts). Nothing has an outline or a
+   shadow: a card is its shape on the page. */
 .view,
 .dialog {
-  --steps: light-dark(#1a6b3c, #6fdc8c);
-  --water: light-dark(#0b5f9e, #6cc3ff);
-  --supplements: light-dark(#7038b0, #c9a2ff);
-  --weight: light-dark(#8f4a00, #ffb454);
-  --lifting: light-dark(#b3261e, #ff8d80);
-  --running: light-dark(#00666b, #4fd8d0);
+  --steps: light-dark(#c4003f, #ff5c7f);
+  --water: light-dark(#0060b0, #5cb8ff);
+  --supplements: light-dark(#8429c4, #cf8fff);
+  --weight: light-dark(#944500, #ffb340);
+  --lifting: light-dark(#356800, #b4f52d);
+  --running: light-dark(#00656c, #22e3e0);
   --metric: var(--accent);
   --metric-soft: color-mix(in oklch, var(--metric) 14%, var(--surface));
   /* What the apps' common parts take their color from (components/common/parts.module.css). */
   --tone: var(--metric);
   --tone-soft: var(--metric-soft);
+  --card-shadow: none;
+  --icon-radius: 50%;
   --rounded: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
 }
 .view [data-metric="steps"],
@@ -64,10 +68,19 @@
   margin: auto;
 }
 
+/* A view's name, large, at the start of it. */
+.title.title {
+  margin: 0 0 calc(-1 * var(--space-1));
+  font-size: 2.125rem;
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+}
+
 /* What the keyboard focuses on a phone isn't left under the tab bar. */
 @media (max-width: 47.99rem) {
   :global(html):has(.view) {
-    scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+    scroll-padding-bottom: calc(6.25rem + env(safe-area-inset-bottom));
   }
 }
 
@@ -132,9 +145,10 @@
 .card {
   composes: card from "../common/parts.module.css";
   animation: card-in var(--duration) var(--ease-out) backwards;
-  transition:
-    background-color var(--duration) var(--ease-out),
-    border-color var(--duration) var(--ease-out);
+}
+/* Over the common card's, whichever loads first. */
+.card.card {
+  border-color: transparent;
 }
 @keyframes card-in {
   from {
@@ -148,13 +162,10 @@
 }
 
 /* Done for the day (Today: the goal met, the weight logged, a workout finished,
-   every supplement taken): the card light green, its icon green. */
+   every supplement taken): its icon filled in, in green. */
 .card[data-done] {
-  --icon-tone: var(--success);
-  --icon-soft: color-mix(in oklch, var(--success) 22%, var(--surface));
-
-  border-color: color-mix(in oklch, var(--success) 40%, var(--border));
-  background: color-mix(in oklch, var(--success) 10%, var(--surface));
+  --icon-tone: var(--bg);
+  --icon-soft: var(--success);
 }
 
 /* A card done for the day, folded to one line (body weight, supplements): the
@@ -190,7 +201,7 @@
 }
 @media (hover: hover) {
   .foldedButton:hover {
-    background: color-mix(in oklch, var(--success) 8%, transparent);
+    background: var(--hover);
   }
 }
 @media (min-width: 48rem) {
@@ -199,7 +210,9 @@
   }
 }
 .foldedTitle {
+  min-width: 0;
   margin-right: auto;
+  overflow-wrap: anywhere;
   font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
@@ -248,6 +261,7 @@
 }
 .big {
   font-family: var(--rounded);
+  color: var(--metric);
   font-size: 2.75rem;
   font-variant-numeric: tabular-nums;
   font-weight: var(--weight-bold);
@@ -404,37 +418,13 @@
 
 /* --- Today ------------------------------------------------------------------------ */
 
-/* The day shown, between ‹ and ›, and Back to today under it on another day. */
-.dayBar {
-  display: grid;
-  grid-template-columns: var(--control-height) minmax(0, 1fr) var(--control-height);
-  align-items: center;
-  gap: var(--space-2);
-  max-width: 28rem;
-  width: 100%;
-  margin: 0 auto;
-}
-.dayLabel {
-  text-align: center;
-}
-.dayLabel h2 {
-  margin: 0;
-  font-size: var(--text-xl);
-  letter-spacing: var(--tracking-tight);
-  line-height: var(--leading-tight);
-}
-.dayLabel p {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
 .dayStep {
   display: grid;
   place-items: center;
   width: var(--control-height);
   height: var(--control-height);
   padding: 0;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: 50%;
   background: var(--surface);
   color: var(--text);
@@ -610,7 +600,6 @@
   display: grid;
   gap: var(--space-1);
   padding: var(--space-2) var(--space-4) var(--space-3);
-  border: 1px solid color-mix(in oklch, var(--border) 55%, transparent);
   border-radius: var(--card-radius);
   background: var(--surface);
 }
@@ -649,7 +638,7 @@
   justify-items: start;
   max-width: 36rem;
   padding: var(--space-6);
-  border-radius: var(--radius-xl);
+  border-radius: var(--card-radius);
   background: var(--accent-soft);
 }
 .welcome h2,
@@ -845,7 +834,15 @@
 
 /* Fitness's sheets: their width and their body's layout (components/common/Sheet.module.css has the rest). */
 .dialog {
+  /* Its fields are rounder too. */
+  --radius-md: var(--radius-lg);
+
   width: min(36rem, calc(100% - 2rem));
+}
+/* Over the popup's own (Dialog.module.css): rounder, and without a line around it. */
+.dialog.dialog.dialog[open]:not([data-kind="full"]) {
+  border-color: transparent;
+  border-radius: 1.75rem;
 }
 .dialog.wide {
   width: min(44rem, calc(100% - 2rem));

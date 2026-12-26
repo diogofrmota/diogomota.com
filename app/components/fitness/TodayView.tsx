@@ -83,7 +83,7 @@ export function TodayView() {
   const shows = (card: TodayCard) => !data?.settings.hiddenCards.includes(card);
   return (
     <div className={styles.view}>
-      {/* The tab shows which view this is. */}
+      {/* The day's name is the title: Today, or the day it is. */}
       <h1 className={ui.srOnly}>Today</h1>
       <ChangeError />
       <LoadError />

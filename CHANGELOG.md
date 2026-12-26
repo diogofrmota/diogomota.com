@@ -4,6 +4,18 @@ What changed for the people who use the site, newest first, under the version it
 
 **When you add to this file:** write under `## Unreleased`. In the commit you are about to push, put the version in its place: `## vX.Y.Z — YYYY-MM-DD`. It is the newest tag (`git fetch --tags`, then `git tag --sort=-v:refname | head -n 1`) with one more at the end, or `app/package.json`'s own version if you just raised that. A deploy that fails doesn't use its number up, so the heading stays right for the next try.
 
+## v2.0.38 — 2026-12-26
+
+**Fitness: a look closer to Apple's Fitness**
+
+- **Black in Dark, with dark gray cards; light gray with white cards in Light.** What you press is lime, and each thing you log has a brighter color, which its numbers have too.
+- **Your goals are thick, colored rings**, one in another, and each day of the week shows its own small ones in place of its number.
+- **Each page starts with its name in large letters**, and on a phone the tabs float over the end of the page.
+- **A card that's done for the day** has its icon filled in green, rather than the whole card tinted.
+- **The front page's Fitness picture** shows it as it looks now.
+
+- **Fixed**: posters and covers in a Trackers search could fill the screen if you came from a friend's link. They are small again, whichever page you come from.
+
 ## v2.0.37 — 2026-12-26
 
 **Planner: a new look, with what's next first**

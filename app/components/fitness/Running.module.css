@@ -327,6 +327,7 @@
   aspect-ratio: 1;
 }
 .ringValue {
+  color: var(--metric);
   font-family: var(--rounded);
   font-size: var(--text-2xl);
   font-variant-numeric: tabular-nums;
@@ -401,7 +402,6 @@
 .list {
   container-type: inline-size;
   padding: var(--space-2) var(--space-4);
-  border: 1px solid color-mix(in oklch, var(--border) 55%, transparent);
   border-radius: var(--card-radius);
   background: var(--surface);
 }
@@ -428,6 +428,7 @@
   overflow-wrap: anywhere;
 }
 .resultTime {
+  color: var(--metric);
   font-family: var(--rounded);
   font-size: var(--text-lg);
   font-variant-numeric: tabular-nums;
@@ -525,7 +526,11 @@
   grid-template-columns: minmax(0, 1fr);
 }
 .runDistance {
+  color: var(--metric);
+  font-family: var(--rounded);
+  font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
   font-variant-numeric: tabular-nums;
 }
 .runMeta {

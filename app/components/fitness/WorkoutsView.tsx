@@ -1,7 +1,6 @@
 "use client";
 import { useSyncExternalStore } from "react";
 import { DumbbellIcon, ShoeIcon } from "@/components/common/icons";
-import ui from "@/components/common/ui.module.css";
 import { useFitness } from "./fitness-data";
 import { LiftingSection } from "./LiftingSection";
 import { ChangeError, LoadError, Segments } from "./parts";
@@ -51,8 +50,7 @@ export function WorkoutsView() {
   const side = useSyncExternalStore<Side>(subscribe, readSide, () => "lifting");
   return (
     <div className={styles.view}>
-      {/* The tab shows which view this is. */}
-      <h1 className={ui.srOnly}>Workouts</h1>
+      <h1 className={styles.title}>Workouts</h1>
       <Segments label="Show" layoutId="workouts-side" options={sides} value={side} onChange={keepSide} />
       <ChangeError />
       <LoadError />

@@ -2,7 +2,7 @@
 
 import { Activity, useCallback, useMemo, useState } from "react";
 import { AppViewContext, useAppViewHistory, type AppViewState } from "@/hooks/useAppView";
-import type { Theme } from "@/lib/themes";
+import type { Look, Theme } from "@/lib/themes";
 import { TopBar, type BackTarget } from "./HeaderTabs";
 import { scrollToTop } from "./motion";
 import { InFrame, OfflineNotice } from "./OfflineNotice";
@@ -80,6 +80,7 @@ function SkipLink() {
  */
 export function AppFrame({
   theme,
+  look,
   username,
   name,
   avatarUrl,
@@ -94,6 +95,8 @@ export function AppFrame({
   overlay,
 }: {
   theme: Theme;
+  /** An app's own colors on the theme (themes.module.css). */
+  look?: Look;
   /** Null when logged out: no Account in the top bar. */
   username: string | null;
   /** The user's name, for the initials in Account's picture without one. */
@@ -123,8 +126,9 @@ export function AppFrame({
     <div
       className={`${themeStyles.theme} ${styles.shell} ${nav ? "" : styles.withoutNav} ${bare ? "" : styles.withTopBar} ${tabs ? styles.withTabs : ""}`}
       data-theme={theme}
+      data-look={look}
     >
-      <ThemeColor theme={theme} />
+      <ThemeColor theme={theme} look={look} />
       {!bare && <SkipLink />}
       {/* Before the page: sticky at the top, its tabs (if any) fixed to the bottom on a phone. */}
       {bare ? null : (
@@ -173,6 +177,7 @@ export function AppShell({
   userName,
   avatarUrl,
   theme,
+  look,
   title,
   back,
   beside,
@@ -195,6 +200,8 @@ export function AppShell({
   avatarUrl?: string | null;
   /** The user's saved theme, rendered by the server. It is changed in /account. */
   theme: Theme;
+  /** The app's own colors on the theme, and its floating tab bar (Fitness). */
+  look?: Look;
   /** The app's name in the top bar, when its tabs are one part of it (Trackers' Shows): `name` without it. */
   title?: React.ReactNode;
   /** Where the top bar's link on the left goes: ‹ Home without it. */
@@ -242,6 +249,7 @@ export function AppShell({
       <OfflineSupport />
       <AppFrame
         theme={theme}
+        look={look}
         username={username}
         name={userName}
         avatarUrl={avatarUrl}

@@ -2,7 +2,6 @@
 import { useMemo, useRef, useState, type RefObject } from "react";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/common/icons";
 import { Button } from "@/components/common/ui";
-import ui from "@/components/common/ui.module.css";
 import { useAppView } from "@/hooks/useAppView";
 import { dayScore, type DayScore } from "@/lib/fitness-goals";
 import {
@@ -244,8 +243,7 @@ export function ProgressView() {
   const empty = data !== null && !first;
   return (
     <div className={styles.view}>
-      {/* The tab shows which view this is. */}
-      <h1 className={ui.srOnly}>Progress</h1>
+      <h1 className={styles.title}>Progress</h1>
       <ChangeError />
       <LoadError />
       {(data ? !empty : !loadError) && (

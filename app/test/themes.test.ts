@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { describe, expect, test } from "vitest";
-import { defaultTheme, isTheme, themeBackground, themes } from "@/lib/themes";
+import { defaultTheme, isTheme, looks, themeBackground, themes } from "@/lib/themes";
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const css = read("components/common/themes.module.css").replace(/\/\*[\s\S]*?\*\//g, "");
@@ -13,6 +13,18 @@ function colors(theme: string, dark = false): Record<string, string> {
   const rule = part.slice(part.indexOf(`[data-theme="${theme}"]`));
   const body = rule.slice(rule.indexOf("{") + 1, rule.indexOf("}"));
   return Object.fromEntries([...body.matchAll(/([\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value]));
+}
+
+/** Fitness's own colors on a theme (data-look): the first of light-dark() on Light, the second on Dark. */
+function fitnessColors(theme: string): Record<string, string> {
+  const rule = css.slice(css.indexOf('[data-look="fitness"]'));
+  const body = rule.slice(rule.indexOf("{") + 1, rule.indexOf("}"));
+  return Object.fromEntries(
+    [...body.matchAll(/([\w-]+):\s*light-dark\((#\w{6}),\s*(#\w{6})\);/g)].map(([, name, light, dark]) => [
+      name,
+      theme === "graphite" ? dark : light,
+    ]),
+  );
 }
 
 function luminance(hex: string): number {
@@ -56,6 +68,26 @@ describe("the themes", () => {
 
 describe("Fitness's colors, one for each thing kept", () => {
   const fitness = read("components/fitness/Fitness.module.css").replace(/\/\*[\s\S]*?\*\//g, "");
+
+  test.each(themes)("on $name, its own look passes as the theme does", ({ id }) => {
+    const look = fitnessColors(id);
+    expect(Object.keys(look).sort()).toEqual(
+      Object.keys(colors(id))
+        .filter((name) => name.startsWith("--"))
+        .sort(),
+    );
+    expect(look["--bg"]).toBe(looks.fitness[id]);
+    expect(themeBackground(id, "fitness")).toBe(look["--bg"]);
+    const backgrounds = ["--bg", "--surface", "--hover"];
+    for (const name of [...backgrounds, "--accent-soft"])
+      expect(contrast(look["--control-border"], look[name]), `control border on ${name}`).toBeGreaterThanOrEqual(3);
+    expect(contrast(look["--control-border"], "#ffffff"), "a switch's knob").toBeGreaterThanOrEqual(3);
+    for (const text of ["--text", "--muted", "--accent", "--danger", "--success"])
+      for (const name of backgrounds)
+        expect(contrast(look[text], look[name]), `${text} on ${name}`).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(look["--accent"], look["--accent-soft"])).toBeGreaterThanOrEqual(4.5);
+  });
+
   const metrics = ["steps", "water", "supplements", "weight", "lifting", "running"];
 
   test.each(metrics)("%s: 4.5:1 as text, and under text on it, in Light and Dark", (metric) => {
@@ -67,7 +99,7 @@ describe("Fitness's colors, one for each thing kept", () => {
       ["graphite", dark],
     ])
       for (const name of ["--bg", "--surface", "--hover"])
-        expect(contrast(color, colors(id)[name]), `${metric} on ${name} of ${id}`).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(color, fitnessColors(id)[name]), `${metric} on ${name} of ${id}`).toBeGreaterThanOrEqual(4.5);
   });
 });
 

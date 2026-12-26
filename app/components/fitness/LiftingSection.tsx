@@ -417,7 +417,7 @@ const History = memo(function History({ workouts }: { workouts: Workout[] }) {
         ))}
       </div>
       {workouts.length > limit && (
-        <Button className={shared.showMore} onClick={() => setLimit((n) => n + pageSize)}>
+        <Button className={`${shared.soft} ${shared.showMore}`} onClick={() => setLimit((n) => n + pageSize)}>
           Show more
         </Button>
       )}

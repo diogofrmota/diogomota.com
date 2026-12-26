@@ -28,6 +28,13 @@ export type Theme = (typeof themeChoices)[number]["id"];
  */
 export const defaultTheme: Theme = "automatic";
 
+/** An app with colors of its own on the two themes (themes.module.css, data-look): its --bg in each. */
+export const looks = {
+  fitness: { "minimal-neutrals": "#f2f2f7", graphite: "#000000" },
+} as const;
+
+export type Look = keyof typeof looks;
+
 const ids: ReadonlySet<string> = new Set(themeChoices.map((theme) => theme.id));
 
 export function isTheme(value: unknown): value is Theme {
@@ -35,6 +42,7 @@ export function isTheme(value: unknown): value is Theme {
 }
 
 /** Automatic's is Light's, for what can't follow the device: the manifest and the link previews. */
-export function themeBackground(theme: Theme): string {
-  return (themes.find((info) => info.id === theme) ?? themes[0]).background;
+export function themeBackground(theme: Theme, look?: Look): string {
+  const { id, background } = themes.find((info) => info.id === theme) ?? themes[0];
+  return look ? looks[look][id] : background;
 }

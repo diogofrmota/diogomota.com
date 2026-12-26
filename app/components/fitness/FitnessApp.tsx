@@ -122,7 +122,7 @@ export function FitnessApp({
     [],
   );
   return (
-    <QueryProvider app="fitness" userId={user.id} version={version} setup={setupFitness} theme={theme}>
+    <QueryProvider app="fitness" userId={user.id} version={version} setup={setupFitness} theme={theme} look="fitness">
       <FitnessProvider userId={user.id}>
         <OpenAfterCloseProvider>
           <AppShell
@@ -133,6 +133,7 @@ export function FitnessApp({
             userName={user.name}
             avatarUrl={user.avatarUrl}
             theme={theme}
+            look="fitness"
             tabs={tabs}
           >
             <Panels />

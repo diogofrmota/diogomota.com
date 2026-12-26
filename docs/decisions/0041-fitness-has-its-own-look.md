@@ -1,0 +1,15 @@
+# 0041 — Fitness has a look of its own, after Apple's Fitness
+
+**Decided:** 2026-12-26. Only how it looks: what comes first stays as in [0039](0039-fitness-leads-with-the-next-set.md).
+
+**Why:** the user wanted it to look more like Apple's Fitness app.
+
+**What it is:**
+
+- **Its own colors on the same two themes** (`data-look="fitness"` in `themes.module.css`, `looks` in `lib/themes.ts`): black with dark gray cards, or light gray with white ones, and lime for what is pressed. Apple's is always dark; here Light, Dark and Automatic still decide ([0035](0035-the-theme-follows-the-device.md)). `test/themes.test.ts` checks the same contrasts as the themes'.
+- **Goals are thick rings, one in another**, on Today and small on each day of its week. A ring is never the only place that says something: the numbers are beside it, and a flame marks a day that counts.
+- **A number has the color of what it counts**; its name is in the text's color.
+- **Cards have no line or shadow.** Done for the day, a card's icon is filled in green.
+- **On a phone the tabs float in a pill** (`AppShell.module.css`), only in Fitness.
+
+**Costs:** Fitness no longer matches the other apps' colors, and the days of the week no longer show their number: the date is over the day's name.

@@ -413,7 +413,7 @@
   flex: none;
   width: 2.25rem;
   height: 2.25rem;
-  border-radius: var(--radius-lg);
+  border-radius: var(--icon-radius, var(--radius-lg));
   background: var(--icon-soft, var(--tone-soft, var(--accent-soft)));
   color: var(--icon-tone, var(--tone, var(--accent)));
 }

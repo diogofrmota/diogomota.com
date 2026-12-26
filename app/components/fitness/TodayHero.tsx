@@ -1,28 +1,10 @@
 "use client";
-import { useMemo, useRef } from "react";
-import {
-  CheckIcon,
-  ChevronDownIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  DropIcon,
-  FlameIcon,
-  PillIcon,
-  ScaleIcon,
-  StepsIcon,
-} from "@/components/common/icons";
+import { useId, useMemo, useRef } from "react";
+import { CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, FlameIcon } from "@/components/common/icons";
 import { Button, SrOnly } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { datePlus } from "@/lib/calendar";
-import {
-  dayGoalLabels,
-  dayScore,
-  streakOf,
-  weekOf,
-  type DayGoal,
-  type DayGoalId,
-  type DayScore,
-} from "@/lib/fitness-goals";
+import { dayGoalLabels, dayScore, streakOf, weekOf, type DayGoal, type DayScore } from "@/lib/fitness-goals";
 import {
   countOf,
   dayName,
@@ -33,24 +15,17 @@ import {
   longDate,
   type FitnessData,
 } from "@/lib/fitness-types";
-import { Ring } from "./parts";
 import styles from "./Fitness.module.css";
 import look from "./Today.module.css";
 
 const weekdays = ["M", "T", "W", "T", "F", "S", "S"];
-const goalIcons: Record<DayGoalId, React.ReactNode> = {
-  steps: <StepsIcon />,
-  water: <DropIcon />,
-  supplements: <PillIcon />,
-  weight: <ScaleIcon />,
-};
 const listOf = new Intl.ListFormat("en-GB", { type: "conjunction" });
 
 /**
- * The day shown: ‹ and › to the one before and after (not past today), Back to
- * today in the place of its date, so nothing under it moves, and its week, Monday
- * to Sunday, each day with how much of its goals was met and a flame when it counts
- * for the streak.
+ * The day shown, as the view's title, its date over it; at the end of the line ‹
+ * and › to the one before and after (not past today). On another day, Back to today
+ * is in the place of the date, so nothing moves. Under it its week, Monday to
+ * Sunday, each day with its goals' rings and a flame when it counts for the streak.
  */
 export function DayPicker({
   day,
@@ -73,15 +48,7 @@ export function DayPicker({
   return (
     <div className={look.picker}>
       <div className={`${styles.dayBar} ${look.dayBar}`}>
-        <button
-          type="button"
-          className={styles.dayStep}
-          aria-label="Previous day"
-          onClick={() => pick(datePlus(day, -1))}
-        >
-          <ChevronLeftIcon />
-        </button>
-        <div className={`${styles.dayLabel} ${look.dayLabel}`}>
+        <div className={look.dayLabel}>
           <div aria-live="polite">
             <h2>{dayName(day, today)}</h2>
             {day === today ? <p>{longDate(day)}</p> : <SrOnly>{longDate(day)}</SrOnly>}
@@ -92,20 +59,30 @@ export function DayPicker({
             </Button>
           )}
         </div>
-        <button
-          type="button"
-          className={styles.dayStep}
-          aria-label="Next day"
-          disabled={day >= today}
-          onClick={() => (datePlus(day, 1) >= today ? toToday() : pick(datePlus(day, 1)))}
-        >
-          <ChevronRightIcon />
-        </button>
+        <div className={look.daySteps}>
+          <button
+            type="button"
+            className={styles.dayStep}
+            aria-label="Previous day"
+            onClick={() => pick(datePlus(day, -1))}
+          >
+            <ChevronLeftIcon />
+          </button>
+          <button
+            type="button"
+            className={styles.dayStep}
+            aria-label="Next day"
+            disabled={day >= today}
+            onClick={() => (datePlus(day, 1) >= today ? toToday() : pick(datePlus(day, 1)))}
+          >
+            <ChevronRightIcon />
+          </button>
+        </div>
       </div>
       <ol ref={week} className={look.week} aria-label="Week">
         {weekOf(day).map((date, i) => {
-          const score = data && date <= today ? dayScore(data, date) : null;
-          const said = score?.total ? `, ${score.done} of ${countOf(score.total, "goal")} met` : "";
+          const score = data && dayScore(data, date);
+          const said = score?.total && date <= today ? `, ${score.done} of ${countOf(score.total, "goal")} met` : "";
           return (
             <li key={date}>
               <button
@@ -113,7 +90,6 @@ export function DayPicker({
                 className={look.weekDay}
                 aria-current={date === day ? "date" : undefined}
                 data-today={date === today || undefined}
-                data-counts={score?.counts || undefined}
                 disabled={date > today}
                 onClick={() => pick(date)}
               >
@@ -122,11 +98,7 @@ export function DayPicker({
                 <span className={look.weekName} aria-hidden="true">
                   {weekdays[i]}
                 </span>
-                <Ring share={score?.share ?? 0} size={36} width={4}>
-                  <span className={look.weekNumber} aria-hidden="true">
-                    {Number(date.slice(8))}
-                  </span>
-                </Ring>
+                <span className={look.weekRings}>{score && <Rings goals={score.goals} />}</span>
                 <span className={look.weekFlame}>{score?.counts && <FlameIcon />}</span>
               </button>
             </li>
@@ -137,33 +109,37 @@ export function DayPicker({
   );
 }
 
-/** The day's goals as rings, one in another, the first outermost. Decorative: the list by it says them. */
-function GoalRings({ goals, children }: { goals: DayGoal[]; children: React.ReactNode }) {
+/** A day's goals as thick rings, one in another, the first outermost. Decorative: the text by them says them. */
+function Rings({ goals }: { goals: DayGoal[] }) {
+  const id = useId();
   const size = 128;
-  const width = 9;
+  const width = 13;
   return (
-    <div className={look.rings}>
-      <svg viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
-        {goals.map((goal, i) => {
-          const ring = { cx: size / 2, cy: size / 2, r: size / 2 - width / 2 - i * (width + 2), strokeWidth: width };
-          return (
-            <g key={goal.id} data-metric={goal.id}>
-              <circle className={look.track} {...ring} />
-              {goal.share > 0 && (
-                <circle
-                  className={look.arc}
-                  {...ring}
-                  pathLength={100}
-                  strokeDasharray={100}
-                  strokeDashoffset={100 * (1 - goal.share)}
-                />
-              )}
-            </g>
-          );
-        })}
-      </svg>
-      <p className={look.score}>{children}</p>
-    </div>
+    <svg viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+      {goals.map((goal, i) => {
+        const ring = { cx: size / 2, cy: size / 2, r: size / 2 - width / 2 - i * (width + 1.5), strokeWidth: width };
+        const color = `${id}-${goal.id}`;
+        return (
+          <g key={goal.id} data-metric={goal.id}>
+            <linearGradient id={color} className={look.ringColors}>
+              <stop offset="0" />
+              <stop offset="1" />
+            </linearGradient>
+            <circle className={look.track} {...ring} />
+            {goal.share > 0 && (
+              <circle
+                className={look.arc}
+                {...ring}
+                style={{ stroke: `url(#${color})` }}
+                pathLength={100}
+                strokeDasharray={100}
+                strokeDashoffset={100 * (1 - goal.share)}
+              />
+            )}
+          </g>
+        );
+      })}
+    </svg>
   );
 }
 
@@ -216,46 +192,45 @@ function Streak({ data, today }: { data: FitnessData; today: string }) {
 }
 
 /**
- * The day at a glance: a ring for each of its goals, how many are met, and under
+ * The day at a glance: how many of its goals are met, a ring for each, and under
  * them the streak (for a day gone by, whether it counts). What is left is said in
  * words only where there is room: the numbers are already beside the rings.
  */
 export function DayHero({ day, today, data }: { day: string; today: string; data: FitnessData }) {
+  const id = useId();
   const score = dayScore(data, day);
   const { goals, done, total } = score;
   const { weightKg } = dayOf(data.days, day);
   if (!total) return null;
   const isToday = day === today;
-  const untouched = goals.every((goal) => !goal.value);
   return (
-    <section className={`${styles.card} ${look.hero}`} aria-label="Goals of the day">
+    <section className={`${styles.card} ${look.hero}`} aria-labelledby={id}>
+      <div className={look.heroHead}>
+        <h2 id={id}>Goals of the day</h2>
+        <p className={look.score}>
+          {done} of {total} met
+        </p>
+      </div>
       <div className={look.heroBody}>
-        <GoalRings goals={goals}>
-          <strong>{untouched ? total : done}</strong>
-          <span>{untouched ? (total === 1 ? "goal" : "goals") : `of ${total}`}</span>
-          {!untouched && <SrOnly> goals met</SrOnly>}
-        </GoalRings>
+        <div className={look.rings}>
+          <Rings goals={goals} />
+        </div>
         <ul className={look.legend}>
           {goals.map((goal) => {
             const [value, of] = goalText(goal, weightKg);
             return (
               <li key={goal.id} data-metric={goal.id}>
-                <span className={look.legendIcon} aria-hidden="true">
-                  {goalIcons[goal.id]}
+                <span className={look.legendName}>
+                  {dayGoalLabels[goal.id]}
+                  {goal.done && (
+                    <span className={look.met}>
+                      <CheckIcon />
+                      <SrOnly>, met</SrOnly>
+                    </span>
+                  )}
                 </span>
-                <span className={look.legendText}>
-                  <span className={look.legendName}>
-                    {dayGoalLabels[goal.id]}
-                    {goal.done && (
-                      <span className={look.met}>
-                        <CheckIcon />
-                        <SrOnly>, met</SrOnly>
-                      </span>
-                    )}
-                  </span>
-                  <span className={look.legendValue}>
-                    {value && <strong>{value}</strong>} {of}
-                  </span>
+                <span className={look.legendValue}>
+                  {value && <strong>{value}</strong>} {of}
                 </span>
               </li>
             );

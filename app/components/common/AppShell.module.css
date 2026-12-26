@@ -698,6 +698,60 @@
   display: none;
 }
 
+/* Fitness's bars (AppFrame's `look`): nothing between the top one and the page,
+   and on a phone its tabs in a pill floating over the end of the page, which
+   fades out under it. The nav is still across the bottom, to its edge, but only
+   the pill takes a tap. */
+.shell[data-look="fitness"] .topBar {
+  border-bottom-color: transparent;
+}
+
+@media (max-width: 47.99rem) {
+  .withTabs[data-look="fitness"] {
+    --bottom-bar: 4.5rem;
+  }
+
+  .shell[data-look="fitness"] .tabBar {
+    border-top: 0;
+    background: linear-gradient(to bottom, transparent, var(--bg) 85%);
+    pointer-events: none;
+  }
+
+  .shell[data-look="fitness"] .tabBar ul {
+    box-sizing: border-box;
+    width: calc(100% - 2 * var(--space-5));
+    max-width: 26rem;
+    height: calc(var(--bottom-bar) - var(--space-3));
+    margin-bottom: var(--space-3);
+    padding: var(--space-1);
+    border-radius: var(--radius-full);
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--text) 9%, transparent),
+      var(--card-shadow);
+    backdrop-filter: blur(20px) saturate(1.6);
+    pointer-events: auto;
+  }
+
+  .shell[data-look="fitness"] .tabBar button {
+    gap: 0;
+    border-radius: var(--radius-full);
+    transition:
+      background-color var(--duration) var(--ease-out),
+      scale var(--duration-fast) var(--ease-out);
+  }
+
+  .shell[data-look="fitness"] .tabBar [aria-current="page"] {
+    background: var(--hover);
+  }
+}
+
+@media (max-width: 47.99rem) and (prefers-reduced-motion: reduce) {
+  .shell[data-look="fitness"] .tabBar button {
+    transition: none;
+  }
+}
+
 /* On a wider screen, one bar across the top, as the page's header: ‹ Home and
    the app's name on the left, the tabs in the middle (each its icon beside its
    name, all as wide, the current one in the accent and underlined along the

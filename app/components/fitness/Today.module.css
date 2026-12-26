@@ -7,6 +7,18 @@
   display: grid;
   gap: var(--space-3);
 }
+/* The date, small, over the day's name; ‹ and › at the end. */
+.dayBar {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+.daySteps {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+}
 /* Its parts lay themselves out by the room there is, in rem: large text is a narrow screen too. */
 .picker,
 .card,
@@ -14,33 +26,46 @@
 .lead {
   container-type: inline-size;
 }
-.dayLabel {
+.dayLabel,
+.dayLabel > div {
   display: grid;
   min-width: 0;
 }
+.dayLabel h2 {
+  margin: 0;
+  font-size: min(2.125rem, 9.4cqi);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+}
+.dayLabel p {
+  order: -1;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  text-transform: uppercase;
+}
 /* In the place of the date: a full target, reaching over the lines around it. */
 .backToToday.backToToday {
-  justify-self: center;
-  margin-block: calc((var(--text-sm) * 1.5 - var(--control-height)) / 2);
-  font-size: var(--text-sm);
+  order: -1;
+  justify-self: start;
+  margin-block: calc((var(--text-xs) * 1.5 - var(--control-height)) / 2);
+  padding-inline: 0;
+  color: var(--accent);
+  font-size: var(--text-xs);
 }
-/* No room for the day between its arrows: over them. */
+/* No room for the day beside its arrows: over them. */
 @container (max-width: 15rem) {
-  .dayBar.dayBar {
-    grid-template-columns: repeat(2, var(--control-height));
-    justify-content: space-between;
-  }
-  .dayLabel {
-    grid-row: 1;
-    grid-column: 1 / -1;
+  .dayBar {
+    flex-wrap: wrap;
   }
 }
 .week {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   width: 100%;
-  max-width: 34rem;
-  margin: 0 auto;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -72,15 +97,12 @@
   cursor: default;
   opacity: 0.45;
 }
-.weekDay[aria-current] {
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-}
-/* It counts for the streak: green, with the flame under it. */
-.weekDay[data-counts] {
-  --metric: var(--success);
-}
 .weekName {
+  display: grid;
+  place-items: center;
+  min-width: 1.75em;
+  height: 1.75em;
+  border-radius: var(--radius-full);
   color: var(--muted);
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
@@ -88,13 +110,24 @@
 .weekDay[data-today] .weekName {
   color: var(--accent);
 }
-.weekNumber {
-  font-family: var(--rounded);
-  /* As large as its ring lets it be. */
-  font-size: min(var(--text-sm), 1.125rem, 18px);
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--weight-semibold);
+/* The day shown: its letter on a disc, in lime for today. */
+.weekDay[aria-current] .weekName {
+  background: var(--text);
+  color: var(--bg);
 }
+.weekDay[aria-current][data-today] .weekName {
+  background: var(--accent);
+}
+.weekRings {
+  width: min(2.375rem, 100%);
+  aspect-ratio: 1;
+}
+.weekRings svg {
+  display: block;
+  width: 100%;
+  transform: rotate(-90deg);
+}
+/* It counts for the streak: the flame under it. */
 .weekFlame {
   display: grid;
   height: 0.875rem;
@@ -105,16 +138,15 @@
   height: 0.875rem;
 }
 @media (hover: hover) {
-  .weekDay:hover:not(:disabled, [aria-current]) {
-    background: var(--hover);
+  .weekDay:hover:not(:disabled) {
+    background: var(--surface);
   }
 }
 
 /* A ring's track, clear of the card it is on. */
 .track,
-.week svg > circle:first-child,
 .weekStat svg > circle:first-child {
-  stroke: color-mix(in oklch, var(--metric) 38%, var(--surface));
+  stroke: color-mix(in oklch, var(--metric) 26%, var(--surface));
 }
 
 /* --- What is going on, over the rest ------------------------------------------------ */
@@ -186,19 +218,36 @@
 /* --- The day at a glance ---------------------------------------------------------- */
 
 .hero.hero {
+  gap: var(--space-4);
   padding: var(--space-4) min(var(--space-5), 5.2vw) var(--space-2);
+}
+.heroHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+}
+.heroHead h2 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+.score {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
 }
 .heroBody {
   display: grid;
-  grid-template-columns: 8rem minmax(0, 1fr);
+  grid-template-columns: 9rem minmax(0, 1fr);
   align-items: center;
   gap: var(--space-2) var(--space-4);
 }
 .rings {
-  position: relative;
-  container-type: inline-size;
   width: 100%;
-  max-width: 10rem;
+  max-width: 11rem;
 }
 .rings svg {
   display: block;
@@ -208,6 +257,30 @@
 .track,
 .arc {
   fill: none;
+}
+/* Each ring in its thing's color at its most vivid, brighter towards one end:
+   nothing is read on them, so 3:1 on the page and on a card is enough. */
+[data-metric="steps"] > .ringColors {
+  --from: light-dark(#d6003a, #f0114c);
+  --to: light-dark(#ff3b66, #ff5c7f);
+}
+[data-metric="water"] > .ringColors {
+  --from: light-dark(#0058d0, #1a78ff);
+  --to: light-dark(#2089f5, #6cc8ff);
+}
+[data-metric="supplements"] > .ringColors {
+  --from: light-dark(#7a1fd0, #a24dff);
+  --to: light-dark(#b45cf5, #d9a3ff);
+}
+[data-metric="weight"] > .ringColors {
+  --from: light-dark(#b04a00, #ff8a00);
+  --to: light-dark(#dd6b00, #ffc44d);
+}
+.ringColors > :first-child {
+  stop-color: var(--from);
+}
+.ringColors > :last-child {
+  stop-color: var(--to);
 }
 .arc {
   stroke: var(--metric);
@@ -220,61 +293,24 @@
     stroke-dashoffset: 100;
   }
 }
-.score {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  margin: 0;
-  color: var(--muted);
-  font-size: min(var(--text-xs), 9cqi);
-  font-weight: var(--weight-semibold);
-  line-height: 1;
-}
-.score strong {
-  color: var(--text);
-  font-family: var(--rounded);
-  font-size: min(var(--text-xl), 17cqi);
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--weight-bold);
-}
-
 .legend {
   display: grid;
-  gap: var(--space-1);
+  gap: var(--space-2);
   min-width: 0;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .legend li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
-.legendIcon {
-  display: grid;
-  flex: none;
-  color: var(--metric);
-}
-.legendIcon svg {
-  width: var(--icon-md);
-  height: var(--icon-md);
-}
-.legendText {
   display: grid;
   min-width: 0;
-  line-height: 1.15;
+  line-height: 1.2;
 }
 .legendName {
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  color: var(--metric);
+  font-size: var(--text-sm);
 }
 .met {
   display: inline-grid;
@@ -285,14 +321,14 @@
   height: 0.875rem;
 }
 .legendValue {
-  color: var(--muted);
+  color: var(--metric);
+  font-family: var(--rounded);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-semibold);
 }
 .legendValue strong {
-  color: var(--text);
-  font-family: var(--rounded);
-  font-size: var(--text-md);
+  font-size: 1.125rem;
   font-weight: var(--weight-bold);
 }
 
@@ -300,6 +336,8 @@
   display: grid;
   grid-column: 1 / -1;
   min-width: 0;
+  margin-top: var(--space-1);
+  border-top: 1px solid var(--border);
 }
 /* What is left in words: only where there is room for it, but for a day gone by, which has no streak under it. */
 .heroText .left {
@@ -365,9 +403,6 @@
     grid-template-columns: 7rem minmax(0, 1fr);
     column-gap: var(--space-3);
   }
-  .legendIcon {
-    display: none;
-  }
 }
 /* Too narrow for both side by side: the rings, then the list. */
 @container (max-width: 13rem) {
@@ -385,15 +420,22 @@
 }
 @container (min-width: 40rem) {
   .heroBody {
-    grid-template-columns: 10rem minmax(10rem, auto) minmax(0, 1fr);
+    grid-template-columns: 11rem minmax(10rem, auto) minmax(0, 1fr);
     gap: var(--space-8);
     padding-block: var(--space-2) var(--space-4);
   }
   .legend {
-    gap: var(--space-2);
+    gap: var(--space-3);
+  }
+  .legendValue strong {
+    font-size: var(--text-xl);
+  }
+  .legendValue {
+    font-size: var(--text-sm);
   }
   .heroText {
     grid-column: auto;
+    border-top: 0;
     gap: var(--space-2);
     padding-left: var(--space-8);
     border-left: 1px solid color-mix(in oklch, var(--border) 55%, transparent);
@@ -463,6 +505,7 @@
   margin: 0;
 }
 .number {
+  color: var(--metric);
   font-family: var(--rounded);
   /* Large text on a narrow card: as large as it has room for. */
   font-size: min(2.75rem, 22cqi);
@@ -480,7 +523,6 @@ input.number {
   border: 0;
   border-bottom: 2px solid var(--border);
   background: none;
-  color: var(--text);
 }
 input.number:focus-visible {
   border-color: var(--metric);
@@ -609,7 +651,7 @@ input.number[aria-invalid="true"] {
   border: 0;
   border-radius: var(--radius-full);
   background: var(--metric-soft);
-  color: var(--text);
+  color: var(--metric);
   font: inherit;
   font-variant-numeric: tabular-nums;
   font-weight: var(--weight-semibold);
@@ -1086,9 +1128,9 @@ input.number[aria-invalid="true"] {
 /* --- Loading: grey shapes the size of what comes -------------------------------------- */
 
 .greyHero {
-  grid-template-columns: 8rem minmax(0, 1fr);
+  grid-template-columns: 9rem minmax(0, 1fr);
   align-items: center;
-  min-height: 13.5rem;
+  min-height: 17rem;
 }
 .greyRing {
   display: block;
