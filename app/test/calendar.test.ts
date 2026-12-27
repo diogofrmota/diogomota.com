@@ -8,6 +8,7 @@ import {
   inAllDayRow,
   layoutDay,
   localInstants,
+  localParts,
   type CalendarEvent,
 } from "@/lib/calendar";
 import { calendarIcs, titleFor } from "@/lib/calendar-file";
@@ -29,6 +30,20 @@ describe("Lisbon time", () => {
     expect(localInstants("2026-07-10", "09:30")).toEqual(["2026-07-10T08:30:00.000Z"]);
     expect(localInstants("2026-03-29", "01:30")).toEqual([]);
     expect(localInstants("2026-10-25", "01:30")).toEqual(["2026-10-25T00:30:00.000Z", "2026-10-25T01:30:00.000Z"]);
+  });
+
+  test("the clock says what Intl says, through every change of the clocks", () => {
+    for (const zone of ["Europe/Lisbon", "America/New_York", "Asia/Kathmandu", "Australia/Lord_Howe"]) {
+      const clock = new Intl.DateTimeFormat("sv-SE", { timeZone: zone, dateStyle: "short", timeStyle: "short" });
+      // Every 7 h 13 min, so at every hour of the day sooner or later, and never only on a quarter.
+      for (let at = Date.UTC(2024, 0, 1); at < Date.UTC(2028, 0, 1); at += (7 * 60 + 13) * 60_000) {
+        const { date, time } = localParts(new Date(at), zone);
+        expect(`${date} ${time}`).toBe(clock.format(at));
+      }
+    }
+    // Before 1970, and when there is no such instant.
+    expect(localParts("1969-12-31T23:59:30.500Z")).toEqual({ date: "1970-01-01", time: "00:59" });
+    expect(() => localParts("nonsense")).toThrow(RangeError);
   });
 
   test("dates and times that don't exist give nothing", () => {

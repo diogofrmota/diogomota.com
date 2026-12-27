@@ -1,4 +1,4 @@
-import { wallIn } from "./time-zones";
+import { offsetAt } from "./time-zones";
 
 export const calendarZone = "Europe/Lisbon";
 /** How an event repeats (lib/event-repeats.ts), for ever or up to a day. */
@@ -101,23 +101,12 @@ export const calendarColors = [
   { hex: "#7D8794", name: "Slate" },
 ] as const;
 
-const formatter = new Intl.DateTimeFormat("en-GB", {
-  timeZone: calendarZone,
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
 /** The day and the time on the clock at an instant, in Lisbon or another zone. */
 export function localParts(instant: string | Date, zone: string = calendarZone) {
-  if (zone !== calendarZone) {
-    const wall = new Date(wallIn(zone, new Date(instant).getTime())).toISOString();
-    return { date: wall.slice(0, 10), time: wall.slice(11, 16) };
-  }
-  const parts = Object.fromEntries(formatter.formatToParts(new Date(instant)).map((p) => [p.type, p.value]));
-  return { date: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour}:${parts.minute}` };
+  const at = new Date(instant).getTime();
+  // Not Intl each time (a calendar asks thousands of times): the zone's offset, which is kept.
+  const wall = new Date(at + offsetAt(zone, at)).toISOString();
+  return { date: wall.slice(0, 10), time: wall.slice(11, 16) };
 }
 
 // Derive the possible offsets on either side of a transition, then round-trip
@@ -171,14 +160,21 @@ export function datePlus(date: string, days: number) {
   value.setUTCDate(value.getUTCDate() + days);
   return value.toISOString().slice(0, 10);
 }
+/** The formatter of each set of options: making one takes far longer than using it, and a list writes a date per row. */
+const dateFormatters = new Map<string, Intl.DateTimeFormat>();
 export function dateLabel(date: string, options: Intl.DateTimeFormatOptions) {
-  return new Intl.DateTimeFormat("en-GB", { ...options, timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`));
+  const key = JSON.stringify(options);
+  let formatter = dateFormatters.get(key);
+  if (!formatter)
+    dateFormatters.set(key, (formatter = new Intl.DateTimeFormat("en-GB", { ...options, timeZone: "UTC" })));
+  return formatter.format(new Date(`${date}T12:00:00Z`));
 }
+const nameList = new Intl.ListFormat("en-GB", { type: "conjunction" });
 /** Who an event is for, in words: "Whole group", or the names of its members ("Ana and João"). */
 export function eventFor(event: Pick<CalendarEvent, "isGroup" | "assigneeIds">, names: Map<string, string>): string {
   if (event.isGroup) return "Whole group";
   const known = event.assigneeIds.map((id) => names.get(id)).filter((name): name is string => !!name);
-  return known.length ? new Intl.ListFormat("en-GB", { type: "conjunction" }).format(known) : "Former member";
+  return known.length ? nameList.format(known) : "Former member";
 }
 
 // --- An event changed by two people -------------------------------------------
