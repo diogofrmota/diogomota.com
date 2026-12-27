@@ -573,11 +573,13 @@ test("home left open counts again when it is come back to, but not at once", asy
   const task = { title: "Rent", dueDate: "2026-01-01" };
   expect((await page.request.post(`/api/planner/tasks/lists/${list.id}/tasks`, { data: task })).ok()).toBe(true);
 
+  // Home's own loads: it also loads its apps' pages ahead (docs/decisions/0043).
   const loads: string[] = [];
   page.on("request", (request) => {
     const headers = request.headers();
-    if (headers.rsc && !headers["next-router-prefetch"] && !headers["next-router-segment-prefetch"])
-      loads.push(new URL(request.url()).pathname);
+    const { pathname } = new URL(request.url());
+    if (pathname === "/" && headers.rsc && !headers["next-router-prefetch"] && !headers["next-router-segment-prefetch"])
+      loads.push(pathname);
   });
   await comeBack(page);
   expect(loads).toEqual([]);

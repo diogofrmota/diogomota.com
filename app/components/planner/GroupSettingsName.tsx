@@ -1,5 +1,6 @@
 "use client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { useFormDraft, useOnce } from "@/components/common/form-guards";
 import { PencilIcon } from "@/components/common/icons";
@@ -22,6 +23,7 @@ const lookEvery = 5000;
 function NameForm({ group, userId, onDone }: { group: Group; userId: string; onDone: (said?: string) => void }) {
   const id = useId();
   const client = useQueryClient();
+  const router = useRouter();
   const theirs = group.name ?? "";
   const draft = useFormDraft(userId, "group-name", group.id, { name: theirs }, isName);
   const [noted, setNoted] = useState(draft.restored);
@@ -53,6 +55,8 @@ function NameForm({ group, userId, onDone }: { group: Group; userId: string; onD
         body: { name: tidy(name), was: { name: over } },
       });
       client.setQueryData(groupQuery.queryKey, renamed);
+      // The pages loaded ahead still have the old one.
+      router.refresh();
       close(renamed.name ? "Name saved." : "Name removed.");
     } catch (error) {
       setError((error as Error).message);

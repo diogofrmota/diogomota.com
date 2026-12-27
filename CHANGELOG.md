@@ -8,6 +8,7 @@ What changed for the people who use the site, newest first, under the version it
 
 **Everything opens faster**
 
+- **Going from one app or tab to another takes about half the time**: the next page is loaded before you tap it. That is so from home, between Planner's tabs, and between Movies, TV Shows and Books.
 - **Tasks and Calendar draw sooner**, most of all with many tasks or events.
 - **The site's own files arrive sooner** the first time you open it, and after an update.
 

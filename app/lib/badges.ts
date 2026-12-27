@@ -17,6 +17,8 @@ type HomeBadges = {
   fitness: number;
   /** Planner: what the others in the user's groups changed and they haven't seen. */
   changes: number;
+  /** Whether they have a group open in Planner: without one, opening Planner makes one. */
+  hasGroup: boolean;
 };
 
 /**
@@ -54,6 +56,7 @@ export async function friendRequests(userId: string): Promise<number> {
 export async function homeBadges(userId: string): Promise<HomeBadges> {
   const { rows } = await query<HomeBadges>(
     `SELECT
+       me.space_id IS NOT NULL AS "hasGroup",
        ${unseenChangesSql} AS changes,
        ${tasksDueIn("ANY (SELECT space_id FROM space_members WHERE user_id = me.id)")} AS tasks,
        ${friendRequestsSql} AS social,
@@ -71,5 +74,5 @@ export async function homeBadges(userId: string): Promise<HomeBadges> {
      FROM users me WHERE me.id = $1`,
     [userId, calendarZone],
   );
-  return rows[0] ?? { tasks: 0, shows: 0, social: 0, fitness: 0, changes: 0 };
+  return rows[0] ?? { tasks: 0, shows: 0, social: 0, fitness: 0, changes: 0, hasGroup: false };
 }

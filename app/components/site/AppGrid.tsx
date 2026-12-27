@@ -17,6 +17,8 @@ export type GridApp = {
   badge: number;
   /** What the badge counts, for screen readers: "2 tasks due". */
   badgeLabel: string;
+  /** Whether its page can be loaded ahead of the tap: not one that makes something as it opens. */
+  ahead?: boolean;
 };
 
 // A ring over the icon from the tap until the app has loaded (the apps have no
@@ -36,10 +38,11 @@ export function AppGrid({ apps, className = "" }: { apps: readonly GridApp[]; cl
   const id = useId();
   return (
     <ul className={`${styles.grid} ${className}`}>
-      {apps.map(({ app, href, badge, badgeLabel }, i) => (
+      {apps.map(({ app, href, badge, badgeLabel, ahead = true }, i) => (
         <li key={app.href} style={{ "--i": i } as React.CSSProperties}>
           <Link
             href={href}
+            prefetch={ahead || "auto"}
             className={styles.app}
             // With a badge, the count is read out with the name: "Planner, 2 waiting".
             aria-label={badge > 0 ? `${app.name}, ${badgeLabel}` : undefined}

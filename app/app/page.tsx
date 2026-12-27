@@ -78,7 +78,9 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   };
   const gridApps: GridApp[] = homeApps.map((app) => {
     const [badge, badgeLabel] = counts[app.id];
-    return { app, href: app.id === "trackers" ? trackersHref : app.href, badge, badgeLabel };
+    const href = app.id === "trackers" ? trackersHref : app.href;
+    // Opening Planner without a group makes one (openPlanner): not for only looking at home.
+    return { app, href, badge, badgeLabel, ahead: app.id !== "planner" || badges.hasGroup };
   });
 
   return (

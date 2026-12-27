@@ -1,6 +1,7 @@
 "use client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BellIcon, ChevronDownIcon, UsersIcon } from "@/components/common/icons";
 import { Card, SettingRow, SettingRows } from "@/components/common/parts";
@@ -68,6 +69,7 @@ function Changes({
   userId: string;
 }) {
   const client = useQueryClient();
+  const router = useRouter();
   const newest = changes[0]?.createdAt;
   const anyNew = changes.some((change) => change.isNew);
   const [all, setAll] = useState(false);
@@ -75,11 +77,15 @@ function Changes({
     if (!newest || !anyNew) return;
     // They stay under New while the page is open: only the bell forgets them.
     plannerRequest("/notifications/seen", { method: "POST", body: { until: newest } }).then(
-      () => client.setQueryData(plannerKeys.unseen, 0),
+      () => {
+        client.setQueryData(plannerKeys.unseen, 0);
+        // The pages loaded ahead still count them.
+        router.refresh();
+      },
       // They are still new the next time.
       () => {},
     );
-  }, [newest, anyNew, client]);
+  }, [newest, anyNew, client, router]);
   const today = localParts(new Date()).date;
   const fresh = changes.filter((change) => change.isNew);
   const earlier = changes.filter((change) => !change.isNew);

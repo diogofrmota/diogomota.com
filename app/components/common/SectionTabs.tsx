@@ -51,6 +51,8 @@ export function SectionTabs({
           <li key={app.href}>
             <Link
               href={hrefOf(app.href)}
+              // Loaded ahead, whole, as the tab bar's (HeaderTabs).
+              prefetch
               className={styles.section}
               aria-current={app.href === current ? "page" : undefined}
               data-on={app.href === shown || undefined}

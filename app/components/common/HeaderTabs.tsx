@@ -94,6 +94,8 @@ function TabBar({ label, tabs, current, onSelect }: TabNavProps) {
             {tab.href ? (
               <Link
                 href={tab.href}
+                // Loaded ahead, whole: the tap then only draws it. What it says of now, the page checks itself.
+                prefetch
                 aria-current={tab.id === current ? "page" : undefined}
                 data-tab={tab.id}
                 data-on={tab.id === shown || undefined}
