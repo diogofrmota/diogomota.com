@@ -367,6 +367,42 @@ test("someone new: whose the goals are, no to the health data, and a workout wit
   await expect.poll(async () => (await serverData(page)).workouts).toEqual([]);
 });
 
+test("a card that folds keeps the focus, however late it is drawn", async ({ page }) => {
+  await openFitness(page);
+  await page.getByRole("button", { name: "Allow", exact: true }).click();
+  const weight = page.getByRole("region", { name: "Body weight" });
+  await weight.getByLabel("Body weight in kg").fill("78");
+  // A slow device: the next frame comes before React has drawn the change.
+  await page.evaluate(() => {
+    const frame = window.requestAnimationFrame.bind(window);
+    let within = false;
+    window.requestAnimationFrame = (callback) => {
+      if (within) return frame(callback);
+      within = true;
+      try {
+        callback(performance.now());
+      } finally {
+        within = false;
+      }
+      return 0;
+    };
+  });
+  await weight.getByRole("button", { name: "Log 78 kg" }).click();
+  const folded = weight.getByRole("button", { name: /^Body weight/, expanded: false });
+  await expect(folded).toBeFocused();
+  await folded.press("Enter");
+  const less = weight.getByRole("button", { name: "Show less" });
+  await expect(less).toBeFocused();
+  await less.press("Enter");
+  await expect(folded).toBeFocused();
+  // Shown again after another tab, it doesn't take the focus back.
+  await tab(page, "Workouts").click();
+  await expect(weight).toBeHidden();
+  await tab(page, "Today").click();
+  await expect(folded).toBeVisible();
+  await expect(folded).not.toBeFocused();
+});
+
 test("Today's cards: hidden and shown again, kept with the account", async ({ page }) => {
   await openFitness(page);
   const water = page.getByRole("region", { name: "Water" });

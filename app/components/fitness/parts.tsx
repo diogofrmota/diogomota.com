@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ChevronDownIcon, ChevronUpIcon } from "@/components/common/icons";
 import { FailedState } from "@/components/common/States";
 import { Alert } from "@/components/common/ui";
@@ -39,9 +39,19 @@ export function LoadError() {
 export function useFold(done: boolean) {
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
+  // The focus moves once the other button is on the page, however long that takes to draw: a count, as
+  // folding a card that wasn't open changes nothing else here. And only then: not when Today is shown again.
+  const [moves, setMoves] = useState(0);
+  const moved = useRef(false);
+  useLayoutEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    toggle.current?.focus();
+  }, [moves]);
   const set = (next: boolean) => {
+    moved.current = true;
     setOpen(next);
-    requestAnimationFrame(() => toggle.current?.focus());
+    setMoves((n) => n + 1);
   };
   return { folded: done && !open, open: open && done, toggle, unfold: () => set(true), fold: () => set(false) };
 }
