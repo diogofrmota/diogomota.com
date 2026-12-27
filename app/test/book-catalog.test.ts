@@ -42,6 +42,15 @@ describe("Open Library catalogue", () => {
     ).toBe("Set on Arrakis, Dune follows Paul.\n\nA classic.");
     expect(cleanDescription("  Just text.  ")).toBe("Just text.");
     expect(cleanDescription("x".repeat(5000))).toHaveLength(4000);
+    expect(cleanDescription("[Dune](https://example.com/Dune_1965) (  ) and on")).toBe("Dune  and on");
+    expect(cleanDescription("----------\nA line first is no end")).toContain("A line first");
+  });
+
+  // Anyone can write one on Open Library, and the app answers nobody while it reads it: these took minutes.
+  test("a description made to take for ever is read in a moment", () => {
+    const start = performance.now();
+    for (const text of ["\n", "[", "[a](", " \n", "( ", "[a][1"]) cleanDescription(text.repeat(200_000));
+    expect(performance.now() - start).toBeLessThan(2000);
   });
 
   test("subjects: up to three short, plain ones, once each, not lists or awards", () => {

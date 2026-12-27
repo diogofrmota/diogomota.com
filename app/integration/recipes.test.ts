@@ -67,6 +67,20 @@ const smallPhoto = async () =>
       .toBuffer(),
   );
 
+it("a photo is only opened as what cameras and browsers save, whatever its name says", async () => {
+  const picture = sharp({ create: { width: 40, height: 30, channels: 3, background: "#c33" } });
+  for (const format of ["jpeg", "png", "webp", "gif", "avif"] as const)
+    expect(await processPhoto(await picture.clone().toFormat(format).toBuffer())).toMatchObject({
+      width: 40,
+      height: 30,
+    });
+  const svg = Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="9" height="9"/></svg>',
+  );
+  for (const file of [svg, await picture.clone().tiff().toBuffer()])
+    await expect(processPhoto(file)).rejects.toThrow("isn't a photo that can be read");
+});
+
 it("a new recipe says how many it serves", () => {
   expect(recipeCreate.safeParse({ title: "Soup" }).success).toBe(false);
 });

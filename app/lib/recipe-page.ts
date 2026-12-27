@@ -157,6 +157,7 @@ function durationOf(value: unknown): string {
 function recipeOf(node: Json): Omit<ImportedRecipe, "sourceUrl"> | null {
   const title = lineOf(node.name).slice(0, recipeLimits.title).trim();
   const ingredients = listOf(node.recipeIngredient ?? node.ingredients)
+    .slice(0, recipeLimits.ingredients * 5)
     .flatMap((line) => ingredientsOf(textOf(line)))
     .flatMap((line) => pieces(line, recipeLimits.ingredient))
     .map(tidyIngredient)

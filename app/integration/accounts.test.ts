@@ -27,7 +27,8 @@ vi.mock("next/server", async (original) => ({
   after: (work: () => Promise<void>) => void work(),
 }));
 import { auth } from "../auth";
-import { changePassword } from "../app/account/actions";
+import { changePassword, changeUsername } from "../app/account/actions";
+import * as authRoute from "../app/api/auth/[...all]/route";
 import { logIn } from "../app/login/actions";
 import { deleteOldActivity } from "../lib/activity";
 import { getPool } from "../lib/db";
@@ -169,4 +170,49 @@ it("body weight and supplements are only kept once allowed; taking it back delet
   const left = await readFitness(id);
   expect(left).toMatchObject({ healthConsent: false, supplements: [] });
   expect(left.days).toEqual([expect.objectContaining({ date: "2026-12-01", steps: 5000, weightKg: null, taken: [] })]);
+});
+
+it("changing a username can't be used to find out which there are", async () => {
+  const [who, other] = [await account(), await account()];
+  request.headers = new Headers({ cookie: who.cookie });
+  const change = () => changeUsername({}, form({ username: other.username }));
+  for (let i = 0; i < 60; i++) expect((await change()).fieldErrors?.username).toBe("That username is taken.");
+  expect(await change()).toMatchObject({ error: "Too many tries. Wait a minute and try again." });
+});
+
+it("over HTTP, Better Auth only answers the links in emails, and reading or ending the session", async () => {
+  const site = new URL(process.env.AUTH_URL ?? "http://localhost:3100").origin;
+  const who = await account();
+  const call = (method: "GET" | "POST", path: string, body: object = {}) =>
+    authRoute[method](
+      new Request(`${site}/api/auth${path}`, {
+        method,
+        headers: { cookie: who.cookie, origin: site, "content-type": "application/json" },
+        ...(method === "POST" && { body: JSON.stringify(body) }),
+      }),
+    );
+  const login = { username: who.username, email: who.email, password };
+  for (const path of [
+    "/sign-in/username",
+    "/sign-in/email",
+    "/sign-up/email",
+    "/update-user",
+    "/update-session",
+    "/change-password",
+    "//sign-in/email",
+    "/sign-in%2Femail",
+    "/sign-in/email/",
+    "/x/../sign-in/email",
+  ])
+    expect((await call("POST", path, login)).status, path).toBe(404);
+  for (const path of ["/list-sessions", "/list-accounts", "/callback/google", "/ok", "/delete-user/callback"])
+    expect((await call("GET", path)).status, path).toBe(404);
+
+  expect((await (await call("GET", "/get-session")).json()).user.id).toBe(who.id);
+  // Its link in an email: on to the page that says it isn't good any more.
+  const reset = await call("GET", `/reset-password/not-a-token?callbackURL=${encodeURIComponent("/reset-password")}`);
+  expect(reset.status).toBe(302);
+  expect(reset.headers.get("location")).toContain("/reset-password?error=");
+  expect((await call("POST", "/sign-out")).status).toBe(200);
+  expect(await sessionsOf(who.id)).toBe(0);
 });

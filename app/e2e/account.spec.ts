@@ -411,6 +411,9 @@ test("change password, which logs out every other device and stays logged in her
   // Back to account settings.
   await logIn(page, user.username, newPassword, "/login?next=%2Faccount");
   await expect(page).toHaveURL("/account");
+  // A link that would go on to another site, once its dots are read, stays on this one.
+  await page.goto("/login?next=/.//elsewhere.example");
+  await expect(page).toHaveURL("/");
 });
 
 test("a profile picture, chosen or dropped, is adjusted, made small and shows in the tab bars; Remove picture takes it away", async ({

@@ -120,5 +120,9 @@ describe("the apps' URLs", () => {
     expect(safeNextPath("https://elsewhere.example")).toBeNull();
     expect(safeNextPath("//elsewhere.example")).toBeNull();
     expect(safeNextPath("/\\elsewhere.example")).toBeNull();
+    // Another site only once its dots are read, as a browser would.
+    for (const path of ["/.//", "/..//", "/a/..//", "/%2e//", "/.\\\\", "/\t/"])
+      expect(safeNextPath(`${path}elsewhere.example`)).toBeNull();
+    expect(safeNextPath("/a/../shows?q=//x#y")).toBe("/shows?q=//x#y");
   });
 });

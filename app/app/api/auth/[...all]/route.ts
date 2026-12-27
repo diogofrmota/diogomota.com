@@ -5,9 +5,25 @@ import { grantSessionTransition } from "@/lib/session-transition";
 // Better Auth's endpoints (auth.ts): the links in its emails (confirming an email)
 // and reading or ending the session. The site's forms call it from server actions.
 const handlers = toNextJsHandler(auth);
-export const POST = handlers.POST;
+
+/**
+ * The only paths answered. auth.ts switches the others off one by one too
+ * (disabledPaths), but by their exact names: this also covers one written another
+ * way, and any that a new version of Better Auth adds.
+ */
+const open = {
+  GET: /^\/api\/auth\/(?:get-session|verify-email|reset-password\/[^/]+|error)$/,
+  POST: /^\/api\/auth\/sign-out$/,
+};
+const isOpen = (method: keyof typeof open, request: Request) => open[method].test(new URL(request.url).pathname);
+const notFound = () => new Response("Not Found", { status: 404 });
+
+export async function POST(request: Request) {
+  return isOpen("POST", request) ? handlers.POST(request) : notFound();
+}
 
 export async function GET(request: Request) {
+  if (!isOpen("GET", request)) return notFound();
   const response = await handlers.GET(request);
   // Verification may automatically establish a different user's session.
   // Apply the same awaited document cleanup as an explicit successful login.

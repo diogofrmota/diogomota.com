@@ -166,6 +166,18 @@ describe("a calendar file's events", () => {
     ).toEqual(["Over new year", "Busy"]);
   });
 
+  test("an event from one zone to another, or while the clocks change, lasts what it lasts", () => {
+    const ends = (...lines: string[]) => read(vevent("UID:1", "SUMMARY:A", ...lines)).map((event) => event.endsAt);
+    const flight = ["DTSTART;TZID=Europe/Lisbon:20260705T230000", "DTEND;TZID=America/New_York:20260706T020000"];
+    expect(ends(...flight)).toEqual(["2026-07-06T06:00:00.000Z"]);
+    expect(ends("DTSTART;TZID=Europe/Lisbon:20261024T230000", "DTEND;TZID=Europe/Lisbon:20261025T080000")).toEqual([
+      "2026-10-25T08:00:00.000Z",
+    ]);
+    // One that started before the days shown, and repeats into them.
+    const old = flight.map((line) => line.replace("2026", "2020"));
+    expect(ends(...old, "RRULE:FREQ=YEARLY;UNTIL=20270101")).toEqual(["2026-07-06T06:00:00.000Z"]);
+  });
+
   test("what isn't a calendar, is too full or repeats without end is refused", () => {
     expect(() => parseIcs("<!doctype html><p>Log in", window)).toThrow(IcsError);
     const daily = vevent("UID:1", "SUMMARY:A", "DTSTART:20200105T100000Z", "RRULE:FREQ=DAILY");
@@ -205,6 +217,15 @@ describe("a calendar file's events", () => {
           const list = repeat(53, (n) => ["MO", "TU", "WE", "TH", "FR"].map((name) => `${n + 1}${name}`).join(","));
           return vevent(`UID:${i}`, "DTSTART:16010101T100000Z", `RRULE:FREQ=YEARLY;COUNT=99999999;BYDAY=${list}`);
         }),
+      ),
+      "every day of the year, many times over": file(
+        lines(3000, (i) =>
+          vevent(
+            `UID:${i}`,
+            "DTSTART:16010101T100000Z",
+            "RRULE:FREQ=YEARLY;COUNT=99999;BYMONTH=1,2,3,4,5,6,7,8,9,10,11,12;BYDAY=SU,MO,TU,WE,TH,FR,SA",
+          ),
+        ),
       ),
       "a zone's name for each event": file(
         "BEGIN:VTIMEZONE",

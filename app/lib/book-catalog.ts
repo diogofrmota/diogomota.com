@@ -117,17 +117,22 @@ const workResponse = z.object({
   subjects: z.array(z.string()).optional().catch([]),
 });
 
+/** The most of a description that is read: anyone can write one on Open Library, of any length. */
+const descriptionMax = 20_000;
+
 /**
  * A description as plain text: Open Library's are often Markdown, with links,
  * and a "----------" line before their sources or what an edition contains.
  */
 export function cleanDescription(text: string): string {
-  return text
-    .replace(/\r\n?/g, "\n")
-    .split(/\n\s*-{3,}\s*(\n|$)/)[0]
-    .replace(/^\s*\[\d+\]:\s*\S+.*$/gm, "")
-    .replace(/\[([^\]]+)\]\((?:https?:)?[^)]*\)/g, "$1")
-    .replace(/\[([^\]]+)\]\[\d+\]/g, "$1")
+  const lines = text.slice(0, descriptionMax).replace(/\r\n?/g, "\n").split("\n");
+  const rule = lines.findIndex((line, i) => i > 0 && /^-{3,}$/.test(line.trim()));
+  return lines
+    .slice(0, rule < 0 ? undefined : rule)
+    .filter((line) => !/^\[\d+\]:\s*\S/.test(line.trim()))
+    .join("\n")
+    .replace(/\[([^[\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^[\]]+)\]\[\d+\]/g, "$1")
     .replace(/\(\s*\)/g, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim()

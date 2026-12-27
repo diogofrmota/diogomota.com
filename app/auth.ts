@@ -36,8 +36,9 @@ const verifyLinkSeconds = 24 * 60 * 60;
  *   logging out, a password change or deleting the account ends them at once.
  * - The site's forms are server actions (app/login, app/signup, app/account,
  *   ...) that check their fields and rate limits, then call auth.api. The same
- *   operations over HTTP are switched off (disabledPaths), so nothing gets
- *   around those checks; what stays open are the links in emails
+ *   operations over HTTP are switched off (disabledPaths, and the list of what is
+ *   open in app/api/auth/[...all]/route.ts), so nothing gets around those
+ *   checks; what stays open are the links in emails
  *   (/api/auth/verify-email, /api/auth/reset-password/:token) and reading or
  *   ending the session.
  * - A session is extended once a day, in proxy.ts alone, which can renew the
@@ -172,6 +173,7 @@ function createAuth() {
       "/sign-in/username",
       "/is-username-available",
       "/update-user",
+      "/update-session",
       "/change-email",
       "/change-password",
       "/request-password-reset",

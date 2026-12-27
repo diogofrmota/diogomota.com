@@ -1,13 +1,15 @@
 // The `next` query parameter: where to send the user after logging in or signing up.
 
-// A same-site path, or null for anything else (absolute URLs, "//host", "/\host"),
+// A same-site path, or null for anything else (absolute URLs, "//host", "/\host", "/.//host"),
 // so `next` can never redirect off the site.
 export function safeNextPath(value: unknown): string | null {
   if (typeof value !== "string" || !value.startsWith("/") || /^\/[/\\]/.test(value)) return null;
   try {
     const base = "http://n.invalid";
     const url = new URL(value, base);
-    return url.origin === base ? `${url.pathname}${url.search}${url.hash}` : null;
+    const path = `${url.pathname}${url.search}${url.hash}`;
+    // Read as a URL, its dots are gone: "/.//host" has become "//host".
+    return url.origin === base && !path.startsWith("//") ? path : null;
   } catch {
     return null;
   }

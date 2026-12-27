@@ -5,6 +5,7 @@ import path from "node:path";
 import sharp from "sharp";
 import { avatarDir } from "../scripts/media-cleanup.mjs";
 import { HttpError } from "./http";
+import { isPicture } from "./pictures";
 import { isUuid } from "./schemas";
 import { maxImagePixels } from "./upload-body";
 import { clearAvatarUpdated, setAvatarUpdated } from "./users";
@@ -30,6 +31,8 @@ function avatarFile(userId: string): string {
   return path.join(avatarDir(), `${userId.toLowerCase()}.webp`);
 }
 
+const unreadable = "That file isn't a picture that can be read. Try a JPEG, PNG or WebP.";
+
 /**
  * Makes a profile picture of `input`: turned upright (as its EXIF says), cut
  * to a square around what stands out in it (sharp's "attention" strategy,
@@ -37,11 +40,12 @@ function avatarFile(userId: string): string {
  * sharp leaves the metadata out. Throws a 400 HttpError for anything it can't read.
  */
 async function compress(input: Buffer): Promise<Buffer> {
+  if (!isPicture(input)) throw new HttpError(unreadable);
   let size: { width?: number; height?: number };
   try {
     size = await sharp(input).metadata();
   } catch {
-    throw new HttpError("That file isn't a picture that can be read. Try a JPEG, PNG or WebP.");
+    throw new HttpError(unreadable);
   }
   if ((size.width ?? 0) * (size.height ?? 0) > maxImagePixels) {
     throw new HttpError("That picture has too many pixels. Try a smaller one.");
@@ -53,7 +57,7 @@ async function compress(input: Buffer): Promise<Buffer> {
       .webp({ quality: 82 })
       .toBuffer();
   } catch {
-    throw new HttpError("That file isn't a picture that can be read. Try a JPEG, PNG or WebP.");
+    throw new HttpError(unreadable);
   }
 }
 

@@ -50,6 +50,10 @@ services:
     # with every backup (infra/backup.sh).
     volumes:
       - appdata:/app/data
+    # It runs as the user node (Dockerfile) and needs nothing root could do, so nothing
+    # that got into it could become more either.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
       interval: 30s

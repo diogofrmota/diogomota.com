@@ -111,3 +111,20 @@ it("an event in the year 0, which the database doesn't have, is refused", () => 
   expect(eventInput.safeParse(event("0000")).success).toBe(false);
   expect(eventInput.safeParse(event("2026")).success).toBe(true);
 });
+
+it("a route without a limit of its own has the one they share, per user; null is none", async () => {
+  const context = { params: Promise.resolve({}) };
+  const get = () => new Request("http://localhost:3100/api/test");
+  const one = apiRoute({ label: "Test" }, async () => null);
+  const other = apiRoute({ label: "Test" }, async () => null);
+  const photos = apiRoute({ label: "Test", limit: null }, async () => null);
+  session.id = randomUUID();
+  for (let i = 0; i < 300; i++)
+    for (const route of [one, other]) expect((await route(get(), context)).status).toBe(200);
+  const refused = await one(get(), context);
+  expect(refused.status).toBe(429);
+  expect(Number(refused.headers.get("Retry-After"))).toBeGreaterThan(0);
+  expect((await photos(get(), context)).status).toBe(200);
+  session.id = randomUUID();
+  expect((await one(get(), context)).status).toBe(200);
+});

@@ -23,7 +23,7 @@ import {
 import type { FormState } from "@/lib/form-state";
 import { homeWithNext } from "@/lib/next-path";
 import { tellPasswordChanged } from "@/lib/password-change";
-import { changeEmailLimit, passwordCheckLimit, verifyEmailLimit } from "@/lib/rate-limit";
+import { changeEmailLimit, passwordCheckLimit, usernameCheckLimit, verifyEmailLimit } from "@/lib/rate-limit";
 import { isTheme } from "@/lib/themes";
 import { findUserById, updateName, updateThemePreference, updateUsername } from "@/lib/users";
 
@@ -43,6 +43,7 @@ export async function changeUsername(_previous: FormState, formData: FormData): 
 
   const error = usernameError(username);
   if (error) return { fieldErrors: { username: error }, values };
+  if (!usernameCheckLimit(userId)) return { error: "Too many tries. Wait a minute and try again.", values };
   if (!(await updateUsername(userId, username))) {
     return { fieldErrors: { username: "That username is taken." }, values };
   }

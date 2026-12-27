@@ -8,6 +8,7 @@ import { readPhotoFile } from "@/lib/recipe-photos";
 import { exportRecipes } from "@/lib/recipes";
 import { listFollowed } from "@/lib/followed-calendars";
 import { readGroupsInTransaction } from "@/lib/groups";
+import { exportLimit } from "@/lib/rate-limit";
 import { readDeletedLists, readLists } from "@/lib/tasks";
 import { zipStream, type ZipFile } from "@/lib/zip";
 
@@ -39,6 +40,11 @@ export async function GET() {
   const session = await getSession();
   if (!session) return Response.json({ error: "Please log in again." }, { status: 401 });
   const userId = session.user.id;
+  if (!exportLimit(userId))
+    return Response.json(
+      { error: "You downloaded your data a few times already. Wait 15 minutes and try again." },
+      { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": String(exportLimit.retryAfter(userId)) } },
+    );
 
   const [
     account,

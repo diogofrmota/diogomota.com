@@ -86,6 +86,23 @@ const status = (promise: Promise<unknown>) =>
     () => null,
     (error: unknown) => (error instanceof HttpError ? error.status : error),
   );
+
+it("only a user's newest 20 devices get notifications, the one just added among them", async () => {
+  const user = await person();
+  const { endpoint: oldest } = await device(user);
+  const { endpoint: second, session } = await device(user);
+  for (let i = 0; i < 19; i++) await device(user);
+  const kept = async () =>
+    (await getPool().query("SELECT endpoint FROM push_subscriptions WHERE user_id = $1", [user])).rows.map(
+      (row) => row.endpoint,
+    );
+  expect(await kept()).toHaveLength(20);
+  expect(await kept()).not.toContain(oldest);
+  // Known already, though the oldest now: Planner opened on it again.
+  await addDevice(user, session, { endpoint: second, keys: { p256dh: "key", auth: "auth" } });
+  expect(await kept()).toContain(second);
+});
+
 const newTask = (title: string) => ({
   title,
   notes: "",

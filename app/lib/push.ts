@@ -43,7 +43,10 @@ async function keys(): Promise<{ publicKey: string; privateKey: string }> {
 }
 export const pushPublicKey = async () => (await keys()).publicKey;
 
-/** Sends to a device from now on, while its login lasts. Returns whether it is new. */
+/** The most devices of one user that are sent to: each message goes to all of them at once. */
+const maxDevices = 20;
+
+/** Sends to a device from now on, while its login lasts, and no longer to the oldest of too many. Returns whether it is new. */
 export async function addDevice(userId: string, sessionId: string, { endpoint, keys }: PushDevice): Promise<boolean> {
   // What the others did before the first device isn't news to it.
   await query(
@@ -59,6 +62,12 @@ export async function addDevice(userId: string, sessionId: string, { endpoint, k
     `INSERT INTO push_subscriptions (endpoint, user_id, session_id, p256dh, auth) VALUES ($1, $2, $3, $4, $5)
      ON CONFLICT (endpoint) DO UPDATE SET user_id = $2, session_id = $3, p256dh = $4, auth = $5`,
     [endpoint, userId, sessionId, keys.p256dh, keys.auth],
+  );
+  await query(
+    `DELETE FROM push_subscriptions WHERE endpoint IN (
+       SELECT endpoint FROM push_subscriptions WHERE user_id = $1 AND endpoint <> $2
+       ORDER BY created_at DESC OFFSET $3)`,
+    [userId, endpoint, maxDevices - 1],
   );
   return !known;
 }

@@ -25,8 +25,8 @@ const day = 86_400_000;
 const shortest = 30 * 60_000;
 /**
  * How much work a file may ask for: one for each day, week, month or year looked at to
- * repeat its events (more for a rule with long lists), and a few for each time whose
- * zone is worked out. The app answers nobody meanwhile, so it has to end soon.
+ * repeat its events (more for a rule with long lists, or many days in each), and a few
+ * for each time whose zone is worked out. The app answers nobody meanwhile, so it has to end soon.
  */
 const maxWork = 300_000;
 const zoneWork = 25;
@@ -259,8 +259,8 @@ function repeatedDays(start: number, rule: Rule, from: number, to: number, spend
     const length = { DAILY: day, WEEKLY: 7 * day, MONTHLY: 31 * day, YEARLY: 366 * day }[every];
     n = Math.max(0, Math.floor((from - start) / (length * interval)) - 1);
   }
-  // A year has twelve months of each weekday asked for.
-  const listed = rule.byDay.length * (every === "YEARLY" ? 12 : 1) + rule.byMonthDay.length + rule.bySetPos.length;
+  // A year has twelve months of each weekday and date asked for.
+  const listed = (rule.byDay.length + rule.byMonthDay.length) * (every === "YEARLY" ? 12 : 1) + rule.bySetPos.length;
   const work = 1 + Math.floor(listed / 16);
   const found = [start];
   for (; ; n++) {
@@ -268,6 +268,8 @@ function repeatedDays(start: number, rule: Rule, from: number, to: number, spend
     const { begins, days } = period(n);
     if (!(begins <= to)) return found;
     let on = [...new Set(days())].sort((a, b) => a - b);
+    // Each day found is work too: a year can have all of its own.
+    spend(Math.floor(on.length / 4));
     if (rule.byMonth.length) on = on.filter((at) => rule.byMonth.includes(new Date(at).getUTCMonth() + 1));
     if (rule.bySetPos.length) {
       const all = on;
@@ -366,6 +368,13 @@ export function parseIcs(
     return known;
   };
 
+  const [opens, closes] = [from.getTime(), to.getTime()];
+  let spent = 0;
+  const spend = (work: number) => {
+    spent += work;
+    if (spent > maxWork) throw new IcsError("That calendar repeats too much to be read.");
+  };
+
   function read(raw: Raw): Event | null {
     const first = (name: string) => raw.find((property) => property.name === name);
     // A list of times; of a period (start/end), its start.
@@ -379,8 +388,16 @@ export function parseIcs(
     const [end] = times("DTEND");
     const lasts = parseDuration(first("DURATION")?.value ?? "");
     let length = 0;
-    if (end && isDay(end) === isDay(start)) length = instantOf(end) - instantOf(start);
-    else if (!end && lasts !== null) length = lasts;
+    if (end && isDay(end) === isDay(start)) {
+      length = end.wall - start.wall;
+      // Across zones, or a change of the clocks, it isn't what they show. Working that out
+      // takes longer, and one that was over long ago, or is far off, isn't shown.
+      const shown = start.wall < closes + 2 * day && end.wall > opens - 2 * day;
+      if (!isDay(start) && (shown || first("RRULE") || first("RDATE"))) {
+        spend(zoneWork);
+        length = instantOf(end) - instantOf(start);
+      }
+    } else if (!end && lasts !== null) length = lasts;
     length = isDay(start) ? Math.max(day, Math.round(length / day) * day) : length > 0 ? length : shortest;
     const title = plainText(first("SUMMARY")?.value ?? "", 200) || "Busy";
     return {
@@ -401,7 +418,6 @@ export function parseIcs(
     };
   }
 
-  const [opens, closes] = [from.getTime(), to.getTime()];
   const events: IcsEvent[] = [];
   /** Puts it in, if any of it is in the time asked for. */
   function add(event: Event, wall: number, key: string) {
@@ -437,11 +453,6 @@ export function parseIcs(
     raws.map(read).filter((event): event is Event => event !== null),
     (event) => event.uid,
   );
-  let spent = 0;
-  const spend = (work: number) => {
-    spent += work;
-    if (spent > maxWork) throw new IcsError("That calendar repeats too much to be read.");
-  };
   for (const [uid, all] of byUid) {
     const id = createHash("sha256").update(uid).digest("base64url").slice(0, 22);
     // Of the same one written twice, the latest.

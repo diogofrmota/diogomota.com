@@ -11,6 +11,12 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
+/**
+ * Requests to every API route without a limit of its own (Planner's, mostly), together,
+ * per authenticated user. Far more than its pages send: changes made offline go out one
+ * after the other, and one refused waits (lib/offline-retry.ts).
+ */
+export const requestLimit = rateLimit("api", 600, MINUTE);
 export const booksRequestLimit = rateLimit("books", 120, MINUTE);
 /**
  * Open Library through Books (searches as typing pauses, Discover's lists, a
@@ -60,7 +66,7 @@ export const signUpLimit = rateLimit("signup", 5, HOUR);
 export const signUpTryLimit = rateLimit("signup-try", 30, HOUR);
 /** Current-password checks in account settings, per user. */
 export const passwordCheckLimit = rateLimit("password", 10, 15 * MINUTE);
-/** Live username availability checks, per authenticated user. */
+/** Usernames checked as they are typed, and changed to, per authenticated user: each says whether one is taken. */
 export const usernameCheckLimit = rateLimit("username-check", 60, MINUTE);
 /** Messages from /about's Get in touch form (that pass validation), per client network: each one is an email to Diogo. */
 export const contactLimit = rateLimit("contact", 5, HOUR);
@@ -75,6 +81,8 @@ export const resetRequestLimit = rateLimit("reset", 5, 60 * MINUTE);
 export const resetEmailLimit = rateLimit("reset-email", 3, 60 * MINUTE);
 /** Profile picture uploads, per authenticated user: each one is resized on the server. */
 export const avatarUploadLimit = rateLimit("avatar", 20, 15 * MINUTE);
+/** Downloads of everything the site keeps about someone, per authenticated user: each reads it all, photos too. */
+export const exportLimit = rateLimit("export", 10, 15 * MINUTE);
 /** Short invite code guesses, per authenticated user. */
 export const groupJoinLimit = rateLimit("group-join", 20, 15 * MINUTE);
 /** Calendars followed by link or checked again, per authenticated user: each reads a file from another site. */

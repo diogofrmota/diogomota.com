@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "./zod";
 import { getSession, type SessionUser } from "@/auth";
 import { groupHeader, userHeader } from "./api-request";
+import { requestLimit } from "./rate-limit";
 
 /** A refused request: the message the API answers with, and its HTTP status. */
 export class HttpError extends Error {
@@ -62,7 +63,8 @@ export type ApiContext<Body> = {
 /**
  * An API route handler for one method: `{ data }` (with `status`), or `{ error }`
  * and its status for a refused request. It checks the session, that a change
- * comes from this site, the rate limit (`limit`, per user) and the JSON body
+ * comes from this site, the rate limit (`limit`, per user; without one of its own,
+ * the one every such route shares, and null for none) and the JSON body
  * against `body` (a zod schema, whose first problem is the answer), then runs
  * `handler`. Errors it doesn't know become a 500, logged with `label`; `mapError`
  * can answer some of them first (a TMDB failure, say).
@@ -72,11 +74,12 @@ export function apiRoute<Schema extends z.ZodType = z.ZodType<Record<string, nev
     label: string;
     body?: Schema;
     status?: number;
-    limit?: ((userId: string) => boolean) & { retryAfter: (userId: string) => number };
+    limit?: (((userId: string) => boolean) & { retryAfter: (userId: string) => number }) | null;
     mapError?: (error: unknown) => Response | undefined;
   },
   handler: (context: ApiContext<z.output<Schema>>) => Promise<unknown>,
 ) {
+  const limit = options.limit === undefined ? requestLimit : options.limit;
   return async (request: Request, context: RouteContext): Promise<Response> => {
     const headers = { "Cache-Control": "no-store" };
     const session = await getSession();
@@ -87,12 +90,8 @@ export function apiRoute<Schema extends z.ZodType = z.ZodType<Record<string, nev
     try {
       if (request.method !== "GET" && !fromThisSite(request))
         throw new HttpError("Request must come from this site.", 403);
-      if (options.limit && !options.limit(session.user.id))
-        throw new HttpError(
-          "Too many requests. Wait a minute and try again.",
-          429,
-          options.limit.retryAfter(session.user.id),
-        );
+      if (limit && !limit(session.user.id))
+        throw new HttpError("Too many requests. Wait a minute and try again.", 429, limit.retryAfter(session.user.id));
       let body: unknown = {};
       if (options.body) {
         const raw = request.method === "GET" || request.method === "DELETE" ? {} : await jsonBody(request);
