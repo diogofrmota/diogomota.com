@@ -23,8 +23,9 @@ type Box = Pick<DOMRect, "left" | "top" | "width" | "height">;
 
 // The last box of each layoutId's element, taken as it went: the next one with
 // that id (mounted in the same update: the option pressed) takes over from it.
-// Kept from the top left of its frame (frameOf), not of the screen.
-const lastBoxes = new Map<string, { box: Box; at: number }>();
+// Kept from the top left of its frame (frameOf), not of the screen. With where it
+// belonged, and the move that was taking it there, if it wasn't there yet.
+const lastBoxes = new Map<string, { box: Box; at: number; place: Box; move?: Animation }>();
 const handoverMs = 400;
 
 /**
@@ -40,6 +41,9 @@ function boxInFrame(element: Element): Box {
   const frame = frameOf(element).getBoundingClientRect();
   return { left: box.left - frame.left, top: box.top - frame.top, width: box.width, height: box.height };
 }
+
+const samePlace = (a: Box, b: Box) =>
+  (["left", "top", "width", "height"] as const).every((side) => Math.abs(a[side] - b[side]) < 0.5);
 
 /**
  * Moves `element` from `from` to where it is (FLIP: it is already laid out
@@ -83,6 +87,8 @@ function slide(element: HTMLElement, from: Box, stretch: boolean) {
  * one pressed; a tab's underline), the new one starts where the old one was
  * and moves to its own place and size. Interruptible: a move cut short by the
  * next starts that one from where it had got to (the box is measured as seen).
+ * When the new one belongs where the old one was already going (the tab pressed,
+ * on the page that came while the thumb slid to it), the same move goes on in it.
  * The ref callback is stable per id, so a re-render doesn't restart it.
  */
 function useLayoutId<T extends HTMLElement>(layoutId: string, { stretch = false } = {}) {
@@ -92,13 +98,20 @@ function useLayoutId<T extends HTMLElement>(layoutId: string, { stretch = false 
       const before = lastBoxes.get(layoutId);
       lastBoxes.delete(layoutId);
       for (const animation of element.getAnimations()) if (animation.id === "layout") animation.cancel();
+      const place = boxInFrame(element);
       if (before && performance.now() - before.at < handoverMs && !reducedMotion()) {
-        // Where it was in its frame, wherever the frame is now.
-        const frame = frameOf(element).getBoundingClientRect();
-        slide(element, { ...before.box, left: frame.left + before.box.left, top: frame.top + before.box.top }, stretch);
+        if (before.move?.effect instanceof KeyframeEffect && samePlace(before.place, place)) {
+          before.move.effect.target = element;
+        } else {
+          // Where it was in its frame, wherever the frame is now.
+          const frame = frameOf(element).getBoundingClientRect();
+          const from = { ...before.box, left: frame.left + before.box.left, top: frame.top + before.box.top };
+          slide(element, from, stretch);
+        }
       }
       return () => {
-        lastBoxes.set(layoutId, { box: boxInFrame(element), at: performance.now() });
+        const move = element.getAnimations().find((animation) => animation.id === "layout");
+        lastBoxes.set(layoutId, { box: boxInFrame(element), at: performance.now(), place, move });
       };
     },
     [layoutId, stretch],

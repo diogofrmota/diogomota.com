@@ -33,18 +33,23 @@ async function watchLeavingCopies(page: Page) {
 const leavingCopies = (page: Page) =>
   page.evaluate(() => (window as unknown as { leavingCopies: { added: number; removed: number } }).leavingCopies);
 
-/** Every animation played from script from now on, by its id, on whatever page is showing. */
-async function recordAnimations(page: Page) {
-  await page.addInitScript(() => {
+/**
+ * Every animation played from script from now on, by its id, on whatever page is
+ * showing. With `slideMs`, a shared element's slide takes that long, so that what
+ * comes during it always does, however slow or fast the machine.
+ */
+async function recordAnimations(page: Page, slideMs?: number) {
+  await page.addInitScript((slideMs) => {
     const played: { id: string; tab: string | null }[] = [];
     Object.assign(window, { played });
     const animate = Element.prototype.animate;
     Element.prototype.animate = function (keyframes, options) {
       const id = typeof options === "object" ? (options.id ?? "") : "";
       played.push({ id, tab: this.closest("[data-tab]")?.getAttribute("data-tab") ?? null });
+      if (slideMs && id === "layout") options = { ...(options as KeyframeAnimationOptions), duration: slideMs };
       return animate.call(this, keyframes, options);
     };
-  });
+  }, slideMs);
 }
 type Played = { id: string; tab: string | null };
 const played = (page: Page) => page.evaluate(() => (window as unknown as { played: Played[] }).played);
@@ -128,7 +133,8 @@ test.describe("with motion", () => {
     test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
     test("every app's tabs are in the same floating pill, whose thumb slides to the tab pressed", async ({ page }) => {
-      await recordAnimations(page);
+      // Long enough that a tab's page is there before the thumb is.
+      await recordAnimations(page, 10_000);
       await signUp(page, newUser(), "/signup?next=/fitness");
       await expect(page).toHaveURL("/fitness");
       const pills: unknown[] = [];
@@ -152,8 +158,12 @@ test.describe("with motion", () => {
         await expect.poll(() => played(page)).toContainEqual({ id: "layout", tab: next });
         await expect(bar.locator("[data-on]")).toHaveAttribute("data-tab", next);
         await expect(bar.locator("[data-on]")).toHaveAttribute("aria-current", "page");
-        // Once: the page that came didn't slide it again.
+        // Once: on the page that came, it goes on with the same slide.
         expect((await played(page)).filter(({ id }) => id === "layout")).toHaveLength(1);
+        const sliding = await bar
+          .locator("[data-on]")
+          .evaluate((tab) => tab.getAnimations({ subtree: true }).filter(({ id }) => id === "layout").length);
+        expect(sliding).toBe(1);
       }
       expect(new Set(pills.map((pill) => JSON.stringify(pill))).size).toBe(1);
     });

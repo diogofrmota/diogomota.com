@@ -920,14 +920,17 @@ test("the board: every list a column, a card moved to a place in another list (k
     .click();
   await expect.poll(() => cards("Home")).toEqual(["Pay rent", "Fix the shelf"]);
   await expect.poll(async () => (await readLists(page))[0].tasks.length).toBe(2);
-  // Again, with the mouse, by any part of the card.
+  // Again, with the mouse, by any part of the card, to the middle of Eggs' place: once
+  // the cards are back in theirs, as one measured on its way isn't where it will be.
+  for (const title of ["Fix the shelf", "Eggs"])
+    await expect.poll(() => row(page, title).evaluate((card) => card.getAnimations().length)).toBe(0);
   const shelf = await center(row(page, "Fix the shelf"));
   const eggs = (await row(page, "Eggs").boundingBox())!;
   const dragged = saved(page, /\/tasks\/[^/]+\/move$/);
   await page.mouse.move(shelf.x, shelf.y);
   await page.mouse.down();
   await page.mouse.move(shelf.x + 12, shelf.y, { steps: 3 });
-  await page.mouse.move(eggs.x + eggs.width / 2, eggs.y - 2, { steps: 15 });
+  await page.mouse.move(eggs.x + eggs.width / 2, eggs.y + eggs.height / 2, { steps: 15 });
   await page.mouse.up();
   await dragged;
   await expect.poll(() => cards("Groceries")).toEqual(["Olive oil", "Fix the shelf", "Eggs"]);
