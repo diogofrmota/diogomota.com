@@ -13,7 +13,7 @@ import { normalizeSourceUrl, normalizeTags, recipeLimits } from "./recipe-types"
 import { reminderChoices } from "./notification-types";
 import { groupNameMax } from "./group-types";
 import { importBatch, recommendNoteMax } from "./social-types";
-import { everyMax, repeats } from "./task-types";
+import { checklistMax, checklistTitleMax, everyMax, repeats } from "./task-types";
 
 const uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -111,6 +111,8 @@ export const notificationSettings = z.object({
     .nullable(),
   tasks: z.boolean(),
   changes: z.boolean(),
+  /** Not sent by a page from before it was there: it stays as it is. */
+  episodes: z.boolean().optional(),
 });
 export const seenInput = z.object({
   until: z.string({ error: "Invalid date." }).refine(isInstant, { error: "Invalid date." }),
@@ -284,6 +286,12 @@ const taskFields = {
     .optional(),
 };
 
+const checklistItem = z.object({
+  id: uuid,
+  title: title(checklistTitleMax, "what to do"),
+  done: z.boolean({ error: "An item is done or not." }),
+});
+
 /** A new task: only its title is needed. */
 export const taskCreate = z.object({
   id: uuid.optional(),
@@ -295,6 +303,8 @@ export const taskCreate = z.object({
   isComplete: taskFields.isComplete.default(false),
   repeat: taskFields.repeat.default(null),
   repeatRule: taskFields.repeatRule,
+  /** Only one put back from its page has some. */
+  checklist: z.array(checklistItem).max(checklistMax).optional(),
   /** Before the list's other tasks; at its end without it, as an older release's and a recipe's ingredients go. */
   top: z.boolean().optional(),
 });
@@ -310,6 +320,10 @@ export const taskPatch = z
     expectedDueDate: taskFields.dueDate,
     tickedAt: z.string().refine(isInstant, { error: "Say when it was ticked off." }),
     movedFrom: taskFields.dueDate,
+    /** What changes in its checklist (lib/task-types.ts, applyChecklist). */
+    checklistChange: z
+      .array(checklistItem.partial({ title: true, done: true }).extend({ deleted: z.boolean().optional() }))
+      .max(checklistMax),
     was: z.object(taskFields).partial(),
   })
   .partial();

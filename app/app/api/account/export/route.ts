@@ -2,6 +2,7 @@ import { getSession } from "@/auth";
 import { readAvatar } from "@/lib/avatars";
 import { query, transaction } from "@/lib/db";
 import { listBooks } from "@/lib/books";
+import { readPins } from "@/lib/event-pins";
 import { listStoredEvents } from "@/lib/events";
 import { readFitness } from "@/lib/fitness";
 import { readPhotoFile } from "@/lib/recipe-photos";
@@ -46,6 +47,7 @@ export async function GET() {
       { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": String(exportLimit.retryAfter(userId)) } },
     );
 
+  const pins = new Set(await readPins(userId));
   const [
     account,
     library,
@@ -63,7 +65,8 @@ export async function GET() {
       `SELECT username, name, email, email_verified AS "emailVerified", theme_preference AS theme,
          created_at AS "createdAt", avatar_updated_at AS "pictureSetAt",
          health_consent_at AS "healthDataAllowedAt", event_reminder_minutes AS "remindMinutesBefore",
-         notify_tasks AS "notifiedOfTasks", notify_changes AS "notifiedOfChanges"
+         notify_tasks AS "notifiedOfTasks", notify_changes AS "notifiedOfChanges",
+         notify_episodes AS "notifiedOfEpisodes"
        FROM users WHERE id = $1`,
       [userId],
     ),
@@ -120,7 +123,7 @@ export async function GET() {
         groups.push({
           name: group.name,
           members: group.members.map(({ username, name, role }) => ({ username, name, role })),
-          events: await listStoredEvents(db, group),
+          events: (await listStoredEvents(db, group)).map((event) => ({ ...event, pinnedToHome: pins.has(event.id) })),
           taskLists: await readLists(db, group),
           deletedTaskLists: await readDeletedLists(db, group),
           // Without their links, which are secrets, as the calendar's own is.

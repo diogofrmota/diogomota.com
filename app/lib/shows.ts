@@ -7,6 +7,7 @@ import { query } from "./db";
 import { apiRoute, HttpError, type ApiContext } from "./http";
 import { showsRequestLimit } from "./rate-limit";
 import type { libraryAdd, libraryPatch } from "./schemas";
+import { calendarZone } from "./calendar";
 import { recommendedTitles } from "./recommendations";
 import { avatarUrlSql } from "./users";
 import {
@@ -49,14 +50,19 @@ import { remember } from "./server-cache";
 // The shows table is the local copy of TMDB's details of every title that was
 // opened or added to a library. A copy older than this is fetched again when it
 // is next opened or added: a week, or a day while a show has episodes to come,
-// whose dates move. One from before 044 doesn't have them yet, so at once.
-const staleSql = `(upcoming_episodes IS NULL
-  OR last_updated < now() - CASE WHEN upcoming_episodes = '[]' THEN interval '7 days' ELSE interval '1 day' END)`;
+// whose dates move; and on the day one airs, as a new season is only counted once it
+// is out. One from before 044 or 050 doesn't have them, or whether it ended, so at once.
+const lisbonDay = (instant: string) => `(${instant} AT TIME ZONE '${calendarZone}')::date`;
+const staleSql = `(upcoming_episodes IS NULL OR (type = 'tv' AND ended IS NULL)
+  OR last_updated < now() - CASE WHEN upcoming_episodes = '[]' THEN interval '7 days' ELSE interval '1 day' END
+  OR (${lisbonDay("last_updated")} < ${lisbonDay("now()")} AND EXISTS (
+    SELECT 1 FROM jsonb_array_elements(upcoming_episodes) episode
+    WHERE (episode->>'airDate')::date <= ${lisbonDay("now()")})))`;
 
 const showColumns = `id, type, tmdb_id AS "tmdbId", title, year, poster_url AS "posterPath",
   vote_average::float8 AS rating, coalesce(overview, '') AS overview, coalesce(genres, '{}') AS genres, runtime,
   episode_runtime AS "episodeRuntime", episodes_per_season AS "episodesPerSeason",
-  upcoming_episodes AS upcoming, watch_providers AS "whereToWatch", ${staleSql} AS stale`;
+  upcoming_episodes AS upcoming, ended, watch_providers AS "whereToWatch", ${staleSql} AS stale`;
 // Only a completed title's: one left there by the previous release, after a rollback, says nothing.
 const finishedOnSql = "CASE WHEN us.status = 'completed' THEN us.finished_on::text END";
 // An entry, of user_shows as "us".
@@ -92,8 +98,8 @@ async function saveTitle(title: TmdbTitle): Promise<ShowRow> {
        FROM shows s WHERE s.id = us.show_id AND s.tmdb_id = $1 AND s.type = $2
          AND us.status = 'completed' AND s.episodes_per_season <> $9::int[])
      INSERT INTO shows (tmdb_id, type, title, poster_url, year, overview, runtime, episode_runtime,
-       episodes_per_season, vote_average, genres, upcoming_episodes, episode_runtimes, watch_providers, last_updated)
-     VALUES ($1, $2, $3, $4, $5, nullif($6, ''), $7, $8, $9, $10, $11, $12::jsonb, $13::jsonb, $14::jsonb, now())
+       episodes_per_season, vote_average, genres, upcoming_episodes, episode_runtimes, watch_providers, ended, last_updated)
+     VALUES ($1, $2, $3, $4, $5, nullif($6, ''), $7, $8, $9, $10, $11, $12::jsonb, $13::jsonb, $14::jsonb, $15, now())
      ON CONFLICT (tmdb_id, type) DO UPDATE SET title = EXCLUDED.title, poster_url = EXCLUDED.poster_url,
        year = EXCLUDED.year, overview = EXCLUDED.overview, runtime = EXCLUDED.runtime,
        episode_runtime = EXCLUDED.episode_runtime, episodes_per_season = EXCLUDED.episodes_per_season,
@@ -101,7 +107,7 @@ async function saveTitle(title: TmdbTitle): Promise<ShowRow> {
        upcoming_episodes = EXCLUDED.upcoming_episodes,
        -- Kept when TMDB didn't answer for the seasons this time.
        episode_runtimes = coalesce(EXCLUDED.episode_runtimes, shows.episode_runtimes),
-       watch_providers = EXCLUDED.watch_providers, last_updated = now()
+       watch_providers = EXCLUDED.watch_providers, ended = EXCLUDED.ended, last_updated = now()
      RETURNING ${showColumns}`,
     [
       title.tmdbId,
@@ -118,6 +124,7 @@ async function saveTitle(title: TmdbTitle): Promise<ShowRow> {
       JSON.stringify(title.upcoming ?? []),
       title.episodeRuntimes ? JSON.stringify(title.episodeRuntimes) : null,
       title.whereToWatch ? JSON.stringify(title.whereToWatch) : null,
+      title.type === "tv" ? !!title.ended : null,
     ],
   );
   return rows[0];
@@ -159,6 +166,7 @@ function detail(show: ShowRow, library: LibraryEntry | null, friends: FriendWith
     episodeRuntime: show.episodeRuntime,
     episodesPerSeason: show.episodesPerSeason,
     upcoming: show.upcoming,
+    ended: show.ended,
     whereToWatch: show.whereToWatch,
     library,
     friends,
@@ -263,7 +271,8 @@ async function refreshTitles(titles: Pick<TitleSummary, "type" | "tmdbId">[]) {
       if (error instanceof TmdbError && error.status === 404) {
         console.warn(`Kept the old copy of ${key}: TMDB no longer has it`);
         await query(
-          `UPDATE shows SET last_updated = now(), upcoming_episodes = coalesce(upcoming_episodes, '[]')
+          `UPDATE shows SET last_updated = now(), upcoming_episodes = coalesce(upcoming_episodes, '[]'),
+             ended = CASE WHEN type = 'tv' THEN coalesce(ended, true) END
            WHERE type = $1 AND tmdb_id = $2`,
           [title.type, title.tmdbId],
         );
@@ -283,7 +292,7 @@ async function libraryItems(userId: string, { minutes = false } = {}): Promise<L
   const { rows } = await query<LibraryItem & { stale: boolean }>(
     `SELECT s.type, s.tmdb_id AS "tmdbId", s.title, s.year, s.poster_url AS "posterPath",
        s.vote_average::float8 AS rating, s.runtime, s.episode_runtime AS "episodeRuntime",
-       s.episodes_per_season AS "episodesPerSeason", s.upcoming_episodes AS upcoming,
+       s.episodes_per_season AS "episodesPerSeason", s.upcoming_episodes AS upcoming, s.ended,
        ${minutes ? 's.episode_runtimes AS "episodeRuntimes",' : ""}
        json_build_object('id', us.id, 'status', us.status, 'currentSeason', us.current_season,
          'currentEpisode', us.current_episode, 'isFavourite', us.is_favourite,
@@ -306,9 +315,26 @@ async function libraryItems(userId: string, { minutes = false } = {}): Promise<L
     episodeRuntime: row.episodeRuntime,
     episodesPerSeason: row.episodesPerSeason,
     upcoming: row.upcoming,
+    ended: row.ended,
     ...(minutes && { episodeRuntimes: row.episodeRuntimes }),
     library: row.library,
   }));
+}
+
+/**
+ * Fetches from TMDB again what is stale of the shows people are told the new episodes of
+ * (lib/episode-alerts.ts): nobody may open them, and a new season would go untold.
+ */
+export async function refreshAlerted(): Promise<void> {
+  const { rows } = await query<Pick<TitleSummary, "type" | "tmdbId">>(
+    `SELECT s.type, s.tmdb_id AS "tmdbId" FROM shows s
+     WHERE s.type = 'tv' AND ${staleSql} AND EXISTS (
+       SELECT 1 FROM user_shows us JOIN users u ON u.id = us.user_id
+       WHERE us.show_id = s.id AND us.status IN ('watching', 'completed') AND u.notify_episodes
+         AND EXISTS (SELECT 1 FROM push_subscriptions p WHERE p.user_id = u.id))
+     ORDER BY s.last_updated`,
+  );
+  await refreshTitles(rows);
 }
 
 /** The user's library, the latest added or changed first. */
@@ -399,8 +425,13 @@ export async function updateLibraryEntry(
   const notAhead = (day: string) => (day > today() ? today() : day);
   if (body.status !== undefined) {
     set("status", body.status);
+    // Another status: what has aired by now isn't news any more (lib/episode-alerts.ts).
+    columns.push(`episodes_told = CASE WHEN us.status = $${values.length} THEN us.episodes_told END`);
     const completed = body.status === "completed";
-    set("completed_episodes", completed && type === "tv" ? completedNow(await show()) : null);
+    // Completed by watching its last episode, the ones up to that one: the server may know of more by now.
+    const { currentSeason: season, currentEpisode: episode } = body;
+    const last = typeof season === "number" && typeof episode === "number" ? { season, episode } : null;
+    set("completed_episodes", completed && type === "tv" ? completedNow(await show(), last) : null);
     if (!completed) columns.push("finished_on = NULL");
     else if (body.finishedOn === undefined) {
       values.push(today());

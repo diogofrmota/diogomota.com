@@ -1,11 +1,12 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { LibraryIcon, PlayIcon, SearchIcon } from "@/components/common/icons";
 import { Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { useAppView } from "@/hooks/useAppView";
 import { byText, matchesSearch } from "@/lib/library-tools";
 import {
+  completedKind,
   newEpisodes,
   statusNames,
   titleKey,
@@ -16,6 +17,7 @@ import {
 import { useShowsType } from "./shows-data";
 import { ChangeError, useLibrary } from "./library";
 import { statusIcons } from "./AddToLibrary";
+import { EpisodeAlerts } from "./EpisodeAlerts";
 import { isWaiting, LibraryCard, WatchingCard } from "./LibraryGrid";
 import { Onboarding } from "./Onboarding";
 import { LoadError } from "./TitleGrid";
@@ -70,6 +72,12 @@ function Section({ status, type, items }: { status: LibraryStatus; type: MediaTy
   );
 }
 
+/** The completed TV shows by what is still to come of them, each under a heading of its own. */
+const completedKinds = [
+  { kind: "more", heading: "Completed · more to come", label: "Completed TV shows with more to come" },
+  { kind: "ended", heading: "Completed · ended", label: "Completed TV shows that have ended" },
+] as const;
+
 // The Library's sections, in this order: what is being watched first, what was given up on last.
 const sectionOrder: readonly LibraryStatus[] = ["watching", "planned", "completed", "stopped"];
 
@@ -94,8 +102,9 @@ function sortTitles(items: readonly LibraryItem[], sort: Exclude<Sort, "changed"
   );
 }
 
-// Completed, and then more came out: said at the top, not left among the finished ones.
-const sectionOf = (item: LibraryItem) => (newEpisodes(item) ? "new" : item.library.status);
+// Completed, and then more came out: said at the top, not left among the finished ones. Those
+// are apart by whether more can come; plain "completed" while that isn't known, and for movies.
+const sectionOf = (item: LibraryItem) => (newEpisodes(item) ? "new" : (completedKind(item) ?? item.library.status));
 /** A title in its section, for its place there (useSteadyOrder). */
 const placeOf = (item: LibraryItem) => `${sectionOf(item)}/${titleKey(item)}`;
 
@@ -145,6 +154,28 @@ function Sections({ type, found, searched }: { type: MediaType; found: readonly 
       )}
       {sectionOrder.map((status) => {
         const items = found.filter((item) => sectionOf(item) === status);
+        if (status === "completed") {
+          const kinds = completedKinds
+            .map((section) => ({ ...section, items: found.filter((item) => sectionOf(item) === section.kind) }))
+            .filter((section) => section.items.length > 0);
+          if (kinds.length)
+            return (
+              <Fragment key={status}>
+                {kinds.map((section) => (
+                  <LibrarySection
+                    key={section.kind}
+                    heading={section.heading}
+                    label={section.label}
+                    items={section.items}
+                    keyOf={titleKey}
+                    renderItem={(item) => <LibraryCard item={item} />}
+                    empty={null}
+                  />
+                ))}
+                {items.length > 0 && <Section status={status} type={type} items={items} />}
+              </Fragment>
+            );
+        }
         if (!items.length && (searched || status === "stopped")) return null;
         // A movie is usually watched in one go: Movies has no Watching
         // section unless one is being watched (the status is still there).
@@ -158,7 +189,8 @@ function Sections({ type, found, searched }: { type: MediaType; found: readonly 
 /**
  * Library, the user's library: a search in it and how it is sorted, then the
  * completed TV shows with new episodes since, if any, then Watching, Planned and
- * Completed (and Stopped, with something in it), of the tab's TV shows or movies
+ * Completed (TV shows with more to come before those that ended; and Stopped, with
+ * something in it), of the tab's TV shows or movies
  * (Watching, for movies, only with one being watched). In Watching, last changed
  * first, what can be watched now is before what waits for an episode; sorted
  * another way, it is only that way. The order stands still while it is being
@@ -232,6 +264,7 @@ export function Watchlist() {
           ) : (
             <Sections type={type} found={found} searched={!!search} />
           )}
+          {type === "tv" && !search && ofType?.some((item) => item.library.status === "watching") && <EpisodeAlerts />}
         </>
       )}
     </div>

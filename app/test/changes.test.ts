@@ -109,6 +109,7 @@ test("every app's changes are among those that wait rather than fail, under the 
     "fitness/change",
     "recipes/change",
     "shared/event-change",
+    "shared/pin-change",
     "shared/task-change",
     "shows/library-add",
     "shows/library-change",

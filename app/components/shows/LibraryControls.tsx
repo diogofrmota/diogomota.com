@@ -7,11 +7,13 @@ import ui from "@/components/common/ui.module.css";
 import {
   airedEpisodes,
   airsWhen,
+  completedKind,
   episodesWatched,
   formatEpisode,
   isLastEpisode,
   libraryStatuses,
   newEpisodes,
+  nextToAir,
   progressOf,
   statusChange,
   statusNames,
@@ -171,8 +173,8 @@ export function NextEpisode({ item, buttonRef }: { item: LibraryItem; buttonRef?
 // A TV show's progress: the last episode watched, how far through the show that
 // is (a bar, and the episodes in words: watched, and left of those out), then
 // Next episode. The season and the episode can be set by hand too, folded away
-// under it (Seasons has every episode to tap). Reaching the last episode, with
-// no more announced, offers to mark the show completed.
+// under it (Seasons has every episode to tap). The last episode completes the
+// show (progressChange); one back in Watching from there is offered it again.
 function Progress({ item, seasons }: { item: LibraryItem; seasons: readonly number[] }) {
   const { change } = useLibrary();
   const { set, undoable } = useEpisodeProgress(item);
@@ -292,9 +294,39 @@ export function NewEpisodesOffer({ item }: { item: LibraryItem }) {
   );
 }
 
+/** What a completed TV show has left to give: nothing, it ended; or more seasons, and when the next one starts. */
+function completedText(item: LibraryItem): string {
+  const kind = completedKind(item);
+  if (!kind) return "";
+  if (kind === "ended") return "This show has ended: you’ve finished it for good.";
+  const next = nextToAir(item);
+  if (!next) return "More seasons can still come.";
+  return next.episode.episode === 1 && next.airDate
+    ? `Season ${next.episode.season} starts ${airsWhen(next.airDate)}.`
+    : airingText(next);
+}
+
+/**
+ * Of a completed TV show, up to date: whether more is to come, with the Undo of
+ * the last episode, when that is what has just completed it.
+ */
+export function CompletedNote({ item }: { item: LibraryItem }) {
+  const { undoable } = useEpisodeProgress(item);
+  if (item.type !== "tv" || item.library.status !== "completed" || newEpisodes(item)) return null;
+  const text = completedText(item);
+  if (!text && !undoable) return null;
+  return (
+    <div className={`${controlStyles.withUndo} ${styles.completed}`}>
+      <p>{text || "Completed."}</p>
+      <UndoProgress undoable={undoable} />
+    </div>
+  );
+}
+
 /** What comes after the status: a TV show being watched, its progress; one with new episodes since, those. */
 export function LibraryProgress({ item, seasons }: { item: LibraryItem; seasons: readonly number[] }) {
   if (newEpisodes(item)) return <NewEpisodesOffer item={item} />;
+  if (item.library.status === "completed") return <CompletedNote item={item} />;
   if (item.type !== "tv" || item.library.status !== "watching") return null;
   return (
     <div className={controlStyles.library}>

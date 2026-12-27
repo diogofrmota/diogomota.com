@@ -1,8 +1,12 @@
 "use client";
+import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { useChanges } from "@/components/common/changes";
 import { Dialog } from "@/components/common/Dialog";
 import {
   CalendarIcon,
+  ClockIcon,
   DownloadIcon,
   ExternalIcon,
   MoreIcon,
@@ -18,6 +22,7 @@ import { Alert, Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { eventDates, eventFor, followedCalendar, localParts, timesThere, type CalendarEvent } from "@/lib/calendar";
 import { googleCalendarLink } from "@/lib/calendar-file";
+import { daysText, daysUntil } from "@/lib/countdown";
 import { occurrenceOf, repeatText, type RepeatScope } from "@/lib/event-repeats";
 import { dropDraft, keepDraft, overNow, readDraft } from "@/lib/form-draft";
 import type { Group } from "@/lib/group-types";
@@ -31,7 +36,9 @@ import { fieldsOf, isFormFields, newFields, withDraft, type EventDraft, type For
 import { EventForm } from "./EventForm";
 import { EventMove } from "./EventMove";
 import { dayOf, inFoot, Line, shortDate } from "./EventParts";
-import type { SavedEvent } from "./planner-data";
+import { pinChanges, pinsQuery, type SavedEvent } from "./planner-data";
+import { shownGroup } from "./shown-group";
+import { useToday } from "./useToday";
 import styles from "./EventDialog.module.css";
 
 type Mode = "view" | "edit" | "move";
@@ -404,6 +411,7 @@ function Details({
           </p>
         </Line>
       )}
+      {!lost && <PinLine event={event} />}
       {(event.repeat || series?.changed) && (
         <Line icon={<RepeatIcon />}>
           <p>
@@ -462,6 +470,44 @@ function Details({
         ),
       )}
     </div>
+  );
+}
+
+/**
+ * How many days until it, and its pin: home counts down to a pinned event, for this user
+ * alone; to a repeating one's next date. Nothing for one that is over, pinned or not.
+ */
+function PinLine({ event }: { event: CalendarEvent }) {
+  const router = useRouter();
+  const { data } = useQuery(pinsQuery);
+  const { shown: pins, save, error } = useChanges(pinChanges, data);
+  const today = useToday();
+  const days = daysUntil(event, today);
+  const { series } = event;
+  if (days === null && !series) return null;
+  const id = series?.id ?? event.id;
+  const pinned = pins?.includes(id) ?? false;
+  return (
+    <Line icon={<ClockIcon />}>
+      <div className={styles.pin}>
+        <p>{days === null ? "Over" : daysText(days)}</p>
+        {pins && (
+          <Button
+            variant="quiet"
+            onClick={() =>
+              void save({ kind: pinned ? "unpin" : "pin", id, group: shownGroup() }).then(
+                // Home, loaded ahead, has it as it was.
+                () => router.refresh(),
+                () => {},
+              )
+            }
+          >
+            {pinned ? "Unpin from home" : "Pin to home"}
+          </Button>
+        )}
+      </div>
+      {error && <Alert>{error}</Alert>}
+    </Line>
   );
 }
 

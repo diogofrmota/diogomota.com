@@ -1,16 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import type { MouseEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { ChevronRightIcon } from "@/components/common/icons";
 import { LinkPending } from "@/components/common/LinkPending";
 import ui from "@/components/common/ui.module.css";
 import { useToday } from "@/components/planner/useToday";
 import { dateLabel } from "@/lib/calendar";
 import type { HomeToday as Today, TodayEpisode } from "@/lib/home-today";
-import { loadPlanner } from "@/lib/planner-pages";
 import { airsWhen, formatEpisode } from "@/lib/show-types";
 import styles from "./HomeToday.module.css";
+import { PlannerLink } from "./PlannerLink";
 
 /** A row: what it is, and what is said of it, all of it the link. */
 function Row({
@@ -21,7 +21,7 @@ function Row({
   children,
 }: {
   href: string;
-  /** In a group that isn't open: opening it is another page load, without the pages kept of the one that is. */
+  /** In a group that isn't the one open. */
   otherGroup?: boolean;
   lead?: string;
   title: string;
@@ -36,24 +36,12 @@ function Row({
       </span>
     </>
   );
-  function open(event: MouseEvent) {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !navigator.onLine) return;
-    event.preventDefault();
-    void loadPlanner(href);
-  }
   return (
     <li>
-      {otherGroup ? (
-        <a href={href} className={styles.row} onClick={open}>
-          {face}
-          <ChevronRightIcon />
-        </a>
-      ) : (
-        <Link href={href} className={styles.row}>
-          {face}
-          <LinkPending icon={<ChevronRightIcon />} />
-        </Link>
-      )}
+      <PlannerLink href={href} otherGroup={otherGroup} className={styles.row}>
+        {face}
+        {otherGroup ? <ChevronRightIcon /> : <LinkPending icon={<ChevronRightIcon />} />}
+      </PlannerLink>
     </li>
   );
 }

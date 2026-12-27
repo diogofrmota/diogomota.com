@@ -61,6 +61,8 @@ export const plannerKeys = {
   /** The agenda's: the first `count` events that end after `from`. */
   upcoming: ["shared", "events", "upcoming"] as const,
   upcomingFrom: (from: string, count: number) => ["shared", "events", "upcoming", from, count] as const,
+  /** The ids of the events the user pinned: home counts down to them. */
+  pins: ["shared", "pins"] as const,
   /** One event, opened from a link. */
   event: (id: string | null) => ["shared", "event", id] as const,
   /** What was found for some words (CalendarSearch). */
@@ -87,6 +89,12 @@ export const followedQuery = {
   queryKey: plannerKeys.followed,
   queryFn: ({ signal }: { signal: AbortSignal }) =>
     plannerRequest<FollowedCalendarInfo[]>("/import/calendars", { signal }),
+  meta: { persist: true },
+};
+
+export const pinsQuery = {
+  queryKey: plannerKeys.pins,
+  queryFn: ({ signal }: { signal: AbortSignal }) => plannerRequest<string[]>("/pins", { signal }),
   meta: { persist: true },
 };
 
@@ -225,11 +233,18 @@ export function untickChanges(
       if (task.repeat) {
         const { dueDate } = applyTaskFields(task, { isComplete: true }, today);
         if (current.dueDate !== dueDate) return [];
+        const done = (task.checklist ?? []).filter((item) => item.done).map(({ id }) => ({ id, done: true }));
         return [
           {
             kind: "updateTask",
             id: task.id,
-            fields: { dueDate: task.dueDate, repeatDay: task.repeatDay ?? null, movedFrom: task.movedFrom ?? null },
+            fields: {
+              dueDate: task.dueDate,
+              repeatDay: task.repeatDay ?? null,
+              movedFrom: task.movedFrom ?? null,
+              // Its steps were to do again too.
+              ...(done.length > 0 && { checklistChange: done }),
+            },
             was: { dueDate },
             today,
           },
@@ -276,6 +291,7 @@ function sendTaskChange(change: TaskChange): Promise<unknown> {
         assigneeIds: change.task.assigneeIds,
         // Only one put back from its page has some.
         ...(change.task.notes && { notes: change.task.notes }),
+        ...(change.task.checklist?.length && { checklist: change.task.checklist }),
         top: change.top ?? false,
       });
     case "updateTask":
@@ -579,6 +595,9 @@ export const eventChanges = defineChanges<CalendarEvent[], EventChange>({
       void client.invalidateQueries({ queryKey: ["shared", "imports"] });
       void client.invalidateQueries({ queryKey: plannerKeys.events });
     }
+    // Cut in two, the later dates are an event of their own, pinned as it was.
+    if (change.kind === "updateEvent" && change.scope === "following")
+      void client.invalidateQueries({ queryKey: plannerKeys.pins });
     // Every one of its dates, as the server has them.
     if (isOfMany(change)) void client.invalidateQueries({ queryKey: plannerKeys.events });
     // The agenda's next event takes its place.
@@ -595,6 +614,27 @@ export const eventChanges = defineChanges<CalendarEvent[], EventChange>({
     if (change.kind === "updateEvent" && change.draft) return `What you typed in “${change.event.title}” is kept.`;
     return "Your change was undone.";
   },
+});
+
+/** An event pinned to home, or no longer (`id`: its own, a repeating one's whole). */
+export type PinChange = { group?: string; kind: "pin" | "unpin"; id: string };
+
+/** The user's pins, and how they are changed: after the event itself, when that waits to be sent too. */
+export const pinChanges = defineChanges<string[], PinChange>({
+  queryKey: plannerKeys.pins,
+  changeKey: ["shared", "pin-change"],
+  scope,
+  apply: (pins, { kind, id }) => [...pins.filter((pin) => pin !== id), ...(kind === "pin" ? [id] : [])],
+  send: ({ group, kind, id }) =>
+    apiRequest(`/api/planner/events/${id}/pin`, {
+      method: kind === "pin" ? "PUT" : "DELETE",
+      queued: true,
+      group,
+      fallback: "Could not reach your calendar. Try again.",
+    }),
+  isShown,
+  reloadAfter: [403, 404, 409],
+  undone: ({ kind }) => (kind === "pin" ? "It isn’t pinned." : "It is still pinned."),
 });
 
 /** What a delete waiting for its Undo hides (useChanges' `hidden`): a date, or a repeating event's from one on, or all. */
@@ -631,4 +671,5 @@ export function useEventChanges(events: CalendarEvent[] | undefined, key?: Query
 export function setupPlanner(client: QueryClient) {
   setupChanges(client, taskChanges);
   setupChanges(client, eventChanges);
+  setupChanges(client, pinChanges);
 }

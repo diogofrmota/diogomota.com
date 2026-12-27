@@ -41,6 +41,7 @@ import { NoTask, TaskDialog, type TaskForm } from "./TaskDialog";
 import { SortableTask, TaskRow, type RowActions, type RowProps } from "./TaskItem";
 import items from "./TaskItem.module.css";
 import { FirstList, ListsDialog, NewListDialog } from "./TaskListsDialog";
+import { newId } from "@/components/common/changes";
 import { whenStill } from "@/components/common/still";
 import { useTasks, type ChangedTask } from "./useTasks";
 import { useToday } from "./useToday";
@@ -236,7 +237,9 @@ export function Tasks({ group, userId }: { group: Group; userId: string }) {
   const first = found && all?.find((l) => l.id === found.listId)?.tasks.find((task) => !task.isComplete);
   function addAgain({ title, listId, dueDate, ...form }: TaskForm) {
     const to = lists?.find((l) => l.id === listId) ?? lists?.[0];
-    if (to) actions.addTask(to.id, title, { ...form, dueDate: dueDate || null });
+    // The items keep their words and ticks, under ids of their own.
+    const checklist = opened?.checklist?.map((item) => ({ ...item, id: newId() }));
+    if (to) actions.addTask(to.id, title, { ...form, dueDate: dueDate || null, checklist });
     closePanel();
   }
   function moveTo(id: string, listId: string) {
@@ -469,6 +472,7 @@ export function Tasks({ group, userId }: { group: Group; userId: string }) {
               run: () => openPanel(`task:${opened.id}`),
             })
           }
+          onChecklist={(checklistChange) => actions.updateTask(opened.id, { checklistChange })}
           onMove={(listId) => moveTo(opened.id, listId)}
           onToTop={
             found && !isDone && first?.id !== found.id

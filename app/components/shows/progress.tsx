@@ -4,7 +4,7 @@ import { Button } from "@/components/common/ui";
 import type { Undoable, useUndo } from "@/components/common/Undo";
 import ui from "@/components/common/ui.module.css";
 import controlStyles from "@/components/trackers/Controls.module.css";
-import { formatEpisode, titleKey, type Episode, type LibraryItem } from "@/lib/show-types";
+import { formatEpisode, progressChange, titleKey, type Episode, type LibraryItem } from "@/lib/show-types";
 import { useLibrary } from "./library";
 
 /** Which title each Undo made here is about, so only its page offers it. */
@@ -13,7 +13,8 @@ const aboutTitle = new WeakMap<Undoable, string>();
 /**
  * Setting how far a TV show is: Next episode, a season's episodes, the selects.
  * Each is done at once, with Undo, in the page (UndoProgress) and, once it is
- * closed, in the app's message. A planned show starts being watched.
+ * closed, in the app's message. A planned show starts being watched, and the last
+ * episode completes one (progressChange).
  */
 export function useEpisodeProgress(item: LibraryItem) {
   const { change, undo } = useLibrary();
@@ -22,20 +23,17 @@ export function useEpisodeProgress(item: LibraryItem) {
     /** `watchedOn` only for Next episode: the rest can be catching up on what was seen long ago. */
     set(episode: Episode | null, watchedOn?: string) {
       const { status, currentSeason, currentEpisode } = item.library;
-      const starts = status === "planned" && !!episode;
-      change(item, {
-        ...(starts && { status: "watching" }),
-        currentSeason: episode?.season ?? null,
-        currentEpisode: episode?.episode ?? null,
-        ...(watchedOn && { watchedOn }),
-      });
+      const fields = progressChange(item, episode);
+      change(item, { ...fields, ...(watchedOn && { watchedOn }) });
       const done: Undoable = {
         label: episode
-          ? `Watched ${watchedOn ? "" : "up to "}${formatEpisode(episode)} of “${item.title}”`
+          ? fields.status === "completed"
+            ? `Completed “${item.title}”`
+            : `Watched ${watchedOn ? "" : "up to "}${formatEpisode(episode)} of “${item.title}”`
           : `“${item.title}” not started`,
         // Done already: nothing is left for when the Undo goes.
         commit: () => {},
-        onUndo: () => change(item, { ...(starts && { status }), currentSeason, currentEpisode, undo: true }),
+        onUndo: () => change(item, { ...(fields.status && { status }), currentSeason, currentEpisode, undo: true }),
       };
       aboutTitle.set(done, titleKey(item));
       undo.schedule(done);

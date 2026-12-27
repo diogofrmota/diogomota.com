@@ -287,3 +287,42 @@ it("a repeating task's tick undone leaves nothing to tell: neither the tick nor 
     inGroup(id, (db, s) => updateTask(db, s, id, bins.id, taskChange.parse({ ...undo, dueDate: "2099-05-25" }))),
   ).rejects.toMatchObject({ status: 409 });
 });
+
+it("a checklist changes an item at a time, comes back with its list, and starts over with a repeating task", async () => {
+  const { id, list, add, change, tasks } = await fixture();
+  const [tent, map, rope] = [randomUUID(), randomUUID(), randomUUID()];
+  const item = (itemId: string, title: string, done = false) => ({ id: itemId, title, done });
+  const trip = await add({ title: "Pack", checklist: [item(tent, "Tent")] });
+  expect(trip.checklist).toEqual([item(tent, "Tent")]);
+  expect((await add({})).checklist).toEqual([]);
+  // Two people at once, each their own item: both are kept.
+  await Promise.all([
+    change(trip.id, { checklistChange: [item(map, "Map")] }),
+    change(trip.id, { checklistChange: [{ id: tent, done: true }] }),
+    change(trip.id, { checklistChange: [item(rope, "Rope")] }),
+  ]);
+  const now = async () => (await tasks()).find((task) => task.id === trip.id)!;
+  expect(new Map((await now()).checklist!.map((each) => [each.title, each.done]))).toEqual(
+    new Map([
+      ["Tent", true],
+      ["Map", false],
+      ["Rope", false],
+    ]),
+  );
+  // Only its steps: nothing the others are told.
+  const told = await getPool().query("SELECT kind FROM activity WHERE user_id = $1 AND kind = 'task-changed'", [id]);
+  expect(told.rowCount).toBe(0);
+  expect(() => taskPatch.parse({ checklistChange: [{ id: tent, title: " " }] })).toThrow();
+
+  const before = (await now()).checklist;
+  await inGroup(id, (db, s) => deleteList(db, s, id, list.id));
+  const [deleted] = await inGroup(id, readDeletedLists);
+  expect(deleted.tasks).toContainEqual(expect.objectContaining({ title: "Pack", checklist: before }));
+  await inGroup(id, (db, s) => restoreList(db, s, id, list.id, null));
+  expect((await now()).checklist).toEqual(before);
+
+  await change(trip.id, { dueDate: today, repeat: "weekly", checklistChange: [{ id: map, deleted: true }] });
+  const next = await change(trip.id, { isComplete: true, expectedDueDate: today });
+  expect(next.dueDate).toBe(datePlus(today, 7));
+  expect(next.checklist!.map(({ done }) => done)).toEqual([false, false]);
+});

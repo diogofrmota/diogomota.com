@@ -1,0 +1,66 @@
+/* The countdowns under the apps on / (Countdowns): a card each, the days large,
+   as many beside each other as fit, two on a phone. */
+.countdowns {
+  width: 100%;
+  min-width: 0;
+}
+
+.countdowns ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.countdowns li {
+  display: grid;
+  min-width: 0;
+}
+
+.card {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .card:hover {
+    background: var(--hover);
+  }
+}
+
+.days {
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
+  line-height: 2.25rem;
+}
+
+.days strong {
+  font-size: var(--text-xl);
+  font-variant-numeric: tabular-nums;
+}
+
+.days[data-word] {
+  font-size: var(--text-lg);
+}
+
+.title {
+  overflow-wrap: anywhere;
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+}
+
+.when {
+  margin-top: var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}

@@ -78,6 +78,8 @@ export type TitleLengths = {
   episodesPerSeason: number[] | null;
   /** TV: the episodes that hadn't aired when TMDB was last asked, in order. Missing in a copy from before it was here. */
   upcoming?: UpcomingEpisode[] | null;
+  /** TV: over for good, by TMDB; false: more can come. Null (or missing) in a copy from before it was asked. */
+  ended?: boolean | null;
   /** TV, for the stats, on the server only: each episode's minutes (null: TMDB doesn't say), season 1 first. */
   episodeRuntimes?: (number | null)[][] | null;
 };
@@ -282,12 +284,24 @@ export function formatRuntime(minutes: number): string {
 }
 
 const sum = (counts: readonly number[]) => counts.reduce((total, count) => total + count, 0);
+/** How many episodes there are up to this one, with it. */
+const episodesUpTo = (episodesPerSeason: readonly number[], { season, episode }: Episode) =>
+  sum(episodesPerSeason.slice(0, season - 1)) + episode;
 
 /** What the stats need of a title in a library. */
 type StatsItem = Pick<TitleSummary, "type"> &
   TitleLengths & {
     library: Pick<LibraryEntry, "status" | "currentSeason" | "currentEpisode" | "completedEpisodes">;
   };
+
+/** The `count`th episode of a show (the last one, when it has fewer), or null for none. */
+export function episodeAt(episodesPerSeason: readonly number[], count: number): Episode | null {
+  let found: Episode | null = null;
+  let left = count;
+  for (let i = 0; i < episodesPerSeason.length && left > 0; left -= episodesPerSeason[i], i++)
+    if (episodesPerSeason[i]) found = { season: i + 1, episode: Math.min(left, episodesPerSeason[i]) };
+  return found;
+}
 
 /** New episodes of a completed TV show: how many, the first of them, the last one watched, and it in words. */
 type NewEpisodes = { count: number; next: Episode; watched: Episode | null; label: string };
@@ -303,10 +317,7 @@ export function newEpisodes(item: WatchedItem): NewEpisodes | null {
   const count = airedEpisodes(item) - completedEpisodes;
   if (count <= 0) return null;
   // The last one watched: that many episodes in.
-  let watched: Episode | null = null;
-  let left = completedEpisodes;
-  for (let i = 0; i < seasons.length && left > 0; left -= seasons[i], i++)
-    if (seasons[i]) watched = { season: i + 1, episode: Math.min(left, seasons[i]) };
+  const watched = episodeAt(seasons, completedEpisodes);
   const next = nextEpisode(seasons, watched)!;
   return {
     count,
@@ -327,11 +338,54 @@ export function statusChange(item: WatchedItem, status: LibraryStatus): LibraryC
 
 /**
  * completed_episodes of a TV show marked completed now: how many have aired, when
- * more are still to come; null when that is all of them.
+ * more are still to come; null when that is all of them. Completed by its last
+ * episode (`last`): the ones up to that one, as more can be out by the time it is saved.
  */
-export function completedNow(show: Airing): number | null {
-  const aired = airedEpisodes(show);
-  return aired < sum(show.episodesPerSeason ?? []) ? aired : null;
+export function completedNow(show: Airing, last?: Episode | null): number | null {
+  const seasons = show.episodesPerSeason ?? [];
+  const watched = last ? episodesUpTo(seasons, last) : airedEpisodes(show);
+  return watched < sum(seasons) ? watched : null;
+}
+
+/**
+ * Whether watching `episode` finishes a show, as far as it has gone: nothing comes
+ * after it, or only a season that isn't out yet. Not while its own season goes on.
+ */
+export function finishesShow(show: Airing, episode: Episode, day = today()): boolean {
+  if (!hasEpisode(show.episodesPerSeason ?? [], episode)) return false;
+  const next = upNext(show, episode, day);
+  return !next || (!next.ready && next.episode.season > episode.season);
+}
+
+/**
+ * What watching up to `episode` changes (null: not started after all): the progress; a planned
+ * show starts being watched; and the last episode completes it.
+ */
+export function progressChange(
+  item: Pick<WatchedItem, "episodesPerSeason" | "upcoming" | "library">,
+  episode: Episode | null,
+): LibraryChange {
+  const { status } = item.library;
+  const next: LibraryStatus =
+    episode && finishesShow(item, episode) ? "completed" : episode && status === "planned" ? "watching" : status;
+  return {
+    ...(next !== status && { status: next }),
+    currentSeason: episode?.season ?? null,
+    currentEpisode: episode?.episode ?? null,
+  };
+}
+
+/**
+ * Of a completed TV show: "ended", finished for good, or "more", when more seasons can
+ * come. Null for anything else, and while that isn't known.
+ */
+export function completedKind(
+  item: Pick<LibraryItem, "type" | "ended" | "upcoming"> & { library: Pick<LibraryEntry, "status"> },
+  day = today(),
+): "ended" | "more" | null {
+  if (item.type !== "tv" || item.library.status !== "completed") return null;
+  if (firstUnaired(item.upcoming, day)) return "more";
+  return item.ended == null ? null : item.ended ? "ended" : "more";
 }
 
 /** A library entry with a change made to it, as the server makes it (lib/shows.ts, updateLibraryEntry). */
@@ -344,7 +398,9 @@ export function changeEntry(
   delete fields.watchedOn;
   delete fields.undo;
   const entry: LibraryEntry = { ...item.library, ...fields };
-  if (fields.status) entry.completedEpisodes = fields.status === "completed" ? completedNow(item) : null;
+  if (fields.status)
+    entry.completedEpisodes =
+      fields.status === "completed" ? completedNow(item, fields.currentSeason ? progressOf(entry) : null) : null;
   if (entry.status !== "completed") entry.finishedOn = null;
   return entry;
 }
@@ -358,7 +414,7 @@ export function episodesWatched(item: Pick<StatsItem, "episodesPerSeason" | "lib
   const seasons = item.episodesPerSeason ?? [];
   if (item.library.status === "completed") return Math.min(sum(seasons), item.library.completedEpisodes ?? Infinity);
   const progress = item.library.status === "planned" ? null : progressOf(item.library);
-  return progress ? sum(seasons.slice(0, progress.season - 1)) + progress.episode : 0;
+  return progress ? episodesUpTo(seasons, progress) : 0;
 }
 
 /**

@@ -65,7 +65,33 @@ export type Task = {
   completedAt?: string | null;
   /** Who ticked it off in the last minute; not sent otherwise. */
   tickedBy?: string;
+  /** Its smaller steps, in order. Not sent, or empty: none. */
+  checklist?: ChecklistItem[];
 };
+export type ChecklistItem = { id: string; title: string; done: boolean };
+/** What changes in a checklist, an item at a time: one that isn't there is added with both its title and `done`. */
+export type ChecklistChange = { id: string; title?: string; done?: boolean; deleted?: boolean };
+/** The most items in one, and the longest each is. */
+export const checklistMax = 100;
+export const checklistTitleMax = 200;
+
+/**
+ * A checklist with these changes, so what two people change in different items is all
+ * kept. Safe to repeat; and a tick or new words for an item deleted meanwhile don't bring it back.
+ */
+export function applyChecklist(items: readonly ChecklistItem[], changes: readonly ChecklistChange[]): ChecklistItem[] {
+  let next = [...items];
+  for (const { id, title, done, deleted } of changes) {
+    if (deleted) next = next.filter((item) => item.id !== id);
+    else if (next.some((item) => item.id === id))
+      next = next.map((item) => (item.id === id ? { id, title: title ?? item.title, done: done ?? item.done } : item));
+    else if (title !== undefined && done !== undefined && next.length < checklistMax) next.push({ id, title, done });
+  }
+  return next;
+}
+/** How many of them are done. */
+export const checklistDone = (items: readonly ChecklistItem[]) => items.filter((item) => item.done).length;
+
 /** Tasks in position order, done ones included (the view splits them off). */
 export type TaskList = { id: string; name: string; tasks: Task[] };
 export type TaskFields = Partial<
@@ -79,6 +105,8 @@ export type TaskFields = Partial<
   movedFrom?: string | null;
   /** Only Undo says it, putting back a task's due date: otherwise it follows from the date. */
   repeatDay?: number | null;
+  /** What changes in its checklist (applyChecklist). */
+  checklistChange?: ChecklistChange[];
 };
 
 /** The parts of a task that a form changes, as they are said. How it repeats is one, with its rule. */
@@ -189,14 +217,15 @@ export function nextDue({ repeat, repeatRule, dueDate, movedFrom, repeatDay }: R
 
 /**
  * A task with `fields` changed, on `today` (for a tick, the day it was ticked): ticking
- * off a repeating task moves its due date on and leaves it to do. Used by the API
+ * off a repeating task moves its due date on and leaves it to do, with its checklist to do again. Used by the API
  * and by the optimistic update.
  */
 export function applyTaskFields(task: Task, fields: TaskFields, today: string): Task {
-  const { expectedDueDate, tickedAt, ...changes } = fields;
+  const { expectedDueDate, tickedAt, checklistChange, ...changes } = fields;
   if (fields.isComplete && task.repeat && expectedDueDate !== undefined && expectedDueDate !== task.dueDate)
     return task;
   const next = { ...task, ...changes };
+  if (checklistChange) next.checklist = applyChecklist(task.checklist ?? [], checklistChange);
   if (fields.assigneeIds !== undefined) {
     next.assigneeIds = [...new Set(fields.assigneeIds)];
     next.assigneeId = next.assigneeIds[0] ?? null;
@@ -219,6 +248,7 @@ export function applyTaskFields(task: Task, fields: TaskFields, today: string): 
       isComplete: false,
       dueDate: nextDue({ ...next, repeat: next.repeat }, today),
       movedFrom: null,
+      ...(next.checklist && { checklist: next.checklist.map((item) => ({ ...item, done: false })) }),
       // The day it was due on (today's, without a due date), for a task from before it was kept too.
       repeatDay: repeatDayOf(next.repeat, series ?? today, next.repeatDay),
     };
@@ -325,7 +355,7 @@ export const noFilters: TaskFilters = { search: "", who: "", when: "" };
 
 /**
  * Whether a task shows with these filters, or null while none is on. The search
- * looks in titles and notes, ignoring case and accents; "this week" runs from
+ * looks in titles, notes and checklists, ignoring case and accents; "this week" runs from
  * today to Sunday.
  */
 export function taskFilter(filters: TaskFilters, today: string): ((task: Task) => boolean) | null {
@@ -333,7 +363,8 @@ export function taskFilter(filters: TaskFilters, today: string): ((task: Task) =
   if (!search && !filters.who && !filters.when) return null;
   const sunday = datePlus(today, (7 - new Date(`${today}T12:00:00Z`).getUTCDay()) % 7);
   return (task) => {
-    if (search && !foldText(`${task.title}\n${task.notes}`).includes(search)) return false;
+    const words = [task.title, task.notes, ...(task.checklist ?? []).map((item) => item.title)];
+    if (search && !foldText(words.join("\n")).includes(search)) return false;
     if (filters.who === "nobody" ? task.assigneeIds.length > 0 : filters.who && !task.assigneeIds.includes(filters.who))
       return false;
     const due = task.dueDate;

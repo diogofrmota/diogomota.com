@@ -6,16 +6,19 @@ import { calendarZone, datePlus, localParts, timesThere, type EventRepeat } from
 import { occurrenceId, occurrencesIn, type RepeatingEvent } from "./event-repeats";
 import { instantIn } from "./time-zones";
 import { query, transaction } from "./db";
+import { sendEpisodes } from "./episode-alerts";
 import { memberName } from "./names";
 import { morning, type PushMessage } from "./notification-types";
 import { sendPush } from "./push";
 import { groupLabel } from "./group-types";
 import { listGroups } from "./groups";
+import { refreshAlerted } from "./shows";
 import { testHooksEnabled } from "./test-hooks";
 
 // What the devices that asked for notifications are sent (lib/push.ts), looked for
 // every minute: each user's events coming up, as long before as they chose; in the
-// morning, their tasks due that day; and what the others in their groups changed,
+// morning, their tasks due that day and the new episodes of their shows
+// (lib/episode-alerts.ts); and what the others in their groups changed,
 // once they have stopped for a moment, so nine tasks added are one notification.
 
 const minute = 60_000;
@@ -166,6 +169,7 @@ export async function sendReminders(now = new Date()): Promise<void> {
   });
   if (!from) return;
   for (const { userId, message, ttl } of await dueReminders(from, now)) await sendPush(userId, message, { ttl });
+  await sendEpisodes(from, now);
 }
 
 /** What opens to show a change. */
@@ -227,7 +231,7 @@ export async function sendChanges(): Promise<void> {
 
 const globalForReminders = globalThis as typeof globalThis & { reminders?: ReturnType<typeof setInterval> };
 
-/** Looks every minute, from the server's start (instrumentation.ts). Not while the e2e tests run: they look themselves. */
+/** Looks every minute (at TMDB, for new episodes, every hour), from the server's start (instrumentation.ts). Not while the e2e tests run: they look themselves. */
 export function startReminders() {
   if (globalForReminders.reminders || testHooksEnabled()) return;
   const look = () => {
@@ -236,4 +240,9 @@ export function startReminders() {
   };
   globalForReminders.reminders = setInterval(look, minute);
   globalForReminders.reminders.unref();
+  const refresh = () => {
+    refreshAlerted().catch((error) => console.error("Looking for new episodes failed", error));
+  };
+  refresh();
+  setInterval(refresh, 60 * minute).unref();
 }

@@ -143,6 +143,8 @@ function listPage(pages: MockTitle[][], url: URL) {
 }
 
 const harborRuntime = 52;
+/** The shows that go on; the others have ended. */
+const returning = new Set(["Weekly Signal", "Starbound"]);
 /** A season's episodes: aired long ago, but for Weekly Signal's last three, a week apart. */
 function episodes(title: MockTitle, season: number) {
   const count = [10, 8][season - 1] ?? 0;
@@ -211,6 +213,7 @@ function details(type: MockTitle["type"], id: number, append: readonly string[])
     episode_run_time: title.title === "Harbor Lights" ? [] : [45],
     last_episode_to_air: { runtime: harborRuntime },
     next_episode_to_air: null,
+    status: returning.has(title.title) ? "Returning Series" : "Ended",
     // Season 0 holds specials; season 3 is announced without episodes yet.
     seasons: [
       { season_number: 0, episode_count: 3 },

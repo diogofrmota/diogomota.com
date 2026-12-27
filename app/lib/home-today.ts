@@ -2,7 +2,8 @@ import "server-only";
 import { dueTasksFrom } from "./badges";
 import { calendarZone, datePlus, isFor, localInstants, localParts, timesThere, type CalendarEvent } from "./calendar";
 import { query, transaction } from "./db";
-import { listEvents } from "./events";
+import { byStart } from "./event-repeats";
+import { listEvents, listPinned } from "./events";
 import { groupLabel } from "./group-types";
 import { readGroupsInTransaction } from "./groups";
 import {
@@ -16,7 +17,7 @@ import {
 } from "./show-types";
 
 // Today, on home (components/site/HomeToday): what is on, what is due and what to
-// watch next, a few of each, with links to them. Of every group the user is in, as
+// watch next, a few of each, with links to them; and the events they pinned, to count down to. Of every group the user is in, as
 // the counts on the apps are (lib/badges.ts), and only what is for them: theirs, the
 // whole group's, or nobody's in particular. A part they don't use is null, and doesn't show.
 
@@ -37,6 +38,9 @@ export type TodayEvent = InGroup & {
 export type TodayTask = InGroup & { dueDate: string; list: string };
 export type TodayEpisode = Pick<TitleSummary, "title"> & { key: string; episode: Episode };
 
+/** An event the user pinned: home counts the days until it (components/site/Countdowns.tsx). */
+export type Countdown = InGroup & Pick<CalendarEvent, "startsAt" | "endsAt" | "allDay">;
+
 export type HomeToday = {
   /** The day this is of, in Lisbon: a page kept to open offline may be from before. */
   day: string;
@@ -47,6 +51,8 @@ export type HomeToday = {
     /** With nothing ready to watch: the first one to air, and the day it does. */
     waiting: (TodayEpisode & { airDate: string }) | null;
   } | null;
+  /** The pinned events that aren't over, the soonest first. */
+  countdowns: Countdown[];
 };
 
 const eventsShown = 4;
@@ -92,10 +98,14 @@ async function readPlanner(userId: string, now: Date) {
       // From now on: what is over today is no longer to come.
       const range = { from: now.toISOString(), to: localInstants(datePlus(day, 1), "00:00")[0] };
       const events: (CalendarEvent & { groupId: string })[] = [];
-      for (const group of groups)
+      const pinned: typeof events = [];
+      for (const group of groups) {
         for (const event of await listEvents(db, group, range))
           if (isFor(event, userId)) events.push({ ...event, groupId: group.id });
-      return { labels: new Map(groups.map((group) => [group.id, groupLabel(group, userId)])), events };
+        for (const event of await listPinned(db, group, userId, range.from))
+          pinned.push({ ...event, groupId: group.id });
+      }
+      return { labels: new Map(groups.map((group) => [group.id, groupLabel(group, userId)])), events, pinned };
     }),
   ]);
   const { open = null, ...uses } = use[0] ?? { events: false, tasks: false };
@@ -132,6 +142,14 @@ async function readPlanner(userId: string, now: Date) {
           more: (due[0]?.total ?? 0) - due.length,
         }
       : null,
+    countdowns: found.pinned.sort(byStart).map(({ id, title, startsAt, endsAt, allDay, groupId }) => ({
+      id,
+      title,
+      startsAt,
+      endsAt,
+      allDay,
+      ...place("/calendar", `event:${id}`, groupId),
+    })),
   };
 }
 

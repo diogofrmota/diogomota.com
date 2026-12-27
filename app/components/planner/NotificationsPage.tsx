@@ -320,6 +320,11 @@ function Settings({ saved, device }: { saved: NotificationSettings; device: Devi
           checked={settings.changes}
           onChange={(changes) => void change({ changes })}
         />
+        <SettingRow
+          title="New episodes of your TV shows, at 09:00"
+          checked={settings.episodes}
+          onChange={(episodes) => void change({ episodes })}
+        />
         <DeviceRow device={device} />
       </SettingRows>
       {error && <Notice error>{error}</Notice>}

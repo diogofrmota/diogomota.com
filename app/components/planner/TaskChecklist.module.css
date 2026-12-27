@@ -1,0 +1,66 @@
+/* A task's checklist (TaskChecklist.tsx): a line each, as close together as a finger
+   allows, with its box where the list's own rows have theirs. */
+.checklist {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  outline: none;
+}
+.checklist > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.count.count {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-height);
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.item,
+.add {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--control-height);
+}
+.item > label {
+  flex: none;
+}
+/* Words to change where they are: a field only as it is pointed at, or in use. */
+.words.words {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-height);
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-lg);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-overflow: ellipsis;
+}
+.words.words[data-done] {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.words.words:focus {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+}
+.words::placeholder {
+  color: var(--muted);
+}
+@media (hover: hover) {
+  .words.words:hover:not(:focus) {
+    border-color: var(--border);
+  }
+}
+/* Its words in line with the others' of the page, its box around them. */
+.add {
+  margin-inline: calc(-1 * var(--space-2)) 0;
+}

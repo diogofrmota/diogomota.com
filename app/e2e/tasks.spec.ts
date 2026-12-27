@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { Browser, Locator, Page } from "@playwright/test";
 import { expect, newUser, signUp, test } from "./fixtures";
+import { checkView } from "./checks";
 import { withDatabase } from "./db";
 import { datePlus, localParts } from "../lib/calendar";
 import type { Group } from "../lib/group-types";
@@ -844,7 +845,7 @@ test("the lists to pick from, after All lists; due dates stand out, and quick da
   await expect(dialog.getByLabel("Due date", { exact: true })).toHaveValue(
     `${tomorrow.slice(8, 10)}/${tomorrow.slice(5, 7)}/${tomorrow.slice(0, 4)}`,
   );
-  await dialog.getByLabel("List").selectOption({ label: "Home" });
+  await dialog.getByLabel("List", { exact: true }).selectOption({ label: "Home" });
   const moved = saved(page, /\/tasks\/[^/]+\/move$/);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await moved;
@@ -1456,9 +1457,71 @@ test("several lines pasted are a task each, a tick keeps a delete's Undo, and mo
   // To another list, and back where it was.
   const dialog = page.getByRole("dialog", { name: "Edit task" });
   await row(page, "Milk").getByRole("button", { name: "Milk", exact: true }).click();
-  await dialog.getByLabel("List").selectOption({ label: "Garden" });
+  await dialog.getByLabel("List", { exact: true }).selectOption({ label: "Garden" });
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(message("Moved “Milk” to Garden").getByRole("button", { name: "Show" })).toBeVisible();
   await message("Moved “Milk” to Garden").getByRole("button", { name: "Undo" }).click();
   await expect.poll(async () => (await todoTitles(page))[0]).toBe("Milk");
+});
+
+test("a checklist inside a task: added, ticked, reworded and deleted on its page, with its progress on the card", async ({
+  page,
+}) => {
+  await setup(page);
+  await openTasks(page);
+  await createFirstList(page, "Home");
+  await addTasks(page, "Pack for the trip");
+  const card = row(page, "Pack for the trip");
+  await expect(card).not.toContainText("done");
+  const items = async () => (await readLists(page))[0].tasks[0].checklist!.map(({ title, done }) => [title, done]);
+
+  await card.getByRole("button", { name: /^Pack for the trip/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit task" });
+  const checklist = dialog.getByRole("group", { name: "Checklist" });
+  const field = checklist.getByLabel("Add to the checklist");
+  await field.fill("Tent");
+  await field.press("Enter");
+  await expect(checklist.getByRole("checkbox", { name: "Tent" })).toBeVisible();
+  await expect(field).toBeFocused();
+  // A list pasted is an item each.
+  await field.evaluate((input) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", "- Map\n- Rope\n- Stove");
+    input.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+  });
+  await expect(checklist.getByRole("checkbox")).toHaveCount(4);
+  await checklist.getByRole("checkbox", { name: "Tent" }).check();
+  await checklist.getByRole("checkbox", { name: "Rope" }).check();
+  await expect(checklist.getByRole("status").first()).toHaveText("2 of 4 done");
+  await checklist.getByLabel("Change Map").fill("Maps");
+  await checklist.getByLabel("Change Map").press("Enter");
+  await expect(checklist.getByRole("checkbox", { name: "Maps" })).toBeVisible();
+  await expect.poll(items).toEqual([
+    ["Tent", true],
+    ["Maps", false],
+    ["Rope", true],
+    ["Stove", false],
+  ]);
+  await checkView(page, "a task with a checklist");
+
+  // Deleted, with its Undo; and deleted.
+  await checklist.getByRole("button", { name: "Delete Stove" }).click();
+  await expect(checklist.getByRole("checkbox")).toHaveCount(3);
+  await checklist.getByRole("button", { name: "Undo" }).click();
+  await expect(checklist.getByRole("checkbox", { name: "Stove" })).toBeVisible();
+  await checklist.getByRole("button", { name: "Delete Stove" }).click();
+  // Typed and not added yet: closing the page adds it.
+  await field.fill("Torch");
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(card).toContainText("2 of 4 done");
+  await expect.poll(items).toEqual([
+    ["Tent", true],
+    ["Maps", false],
+    ["Rope", true],
+    ["Torch", false],
+  ]);
+  await page.reload();
+  await expect(card).toContainText("2 of 4 done");
+  await checkView(page, "a task's checklist on its card");
 });

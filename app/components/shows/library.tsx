@@ -7,6 +7,7 @@ import type { useUndo } from "@/components/common/Undo";
 import {
   changeEntry,
   formatEpisode,
+  progressChange,
   progressOf,
   titleKey,
   today,
@@ -83,6 +84,7 @@ const libraryAdds = defineChanges<LibraryItem[], Add>({
       episodeRuntime,
       episodesPerSeason,
       upcoming: detail.upcoming,
+      ended: detail.ended,
       library: detail.library!,
     };
     return [item, ...items.filter((i) => !same(i, item))];
@@ -98,7 +100,7 @@ export function setupShows(client: QueryClient) {
   setupChanges(client, libraryChanges);
 }
 
-/** What the tick on the card of a TV show being watched does: its next episode, or (none left) the show itself. */
+/** What the tick on the card of a TV show being watched does: its next episode, which completes it when it is the last, or (none left) the show itself. */
 type Tick = { label: string; button: string; fields: LibraryChange; done: string };
 
 /** The tick of a title's card, or null: only a show being watched has one, and not while it waits for an episode to air. */
@@ -115,11 +117,12 @@ export function tickOf(item: LibraryItem): Tick | null {
       done: `Completed “${item.title}”`,
     };
   const episode = formatEpisode(next.episode);
+  const fields = { ...progressChange(item, next.episode), watchedOn: today() };
   return {
     label: episode,
     button: `Mark ${episode} of ${item.title} as watched`,
-    fields: { currentSeason: next.episode.season, currentEpisode: next.episode.episode, watchedOn: today() },
-    done: `Watched ${episode} of “${item.title}”`,
+    fields,
+    done: fields.status ? `Completed “${item.title}”` : `Watched ${episode} of “${item.title}”`,
   };
 }
 

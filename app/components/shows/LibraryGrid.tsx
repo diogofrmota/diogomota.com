@@ -5,10 +5,12 @@ import {
   airedEpisodes,
   airsShort,
   airsWhen,
+  completedKind,
   episodesWatched,
   formatEpisode,
   formatRuntime,
   newEpisodes,
+  nextToAir,
   progressOf,
   shareWatched,
   statusChange,
@@ -96,7 +98,8 @@ export function useLongPress(onLongPress: (x: number, y: number) => void) {
 /**
  * "Watching, season 2 episode 5" and "S2 E5" (or "Next: S1 E1", not started) for a TV show being
  * watched, with "next 8 Jan" once all that has aired is; how far one that is stopped got; "Season 3 is
- * out" for a completed one with new episodes; a movie being watched, how long it is.
+ * out" for a completed one with new episodes, "back 8 Jan" for one whose next season has a date;
+ * a movie being watched, how long it is.
  */
 function libraryFacts(item: LibraryItem) {
   const { status } = item.library;
@@ -106,6 +109,8 @@ function libraryFacts(item: LibraryItem) {
   const out = newEpisodes(item)?.label;
   const next = watching ? upNext(item, progress ?? null) : null;
   const airs = next && !next.ready ? next.airDate : null;
+  const kind = out ? null : completedKind(item);
+  const back = kind === "more" ? nextToAir(item)?.airDate : null;
   const length = item.type === "movie" && status === "watching" && item.runtime ? formatRuntime(item.runtime) : null;
   return {
     /** The year, then where the user is in it. */
@@ -119,6 +124,7 @@ function libraryFacts(item: LibraryItem) {
             : "Not started"
         : (out ?? length),
       airs && `next ${airsShort(airs)}`,
+      back && `back ${airsShort(back)}`,
     ].filter((fact) => !!fact) as string[],
     /** All that has aired is watched: what it waits for. */
     waitsFor: next && !next.ready ? next : null,
@@ -127,9 +133,11 @@ function libraryFacts(item: LibraryItem) {
       item.year,
       statusNames[status],
       out,
+      kind && (kind === "ended" ? "ended" : "more to come"),
       progress !== undefined && (progress ? `season ${progress.season} episode ${progress.episode}` : "not started"),
       length,
       airs && `next episode ${airsWhen(airs)}`,
+      back && `back ${airsWhen(back)}`,
       item.library.isFavourite && "favourite",
     ]
       .filter(Boolean)

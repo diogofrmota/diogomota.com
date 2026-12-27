@@ -402,7 +402,7 @@ export function useTasks(userId: string) {
       addTask(
         listId: string,
         title: string,
-        fields: Partial<Pick<Task, "dueDate" | "repeat" | "repeatRule" | "assigneeIds" | "notes">> = {},
+        fields: Partial<Pick<Task, "dueDate" | "repeat" | "repeatRule" | "assigneeIds" | "notes" | "checklist">> = {},
         top = true,
       ) {
         const assigneeIds = fields.assigneeIds ?? [];
@@ -417,6 +417,7 @@ export function useTasks(userId: string) {
           isComplete: false,
           repeat: fields.repeat ?? null,
           repeatRule: fields.repeatRule ?? null,
+          checklist: fields.checklist ?? [],
         };
         change({ kind: "addTask", task, top });
         return task.id;

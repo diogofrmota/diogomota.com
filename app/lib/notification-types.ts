@@ -1,5 +1,5 @@
 // What Planner tells you about: reminders, and what the others in your groups
-// changed (lib/notifications.ts, lib/reminders.ts), for the server and the browser.
+// changed (lib/notifications.ts, lib/reminders.ts), and Trackers of new episodes (lib/episode-alerts.ts), for the server and the browser.
 
 import type { GroupItem } from "./activity-types";
 
@@ -10,6 +10,8 @@ export type NotificationSettings = {
   tasks: boolean;
   /** What the others add, change and delete. */
   changes: boolean;
+  /** New episodes of the TV shows you watch, in the morning. */
+  episodes: boolean;
 };
 
 /** The reminders to choose from, longest last. */
@@ -22,7 +24,7 @@ export const reminderChoices: readonly { minutes: number; label: string }[] = [
   { minutes: 1440, label: "The day before" },
 ];
 
-/** When all-day events are reminded of, and the day's tasks told (in Lisbon). */
+/** When all-day events are reminded of, and the day's tasks and new episodes told (in Lisbon). */
 export const morning = "09:00";
 
 /** Something another member of one of your groups did. */

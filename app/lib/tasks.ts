@@ -9,6 +9,7 @@ import { HttpError } from "./http";
 import { isUuid, type listInput, type taskCreate, taskPatch, uuid } from "./schemas";
 import type { Group } from "./group-types";
 import {
+  applyChecklist,
   applyTaskFields,
   clashes,
   moveBefore,
@@ -43,10 +44,13 @@ const columns = `id, list_id AS "listId", title, coalesce(notes, '') AS notes, d
   is_complete AS "isComplete", repeat, repeat_day AS "repeatDay",
   CASE WHEN repeat_rule->>'repeat' = repeat THEN repeat_rule - 'repeat' END AS "repeatRule",
   CASE WHEN repeat IS NOT NULL AND moved_to = due_date THEN moved_from::text END AS "movedFrom",
-  CASE WHEN is_complete THEN to_char(completed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END AS "completedAt"`;
+  CASE WHEN is_complete THEN to_char(completed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END AS "completedAt",
+  coalesce(checklist, '[]') AS checklist`;
 /** The rule as it is kept: with the repeat it goes with, so one left behind by the previous release is known (042). */
 const storedRule = ({ repeat, repeatRule }: Pick<Task, "repeat" | "repeatRule">) =>
   repeatRule ? { repeat, ...repeatRule } : null;
+const storedChecklist = ({ checklist }: Pick<Task, "checklist">) =>
+  checklist?.length ? JSON.stringify(checklist) : null;
 /** How long a deleted list can be put back: an Undo made offline may arrive much later than it was pressed. */
 const deletedListsFor = "1 day";
 
@@ -272,9 +276,10 @@ export async function forgetDeletedLists(): Promise<void> {
 
 /** The group's lists deleted within the day, for the account's export. */
 export async function readDeletedLists(db: PoolClient, group: Group) {
-  const { rows } = await db.query<{ name: string; deletedAt: Date; tasks: { title: string; notes: string | null }[] }>(
+  const { rows } = await db.query<{ name: string; deletedAt: Date; tasks: object[] }>(
     `SELECT list->>'name' AS name, deleted_at AS "deletedAt",
-       (SELECT coalesce(jsonb_agg(jsonb_build_object('title', t->'title', 'notes', t->'notes', 'dueDate', t->'due_date')), '[]')
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('title', t->'title', 'notes', t->'notes', 'dueDate', t->'due_date',
+           'checklist', t->'checklist')), '[]')
         FROM jsonb_array_elements(list->'tasks') t) AS tasks
      FROM deleted_task_lists WHERE space_id = $1 ORDER BY deleted_at`,
     [group.id],
@@ -302,8 +307,8 @@ export async function addTask(
   const repeatRule = ruleOf(input.repeat, input.repeatRule, input.dueDate);
   const { rows } = await db.query<Task>(
     `INSERT INTO tasks
-       (id, list_id, title, notes, due_date, is_complete, repeat, repeat_day, repeat_rule, completed_at, position)
-     SELECT $1::uuid, $2::uuid, $3::text, nullif($4::text, ''), $5::date, $6::boolean, $7::text, $8::smallint, $9::jsonb,
+       (id, list_id, title, notes, due_date, is_complete, repeat, repeat_day, repeat_rule, checklist, completed_at, position)
+     SELECT $1::uuid, $2::uuid, $3::text, nullif($4::text, ''), $5::date, $6::boolean, $7::text, $8::smallint, $9::jsonb, $11::jsonb,
        CASE WHEN $6 THEN now() END, CASE WHEN $10 THEN coalesce(min(position) - 1, 0) ELSE coalesce(max(position) + 1, 0) END
      FROM tasks WHERE list_id = $2 ON CONFLICT (id) DO NOTHING RETURNING ${columns}`,
     [
@@ -317,6 +322,7 @@ export async function addTask(
       repeatDayOf(input.repeat, input.dueDate),
       storedRule({ repeat: input.repeat, repeatRule }),
       !!input.top,
+      storedChecklist({ checklist: applyChecklist([], input.checklist ?? []) }),
     ],
   );
   if (!rows[0]) {
@@ -358,7 +364,8 @@ async function forgetTick(db: PoolClient, group: Group, userId: string, id: stri
  * date on instead (applyTaskFields), from the day it was ticked, and a task
  * unticked goes to the end of its list, just above Done. With `was`, what the
  * fields were where they were changed: refused when someone else has changed one
- * of them since (clashes).
+ * of them since (clashes). Its checklist changes an item at a time, without telling
+ * the others: a tick in it is a step, not the task done.
  */
 export async function updateTask(
   db: PoolClient,
@@ -396,7 +403,7 @@ export async function updateTask(
   const { rows } = await db.query<Task>(
     `UPDATE tasks SET title = $2, notes = nullif($3, ''), due_date = $4, is_complete = $5, repeat = $6,
        repeat_day = $9, repeat_rule = $10, moved_from = $11::date, moved_to = CASE WHEN $11::date IS NOT NULL THEN $4::date END,
-       completed_at = $12,
+       completed_at = $12, checklist = $13,
        position = CASE WHEN $7 THEN (SELECT coalesce(max(position) + 1, 0) FROM tasks WHERE list_id = $8) ELSE position END
      WHERE id = $1 RETURNING ${columns}`,
     [
@@ -412,6 +419,7 @@ export async function updateTask(
       storedRule(task),
       task.movedFrom ?? null,
       task.completedAt ?? null,
+      storedChecklist(task),
     ],
   );
   if (fields.assigneeIds !== undefined || fields.assigneeId !== undefined) await saveAssignees(db, id, assigneeIds);

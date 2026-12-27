@@ -1,14 +1,14 @@
 "use client";
 import Link from "next/link";
 import { useOnce } from "@/components/common/form-guards";
-import { CalendarIcon, NoteIcon, RepeatIcon, TasksIcon } from "@/components/common/icons";
+import { CalendarIcon, DoneIcon, NoteIcon, RepeatIcon, TasksIcon } from "@/components/common/icons";
 import { Sheet } from "@/components/common/Sheet";
 import { Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import type { Group } from "@/lib/group-types";
 import { Linked } from "@/lib/linkify";
 import { memberName } from "@/lib/names";
-import { repeatText, type Task } from "@/lib/task-types";
+import { checklistDone, repeatText, type Task } from "@/lib/task-types";
 import { Line, shortDate } from "./EventParts";
 import { peopleOf } from "./parts/member-color";
 import { People } from "./parts/MemberCircle";
@@ -66,6 +66,13 @@ export function TaskPeek({
         {task.repeat && (
           <Line icon={<RepeatIcon />}>
             <p>{repeatText(task.repeat, task.repeatRule)}</p>
+          </Line>
+        )}
+        {!!task.checklist?.length && (
+          <Line icon={<DoneIcon />}>
+            <p>
+              {checklistDone(task.checklist)} of {task.checklist.length} done in its checklist
+            </p>
           </Line>
         )}
         {task.notes && (

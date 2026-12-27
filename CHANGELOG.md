@@ -4,6 +4,16 @@ What changed for the people who use the site, newest first, under the version it
 
 **When you add to this file:** write under `## Unreleased`. In the commit you are about to push, put the version in its place: `## vX.Y.Z — YYYY-MM-DD`. It is the newest tag (`git fetch --tags`, then `git tag --sort=-v:refname | head -n 1`) with one more at the end, or `app/package.json`'s own version if you just raised that. A deploy that fails doesn't use its number up, so the heading stays right for the next try.
 
+## v2.0.45 — 2026-12-27
+
+**Checklists, countdowns and new episodes**
+
+- **Checklists in tasks**: break a task into steps and tick them one by one. Its card shows how many are done. A repeating task starts again with all of them unticked.
+- **Count down to an event**: open it in Calendar and choose Pin to home. Home shows the days left under your apps, for you alone.
+- **Hear about new episodes**: a notification at 09:00 on the day a TV show you watch, or have completed, has a new episode. If you already get Planner's notifications, you'll get these too; turn them off, or on, in Notifications.
+- **Watching the last episode completes a TV show** by itself, with Undo beside it.
+- **Completed TV shows are in two parts**: those with more to come, with the day the next season starts when it's known, and those that have ended for good.
+
 ## v2.0.44 — 2026-12-27
 
 **Everything opens faster**

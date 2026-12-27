@@ -1,8 +1,13 @@
 import { getSession } from "@/auth";
 import { apiRoute, HttpError } from "@/lib/http";
-import { addDevice, isPushService, removeDevice, sendPush } from "@/lib/push";
+import { addDevice, isPushService, pushPublicKey, removeDevice, sendPush } from "@/lib/push";
 import { deviceLimit } from "@/lib/rate-limit";
 import { pushDevice } from "@/lib/schemas";
+
+// GET /api/planner/notifications/devices: the key to ask this browser for notifications with (Trackers' Library asks too).
+export const GET = apiRoute({ label: "Reading the notifications' key" }, async () => ({
+  publicKey: await pushPublicKey(),
+}));
 
 // POST /api/planner/notifications/devices {endpoint, keys}: this device wants notifications, while it
 // is logged in; a new one is sent its first, which says so. Sent again as Planner opens, in case the login changed.
@@ -17,7 +22,7 @@ export const POST = apiRoute(
         user.id,
         {
           title: "Notifications are on",
-          body: "Planner will remind you here, and tell you what the others change.",
+          body: "You'll be told here of your events and tasks, what the others change, and new episodes.",
           url: "/planner/notifications",
           tag: "notifications-on",
         },

@@ -53,12 +53,13 @@ export default async function PrivacyPage() {
         <li>
           <strong>Planner:</strong> your groups (you can be in several, of up to ten people each), their names and
           members, each one&rsquo;s calendar events (their place, link, notes, time zone and how they repeat too) and
-          task lists (with when each task was done), and recipes (their ingredients, steps, notes, tags and links),
-          their photos (made smaller, without their location or other metadata) and favourites. A deleted recipe stays
-          in the group&rsquo;s bin for 30 days, unless you delete it for good there; a deleted task list is kept for a
-          day, so Undo can put it back. Everyone in a group sees and changes what is in it, and nobody else. The
-          servings you choose, the ingredients you tick off while cooking and what you typed in a task or an event and
-          didn&rsquo;t save stay on your device, until you log out.
+          task lists (with each task&rsquo;s checklist and when it was done), and recipes (their ingredients, steps,
+          notes, tags and links), their photos (made smaller, without their location or other metadata) and favourites.
+          A deleted recipe stays in the group&rsquo;s bin for 30 days, unless you delete it for good there; a deleted
+          task list is kept for a day, so Undo can put it back. Everyone in a group sees and changes what is in it, and
+          nobody else. The servings you choose, the ingredients you tick off while cooking and what you typed in a task
+          or an event and didn&rsquo;t save stay on your device, until you log out. Which events you pin, to count down
+          to them on home, only you see.
         </li>
         <li>
           <strong>Planner&rsquo;s calendar link:</strong> if you subscribe to the calendar from another app, it uses a
@@ -74,9 +75,10 @@ export default async function PrivacyPage() {
           with its events.
         </li>
         <li>
-          <strong>Planner&rsquo;s notifications:</strong> when to remind you and what to tell you about, the last time
-          you looked, and, if you turn them on on a device, the address its browser gives for sending them there. It
-          goes when you turn them off or log out.
+          <strong>Notifications:</strong> when to remind you and what to tell you about (Planner, and new episodes of
+          the TV shows you watch or finished, with how many you were told of), the last time you looked, and, if you
+          turn them on on a device, the address its browser gives for sending them there. It goes when you turn them off
+          or log out.
         </li>
         <li>
           <strong>Trackers, movies and TV shows:</strong> your library (what you watch, plan, finished and stopped, and

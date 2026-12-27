@@ -2,9 +2,10 @@ import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { gunzipSync } from "node:zlib";
 import sharp from "sharp";
+import { checkView } from "./checks";
 import { withDatabase } from "./db";
 import { expect, test, newUser, signUp, logIn, accountSetting } from "./fixtures";
-import { userId } from "./shows";
+import { mockBase, userId } from "./shows";
 import { isolatedNginx, photoMultipart } from "./nginx";
 import { seedLargeDataset } from "./large-dataset";
 
@@ -803,4 +804,46 @@ test("Log out says which changes aren't saved yet, and keeps them for the next l
   await logIn(page, user.username, user.password, "/login?next=/fitness");
   await expect(page.getByRole("button", { name: "250 ml", exact: true })).toBeVisible();
   expect(await water()).toBe(250);
+});
+
+test("the Library offers alerts of new episodes, with a show being watched and notifications off, and turns them on", async ({
+  page,
+  context,
+}) => {
+  // A browser that hasn't been asked yet, and says yes: the tests' own refuses them.
+  await page.addInitScript(() => {
+    let permission = "default";
+    Object.defineProperty(Notification, "permission", { get: () => permission });
+    Notification.requestPermission = async () => (permission = "granted") as NotificationPermission;
+    const device = { endpoint: "https://fcm.googleapis.com/fcm/send/e2e", keys: { p256dh: "key", auth: "auth" } };
+    PushManager.prototype.getSubscription = async () => null;
+    PushManager.prototype.subscribe = async () =>
+      ({ toJSON: () => device, unsubscribe: async () => true }) as unknown as PushSubscription;
+  });
+  // Not to the server, which would send its first message to Google.
+  const devices: unknown[] = [];
+  await context.route("**/api/planner/notifications/devices", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    devices.push(route.request().postDataJSON());
+    return route.fulfill({ json: { data: null } });
+  });
+  await signUp(page, newUser(), "/signup?next=/shows");
+  await expect(page).toHaveURL("/shows");
+  await controlled(page, "/shows");
+  const alerts = page.getByRole("region", { name: "New episode alerts" });
+  const add = { type: "tv", tmdbId: mockBase + 101 };
+  await page.request.post("/api/shows/library", { data: { ...add, status: "planned" } });
+  await page.reload();
+  await expect(page.getByRole("button", { name: /^Harbor Lights,/ })).toBeVisible();
+  await expect(alerts).toHaveCount(0);
+
+  await page.request.patch(`/api/shows/library/tv/${add.tmdbId}`, { data: { status: "watching" } });
+  await page.reload();
+  await expect(alerts).toContainText("Know when a new episode is out");
+  await checkView(page, "the Library, with alerts to turn on");
+  await alerts.getByRole("button", { name: "Turn on" }).click();
+  await expect(alerts).toContainText("You’ll be told of new episodes on this device.");
+  expect(devices).toEqual([
+    { endpoint: "https://fcm.googleapis.com/fcm/send/e2e", keys: { p256dh: "key", auth: "auth" } },
+  ]);
 });

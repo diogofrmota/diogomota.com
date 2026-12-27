@@ -1,8 +1,12 @@
 import type { Locator, Page } from "@playwright/test";
+import { datePlus, localParts } from "../lib/calendar";
+import { checkView } from "./checks";
 import { withDatabase } from "./db";
 import { expect, test } from "./fixtures";
 import {
   card,
+  completedEnded,
+  completedMore,
   grid,
   libraryRows,
   mockBase,
@@ -57,8 +61,8 @@ test("a library title's mobile popup fits its controls with wider font metrics",
       expect(await button.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
     }
     await panel.getByLabel("Season", { exact: true }).selectOption("2");
-    await panel.getByLabel("Episode", { exact: true }).selectOption("8");
-    await expect(panel.getByLabel("Episode", { exact: true })).toHaveValue("8");
+    await panel.getByLabel("Episode", { exact: true }).selectOption("7");
+    await expect(panel.getByLabel("Episode", { exact: true })).toHaveValue("7");
   }
   // Text twice as large: the poster over the title, the statuses two and two; nothing sideways, no word cut in two.
   await page.addStyleTag({ content: "html { font-size: 200%; }" });
@@ -342,7 +346,7 @@ test("each status has its own colour, and adding, starting and finishing a title
   expect(colours.size).toBe(4);
 });
 
-test("a card's tick marks the next episode watched, with Undo; after the last, the show itself", async ({ page }) => {
+test("a card's tick marks the next episode watched, with Undo; the last completes the show", async ({ page }) => {
   const user = await openShows(page);
   await add(page, harbor, "watching");
   await page.reload();
@@ -377,14 +381,25 @@ test("a card's tick marks the next episode watched, with Undo; after the last, t
   await expect.poll(progress).toEqual([null, null]);
   await expect.poll(days).toEqual([]);
 
-  // After the last episode: the show.
+  // The last episode completes the show, with Undo.
+  await page.request.patch(`/api/shows/library/tv/${harbor.tmdbId}`, { data: { currentSeason: 2, currentEpisode: 7 } });
+  await page.reload();
+  await tick("S2 E8 of Harbor Lights").click();
+  await expect(card(section(page, completedEnded), "Harbor Lights")).toBeVisible();
+  await expect.poll(async () => (await libraryRows(user.username))[0].status).toBe("completed");
+  const finished = page.getByRole("status").filter({ hasText: "Completed “Harbor Lights”" });
+  await finished.getByRole("button", { name: "Undo" }).click();
+  await expect(tick("S2 E8 of Harbor Lights")).toBeVisible();
+  await expect.poll(progress).toEqual([2, 7]);
+  await expect.poll(async () => (await libraryRows(user.username))[0].status).toBe("watching");
+  // One left at its end by an earlier release: the show itself.
   await page.request.patch(`/api/shows/library/tv/${harbor.tmdbId}`, { data: { currentSeason: 2, currentEpisode: 8 } });
   await page.reload();
   await harborCard.getByRole("button", { name: "Mark Harbor Lights as completed" }).click();
-  await expect(card(section(page, "Completed"), "Harbor Lights")).toBeVisible();
+  await expect(card(section(page, completedEnded), "Harbor Lights")).toBeVisible();
   await expect.poll(async () => (await libraryRows(user.username))[0].status).toBe("completed");
   // Its finish date is today's, and can be cleared.
-  await card(section(page, "Completed"), "Harbor Lights").click();
+  await card(section(page, completedEnded), "Harbor Lights").click();
   const panel = page.getByRole("dialog", { name: "Harbor Lights" });
   await panel.getByRole("button", { name: "Change the finish date" }).click();
   await panel.getByLabel("Finish date", { exact: true }).fill("");
@@ -444,6 +459,43 @@ test("a show on air says when its next episode is, rather than offering it", asy
   const progress = page.getByRole("dialog", { name: "Weekly Signal" }).getByRole("group", { name: "Progress" });
   await expect(progress).toContainText(/S2 E6 airs on \w+day \d+ \w+/);
   await expect(progress.getByRole("button", { name: /^Next episode/ })).toHaveCount(0);
+});
+
+test("completed shows with more seasons to come are apart from the ones that have ended", async ({ page }) => {
+  await openShows(page);
+  // Starbound goes on at TMDB, with no date yet; Harbor Lights has ended.
+  const starbound: Title = { type: "tv", tmdbId: mockBase + 1301 };
+  await add(page, starbound, "completed");
+  await add(page, harbor, "completed");
+  await page.reload();
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { level: 2 })).toHaveText([
+    "Watching",
+    "Planned",
+    completedMore,
+    completedEnded,
+  ]);
+  await expect(card(section(page, completedEnded), "Harbor Lights")).toHaveAccessibleName(/, Completed, ended$/);
+  const more = card(section(page, completedMore), "Starbound");
+  await expect(more).toHaveAccessibleName(/, Completed, more to come$/);
+  await more.click();
+  const panel = page.getByRole("dialog", { name: "Starbound" });
+  await expect(panel).toContainText("More seasons can still come.");
+  await page.keyboard.press("Escape");
+
+  // The next season has a date: the card and its page say it.
+  const back = datePlus(localParts(new Date()).date, 40);
+  await withDatabase((client) =>
+    client.query("UPDATE shows SET upcoming_episodes = $2 WHERE tmdb_id = $1", [
+      starbound.tmdbId,
+      JSON.stringify([{ season: 3, episode: 1, airDate: back }]),
+    ]),
+  );
+  await page.reload();
+  await expect(wholeCard(more)).toContainText(/back \d+ \w+/);
+  await more.click();
+  await expect(panel).toContainText(/Season 3 starts on \w+day \d+ \w+/);
+  await checkView(page, "a completed show with more to come");
 });
 
 test("a stopped title has its own section, last, and a search and a sort find their way in the library", async ({

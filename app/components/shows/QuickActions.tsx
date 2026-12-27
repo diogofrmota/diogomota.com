@@ -20,7 +20,7 @@ import {
 import { EpisodePicker } from "./EpisodePicker";
 import { lengthFacts } from "./facts";
 import { ChangeError, useLibrary } from "./library";
-import { NewEpisodesOffer, NextEpisode, StatusPicker } from "./LibraryControls";
+import { CompletedNote, NewEpisodesOffer, NextEpisode, StatusPicker } from "./LibraryControls";
 import { UndoProgress, useEpisodeProgress } from "./progress";
 import { LoadError, Poster } from "./TitleGrid";
 import controlStyles from "@/components/trackers/Controls.module.css";
@@ -213,6 +213,7 @@ export function QuickActions({ title }: { title: { type: MediaType; tmdbId: numb
                 onChange={(status) => library.change(item, statusChange(item, status))}
               />
               <NewEpisodesOffer item={item} />
+              <CompletedNote item={item} />
               {isWatchedByEpisode(item) && <Episodes item={item} />}
             </>
           ) : library.items ? (

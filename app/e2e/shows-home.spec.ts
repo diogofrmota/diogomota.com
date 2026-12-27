@@ -4,6 +4,7 @@ import { expect, newUser, signUp, test } from "./fixtures";
 import { withDatabase } from "./db";
 import {
   card,
+  completedEnded,
   discoverSearch,
   expectNoHorizontalScroll,
   fakeBookSearch,
@@ -175,7 +176,8 @@ test("a new account's Library is a guide: their TV shows, then their movies (eac
   await expect(main.getByRole("button", { name: "Skip" })).toHaveCount(0);
   await allSet.getByRole("button", { name: "Go to my library" }).click();
   await expect(card(grid(section(page, "Watching"), "Watching TV shows"), "Glass Meridian")).toBeVisible();
-  await expect(card(grid(section(page, "Completed"), "Completed TV shows"), "Harbor Lights")).toBeVisible();
+  const ended = grid(section(page, completedEnded), "Completed TV shows that have ended");
+  await expect(card(ended, "Harbor Lights")).toBeVisible();
   await page.goto("/shows/profile");
   await expect(page.getByRole("heading", { name: "Friends", exact: true, level: 2 })).toBeVisible();
   await friend.context.close();
@@ -446,8 +448,9 @@ test("the detail panel changes status, progress and favourite, and removes the t
   expect(Math.abs(synopsisBox.x - overviewBox.x)).toBeLessThanOrEqual(1);
   // No rating of your own, and no "In your library" on screen (it's said to screen readers).
   await expect(detail.getByRole("group", { name: "Your rating" })).toHaveCount(0);
-  await expect(detail.getByRole("status")).toHaveText("In your library");
-  await expect(detail.getByRole("status")).toHaveCSS("clip-path", "inset(50%)");
+  // (The titles like it say when they are loading, further down.)
+  await expect(detail.getByRole("status").first()).toHaveText("In your library");
+  await expect(detail.getByRole("status").first()).toHaveCSS("clip-path", "inset(50%)");
   // The status in one row under the facts, its progress under it, then Favourite.
   const status = detail.getByRole("group", { name: "Status" });
   await expect(status.getByRole("button")).toHaveText(["Planned", "Watching", "Completed", "Stopped"]);
@@ -527,21 +530,33 @@ test("the detail panel changes status, progress and favourite, and removes the t
   expect(green).toBeGreaterThan(blue);
   await expect(seasons.first().locator("svg")).toHaveCSS("color", "rgb(21, 128, 61)");
 
-  // The last episode offers to mark the show completed.
-  const offer = detail.getByRole("group", { name: /the last episode\. Mark Harbor Lights as completed\?/ });
-  await expect(offer).toHaveCount(0);
+  // The last episode completes the show, with Undo; and this one has ended for good.
+  const over = detail.getByText("This show has ended: you’ve finished it for good.");
   await next.click();
+  await pressed(status.getByRole("button", { name: "Completed" }));
+  await expect(status.getByRole("button", { name: "Completed" })).toBeFocused();
+  await expect(progress).toHaveCount(0);
+  await expect(over).toBeVisible();
+  await expectRow({ status: "completed", current_season: 2, current_episode: 8 });
+  await detail.getByRole("button", { name: "Undo" }).click();
+  await pressed(status.getByRole("button", { name: "Watching" }));
+  await expect(progress).toContainText("S2 E7");
+  await expectRow({ status: "watching", current_season: 2, current_episode: 7 });
+  await next.click();
+  await expect(over).toBeVisible();
+  // Put back to Watching from there, it is only asked.
+  const offer = detail.getByRole("group", { name: /the last episode\. Mark Harbor Lights as completed\?/ });
+  await status.getByRole("button", { name: "Watching" }).click();
   await expect(offer).toBeVisible();
   await expect(next).toHaveCount(0);
   await offer.getByRole("button", { name: "Not yet" }).click();
   await expect(offer).toHaveCount(0);
   await pressed(status.getByRole("button", { name: "Watching" }));
+  // The last one picked by hand completes it too.
+  await progress.getByText("Set the episode").click();
   await episode.selectOption("7");
   await episode.selectOption("8");
-  await offer.getByRole("button", { name: "Mark as completed" }).click();
   await pressed(status.getByRole("button", { name: "Completed" }));
-  await expect(status.getByRole("button", { name: "Completed" })).toBeFocused();
-  await expect(progress).toHaveCount(0);
   await expectRow({ status: "completed", current_season: 2, current_episode: 8 });
 
   const favourite = detail.getByRole("button", { name: "Favourite" });
@@ -554,12 +569,12 @@ test("the detail panel changes status, progress and favourite, and removes the t
   await page.keyboard.press("Escape");
   await expect(detail).toBeHidden();
   await expect(section(page, "Watching")).toHaveText(/not watching any shows yet/);
-  const completed = card(section(page, "Completed"), "Harbor Lights");
-  await expect(completed).toHaveAccessibleName("Harbor Lights, 2021, Completed, favourite");
+  const completed = card(section(page, completedEnded), "Harbor Lights");
+  await expect(completed).toHaveAccessibleName("Harbor Lights, 2021, Completed, ended, favourite");
   // No status on the poster in Library: its section says it.
   await expect(wholeCard(completed)).toHaveText(/^Harbor Lights2021$/);
   await page.reload();
-  await expect(completed).toHaveAccessibleName("Harbor Lights, 2021, Completed, favourite");
+  await expect(completed).toHaveAccessibleName("Harbor Lights, 2021, Completed, ended, favourite");
 
   // Back to Watching: the progress is still there.
   await completed.click();
@@ -625,8 +640,8 @@ test("the quick actions menu changes the status from a card, and undoes a refuse
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   await expect(planned).toHaveText(/No shows planned yet/);
-  await expect(card(section(page, "Completed"), "The Quiet Orchard")).toHaveAccessibleName(
-    "The Quiet Orchard, 2016, Completed",
+  await expect(card(section(page, completedEnded), "The Quiet Orchard")).toHaveAccessibleName(
+    "The Quiet Orchard, 2016, Completed, ended",
   );
   await expect
     .poll(() => libraryRows(user.username))
@@ -693,8 +708,8 @@ test.describe("on a phone", () => {
     await menu.getByRole("group", { name: "Status" }).getByRole("button", { name: "Completed" }).tap();
     await page.goBack();
     await expect(menu).toBeHidden();
-    const completed = card(section(page, "Completed"), "Harbor Lights");
-    await expect(completed).toHaveAccessibleName("Harbor Lights, 2021, Completed");
+    const completed = card(section(page, completedEnded), "Harbor Lights");
+    await expect(completed).toHaveAccessibleName("Harbor Lights, 2021, Completed, ended");
     await expect.poll(() => libraryRows(user.username)).toEqual([row("tv", harbor.tmdbId, { status: "completed" })]);
 
     // A tap opens the details, a bottom sheet with the same controls.
@@ -783,6 +798,7 @@ test("the library API lists, changes and removes titles, and checks every change
     episodeRuntime: 52,
     episodesPerSeason: [10, 8],
     upcoming: [],
+    ended: true,
     library: {
       id: expect.any(String),
       status: "watching",

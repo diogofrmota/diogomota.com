@@ -2,7 +2,18 @@ import { describe, expect, test } from "vitest";
 import { applyTaskChange, laterDraft, taskChanges, untickChanges } from "@/components/planner/planner-data";
 import { dayText } from "@/components/planner/task-dates";
 import { stillToTick, tickedByOthers } from "@/components/planner/useTasks";
-import { clashes, dueFirst, partsText, pastedTasks, type Task, type TaskFields, type TaskList } from "@/lib/task-types";
+import {
+  applyChecklist,
+  applyTaskFields,
+  checklistMax,
+  clashes,
+  dueFirst,
+  partsText,
+  pastedTasks,
+  type Task,
+  type TaskFields,
+  type TaskList,
+} from "@/lib/task-types";
 
 const today = "2026-12-24";
 const task = (id: string, fields: Partial<Task> = {}): Task => ({
@@ -114,6 +125,47 @@ describe("Undo of a repeating task's tick", () => {
   test("leaves the date someone else has given it since", () => {
     const moved = applyTaskChange(after, { kind: "updateTask", id: "bins", fields: { dueDate: "2027-01-02" }, today });
     expect(untickChanges(before, [bins], moved, today)).toEqual([]);
+  });
+});
+
+describe("a checklist", () => {
+  const item = (id: string, done = false) => ({ id, title: id, done });
+
+  test("changes an item at a time, however often each is sent", () => {
+    const items = [item("tent"), item("map", true)];
+    const changes = [
+      { id: "tent", done: true },
+      { id: "map", title: "Maps" },
+      { id: "rope", title: "Rope", done: false },
+    ];
+    const next = applyChecklist(items, changes);
+    expect(next).toEqual([
+      item("tent", true),
+      { id: "map", title: "Maps", done: true },
+      { ...item("rope"), title: "Rope" },
+    ]);
+    expect(applyChecklist(next, changes)).toEqual(next);
+    expect(applyChecklist(next, [{ id: "map", deleted: true }]).map(({ id }) => id)).toEqual(["tent", "rope"]);
+  });
+
+  test("a tick for one deleted meanwhile doesn't bring it back, and there is an end to it", () => {
+    expect(applyChecklist([], [{ id: "tent", done: true }])).toEqual([]);
+    expect(applyChecklist([], [{ id: "tent", title: "Tent" }])).toEqual([]);
+    const full = Array.from({ length: checklistMax }, (_, i) => item(String(i)));
+    expect(applyChecklist(full, [{ id: "more", title: "More", done: false }])).toEqual(full);
+  });
+
+  test("a repeating task comes back with it to do again, and the Undo ticks it as it was", () => {
+    const clean = task("clean", { dueDate: today, repeat: "weekly", checklist: [item("sink", true), item("floor")] });
+    const before: TaskList[] = [{ id: "list", name: "Home", tasks: [clean] }];
+    const tick = { kind: "updateTask", id: "clean", fields: { isComplete: true }, today } as const;
+    const after = applyTaskChange(before, tick);
+    expect(after[0].tasks[0].checklist).toEqual([item("sink"), item("floor")]);
+    const back = untickChanges(before, [clean], after, today).reduce(applyTaskChange, after);
+    expect(back[0].tasks[0]).toMatchObject({ dueDate: today, checklist: clean.checklist });
+    // One done for good keeps its ticks.
+    const once = task("pack", { checklist: [item("tent", true)] });
+    expect(applyTaskFields(once, { isComplete: true }, today).checklist).toEqual([item("tent", true)]);
   });
 });
 

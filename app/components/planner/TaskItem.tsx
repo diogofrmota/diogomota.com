@@ -1,6 +1,6 @@
 "use client";
 import { memo, type CSSProperties, type ReactNode } from "react";
-import { GripIcon, NoteIcon, RepeatIcon, TrashIcon } from "@/components/common/icons";
+import { DoneIcon, GripIcon, NoteIcon, RepeatIcon, TrashIcon } from "@/components/common/icons";
 import { InlineUndo } from "@/components/common/InlineUndo";
 import { stagger } from "@/components/common/motion";
 import type { useUndo } from "@/components/common/Undo";
@@ -8,7 +8,7 @@ import ui from "@/components/common/ui.module.css";
 import type { Group } from "@/lib/group-types";
 import { linkParts } from "@/lib/linkify";
 import { memberName } from "@/lib/names";
-import { repeatText, type Task } from "@/lib/task-types";
+import { checklistDone, repeatText, type ChecklistItem, type Task } from "@/lib/task-types";
 import { Row } from "./parts/layout";
 import { memberStyle, peopleOf } from "./parts/member-color";
 import { MemberCircle, People } from "./parts/MemberCircle";
@@ -85,14 +85,34 @@ const noteText = (notes: string) =>
     .trim()
     .slice(0, 140);
 
-/** The second line, always in this order: when, how often, which list, the note, a link. Null with none of them. */
+/** How far its checklist is: "2/5", with a small bar. */
+function Steps({ items }: { items: readonly ChecklistItem[] }) {
+  const done = checklistDone(items);
+  return (
+    <span className={`${styles.withIcon} ${styles.steps}`} data-all={done === items.length || undefined}>
+      <DoneIcon />
+      <span className={ui.srOnly}>
+        {done} of {items.length} done
+      </span>
+      <span aria-hidden="true">
+        {done}/{items.length}
+      </span>
+      <span className={styles.bar} aria-hidden="true">
+        <span style={{ "--share": done / items.length } as CSSProperties} />
+      </span>
+    </span>
+  );
+}
+
+/** The second line, always in this order: when, its checklist, how often, which list, the note, a link. Null with none of them. */
 function secondLine({ task, today, list, underDue, by }: RowProps): ReactNode {
   if (by) return <span>{firstName(by)} ticked this off</span>;
   const { dueDate, repeat, completedAt } = task;
   const overdue = !!dueDate && dueDate < today && !task.isComplete;
   const note = noteText(task.notes);
   const hasLink = /[^\s]\.[^\s]/.test(task.title + task.notes);
-  if (!completedAt && !dueDate && !repeat && !list && !note && !hasLink) return null;
+  const checklist = task.checklist ?? [];
+  if (!completedAt && !dueDate && !checklist.length && !repeat && !list && !note && !hasLink) return null;
   return (
     <span className={styles.line}>
       {completedAt ? (
@@ -106,6 +126,7 @@ function secondLine({ task, today, list, underDue, by }: RowProps): ReactNode {
           </span>
         )
       )}
+      {checklist.length > 0 && <Steps items={checklist} />}
       {repeat && (
         <span className={styles.withIcon}>
           <RepeatIcon />

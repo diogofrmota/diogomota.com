@@ -11,7 +11,8 @@ import { ApiError, sendAs } from "./api-request";
  *   repeating task's tick names the date it was for, a move puts it before the
  *   same task, and a delete finds nothing to do (lib/tasks.ts);
  * - Calendar: an event added is there already, a change sets what it is by then, a
- *   delete finds nothing to do (lib/events.ts), nor does no longer following a calendar;
+ *   delete finds nothing to do (lib/events.ts), nor does no longer following a calendar, and an
+ *   event is pinned to home or it isn't (lib/event-pins.ts);
  * - Shows: the title is there (409) or gone (404) already, or gets the same values;
  * - Recipes, Fitness and Books: a create is answered with what is there, a delete
  *   of what's gone counts as done, and the rest set values.
@@ -21,6 +22,7 @@ import { ApiError, sendAs } from "./api-request";
 export const safeToRepeat: readonly MutationKey[] = [
   ["shared", "task-change"],
   ["shared", "event-change"],
+  ["shared", "pin-change"],
   ["shows", "library-change"],
   ["shows", "library-add"],
   ["recipes", "change"],

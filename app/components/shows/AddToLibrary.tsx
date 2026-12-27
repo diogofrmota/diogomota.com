@@ -6,6 +6,7 @@ import { flyTo, IconSwap, successPulse } from "@/components/common/motion";
 import {
   addStatuses,
   nextEpisode,
+  progressChange,
   progressOf,
   shareWatched,
   statusNames,
@@ -159,7 +160,7 @@ function ProgressStep({ item, headingId, onDone }: { item: LibraryItem; headingI
   useEffect(() => first.current?.focus({ preventScroll: true }), []);
   function save() {
     if (progress?.season !== saved?.season || progress?.episode !== saved?.episode) {
-      change(item, { currentSeason: progress?.season ?? null, currentEpisode: progress?.episode ?? null });
+      change(item, progressChange(item, progress));
     }
     onDone();
   }

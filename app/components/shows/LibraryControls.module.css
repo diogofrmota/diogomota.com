@@ -30,6 +30,14 @@
   background: var(--accent-soft);
   font-weight: var(--weight-semibold);
 }
+/* Completed, and whether more is to come. As high with its Undo as without. */
+.completed {
+  min-height: var(--control-height);
+  color: var(--muted);
+}
+.completed p {
+  margin: 0;
+}
 
 /* Set the episode, folded away, and Undo on the same line. */
 .byHand {

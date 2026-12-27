@@ -242,6 +242,34 @@
   width: 0.875rem;
   height: 0.875rem;
 }
+/* How far its checklist is, in numbers and as a bar, which fills from the left. */
+.steps {
+  font-variant-numeric: tabular-nums;
+}
+.steps[data-all] > svg {
+  color: var(--accent);
+}
+.bar {
+  flex: none;
+  width: 2rem;
+  height: 0.25rem;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--border);
+}
+.bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform: scaleX(var(--share));
+  transform-origin: left;
+  transition: transform var(--duration) var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bar > span {
+    transition: none;
+  }
+}
 /* On one line, however long: it is whole on the task's page. */
 .line > .listName {
   max-width: min(100%, 12rem);

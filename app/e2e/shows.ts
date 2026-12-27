@@ -41,6 +41,9 @@ export const tab = (page: Page, view: string) =>
 export const viewHeading = (page: Page) => page.getByRole("main").getByRole("heading", { level: 1 });
 export const section = (scope: Page | Locator, heading: string) =>
   scope.getByRole("region", { name: heading, exact: true });
+/** The Library's completed TV shows that are over for good, as the fake TMDB's mostly are (lib/tmdb-mock.ts), and the others. */
+export const completedEnded = "Completed · ended";
+export const completedMore = "Completed · more to come";
 export const grid = (scope: Page | Locator, name: string) => scope.getByRole("list", { name, exact: true });
 /**
  * Discover loads a section once it comes near the screen (components/shows/Discover.tsx):

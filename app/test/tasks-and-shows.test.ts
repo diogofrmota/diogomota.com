@@ -5,12 +5,15 @@ import { lastTracker } from "@/lib/last-tracker";
 import {
   airsWhen,
   changeEntry,
+  completedKind,
+  episodeAt,
   hasEpisode,
   libraryStats,
   mergeRecommendations,
   minutesOf,
   newEpisodes,
   nextEpisode,
+  progressChange,
   shareWatched,
   statusChange,
   tmdbImageUrl,
@@ -523,11 +526,74 @@ describe("the Shows library", () => {
       fields: { currentSeason: 2, currentEpisode: 1 },
     });
     expect(tickOf(watching([10, 8], 2, 8))).toMatchObject({ fields: { status: "completed" } });
+    // The last one: it completes the show too, which the Undo's message says.
+    expect(tickOf(watching([10, 8], 2, 7))).toMatchObject({
+      label: "S2 E8",
+      fields: { status: "completed", currentSeason: 2, currentEpisode: 8 },
+      done: "Completed “Harbor Lights”",
+    });
     const waiting = { season: 2, episode: 8, airDate: "2999-01-01" } as never;
     expect(tickOf(watching([10, 8], 2, 7, [waiting]))).toBeNull();
     // TMDB lists no episodes, a movie, not being watched: nothing to tick.
     expect(tickOf(watching([], null, null))).toBeNull();
     expect(tickOf(item({ type: "movie" }))).toBeNull();
+  });
+
+  test("the last episode completes a show; not while its season goes on, but with the next season still to come", () => {
+    const show = (status: LibraryItem["library"]["status"], upcoming: LibraryItem["upcoming"] = []) =>
+      item({
+        type: "tv",
+        episodesPerSeason: [10, 8],
+        upcoming,
+        library: { id: "e", status, currentSeason: 1, currentEpisode: 3, isFavourite: false },
+      });
+    const last = { season: 2, episode: 8 };
+    const progress = { currentSeason: 2, currentEpisode: 8 };
+    expect(progressChange(show("watching"), last)).toEqual({ status: "completed", ...progress });
+    // Straight to the end from the season list, not started or stopped before.
+    expect(progressChange(show("planned"), last)).toEqual({ status: "completed", ...progress });
+    expect(progressChange(show("stopped"), last)).toEqual({ status: "completed", ...progress });
+    expect(progressChange(show("planned"), { season: 1, episode: 1 })).toMatchObject({ status: "watching" });
+    expect(progressChange(show("watching"), { season: 2, episode: 7 })).not.toHaveProperty("status");
+    expect(progressChange(show("watching"), null)).toEqual({ currentSeason: null, currentEpisode: null });
+    // The finale is out next week, or the next season is.
+    const finale = show("watching", [{ season: 2, episode: 8, airDate: "2999-01-01" }]);
+    expect(progressChange(finale, { season: 2, episode: 7 })).not.toHaveProperty("status");
+    const renewed = show("watching", [{ season: 3, episode: 1, airDate: "2999-01-01" }]);
+    expect(progressChange(renewed, last)).toMatchObject({ status: "completed" });
+    // More came out before it was saved: only what was watched counts as watched.
+    const entry = changeEntry(
+      { ...show("watching"), episodesPerSeason: [10, 8, 6] },
+      { status: "completed", ...progress },
+    );
+    expect(entry).toMatchObject({ status: "completed", completedEpisodes: 18 });
+  });
+
+  test("a completed show has ended, or has more to come; a movie, and one not known yet, neither", () => {
+    const kind = (fields: Partial<LibraryItem>, status: LibraryItem["library"]["status"] = "completed") =>
+      completedKind(
+        item({
+          type: "tv",
+          library: { id: "e", status, currentSeason: null, currentEpisode: null, isFavourite: false },
+          ...fields,
+        }),
+        "2026-12-23",
+      );
+    expect(kind({ ended: true })).toBe("ended");
+    expect(kind({ ended: false })).toBe("more");
+    expect(kind({ ended: null })).toBeNull();
+    expect(kind({})).toBeNull();
+    // Its next season has a date, whatever else is known.
+    expect(kind({ upcoming: [{ season: 3, episode: 1, airDate: "2027-01-08" }] })).toBe("more");
+    expect(kind({ ended: true }, "watching")).toBeNull();
+    expect(kind({ type: "movie", ended: null })).toBeNull();
+  });
+
+  test("the nth episode of a show, over its empty seasons", () => {
+    expect(episodeAt([10, 0, 8], 0)).toBeNull();
+    expect(episodeAt([10, 0, 8], 10)).toEqual({ season: 1, episode: 10 });
+    expect(episodeAt([10, 0, 8], 11)).toEqual({ season: 3, episode: 1 });
+    expect(episodeAt([10, 0, 8], 99)).toEqual({ season: 3, episode: 8 });
   });
 
   test("a change on screen is what the server makes of it: a finish date only while completed", () => {

@@ -96,6 +96,8 @@ export type TmdbTitle = TitleSummary & {
   episodesPerSeason: number[] | null;
   /** TV: the episodes still to air, in order. */
   upcoming: UpcomingEpisode[];
+  /** TV: over for good (TMDB's Ended or Canceled); null for a movie. */
+  ended: boolean | null;
   /** TV: each episode's minutes, season 1 first; null when TMDB has none (or didn't answer). */
   episodeRuntimes: (number | null)[][] | null;
   whereToWatch: WhereToWatch | null;
@@ -471,6 +473,7 @@ function placeOf(episode: TmdbEpisode | null | undefined): Episode | null {
   const { season_number: season, episode_number: number } = episode ?? {};
   return validId(season) && validId(number) ? { season, episode: number } : null;
 }
+const isOver = (status: string | undefined) => status === "Ended" || status === "Canceled";
 const isAfter = (a: Episode, b: Episode | null) =>
   !b || a.season > b.season || (a.season === b.season && a.episode > b.episode);
 
@@ -497,7 +500,7 @@ export function upcomingEpisodes(
     })),
   );
   const dated = all.some((episode) => episode.airDate);
-  const over = show.status === "Ended" || show.status === "Canceled";
+  const over = isOver(show.status);
   const next = placeOf(show.next_episode_to_air);
   const nextDate = airDate(show.next_episode_to_air?.air_date);
   // The episodes' own dates say it best; without them, TMDB's last and next ones.
@@ -579,6 +582,7 @@ export async function fetchTitle(type: MediaType, tmdbId: number): Promise<TmdbT
         minutes(show?.next_episode_to_air?.runtime),
       episodesPerSeason: counts,
       upcoming: upcomingEpisodes(counts, facts, show ?? {}),
+      ended: isOver(show?.status),
       episodeRuntimes: episodeRuntimes(counts, facts),
       whereToWatch: whereToWatch(show?.["watch/providers"]),
     };
@@ -592,6 +596,7 @@ export async function fetchTitle(type: MediaType, tmdbId: number): Promise<TmdbT
     episodeRuntime: null,
     episodesPerSeason: null,
     upcoming: [],
+    ended: null,
     episodeRuntimes: null,
     whereToWatch: whereToWatch(movie?.["watch/providers"]),
   };

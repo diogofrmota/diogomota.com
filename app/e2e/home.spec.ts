@@ -4,6 +4,7 @@ import { datePlus, localInstants, localParts } from "../lib/calendar";
 import { siteDescription, siteLead, siteTagline } from "../lib/site";
 import { comeBack, expect, homeLink, linkNames, newUser, signUp, test } from "./fixtures";
 import { checkView } from "./checks";
+import { exportedData } from "./export";
 import { mockBase, otherPerson, userId } from "./shows";
 
 // Home (docs/decisions/0014, 0016, 0023). Logged out, the website's front
@@ -617,4 +618,55 @@ test("home has today: what is on, what is due and the next episode, each a link 
   await today.getByRole("link", { name: /Day trip/ }).click();
   await expect(page).toHaveURL(/\/calendar\?p=event/);
   await expect(page.getByRole("dialog")).toContainText("Day trip");
+});
+
+test("an event pinned from its page counts down on home, under the apps, until it is unpinned", async ({ page }) => {
+  await signUp(page, newUser(), "/signup?next=/calendar");
+  await expect(page.getByRole("heading", { name: "Calendar", exact: true })).toBeVisible();
+  const day = localParts(new Date()).date;
+  const at = (days: number) => localInstants(datePlus(day, days), "00:00")[0];
+  const added = async (data: object) => {
+    const response = await page.request.post("/api/planner/events", {
+      data: { allDay: true, isGroup: true, assigneeIds: [], ...data },
+    });
+    expect(response.status(), await response.text()).toBe(201);
+    return (await response.json()).data as { id: string };
+  };
+  const trip = await added({ title: "Trip to Madeira", startsAt: at(12), endsAt: at(19) });
+  const weekly = { every: 1, unit: "week", weekdays: [], monthDay: null, until: null };
+  // Tomorrow, and every week.
+  const market = await added({ title: "Market", startsAt: at(1), endsAt: at(2), repeat: weekly });
+
+  await page.goto("/");
+  const main = page.getByRole("main");
+  const countdowns = main.getByRole("region", { name: "Countdowns" });
+  await expect(main.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(countdowns).toHaveCount(0);
+
+  for (const { id } of [trip, market]) {
+    await page.goto(`/calendar?${new URLSearchParams({ p: `event:${id}` })}`);
+    const pinned = page.waitForResponse((r) => r.url().endsWith("/pin") && r.request().method() === "PUT" && r.ok());
+    await page.getByRole("dialog").getByRole("button", { name: "Pin to home" }).click();
+    await expect(page.getByRole("dialog").getByRole("button", { name: "Unpin from home" })).toBeVisible();
+    await pinned;
+  }
+  await expect(page.getByRole("dialog")).toContainText("Tomorrow");
+  await page.goto("/");
+  await expect(countdowns.getByRole("link")).toHaveText([/^TomorrowMarket/, /^In 12 daysTrip to Madeira/]);
+  // Under the apps, over Today.
+  const top = async (of: import("@playwright/test").Locator) => (await of.boundingBox())!.y;
+  expect(await top(countdowns)).toBeGreaterThan(await top(main.getByRole("link", { name: /^Fitness/ })));
+  expect(await top(countdowns)).toBeLessThan(await top(main.getByRole("region", { name: "Today", exact: true })));
+  await checkView(page, "home, with countdowns");
+  const { events } = (await exportedData(page.request)).planner.groups[0];
+  expect(events.filter((event: { pinnedToHome: boolean }) => event.pinnedToHome)).toHaveLength(2);
+
+  await countdowns.getByRole("link", { name: /Trip to Madeira/ }).click();
+  await expect(page).toHaveURL(/\/calendar\?p=event/);
+  await expect(page.getByRole("dialog")).toContainText("In 12 days");
+  const unpinned = page.waitForResponse((r) => r.url().endsWith("/pin") && r.request().method() === "DELETE" && r.ok());
+  await page.getByRole("dialog").getByRole("button", { name: "Unpin from home" }).click();
+  await unpinned;
+  await page.goto("/");
+  await expect(countdowns.getByRole("link")).toHaveText([/^TomorrowMarket/]);
 });

@@ -1,9 +1,11 @@
 import "server-only";
 import { itemColumns, keyColumns, sinceJoined, toGroupItems, type GroupRow } from "./activity";
+import type { z } from "zod";
 import { query } from "./db";
 import type { Change, NotificationSettings } from "./notification-types";
 import { groupLabel } from "./group-types";
 import { listGroups } from "./groups";
+import type { notificationSettings } from "./schemas";
 
 // What the others in the user's groups changed (the groups' activity,
 // lib/activity.ts), and which of it they haven't seen: space_members.activity_seen_at.
@@ -61,7 +63,8 @@ export async function seeChanges(userId: string, until: string): Promise<null> {
 
 export async function readNotificationSettings(userId: string): Promise<NotificationSettings> {
   const { rows } = await query<NotificationSettings>(
-    `SELECT event_reminder_minutes AS "reminderMinutes", notify_tasks AS tasks, notify_changes AS changes
+    `SELECT event_reminder_minutes AS "reminderMinutes", notify_tasks AS tasks, notify_changes AS changes,
+       notify_episodes AS episodes
      FROM users WHERE id = $1`,
     [userId],
   );
@@ -70,20 +73,25 @@ export async function readNotificationSettings(userId: string): Promise<Notifica
 
 export async function saveNotificationSettings(
   userId: string,
-  { reminderMinutes, tasks, changes }: NotificationSettings,
+  { reminderMinutes, tasks, changes, episodes }: z.infer<typeof notificationSettings>,
 ): Promise<NotificationSettings> {
-  // Turned on again: what was done meanwhile isn't sent.
+  // Turned on again: what was done, or came out, meanwhile isn't sent.
   if (changes)
     await query(
       `UPDATE space_members SET notified_at = now()
        WHERE user_id = $1 AND EXISTS (SELECT 1 FROM users WHERE id = $1 AND NOT notify_changes)`,
       [userId],
     );
-  await query("UPDATE users SET event_reminder_minutes = $2, notify_tasks = $3, notify_changes = $4 WHERE id = $1", [
-    userId,
-    reminderMinutes,
-    tasks,
-    changes,
-  ]);
+  if (episodes)
+    await query(
+      `UPDATE user_shows SET episodes_told = NULL
+       WHERE user_id = $1 AND EXISTS (SELECT 1 FROM users WHERE id = $1 AND NOT notify_episodes)`,
+      [userId],
+    );
+  await query(
+    `UPDATE users SET event_reminder_minutes = $2, notify_tasks = $3, notify_changes = $4,
+       notify_episodes = coalesce($5, notify_episodes) WHERE id = $1`,
+    [userId, reminderMinutes, tasks, changes, episodes ?? null],
+  );
   return readNotificationSettings(userId);
 }

@@ -54,6 +54,12 @@ export async function addDevice(userId: string, sessionId: string, { endpoint, k
      WHERE user_id = $1 AND NOT EXISTS (SELECT 1 FROM push_subscriptions WHERE user_id = $1)`,
     [userId],
   );
+  // Nor are the episodes that were out by then (lib/episode-alerts.ts).
+  await query(
+    `UPDATE user_shows SET episodes_told = NULL
+     WHERE user_id = $1 AND NOT EXISTS (SELECT 1 FROM push_subscriptions WHERE user_id = $1)`,
+    [userId],
+  );
   const { rowCount: known } = await query("SELECT 1 FROM push_subscriptions WHERE endpoint = $1 AND user_id = $2", [
     endpoint,
     userId,

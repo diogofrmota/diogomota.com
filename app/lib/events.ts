@@ -162,6 +162,28 @@ export async function listUpcomingEvents(
   return events;
 }
 
+/**
+ * The group's events a user has pinned (lib/event-pins.ts) that aren't over at `now` (a UTC
+ * instant): a repeating one once, on its next date, one changed on its own too.
+ */
+export async function listPinned(db: PoolClient, group: Group, userId: string, now: string): Promise<CalendarEvent[]> {
+  const found = await readRows(
+    db,
+    group,
+    `EXISTS (SELECT 1 FROM event_pins p WHERE p.user_id = $2 AND p.event_id IN (e.id, e.series_id))
+       AND (e.repeat IS NOT NULL OR e.ends_at > $3)`,
+    [userId, now],
+  );
+  const next = new Map<string, CalendarEvent>();
+  for (const event of found
+    .flatMap((event) => (repeats(event) ? occurrencesFrom(event, now, 1) : [event]))
+    .sort(byStart)) {
+    const pin = event.series?.id ?? event.id;
+    if (!next.has(pin)) next.set(pin, event);
+  }
+  return [...next.values()];
+}
+
 /** Letters without their accents, in SQL, as foldText does. */
 const folded = (text: string) =>
   `translate(lower(${text}), 'áàâãäåçéèêëíìîïñóòôõöúùûüý', 'aaaaaaceeeeiiiinooooouuuuy')`;
@@ -506,6 +528,11 @@ async function changeDates(
     await writeEvent(db, before);
     if (!(await insertEvent(db, group, after.id, after)))
       throw new HttpError("Could not change the event. Try again.", 409);
+    // Whoever counts down to it goes on with the dates to come.
+    await db.query(
+      "INSERT INTO event_pins (user_id, event_id) SELECT user_id, $2 FROM event_pins WHERE event_id = $1",
+      [id, after.id],
+    );
   } else await writeEvent(db, after);
 
   // The dates changed on their own, from the first that changes on: with other days they have no place

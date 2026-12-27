@@ -2,8 +2,9 @@ import { randomUUID } from "node:crypto";
 import { afterAll, expect, it } from "vitest";
 import { datePlus, localParts } from "../lib/calendar";
 import { getPool } from "../lib/db";
-import { createEvent } from "../lib/events";
-import { createGroup, createInvite, inGroup, joinGroup } from "../lib/groups";
+import { pinEvent, readPins, unpinEvent } from "../lib/event-pins";
+import { createEvent, deleteEvent, updateEvent } from "../lib/events";
+import { createGroup, createInvite, inGroup, joinGroup, leaveGroup } from "../lib/groups";
 import { readHomeToday } from "../lib/home-today";
 import { addTask, createList } from "../lib/tasks";
 import { assertTestIsolation } from "../e2e/isolation";
@@ -43,7 +44,7 @@ const titles = (part: { items: { title: string }[] } | null) => part?.items.map(
 
 it("has only the parts someone uses", async () => {
   const id = await person();
-  expect(await readHomeToday(id, now)).toEqual({ day: today, events: null, tasks: null, shows: null });
+  expect(await readHomeToday(id, now)).toEqual({ day: today, events: null, tasks: null, shows: null, countdowns: [] });
   await createGroup(id);
   await event(id, "Breakfast", "08:00", "09:00");
   // Used, with nothing more today.
@@ -87,4 +88,71 @@ it("has what is for the user in every group of theirs, and nothing of anyone els
   expect(titles(ruis.events)).toEqual(["On now", "Rui's"]);
   expect(titles(ruis.tasks)).toContain("Rui's task");
   expect(titles((await readHomeToday(eva, now))!.events)).toEqual(["Eva's"]);
+});
+
+it("counts down to the events pinned, the soonest first, for who pinned them", async () => {
+  const [ana, rui] = [await person(), await person()];
+  const group = await createGroup(ana);
+  await joinGroup(rui, (await createInvite(ana, group.id)).code);
+  const add = (title: string, inDays: number, length = 1, fields: object = {}) =>
+    inGroup(ana, (db, s) =>
+      createEvent(db, s, ana, {
+        title,
+        startsAt: `${datePlus(today, inDays)}T18:00:00Z`,
+        endsAt: `${datePlus(today, inDays + length - 1)}T19:00:00Z`,
+        allDay: false,
+        isGroup: true,
+        assigneeIds: [],
+        ...fields,
+      }),
+    );
+  const pin = (id: string, by = ana) => inGroup(by, (db, s) => pinEvent(db, s, by, id));
+  const countdowns = async (by = ana, at = now) => (await readHomeToday(by, at))!.countdowns;
+  const trip = await add("Trip", 12, 7);
+  const party = await add("Party", 5);
+  await add("Not pinned", 6);
+  const weekly = { every: 1, unit: "week" as const, weekdays: [], monthDay: null, until: null };
+  // Since last week: today at 18:00, then every week.
+  const yoga = await add("Yoga", -7, 1, { repeat: weekly });
+  for (const id of [trip.id, trip.id, party.id, yoga.series!.id]) await pin(id);
+  expect(await readPins(ana)).toEqual([trip.id, party.id, yoga.series!.id]);
+  expect((await countdowns()).map(({ title }) => title)).toEqual(["Yoga", "Party", "Trip"]);
+  expect((await countdowns())[0]).toMatchObject({
+    id: `${yoga.series!.id}_${today}`,
+    startsAt: `${today}T18:00:00.000Z`,
+    otherGroup: false,
+  });
+  expect(await countdowns(rui)).toEqual([]);
+  await pin(trip.id, rui);
+  expect((await countdowns(rui)).map(({ title }) => title)).toEqual(["Trip"]);
+
+  // Over, the next date of the one that repeats; gone while the trip is on, still there.
+  const later = new Date(`${datePlus(today, 15)}T12:00:00Z`);
+  expect((await countdowns(ana, later)).map(({ title }) => title)).toEqual(["Trip", "Yoga"]);
+
+  // Its later dates changed: they are an event of their own, and still pinned.
+  const next = `${yoga.series!.id}_${datePlus(today, 7)}`;
+  const moved = await inGroup(ana, (db, s) =>
+    updateEvent(db, s, ana, next, {
+      ...{ title: "Pilates", startsAt: `${datePlus(today, 7)}T18:00:00Z`, endsAt: `${datePlus(today, 7)}T19:00:00Z` },
+      ...{ allDay: false, isGroup: true, assigneeIds: [], repeat: weekly, scope: "following" as const },
+    }),
+  );
+  expect(moved.title).toBe("Pilates");
+  expect((await countdowns()).map(({ title }) => title)).toEqual(["Yoga", "Party", "Pilates", "Trip"]);
+
+  await unpinEvent(ana, party.id);
+  await unpinEvent(ana, party.id);
+  await inGroup(ana, (db, s) => deleteEvent(db, s, ana, trip.id));
+  expect((await countdowns()).map(({ title }) => title)).toEqual(["Yoga", "Pilates"]);
+
+  // Another group's can't be, and one's own go with the group.
+  const eva = await person();
+  await createGroup(eva);
+  await expect(pin(yoga.series!.id, eva)).rejects.toMatchObject({ status: 404 });
+  await expect(pin(`${yoga.series!.id}_${today}`)).rejects.toMatchObject({ status: 404 });
+  await pin(yoga.series!.id, rui);
+  await leaveGroup(rui, group.id);
+  expect(await countdowns(rui)).toEqual([]);
+  expect(await readPins(rui)).toEqual([]);
 });

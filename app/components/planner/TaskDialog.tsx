@@ -4,6 +4,7 @@ import { DraftNote, FormFooter } from "@/components/common/parts";
 import {
   CalendarIcon,
   ChevronUpIcon,
+  DoneIcon,
   NoteIcon,
   RepeatIcon,
   TasksIcon,
@@ -26,6 +27,7 @@ import {
   repeats,
   repeatText,
   taskPartNames,
+  type ChecklistChange,
   type Task,
   type TaskFields,
   type TaskList,
@@ -35,6 +37,7 @@ import { DateField } from "./DateField";
 import { MemberPicker } from "./MemberPicker";
 import { RepeatField, Select, type RepeatValue } from "./RepeatField";
 import { dayText, shortDate } from "./task-dates";
+import { TaskChecklist } from "./TaskChecklist";
 import { TaskCheck } from "./TaskItem";
 import { TaskLinks } from "./TaskLinks";
 import styles from "./TaskDialog.module.css";
@@ -115,8 +118,8 @@ function useGrowing(value: string) {
 }
 
 /**
- * A task's page: its title and its tick, then when, who, how often, which list and its
- * notes, each changed in its place. Save is at the foot once something was. Closed
+ * A task's page: its title and its tick, its checklist (saved as it changes), then when,
+ * who, how often, which list and its notes, each changed in its place. Save is at the foot once one of those was. Closed
  * without saving, what was typed is there when it opens again, on this device. It never
  * goes while it is open: deleted by someone else (`gone`), it says so and offers to add
  * it again.
@@ -132,6 +135,7 @@ export function TaskDialog({
   onClose,
   onSave,
   onLate,
+  onChecklist,
   onMove,
   onToTop,
   onToggle,
@@ -151,6 +155,8 @@ export function TaskDialog({
   onSave: (fields: TaskFields, was: TaskFields, draft: { fields: TaskForm; base: TaskForm }) => Promise<unknown>;
   /** Refused after the page was closed. */
   onLate: (why: string) => void;
+  /** Its checklist changes, each at once. */
+  onChecklist: (changes: ChecklistChange[]) => void;
   /** To the end of another list. */
   onMove: (listId: string) => void;
   /** Before the others in its list; none for one that is there, or is done. */
@@ -324,6 +330,12 @@ export function TaskDialog({
           />
         </div>
         {clash("title")}
+
+        {!gone && (
+          <Line icon={<DoneIcon />}>
+            <TaskChecklist items={task.checklist ?? []} onChange={onChecklist} />
+          </Line>
+        )}
 
         <Line icon={<CalendarIcon />}>
           <div className={styles.quick} role="group" aria-label="Due">

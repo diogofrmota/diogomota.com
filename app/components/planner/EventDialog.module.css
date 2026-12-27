@@ -59,6 +59,15 @@
 .time {
   font-variant-numeric: tabular-nums;
 }
+/* The days until it, and its pin beside them, in the middle of the line. */
+.pin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  margin-block: calc((1.5em - var(--control-height)) / 2);
+}
 .quiet.quiet,
 .said.said {
   color: var(--muted);

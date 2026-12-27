@@ -6,6 +6,7 @@ import { getSession } from "@/auth";
 import { AppFrame } from "@/components/common/AppShell";
 import { OfflineSupport } from "@/components/common/OfflineSupport";
 import { AppGrid, type GridApp } from "@/components/site/AppGrid";
+import { Countdowns } from "@/components/site/Countdowns";
 import { FreshCounts } from "@/components/site/FreshCounts";
 import { FrontPage } from "@/components/site/FrontPage";
 import { HomeToday } from "@/components/site/HomeToday";
@@ -43,8 +44,8 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
 // its prompt opens. Logged in, in the user's theme, without a top bar: who is
 // here at the top (ProfileHeader: the picture, the name, the username and
 // Account settings), then the apps, Planner, Trackers and Fitness (AppGrid,
-// docs/decisions/0025), each with what is waiting in it (lib/badges.ts), and under them what today has for them
-// (HomeToday). The build's version,
+// docs/decisions/0025), each with what is waiting in it (lib/badges.ts), and under them the days until the events
+// they pinned (Countdowns) and what today has for them (HomeToday). The build's version,
 // Privacy, Report a bug and Add to Home Screen are at the bottom of the page, however little is above them.
 export default async function Home({ searchParams }: PageProps<"/">) {
   const session = await getSession();
@@ -93,6 +94,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         <div className={styles.launcher}>
           <ProfileHeader username={user.username} name={user.name} avatarUrl={user.avatarUrl} />
           <AppGrid apps={gridApps} />
+          {today && <Countdowns countdowns={today.countdowns} />}
           {today && <HomeToday today={today} />}
         </div>
         {/* Which build is live (for whoever deploys it, so out of the way), how the data is kept, and where to say what's broken. */}
