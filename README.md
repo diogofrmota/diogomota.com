@@ -57,6 +57,7 @@ Run in `app/`. The integration and browser tests need Docker (they make a databa
 | `npm run format`, `format:check`                      | Prettier: formats the app, or checks it                                                                                     |
 | `npm run lint`, `npm run typecheck`                   | ESLint; the types                                                                                                           |
 | `npm run check:migrations`                            | The rule under [Migrations](#migrations)                                                                                    |
+| `npm run load-times`                                  | Measures how long the apps take to load, as a phone far from the server sees it. About ten minutes                          |
 | `npm run screenshots`                                 | Takes the front page's pictures of the apps again                                                                           |
 
 On Windows, run the unit tests from PowerShell: from Git Bash they can fail with "no tests".

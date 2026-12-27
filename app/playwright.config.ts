@@ -10,6 +10,9 @@ const baseURL = `http://localhost:${port}`;
 // `npm run test:e2e -- --production`: a production build instead of `next dev`
 // (scripts/run-e2e.mjs builds it). CI runs this way: no route waits to compile.
 const production = process.env.E2E_PRODUCTION === "1";
+// `npm run load-times`: the server is behind e2e/load-times.ts's proxy, which has the tests' port.
+const loadTimes = process.env.E2E_LOAD_TIMES === "1";
+const serverPort = loadTimes ? 3110 : port;
 const desktop = { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } };
 const phone = { ...devices["iPhone 13"], browserName: "chromium" as const, viewport: { width: 390, height: 844 } };
 
@@ -70,6 +73,8 @@ export default defineConfig({
     ...(process.env.E2E_SCREENSHOTS === "1"
       ? [{ name: "screenshots", testMatch: "screenshots.ts", use: { ...desktop, serviceWorkers: "block" as const } }]
       : []),
+    // Nor this: how long the apps take to load (npm run load-times).
+    ...(loadTimes ? [{ name: "load-times", testMatch: "load-times.ts", use: desktop }] : []),
   ],
   globalTeardown: "./e2e/global-teardown.ts",
   // scripts/run-e2e.mjs provisions its own fresh database and media root.
@@ -82,7 +87,7 @@ export default defineConfig({
   // before it starts, and whatever this one leaves when it ends.
   webServer: {
     command: production ? "node .next-e2e-production/standalone/server.js" : `npm run dev -- --port ${port}`,
-    url: baseURL,
+    url: `http://localhost:${serverPort}`,
     reuseExistingServer: false,
     // AUTH_URL: the links in emails (confirming an email, a password reset) are to this server.
     // CONTACT_EMAIL: /about's Get in touch form is there, whatever .env.local says (e2e/about.spec.ts).
@@ -91,7 +96,7 @@ export default defineConfig({
       DATABASE_POOL_MAX: "20",
       AUTH_URL: baseURL,
       CONTACT_EMAIL: "contact@example.com",
-      PORT: String(port),
+      PORT: String(serverPort),
       HOSTNAME: "0.0.0.0",
     },
     timeout: 120_000,

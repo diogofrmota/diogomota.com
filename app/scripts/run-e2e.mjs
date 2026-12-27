@@ -230,7 +230,9 @@ async function stopLeftovers() {
 const integration = process.argv.includes("--integration");
 // `npm run screenshots`: takes the front page's pictures of the apps instead (e2e/screenshots.ts).
 const screenshots = process.argv.includes("--screenshots");
-const production = screenshots || process.argv.includes("--production");
+// `npm run load-times`: measures how long the apps take to load instead (e2e/load-times.ts).
+const loadTimes = process.argv.includes("--load-times");
+const production = screenshots || loadTimes || process.argv.includes("--production");
 const blocked = integration ? null : await stopLeftovers();
 if (blocked) {
   console.error(blocked);
@@ -295,6 +297,7 @@ try {
     TMDB_READ_TOKEN: "",
     E2E_PRODUCTION: production ? "1" : "0",
     E2E_SCREENSHOTS: screenshots ? "1" : "0",
+    E2E_LOAD_TIMES: loadTimes ? "1" : "0",
     AUTH_URL: "http://localhost:3100",
     NEXT_TELEMETRY_DISABLED: "1",
   });
@@ -340,7 +343,8 @@ const args = integration
   : [
       "test",
       ...(screenshots ? ["--project=screenshots"] : []),
-      ...process.argv.slice(2).filter((arg) => arg !== "--production" && arg !== "--screenshots"),
+      ...(loadTimes ? ["--project=load-times"] : []),
+      ...process.argv.slice(2).filter((arg) => !["--production", "--screenshots", "--load-times"].includes(arg)),
     ];
 const playwright = spawn(process.execPath, [cli, ...args], { stdio: "inherit" });
 
