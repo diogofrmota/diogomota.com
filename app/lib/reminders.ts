@@ -31,7 +31,7 @@ type Message = { userId: string; message: PushMessage; ttl: number };
  * When it is, from now: "Now", "In 30 minutes, at 20:00", "Tomorrow at 20:00"; with a time zone of
  * its own, on its clock and then Lisbon's: "Tomorrow at 15:00 in New York (20:00 in Lisbon)".
  */
-export function whenText(event: { startsAt: Date; allDay: boolean; timeZone?: string | null }, now: Date): string {
+function whenText(event: { startsAt: Date; allDay: boolean; timeZone?: string | null }, now: Date): string {
   const [start, today] = [localParts(event.startsAt), localParts(now)];
   const days = Math.round((Date.parse(start.date) - Date.parse(today.date)) / 86_400_000);
   const day = days <= 0 ? "Today" : days === 1 ? "Tomorrow" : `In ${days} days`;

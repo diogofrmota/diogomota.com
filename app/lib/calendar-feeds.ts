@@ -14,7 +14,7 @@ import { readGroupsInTransaction } from "./groups";
 // calendar, nothing more; a new link stops the old one.
 
 /** The feed's address: https (to paste in Google Calendar) and webcal (to open in Apple's and Outlook). */
-export type CalendarFeed = { url: string; webcal: string };
+type CalendarFeed = { url: string; webcal: string };
 
 function feedOf(token: string): CalendarFeed {
   const url = new URL(`/api/calendar/${token}`, process.env.AUTH_URL ?? "http://localhost:3000").href;

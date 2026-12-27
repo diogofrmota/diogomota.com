@@ -9,7 +9,7 @@ import styles from "./Recipes.module.css";
 /** How many tints a cover without a photo comes in (Recipes.module.css, data-tint). */
 const tints = 6;
 /** The one of a recipe: from its id, so it never changes, whatever it is called. */
-export const tintOf = (id: string) => parseInt(markOf(id), 36) % tints;
+const tintOf = (id: string) => parseInt(markOf(id), 36) % tints;
 
 /** A recipe's picture, small: its cover, or the first letter of its title on its tint. Decorative: its title is beside it. */
 export function SmallCover({ recipe }: { recipe: Recipe }) {

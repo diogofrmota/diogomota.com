@@ -177,11 +177,3 @@
     text-decoration-thickness: 2px;
   }
 }
-.offerButtons {
-  justify-content: center;
-}
-.offerButtons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}

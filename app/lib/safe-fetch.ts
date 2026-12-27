@@ -37,7 +37,7 @@ export class SafeFetchError extends Error {
   }
 }
 
-export type SafeResponse = {
+type SafeResponse = {
   /** The address it came from, after any redirects. */
   url: string;
   status: number;

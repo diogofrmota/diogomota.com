@@ -123,7 +123,7 @@ export function DayGrid({
           <ChevronRightIcon />
         </button>
       </div>
-      <div {...keys.grid} aria-labelledby={heading} className={styles.grid}>
+      <div {...keys.grid} aria-labelledby={heading}>
         <div role="row" className={styles.row}>
           {days.slice(0, 7).map((day) => (
             <span key={day} role="columnheader" aria-label={dateLabel(day, { weekday: "long" })}>

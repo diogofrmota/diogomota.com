@@ -40,7 +40,7 @@ import { useUndo } from "./Undo";
 // A view that only shows the data takes it from useShown; a form that waits for its answer uses `save`.
 // Never rename a changeKey or a kind, nor drop one: devices may hold some.
 
-export type Changes<Data, Change> = {
+type Changes<Data, Change> = {
   /** What the server sent, which the changes are applied on (every query that starts with it: a calendar's months). */
   queryKey: QueryKey;
   /** Names these changes in the browser, for good. */

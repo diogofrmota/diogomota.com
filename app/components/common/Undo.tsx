@@ -7,7 +7,7 @@ import { useUndoInPlace } from "./InlineUndo";
 import { usePresence } from "./motion";
 import ui from "./ui.module.css";
 
-export const undoSeconds = 10;
+const undoSeconds = 10;
 
 /** Something done, but only sent once its Undo has gone: a delete, leaving a group. */
 export type Undoable = {

@@ -28,7 +28,7 @@ function Weekdays({ days, weekday }: { days: readonly string[]; weekday: "short"
 }
 const monthLabel = (date: string) => dateLabel(date, { month: "long", year: "numeric" });
 /** The month's weeks, of the six loaded: as many as it has. */
-export const weeksOf = (days: readonly string[], month: string) =>
+const weeksOf = (days: readonly string[], month: string) =>
   Array.from({ length: 6 }, (_, w) => days.slice(w * 7, w * 7 + 7)).filter((week) =>
     week.some((day) => day.startsWith(month)),
   );

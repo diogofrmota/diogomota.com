@@ -75,7 +75,7 @@ const iconMoves: Record<LibraryStatus, { keyframes: Keyframe[]; duration: number
  * its icon, a ring in the status's colour (--pulse, Controls.module.css), and,
  * for Completed, a small bounce of the whole button. Nothing with reduced motion.
  */
-export function celebrateStatus(button: HTMLElement | null, status: LibraryStatus) {
+function celebrateStatus(button: HTMLElement | null, status: LibraryStatus) {
   if (!button || reducedMotion()) return;
   const { keyframes, duration } = iconMoves[status];
   button.querySelector("svg")?.animate(keyframes, { duration, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });

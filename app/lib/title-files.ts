@@ -25,7 +25,7 @@ export type FileTitle = {
   isFavourite: boolean;
 };
 
-export type CsvFile = { name: string; text: string };
+type CsvFile = { name: string; text: string };
 
 /** The most a file is read for. */
 const maxTitles = 5000;

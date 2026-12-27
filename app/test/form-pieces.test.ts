@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { dropDraft, keepDraft, overNow, readDraft } from "../lib/form-draft";
-import { hasLink, linkParts, safeLink } from "../lib/linkify";
+import { linkParts, safeLink } from "../lib/linkify";
 
 describe("links in a text", () => {
   const links = (text: string) => linkParts(text).flatMap((part) => part.href ?? []);
@@ -25,7 +25,7 @@ describe("links in a text", () => {
   });
 
   test("nothing a browser would run, nor an address that hides where it goes", () => {
-    expect(hasLink("javascript:alert(1) data:text/html,x file:///etc/passwd me@www.a.pt")).toBe(false);
+    expect(links("javascript:alert(1) data:text/html,x file:///etc/passwd me@www.a.pt")).toEqual([]);
     expect(links("https://bank.pt@evil.com/ https:// www.")).toEqual([]);
     for (const text of [
       "javascript:alert(1)",

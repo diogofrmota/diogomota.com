@@ -19,7 +19,7 @@ import { testHooksEnabled } from "./test-hooks";
 /** A match's length on the calendar: about two hours of football and the walk in. */
 const matchMinutes = 120;
 /** How long after its last check a group's games are checked again. */
-export const syncEvery = 24 * 60 * 60_000;
+const syncEvery = 24 * 60 * 60_000;
 /** How often the server looks for groups due a check. */
 const lookEvery = 60 * 60_000;
 
@@ -85,7 +85,7 @@ export function gameChange(
  * that are no longer in the fixtures removed. Games already played are left as they
  * are. In the caller's transaction, after the group's row is locked.
  */
-export async function syncBenficaGames(db: PoolClient, groupId: string, matches: BenficaMatch[]): Promise<BenficaSync> {
+async function syncBenficaGames(db: PoolClient, groupId: string, matches: BenficaMatch[]): Promise<BenficaSync> {
   await lockImports(db, groupId);
   let added = 0;
   let moved = 0;

@@ -6,7 +6,7 @@ export const USERNAME_MAX = 20;
 export const PASSWORD_MIN = 10;
 // bcrypt only reads the first 72 bytes of a password, so longer ones are refused
 // rather than silently cut.
-export const PASSWORD_MAX_BYTES = 72;
+const PASSWORD_MAX_BYTES = 72;
 export const EMAIL_MAX = 254;
 /** The largest profile picture file accepted (lib/avatars.ts makes it small). nginx lets 21 MB through to its upload. */
 export const AVATAR_MAX_BYTES = 20 * 1024 * 1024;

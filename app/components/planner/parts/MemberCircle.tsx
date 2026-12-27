@@ -6,7 +6,7 @@ import { memberStyle, togetherStyle, type Member, type People as Who } from "./m
 import styles from "./member.module.css";
 
 /** The one scale of a person's sizes: a dot of 10px, then 22, 28 (md, a row's), 36 and 44px. */
-export type CircleSize = "dot" | "sm" | "md" | "lg" | "xl";
+type CircleSize = "dot" | "sm" | "md" | "lg" | "xl";
 
 /**
  * A person: their picture or initials, ringed in their color; at `dot`, only the
@@ -34,7 +34,7 @@ export function MemberCircle({
 }
 
 /** Everyone in the group, as one: the same two people in the accent wherever it is. */
-export function TogetherCircle({ size = "md", named = false }: { size?: CircleSize; named?: boolean }) {
+function TogetherCircle({ size = "md", named = false }: { size?: CircleSize; named?: boolean }) {
   return (
     <span className={`${styles.circle} ${styles.together}`} data-size={size} style={togetherStyle}>
       {size !== "dot" && <UsersIcon />}

@@ -34,7 +34,7 @@ export type { AppViewState };
 
 type Entry = AppViewState & { backCloses: boolean };
 
-export type AppView = AppViewState & {
+type AppView = AppViewState & {
   /** Shows a view, closing any open panels. */
   setView: (view: string) => void;
   /** Opens a panel on top of the current view and any open panels. */

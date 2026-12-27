@@ -36,12 +36,7 @@ const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.sl
  * on), its time (an hour long unless it says; without one, the slot's on the
  * slot's day, else all day), and who it's for (you, unless it says).
  */
-export function draftOf(
-  parsed: QuickAdd,
-  slot: { day: string; time?: string },
-  group: Group,
-  userId: string,
-): EventDraft {
+function draftOf(parsed: QuickAdd, slot: { day: string; time?: string }, group: Group, userId: string): EventDraft {
   const said = parsed.date ?? slot.day;
   const repeat = parsed.schedule && repeatOn({ ...parsed.schedule, monthDay: null, until: null }, said);
   // Repeating on other days than the one it is added on ("every Monday", from a Saturday): the first of them.

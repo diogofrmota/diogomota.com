@@ -134,9 +134,6 @@ export const sectionsOf = (homeApp: HomeApp): readonly Pick<AppInfo, "name" | "h
 export const appsOf = (homeApp: HomeApp): AppInfo[] =>
   homeApp.apps.map((href) => apps.find((app) => app.href === href)!);
 
-/** The home app an app is in. */
-export const homeAppOf = (href: AppInfo["href"]): HomeApp => homeApps.find((home) => home.apps.includes(href))!;
-
 /** The id of an app's place on the front page, and of its link there: "shows" (/#shows). */
 export const appSlug = (app: Pick<AppInfo, "href">) => app.href.slice(1);
 

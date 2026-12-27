@@ -37,7 +37,7 @@ export const statusHints: Record<LibraryStatus, string> = {
   stopped: "Not going on with it",
 };
 
-export type TitleStatus = {
+type TitleStatus = {
   /** The title in the library, if it is. */
   item: LibraryItem | undefined;
   /** Being added. */

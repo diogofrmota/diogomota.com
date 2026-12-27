@@ -222,7 +222,7 @@ export const forgetRefused = (userId: string, recipeId: string) => void refused.
  * the oldest base. The draft is of the refused change before it, or of a form that
  * was typed in since. Null when they are two texts, neither typed over the other.
  */
-export function laterDraft(kept: RecipeDraft, later: RecipeDraft): RecipeDraft | null {
+function laterDraft(kept: RecipeDraft, later: RecipeDraft): RecipeDraft | null {
   const fields = { ...kept.fields };
   const base = { ...kept.base };
   const set = (to: RecipeDraftFields, part: (typeof names)[number], from: RecipeDraftFields) =>

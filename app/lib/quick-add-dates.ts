@@ -22,7 +22,7 @@ import {
 // "sexta que vem". A date with its month comes first, and takes the weekday
 // beside it with it: said together, the date is what counts.
 
-export type QuickAddDays = { date: string | null; endDate: string | null; severalDays: boolean };
+type QuickAddDays = { date: string | null; endDate: string | null; severalDays: boolean };
 
 const ordinal = String.raw`\d{1,2}(?:st|nd|rd|th|\.?º)?`;
 const year = String.raw`20\d{2}`;

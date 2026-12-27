@@ -81,7 +81,7 @@ export function firstOn(rule: EventRepeat, day: string): string {
 }
 
 /** The rule's days from `from` on, one after the other: `first` is the event's first. */
-export function* repeatDays(rule: EventRepeat, first: string, from: string): Generator<string> {
+function* repeatDays(rule: EventRepeat, first: string, from: string): Generator<string> {
   const until = rule.until ?? lastDay;
   const start = from > first ? from : first;
   if (rule.unit === "day") {

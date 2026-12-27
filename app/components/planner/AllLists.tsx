@@ -57,7 +57,7 @@ export function AllLists({
   const due = dueSections(who === "mine" ? tasks.filter((task) => isMine(task, userId)) : tasks, today);
   let index = 0;
   return (
-    <section className={styles.list} aria-labelledby="task-list-name">
+    <section aria-labelledby="task-list-name">
       <SectionHeading id="task-list-name" end={end}>
         All lists
       </SectionHeading>

@@ -5,7 +5,7 @@ import { partOfDayIn, word, type Line, type PartOfDay, type Read } from "./quick
 // says which half of the day it is: am or pm, "tonight", "da tarde", or the
 // other end of the range ("8-10pm", "9am to 5": the end is the first 5 after 9).
 
-export type QuickAddTimes = {
+type QuickAddTimes = {
   time: string | null;
   endTime: string | null;
   /** After midnight, of the night said: "friday night at 1am" is on Saturday. */
@@ -54,7 +54,7 @@ const nearest = (options: number[], distance: (option: number) => number) =>
   options.reduce((best, option) => (distance(option) < distance(best) ? option : best));
 
 /** A range's start and end: each says which half of the day the other is in, when only one does. */
-export function rangeOf(from: Said, to: Said, part: PartOfDay | null): [number, number] {
+function rangeOf(from: Said, to: Said, part: PartOfDay | null): [number, number] {
   const start =
     !from.half && !from.exact && (to.half || (to.exact && to.hour === 0))
       ? // "8-10pm" is 20:00 to 22:00, "11-1pm" 11:00 to 13:00: the start just before the end.

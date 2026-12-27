@@ -11,7 +11,7 @@ import { groupQuery, plannerRequest } from "./planner-data";
 import styles from "./InviteLink.module.css";
 
 /** The link that joins a group with an invite code (app/join/[code]). */
-export const inviteUrl = (code: string) => new URL(`/join/${code}`, window.location.origin).href;
+const inviteUrl = (code: string) => new URL(`/join/${code}`, window.location.origin).href;
 
 const notCopied = { text: "Couldn't copy the link. Select it and copy it instead.", error: true };
 

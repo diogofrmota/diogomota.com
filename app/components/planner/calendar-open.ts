@@ -16,7 +16,7 @@ export type Absent =
   | { why: "moved"; next: CalendarEvent };
 
 /** Of a series that has moved, its date nearest the day one was on. */
-export function nearestOf(event: CalendarEvent, day: string): CalendarEvent {
+function nearestOf(event: CalendarEvent, day: string): CalendarEvent {
   const series = seriesOf(event);
   return (series && nearestDate(series, day)) ?? event;
 }

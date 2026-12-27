@@ -6,8 +6,6 @@ import { memberStyle } from "./parts/member-color";
 import { MemberCircle } from "./parts/MemberCircle";
 import styles from "./MemberPicker.module.css";
 
-export { memberName };
-
 /** The first word of someone's name, or their username: what a chip has room for. */
 const firstName = (member: Group["members"][number]) => memberName(member).split(/\s+/)[0];
 

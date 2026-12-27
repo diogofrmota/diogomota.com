@@ -19,7 +19,7 @@ import styles from "./Cook.module.css";
 // mode, and TimerPill on the list. A page can't ring with the phone locked or
 // the browser closed, and says so.
 
-export type RecipeTimer = {
+type RecipeTimer = {
   id: string;
   recipeId: string;
   /** The recipe's title, for when it isn't the one that is open. */

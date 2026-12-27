@@ -136,7 +136,7 @@ const listed = (...parts: (string | false | undefined)[]) => parts.filter(Boolea
  * What someone did, after their name, and under it the rest: "moved Dinner", "20:00 to
  * 21:00". `name` is what it was done to, for a line that is one of a run of the same.
  */
-export type ChangeWords = { did: string; detail: string; name: string };
+type ChangeWords = { did: string; detail: string; name: string };
 export function changeWords(item: ActivityItem, today: string): ChangeWords {
   const words = (did: string, name = "", detail = ""): ChangeWords => ({
     did: name ? `${did} ${name}` : did,

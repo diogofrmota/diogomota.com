@@ -48,7 +48,7 @@ export function DayPicker({
   };
   return (
     <div className={look.picker}>
-      <div className={`${styles.dayBar} ${look.dayBar}`}>
+      <div className={look.dayBar}>
         <div className={look.dayLabel}>
           <div aria-live="polite">
             <h2>{dayName(day, today)}</h2>

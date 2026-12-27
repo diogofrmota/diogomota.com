@@ -7,7 +7,7 @@ import { clientNetwork, contactDayLimit, contactLimit } from "@/lib/rate-limit";
 import { CONTACT_MESSAGE_MAX, contactEmail } from "@/lib/site";
 
 /** What makes one kind of message: /about's Get in touch, or /report-bug. */
-export type MessageKind = {
+type MessageKind = {
   /** The email's subject, from the sender's name. */
   subject: (name: string) => string;
   /** The thanks once it's sent. */

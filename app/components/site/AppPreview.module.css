@@ -217,9 +217,6 @@
 .poster[data-art="rose"] {
   background: linear-gradient(160deg, #fb7185, #9f1239);
 }
-.poster[data-art="sky"] {
-  background: linear-gradient(160deg, #38bdf8, #075985);
-}
 
 /* In the library: the tick at the poster's corner, as on a card. */
 .added {

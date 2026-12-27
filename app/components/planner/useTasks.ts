@@ -22,7 +22,7 @@ import { useToday } from "./useToday";
  * ticked and crossed out, before they leave together (Tasks.module.css,
  * .leaving) for Done (or, repeating, come back with their next due date).
  */
-export const tickedMs = 2000;
+const tickedMs = 2000;
 /** While Tasks is open, it asks the server this often whether the others changed something, and only then for the tasks. */
 const liveMs = 3000;
 /** And for the tasks all the same, this often. */

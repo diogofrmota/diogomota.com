@@ -16,11 +16,9 @@ import {
   formatKm,
   formatPace,
   hasHealthData,
-  historyOf,
   isDay,
   knownExercises,
   knownKind,
-  lastDays,
   lastTime,
   liftRecords,
   measuresOf,
@@ -39,12 +37,10 @@ import {
   runBrackets,
   runPaces,
   runRecords,
-  runWeeks,
   setsLine,
   sortFitness,
   tickLabels,
   trainingDone,
-  weekStats,
   workoutFromRoutine,
   workoutInProgress,
   workoutLine,
@@ -506,8 +502,7 @@ describe("records and progress", () => {
     expect(bracketOf(run("2026-11-01", 21_100, 6000))?.id).toBe("half");
   });
 
-  test("runs by week from Monday, and the pace of each day's runs of a distance", () => {
-    // 2026-11-17 is a Tuesday.
+  test("the pace of each day's runs of a distance", () => {
     const runs = [
       run("2026-11-16", 5000, 1500),
       run("2026-11-17", 5000, 1600),
@@ -515,41 +510,14 @@ describe("records and progress", () => {
       run("2026-11-15", 3000, 900),
       run("2026-10-01", 9000, 900),
     ];
-    expect(runWeeks(runs, "2026-11-17", 3)).toEqual([
-      { date: "2026-11-02", value: 0 },
-      { date: "2026-11-09", value: 3 },
-      { date: "2026-11-16", value: 15 },
-    ]);
     expect(runPaces(runs.slice(0, 4), runBrackets[1])).toEqual([
       { date: "2026-11-16", value: 300 },
       { date: "2026-11-17", value: 300 },
     ]);
   });
 
-  test("the last 7 days: workouts with a set done, distance, and the mean of the days logged", () => {
-    const data = {
-      workouts: [
-        workout("2026-11-17", [["Squat", [done(100, 5)]]]),
-        workout("2026-11-15", [["Squat", [planned(100, 5)]]]),
-        workout("2026-11-10", [["Squat", [done(100, 5)]]]),
-      ],
-      runs: [run("2026-11-16", 5000, 1500), run("2026-11-11", 8000, 2400), run("2026-11-10", 3000, 900)],
-      days: [
-        day("2026-11-10", { steps: 20000 }),
-        day("2026-11-14", { steps: 8000, waterMl: 1500 }),
-        day("2026-11-17", { steps: 10000, waterMl: 2500 }),
-      ],
-    };
-    expect(weekStats(data, "2026-11-17")).toEqual({ workouts: 1, runs: 2, distanceM: 13000, waterMl: 2000 });
-  });
-
-  test("the days to today, oldest first, and the weight before a day", () => {
+  test("the weight before a day, and the mean of the days logged", () => {
     const days = [day("2026-11-10", { weightKg: 79 }), day("2026-11-15", { weightKg: 78.4, steps: 500 })];
-    expect(lastDays(days, "2026-11-16", 3, (d) => d.steps)).toEqual([
-      { date: "2026-11-14", value: null },
-      { date: "2026-11-15", value: 500 },
-      { date: "2026-11-16", value: null },
-    ]);
     expect(previousWeight(days, "2026-11-15")).toEqual({ date: "2026-11-10", weightKg: 79 });
     expect(previousWeight(days, "2026-11-10")).toBeNull();
     expect(average([null, 2, 4])).toBe(3);
@@ -571,12 +539,6 @@ describe("records and progress", () => {
     });
     expect(settings.hiddenCards).toEqual(["water"]);
     expect(sortFitness(old as Parameters<typeof sortFitness>[0]).settings.restSeconds).toBe(90);
-  });
-
-  test("workouts and runs together, newest first", () => {
-    const w = workout("2026-11-15", []);
-    const r = run("2026-11-16", 5000, 1500);
-    expect(historyOf([w], [r]).map((item) => item.kind)).toEqual(["run", "workout"]);
   });
 
   test("an axis on round numbers", () => {

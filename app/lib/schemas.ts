@@ -316,7 +316,7 @@ export const taskPatch = z
 
 // --- Shows -------------------------------------------------------------------
 
-export const mediaTypeSchema = z.enum(["tv", "movie"], { error: "Choose TV shows or movies." });
+const mediaTypeSchema = z.enum(["tv", "movie"], { error: "Choose TV shows or movies." });
 
 /** A TMDB id: a positive whole number that fits the database's integer. */
 const tmdbId = wholeNumber(1, 2 ** 31 - 1, "Title not found.");
@@ -386,7 +386,6 @@ export const recommendInput = z.discriminatedUnion("type", [
     coverId: z.number().int().positive().max(2147483647).nullable().default(null),
   }),
 ]);
-export type RecommendInput = z.input<typeof recommendInput>;
 
 /** Discover showed the recommendations of TV shows, movies or books the user was sent. */
 export const recommendationsSeenInput = z.object({

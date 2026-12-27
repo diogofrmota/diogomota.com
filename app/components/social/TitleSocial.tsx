@@ -29,8 +29,7 @@ import { useFriends } from "./useFriends";
 import styles from "./TitleSocial.module.css";
 
 /** What a friend's thumb says, after where they are with it: "liked it". */
-export const thumbText = (thumb: Thumb | undefined) =>
-  thumb === 1 ? "liked it" : thumb === -1 ? "didn’t like it" : null;
+const thumbText = (thumb: Thumb | undefined) => (thumb === 1 ? "liked it" : thumb === -1 ? "didn’t like it" : null);
 
 /** The title or book a recommendation is of, as POST /api/social/recommendations takes it. */
 type Recommended = Pick<TitleSummary, "type" | "tmdbId"> | ({ type: "book" } & Omit<CatalogBook, "totalPages">);

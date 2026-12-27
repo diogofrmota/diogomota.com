@@ -148,7 +148,7 @@ export function chartRange(period: Period, today: string): Range {
 
 // --- A period's numbers -------------------------------------------------------------
 
-export type Adherence = { taken: number; due: number };
+type Adherence = { taken: number; due: number };
 
 /** Supplements taken, of those due that day (from when each was added, or first taken); null with none due. */
 function adherenceOf(data: AdherenceData, date: string, day: Day): Adherence | null {
@@ -180,7 +180,7 @@ export function adherenceDays(data: AdherenceData, range: Range, today: string):
   return found;
 }
 
-export type PeriodStats = {
+type PeriodStats = {
   workouts: number;
   volumeKg: number;
   /** Sets that counted. */
@@ -437,7 +437,7 @@ export function goalOnChart(goal: LiftGoal, measure: Measure): number | null {
 
 // --- Races ---------------------------------------------------------------------------------
 
-export type RaceBest = {
+type RaceBest = {
   label: string;
   distanceM: number;
   official: Run | null;

@@ -9,7 +9,7 @@ const classes = (...names: (string | false | undefined)[]) => names.filter(Boole
 
 /**
  * The one row of controls at the top of a view, 44px: what is being looked at on
- * the left (it gives way: `children`, a month's button, a ChipRow, a search field),
+ * the left (it gives way: `children`, a month's button, a search field),
  * and round buttons on the right (`end`: IconButtons, compact Segments).
  */
 export function PlannerBar({ label, end, children }: { label?: string; end?: ReactNode; children: ReactNode }) {

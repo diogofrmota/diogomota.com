@@ -7,7 +7,7 @@ import type { FormState } from "@/lib/form-state";
 type FormAction = (previous: FormState, formData: FormData) => Promise<FormState>;
 
 /** What was typed, to put back in the form: never a password, nor what Next.js or a file input adds. */
-export function typedValues(formData: FormData): Record<string, string> {
+function typedValues(formData: FormData): Record<string, string> {
   return Object.fromEntries(
     [...formData.entries()].filter(
       (entry): entry is [string, string] =>

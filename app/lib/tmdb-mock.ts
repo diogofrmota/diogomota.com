@@ -7,7 +7,7 @@ import { datePlus, localParts } from "./calendar";
 // 2,100,000,000, far above TMDB's, so what it puts in the shows table can't be
 // mistaken for real titles; e2e/global-teardown.ts deletes them.
 
-export const mockIdBase = 2_100_000_000;
+const mockIdBase = 2_100_000_000;
 
 type MockTitle = {
   type: "tv" | "movie";
@@ -110,7 +110,7 @@ const searchable = [...Object.values(lists).map((pages) => pages[0]), ...Object.
 const catalog = [...Object.values(lists).flat(), ...Object.values(recommended)].flat();
 
 /** The requests the fake TMDB answered, oldest first (read by /api/test/tmdb). */
-export type MockRequest = { path: string; query: string | null; authorized: boolean };
+type MockRequest = { path: string; query: string | null; authorized: boolean };
 const globalForMock = globalThis as typeof globalThis & { tmdbMockLog?: MockRequest[] };
 export const tmdbMockLog = (globalForMock.tmdbMockLog ??= []);
 

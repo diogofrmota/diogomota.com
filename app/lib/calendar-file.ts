@@ -6,7 +6,7 @@ import { offsetAt } from "./time-zones";
 // them or a subscription, and Google Calendar's link to add one.
 
 const compact = (text: string) => text.replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-export const utcStamp = (instant: string) => compact(new Date(instant).toISOString());
+const utcStamp = (instant: string) => compact(new Date(instant).toISOString());
 /** An all-day event's first day and the day after its last, as iCalendar and Google write dates: 20260710. */
 const dateStamps = (event: Pick<CalendarEvent, "startsAt" | "endsAt">) =>
   [event.startsAt, event.endsAt].map((instant) => compact(localParts(instant).date));

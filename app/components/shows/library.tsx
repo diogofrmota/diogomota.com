@@ -25,7 +25,7 @@ const entryPath = (title: TitleRef) => `/library/${title.type}/${title.tmdbId}`;
 const refOf = ({ type, tmdbId }: TitleRef): TitleRef => ({ type, tmdbId });
 const same = (a: TitleRef, b: TitleRef) => a.type === b.type && a.tmdbId === b.tmdbId;
 
-export const libraryKey = showsKey("/library");
+const libraryKey = showsKey("/library");
 // Adds and changes go one at a time, in the order they were made (adding a
 // title back right after removing it works), so the server applies them in
 // that order as well.
@@ -99,7 +99,7 @@ export function setupShows(client: QueryClient) {
 }
 
 /** What the tick on the card of a TV show being watched does: its next episode, or (none left) the show itself. */
-export type Tick = { label: string; button: string; fields: LibraryChange; done: string };
+type Tick = { label: string; button: string; fields: LibraryChange; done: string };
 
 /** The tick of a title's card, or null: only a show being watched has one, and not while it waits for an episode to air. */
 export function tickOf(item: LibraryItem): Tick | null {

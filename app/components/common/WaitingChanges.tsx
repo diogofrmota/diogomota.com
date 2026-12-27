@@ -35,7 +35,7 @@ export function WaitingMessage({ count, where = "" }: { count: number; where?: s
 }
 
 /** How many of the app's changes couldn't be sent yet: 0 while they go out as they should. */
-export function useWaiting(): number {
+function useWaiting(): number {
   const tries = useMutationState({
     filters: { status: "pending" },
     select: (mutation) => mutation.state.failureCount,

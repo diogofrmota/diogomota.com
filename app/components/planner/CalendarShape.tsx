@@ -36,7 +36,7 @@ export function AgendaShape() {
 export function CalendarShape() {
   return (
     <section aria-label="Shared calendar" className={styles.calendar}>
-      <Loading label="Loading your calendar…" className={styles.fill}>
+      <Loading label="Loading your calendar…">
         <div className={styles.bar}>
           <Skeleton width="9rem" height="1.5rem" />
           <Skeleton width="11rem" height="2.25rem" round />

@@ -7,7 +7,7 @@ import type { Theme } from "@/lib/themes";
 import styles from "./MessagePage.module.css";
 
 /** Who is logged in, for the page's top bar (‹ Home and Account), or null. */
-export type MessagePageUser = { username: string; name: string | null; avatarUrl: string | null } | null;
+type MessagePageUser = { username: string; name: string | null; avatarUrl: string | null } | null;
 
 // A heading, one line of text and a way on (Retry first, when given), then
 // where to say it's broken, in the

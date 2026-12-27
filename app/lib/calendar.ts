@@ -185,7 +185,7 @@ export function eventFor(event: Pick<CalendarEvent, "isGroup" | "assigneeIds">, 
 
 /** What of an event is changed as one, as it is called when two people did. */
 export const eventPartNames = ["title", "time", "time zone", "repeat", "people", "place", "link", "notes"] as const;
-export type EventPart = (typeof eventPartNames)[number];
+type EventPart = (typeof eventPartNames)[number];
 
 /** An event's parts, each to compare with another's; the whole group is every one of its `members`. */
 export function eventParts(event: EventFields, members: readonly string[]): Record<EventPart, string> {
@@ -258,7 +258,7 @@ export function listedDates(event: Pick<CalendarEvent, "allDay" | "startsAt" | "
 }
 
 /** An event in a week of the month: the day it starts in the week (its column), how many of the week's days it covers, and its lane. */
-export type WeekEvent = { event: CalendarEvent; col: number; span: number; lane: number };
+type WeekEvent = { event: CalendarEvent; col: number; span: number; lane: number };
 
 /**
  * The events of a week of the month (its seven days), each in a lane: the row
@@ -318,7 +318,7 @@ export function inAllDayRow(event: Pick<CalendarEvent, "allDay" | "startsAt" | "
  */
 export type DayEvent = { event: CalendarEvent; start: number; end: number; column: number; columns: number };
 /** The shortest an event is laid out, in minutes: a shorter one still has room for its title. */
-export const shortestMinutes = 20;
+const shortestMinutes = 20;
 const clockMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 
 /**

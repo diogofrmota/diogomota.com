@@ -398,7 +398,7 @@ export function CalendarsYouFollow({ following }: { following: ReturnType<typeof
         </Alert>
       )}
       {(benfica.query.isPending || holidays.query.isPending) && <Waiting>{null}</Waiting>}
-      <div className={styles.offers}>
+      <div>
         <Offered
           row="benfica"
           name="Benfica games"

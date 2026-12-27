@@ -36,7 +36,7 @@ import { useRecipes } from "./recipes-data";
 import styles from "./Recipes.module.css";
 
 /** The last refused change (or photo), with a button to dismiss it. */
-export function ChangeError() {
+function ChangeError() {
   const { error, dismissError } = useRecipes();
   if (!error) return null;
   return (

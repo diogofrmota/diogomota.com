@@ -216,12 +216,12 @@ export const WeekStrip = memo(function WeekStrip({
             aria-current={day === now ? "date" : undefined}
             onClick={() => onPick(day)}
           >
-            <span className={styles.stripName}>{dateLabel(day, { weekday: "short" })}</span>{" "}
+            <span>{dateLabel(day, { weekday: "short" })}</span>{" "}
             <span className={styles.stripNumber}>{Number(day.slice(-2))}</span>
             <span className={ui.srOnly}>
               {` ${dateLabel(day, { month: "long" })}${count ? `, ${count} ${count === 1 ? "event" : "events"}` : ""}`}
             </span>
-            <span className={`${side.dots} ${styles.stripDots}`} aria-hidden="true">
+            <span className={side.dots} aria-hidden="true">
               {colors.slice(0, 3).map((color) => (
                 <i key={color} style={{ background: color }} />
               ))}

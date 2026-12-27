@@ -22,7 +22,7 @@ export function eventsByDay(events: readonly CalendarEvent[], from: string, to: 
   return days;
 }
 
-export type DayParts = {
+type DayParts = {
   /** What is on now, or else the next to start (all of them, when several start together). */
   main: CalendarEvent[];
   /** Whether `main` is on now. */

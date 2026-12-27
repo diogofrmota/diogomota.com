@@ -44,7 +44,7 @@ export function EventPeople({ event, group, size }: { event: CalendarEvent; grou
 }
 
 /** Who it is for, in words. */
-export function whoOf(event: CalendarEvent, group: Group): string {
+function whoOf(event: CalendarEvent, group: Group): string {
   const followed = followedCalendar(event);
   if (followed) return followed.name;
   if (event.isGroup) return "Group";

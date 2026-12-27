@@ -290,7 +290,7 @@ type StatsItem = Pick<TitleSummary, "type"> &
   };
 
 /** New episodes of a completed TV show: how many, the first of them, the last one watched, and it in words. */
-export type NewEpisodes = { count: number; next: Episode; watched: Episode | null; label: string };
+type NewEpisodes = { count: number; next: Episode; watched: Episode | null; label: string };
 
 /** What a title is said to be, with how far the user is in it. */
 type WatchedItem = Pick<StatsItem, "type" | "episodesPerSeason" | "upcoming" | "library">;

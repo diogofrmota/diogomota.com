@@ -181,7 +181,7 @@
 }
 
 /* Text avoids widows: no lone last word on a line of its own. */
-:where(.shell) :is(p, dd, figcaption, blockquote) {
+:where(.shell) :is(p, dd, figcaption) {
   text-wrap: pretty;
 }
 

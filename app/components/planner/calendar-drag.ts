@@ -10,7 +10,7 @@ import type { Shift } from "./calendar-move";
 /** How far the pointer goes, in px, before a press is a drag and not a click. */
 const slack = 5;
 
-export type Drag = {
+type Drag = {
   event: CalendarEvent;
   /** Its lower edge: longer or shorter, not elsewhere. */
   resize: boolean;

@@ -8,7 +8,7 @@ import { siteUrl } from "./site";
 // address is a signed token, kept nowhere, so nothing could take it back.
 
 /** What the link that changes an email says: whose, from which address, and when it was asked for (in seconds). */
-export type EmailChange = { userId: string; from: string; to: string; askedAt: number };
+type EmailChange = { userId: string; from: string; to: string; askedAt: number };
 
 /**
  * Reads the token of an emailed link; null when it isn't one that changes an

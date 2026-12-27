@@ -325,7 +325,7 @@ export function formatDuration(seconds: number): string {
 export const formatSeconds = (seconds: number) => (seconds < 60 ? `${seconds} s` : formatDuration(seconds));
 
 /** A time written with colons, in seconds: "75:30" (minutes and seconds) or "1:15:30" (hours first); null otherwise. */
-export function parseTime(text: string): number | null {
+function parseTime(text: string): number | null {
   const match = /^(?:(\d{1,2}):)?(\d{1,4}):(\d{1,2})$/.exec(text.trim());
   if (!match) return null;
   const [h, m, s] = [Number(match[1] ?? 0), Number(match[2]), Number(match[3])];
@@ -424,21 +424,6 @@ export const dayOf = (days: readonly Day[], date: string) => days.find((day) => 
 /** A day with some of its fields changed. */
 export const withDay = (day: Day, fields: DayFields): Day => ({ ...day, ...fields });
 
-/** Each of the `count` days up to `today` (oldest first), with what `pick` reads from it (null: nothing). */
-export function lastDays(
-  days: readonly Day[],
-  today: string,
-  count: number,
-  pick: (day: Day) => number | null,
-): { date: string; value: number | null }[] {
-  const byDate = new Map(days.map((day) => [day.date, day]));
-  return Array.from({ length: count }, (_, i) => {
-    const date = datePlus(today, i - count + 1);
-    const day = byDate.get(date);
-    return { date, value: day ? pick(day) : null };
-  });
-}
-
 /** The mean of the numbers, or null without any. */
 export function average(values: readonly (number | null)[]): number | null {
   const present = values.filter((value): value is number => value !== null);
@@ -482,9 +467,9 @@ export const hasAmount = (set: Pick<WorkoutSet, "reps" | "seconds">) => (set.rep
 export const counts = (set: WorkoutSet) => set.done && hasAmount(set);
 
 /** How much was moved in a set: its reps times its weight (none without a weight). */
-export const setVolume = (set: WorkoutSet) => (counts(set) ? (set.reps ?? 0) * (set.weightKg ?? 0) : 0);
+const setVolume = (set: WorkoutSet) => (counts(set) ? (set.reps ?? 0) * (set.weightKg ?? 0) : 0);
 
-export type WorkoutSummary = { exercises: number; sets: number; done: number; volumeKg: number };
+type WorkoutSummary = { exercises: number; sets: number; done: number; volumeKg: number };
 
 export function workoutSummary(workout: Pick<Workout, "exercises">): WorkoutSummary {
   const sets = workout.exercises.flatMap((exercise) => exercise.sets);
@@ -945,7 +930,7 @@ export type RunBracket = (typeof runBrackets)[number];
 export const bracketOf = (run: Pick<Run, "distanceM">): RunBracket | null =>
   runBrackets.findLast((bracket) => run.distanceM >= bracket.from) ?? null;
 
-export type RunRecords = {
+type RunRecords = {
   /** The longest run (the first, at the same distance). */
   longest: Run | null;
   /** The fastest pace of each bracket there is a run in, the shortest first (the first, at the same pace). */
@@ -974,17 +959,6 @@ export function runRecords(runs: readonly Run[]): RunRecords {
 /** The Monday of a date's week. */
 export const mondayOf = (date: string) => datePlus(date, -((new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7));
 
-/** The distance run in each of the last `count` weeks, this one last, by their Mondays, in km. */
-export function runWeeks(runs: readonly Run[], today: string, count: number): { date: string; value: number }[] {
-  const metres = new Map<string, number>();
-  for (const run of runs) metres.set(mondayOf(run.date), (metres.get(mondayOf(run.date)) ?? 0) + run.distanceM);
-  const monday = mondayOf(today);
-  return Array.from({ length: count }, (_, i) => {
-    const date = datePlus(monday, 7 * (i - count + 1));
-    return { date, value: (metres.get(date) ?? 0) / 1000 };
-  });
-}
-
 /** The pace (seconds a km) of each day with a run in a bracket, over all of that day's, oldest first. */
 export function runPaces(runs: readonly Run[], bracket: RunBracket): { date: string; value: number }[] {
   const byDate = new Map<string, { distanceM: number; durationS: number }>();
@@ -999,20 +973,6 @@ export function runPaces(runs: readonly Run[], bracket: RunBracket): { date: str
   return [...byDate]
     .map(([date, day]) => ({ date, value: Math.round(paceOf(day)) }))
     .sort((a, b) => a.date.localeCompare(b.date));
-}
-
-/** The last 7 days to `today`: workouts with a set that counted, the runs and their distance, and the mean water of the days it was logged. */
-export function weekStats(data: Pick<FitnessData, "workouts" | "runs" | "days">, today: string) {
-  const since = datePlus(today, -6);
-  const inWeek = (date: string) => date >= since && date <= today;
-  const water = lastDays(data.days, today, 7, (day) => day.waterMl || null);
-  const runs = data.runs.filter((run) => inWeek(run.date));
-  return {
-    workouts: data.workouts.filter((w) => inWeek(w.date) && w.exercises.some((e) => e.sets.some(counts))).length,
-    runs: runs.length,
-    distanceM: runs.reduce((sum, run) => sum + run.distanceM, 0),
-    waterMl: average(water.map((day) => day.value)),
-  };
 }
 
 // --- Charts --------------------------------------------------------------------------
@@ -1041,16 +1001,6 @@ export function tickLabels(ticks: readonly number[]): string[] {
 }
 
 // --- History and order ---------------------------------------------------------------
-
-export type HistoryItem = { kind: "workout"; item: Workout } | { kind: "run"; item: Run };
-
-/** Workouts and runs together, newest first: the latest day, then the latest made. */
-export function historyOf(workouts: readonly Workout[], runs: readonly Run[]): HistoryItem[] {
-  return [
-    ...workouts.map((item) => ({ kind: "workout" as const, item })),
-    ...runs.map((item) => ({ kind: "run" as const, item })),
-  ].sort((a, b) => b.item.date.localeCompare(a.item.date) || b.item.createdAt.localeCompare(a.item.createdAt));
-}
 
 const newestFirst = <T extends { date: string; createdAt: string; id: string }>(a: T, b: T) =>
   b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id);

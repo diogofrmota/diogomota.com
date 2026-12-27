@@ -10,7 +10,7 @@ import { testHooksEnabled } from "./test-hooks";
 // push service (Google, Apple, Mozilla, Microsoft), and what is sent there is
 // encrypted for that browser alone.
 
-export type PushDevice = { endpoint: string; keys: { p256dh: string; auth: string } };
+type PushDevice = { endpoint: string; keys: { p256dh: string; auth: string } };
 
 /** The browsers' push services: the only places the server sends to, whatever address it is given. */
 const services = [
@@ -77,7 +77,7 @@ export async function removeDevice(userId: string, endpoint: string): Promise<vo
 }
 
 /** What would have been sent, for the tests. */
-export const testPushes: { userId: string; endpoint: string; message: PushMessage }[] = [];
+const testPushes: { userId: string; endpoint: string; message: PushMessage }[] = [];
 
 /**
  * Sends a message to each of the user's devices still logged in, or only to one

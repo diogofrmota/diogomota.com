@@ -5,7 +5,7 @@ import { persistQueryClient, persistQueryClientSave, type Persister } from "@tan
 import { offlineFormat, offlineKey, offlinePersister } from "./offline-storage";
 import { keepTrying } from "./offline-retry";
 
-export const offlineDehydrateOptions = {
+const offlineDehydrateOptions = {
   shouldDehydrateQuery: (query: Query) => query.meta?.persist === true && query.state.status === "success",
   shouldDehydrateMutation: (mutation: Mutation) => mutation.state.status === "pending",
 };

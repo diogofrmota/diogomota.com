@@ -39,7 +39,7 @@ const ShowsHost = dynamic<Host>(() => import("@/components/shows/PanelsHost").ca
 const BooksHost = dynamic<Host>(() => import("./FriendBook").catch(orUnavailable), { ssr: false });
 
 /** Which app a panel is of: "title:tv:1396" is Shows', "work:OL893414W" Books'. */
-export function panelApp(panel: string | undefined): SocialApp | null {
+function panelApp(panel: string | undefined): SocialApp | null {
   const [kind, id = ""] = (panel ?? "").split(/:(.*)/);
   if (kind === "title" || (kind === "actions" && parseTitleKey(id))) return "shows";
   return ["book", "work", "friend-book", "actions"].includes(kind) ? "books" : null;

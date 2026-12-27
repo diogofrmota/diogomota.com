@@ -22,7 +22,7 @@ import { findUserById, type User } from "@/lib/users";
  * How long an emailed password reset link works, in seconds, and in words for
  * the emails and pages.
  */
-export const resetLinkSeconds = 60 * 60;
+const resetLinkSeconds = 60 * 60;
 export const resetLinkLifetime = "1 hour";
 /** How long an email confirmation link works. */
 const verifyLinkSeconds = 24 * 60 * 60;

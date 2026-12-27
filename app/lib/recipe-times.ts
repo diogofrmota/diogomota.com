@@ -4,7 +4,7 @@
 // temperature or a quantity is never one; and what can't be read is left as text.
 
 /** A time in a text: where it is in it, and how long a timer for it is (the shorter end of a range). */
-export type FoundTime = { start: number; end: number; seconds: number };
+type FoundTime = { start: number; end: number; seconds: number };
 
 /** Shorter than this nobody sets a timer for; longer, it isn't for a page to keep. */
 const [least, most] = [10, 12 * 3600];

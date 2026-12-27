@@ -23,7 +23,7 @@ import { isUuid, type calendarChange, type calendarLink } from "./schemas";
 // log: what goes wrong with one is said without it.
 
 /** The most calendars a group follows, besides Benfica's games and the holidays. */
-export const maxLinks = 10;
+const maxLinks = 10;
 const maxBytes = 5_000_000;
 const maxEvents = 2000;
 /** What of a calendar is kept: from three months ago to a little over a year from now. */

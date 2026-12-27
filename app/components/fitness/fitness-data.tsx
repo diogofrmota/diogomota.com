@@ -47,14 +47,14 @@ import {
 // not add to them (a glass of water sends the day's new total).
 
 /** Calls /api/fitness{path} and returns its data, or throws an ApiError with its message. */
-export function fitnessRequest<T>(
+function fitnessRequest<T>(
   path: string,
   options: { method?: string; body?: object; signal?: AbortSignal; queued?: boolean } = {},
 ): Promise<T> {
   return apiRequest<T>(`/api/fitness${path}`, { ...options, fallback: "Something went wrong. Try again." });
 }
 
-export const fitnessKey = ["fitness", "/"] as const;
+const fitnessKey = ["fitness", "/"] as const;
 
 type Change =
   | { kind: "routine-create"; routine: Routine }
@@ -316,7 +316,7 @@ export const setUndoId = (exerciseId: string) => `set:${exerciseId}`;
 /** The id a supplement removed waits for its Undo under (in Supplements). */
 export const supplementUndoId = (supplementId: string) => `supplement:${supplementId}`;
 
-export type FitnessContextValue = {
+type FitnessContextValue = {
   /** Whose it is: what is typed in a form is kept under it (useFormDraft). */
   userId: string;
   /** Everything, newest workouts and runs first; null until it has loaded. */

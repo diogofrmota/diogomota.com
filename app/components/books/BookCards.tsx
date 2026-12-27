@@ -187,7 +187,7 @@ function ShelfChooser({
  * the cover, or over all of a wide card); once it's on one, a tick, which opens
  * its quick actions, and which shelf that is.
  */
-export function CatalogCard({
+function CatalogCard({
   book,
   look = "poster",
   index,

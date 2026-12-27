@@ -151,7 +151,7 @@ export function useFollowed(enabled: boolean): FollowedCalendar[] {
 }
 
 /** How many events a day has, and the color of each calendar they are in: a day's dots. */
-export type DayMarks = { count: number; colors: string[] };
+type DayMarks = { count: number; colors: string[] };
 /** Each day's marks from `from` to `to`, of the events shown. */
 export function layersByDay(
   events: readonly CalendarEvent[],

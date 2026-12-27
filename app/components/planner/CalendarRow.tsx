@@ -13,7 +13,7 @@ import styles from "./CalendarRow.module.css";
 // An event, or a task due, as a row of a list: the agenda's, a phone's picked day's, and search's.
 
 /** What is said under its title: when, which of its days it is, when it is there, and where. */
-export function eventFacts(event: CalendarEvent, day: string): string[] {
+function eventFacts(event: CalendarEvent, day: string): string[] {
   const long = inAllDayRow(event) && dayOfEvent(event, day);
   return [timeLine(event, day), long || null, timeThere(event), event.place?.split("\n")[0]].filter(
     (fact): fact is string => !!fact,

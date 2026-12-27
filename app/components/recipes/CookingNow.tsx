@@ -19,7 +19,7 @@ import styles from "./Recipes.module.css";
 const most = 3;
 
 /** What is being cooked: the recipes past their first step, or with a timer, the last touched first. */
-export function useCookingNow(recipes: readonly Recipe[] | null) {
+function useCookingNow(recipes: readonly Recipe[] | null) {
   const { userId } = useRecipes();
   const steps = useStepsKept(userId);
   const timers = useTimers();

@@ -183,41 +183,6 @@ export function ScrollRow({
   );
 }
 
-/** Things to choose one of, as round chips in one row that scrolls sideways (ScrollRow): the lists, the tags. Pressing the one that is on calls onChange too (to clear a tag). */
-export function ChipRow<T extends string>({
-  label,
-  chips,
-  value,
-  onChange,
-  className,
-}: {
-  label: string;
-  /** `count` is said quietly after the label; `name` replaces them both for screen readers. */
-  chips: readonly { id: T; label: string; icon?: ReactNode; count?: number; name?: string }[];
-  value: T | null;
-  onChange: (id: T) => void;
-  className?: string;
-}) {
-  return (
-    <ScrollRow label={label} follow={value} className={className}>
-      {chips.map((chip) => (
-        <button
-          key={chip.id}
-          type="button"
-          className={styles.chip}
-          aria-pressed={chip.id === value}
-          aria-label={chip.name}
-          onClick={() => onChange(chip.id)}
-        >
-          {chip.icon}
-          <span>{chip.label}</span>
-          {chip.count !== undefined && <span className={styles.chipCount}>{chip.count}</span>}
-        </button>
-      ))}
-    </ScrollRow>
-  );
-}
-
 /**
  * A phone's round + at the bottom right, within reach of a thumb; not there on a
  * wide screen, which has its own way to add. It moves up while the message with
@@ -425,7 +390,7 @@ export function Fold({
   const id = useId();
   const [isOpen, toggle] = useOpen(open, onToggle, defaultOpen);
   return (
-    <div className={classes(styles.fold, className)}>
+    <div className={className}>
       <button
         type="button"
         className={styles.foldButton}

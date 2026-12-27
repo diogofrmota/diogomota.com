@@ -27,10 +27,10 @@ import {
 // (components/common/changes.ts). Removing a book hides it at once, with Undo,
 // and deletes it once the Undo has gone.
 
-export const booksKey = ["books"] as const;
+const booksKey = ["books"] as const;
 
 /** Calls one of Books' APIs and returns its data, or throws an ApiError with its message. */
-export function booksRequest<T>(
+function booksRequest<T>(
   url: string,
   options: { method?: string; body?: object; signal?: AbortSignal; queued?: boolean } = {},
 ) {

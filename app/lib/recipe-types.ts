@@ -89,7 +89,7 @@ const methodTitle =
   /^(?:the\s+)?(?:method|instructions|directions|preparation|steps|how to make it|preparação|preparacao|modo de prepar(?:ação|acao|o)|preparo|instruções|instrucoes|passos|confecção|confeção|confeccao)\s*:?$/i;
 
 /** The lines of a text field: trimmed, without empty ones. */
-export function linesOf(text: string): string[] {
+function linesOf(text: string): string[] {
   return text
     .split(/\r?\n/)
     .map((line) => line.replace(/\s+/g, " ").trim())

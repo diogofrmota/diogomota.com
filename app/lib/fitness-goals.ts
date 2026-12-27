@@ -105,7 +105,7 @@ export const weekOf = (date: string): string[] => {
   return Array.from({ length: 7 }, (_, i) => datePlus(monday, i));
 };
 
-export type Streak = {
+type Streak = {
   /** Days in a row to today with at least half their goals met; today only adds to it, until it is over. */
   current: number;
   best: number;
@@ -136,7 +136,7 @@ export function streakOf(data: DayData, today: string): Streak {
 /** Whether something of a workout was done. */
 export const trained = (workout: Pick<Workout, "exercises">) => workout.exercises.some((e) => e.sets.some(counts));
 
-export type WeekGoals = {
+type WeekGoals = {
   workouts: number;
   workoutsGoal: number;
   runs: number;
@@ -173,7 +173,7 @@ export function weekStreak(data: Pick<FitnessData, "workouts" | "goals">, today:
 
 // --- Body weight -------------------------------------------------------------------
 
-export type WeightGoalProgress = {
+type WeightGoalProgress = {
   goalKg: number;
   startKg: number;
   latestKg: number;

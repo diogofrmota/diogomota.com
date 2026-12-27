@@ -262,22 +262,15 @@
   width: var(--icon-sm);
   height: var(--icon-sm);
 }
-.chip > span:not(.chipCount) {
+.chip > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.chipCount {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
 }
 .chip.chip[aria-pressed="true"] {
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent);
-}
-.chip[aria-pressed="true"] .chipCount {
-  color: inherit;
 }
 @media (hover: hover) {
   .chip.chip:hover:not([aria-pressed="true"]) {

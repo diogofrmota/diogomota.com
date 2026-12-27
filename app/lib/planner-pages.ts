@@ -4,7 +4,7 @@
 
 const plannerPage = /^\/(calendar|tasks|recipes|planner)(\/|$)/;
 
-export async function forgetPlannerPages(): Promise<void> {
+async function forgetPlannerPages(): Promise<void> {
   if (typeof caches === "undefined") return;
   try {
     for (const name of (await caches.keys()).filter((name) => name.startsWith("diogomota-offline-"))) {

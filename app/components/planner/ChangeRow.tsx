@@ -83,7 +83,7 @@ const AppIcon = ({ about }: { about?: About }) =>
  * kind by one person, one after another (groupActivity), told as one that unfolds to a
  * row each.
  */
-export function ChangeRow({
+function ChangeRow({
   run,
   person,
   name,

@@ -22,7 +22,7 @@ export function startWarmUp() {
   setTimeout(() => void warmUp(), waitMs).unref();
 }
 
-export async function warmUp() {
+async function warmUp() {
   await quietly("TMDB", async () => {
     if (!process.env.TMDB_READ_TOKEN) return;
     const { warmDiscover } = await import("./shows");

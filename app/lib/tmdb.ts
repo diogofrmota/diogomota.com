@@ -2,7 +2,6 @@ import "server-only";
 import { datePlus, localParts } from "./calendar";
 import { remember } from "./server-cache";
 import {
-  tmdbImageUrl,
   type Episode,
   type MediaType,
   type TitleSummary,
@@ -20,8 +19,6 @@ import { testHooksEnabled } from "./test-hooks";
 // memory (lib/server-cache.ts): Discover's for half a day, and then shown
 // while they load again behind them, so nobody waits on TMDB for them;
 // details are cached in the shows table instead (lib/shows.ts).
-
-export { tmdbImageUrl };
 
 const apiBase = "https://api.themoviedb.org/3";
 const timeoutMs = 8_000;
@@ -178,7 +175,7 @@ const popularityOf = (item: { popularity?: unknown }) =>
   typeof item?.popularity === "number" && item.popularity > 0 ? item.popularity : 0;
 
 /** A title from one of TMDB's lists, with how many people voted on it there. */
-export type Listed = { title: TitleSummary; votes: number; popularity?: number };
+type Listed = { title: TitleSummary; votes: number; popularity?: number };
 
 function listed(type: MediaType, page: TmdbPage<TmdbTvItem | TmdbMovieItem>): Listed[] {
   const results = Array.isArray(page?.results) ? page.results : [];
@@ -345,7 +342,7 @@ export function searchScore(query: string, { title, votes, popularity = 0 }: Lis
 }
 
 /** What was found for a search, with how good each is (searchScore). */
-export type Found = { title: TitleSummary; score: number };
+type Found = { title: TitleSummary; score: number };
 
 /** The titles of several lists found for one search, the best first; as good, in the lists' order. */
 export const bestMatches = (lists: readonly (readonly Found[])[]): TitleSummary[] =>

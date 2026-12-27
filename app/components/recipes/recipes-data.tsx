@@ -22,7 +22,7 @@ import type { TaskList } from "@/lib/task-types";
 // connection: they are sent at once, and say so when they can't be. So does the bin.
 
 /** Calls /api/recipes{path} about the group shown (or `group`) and returns its data, or throws an ApiError with its message. */
-export function recipesRequest<T>(
+function recipesRequest<T>(
   path: string,
   options: { method?: string; body?: object | FormData; signal?: AbortSignal; group?: string; queued?: boolean } = {},
 ): Promise<T> {
@@ -33,15 +33,15 @@ export function recipesRequest<T>(
   });
 }
 
-export const recipesKey = ["recipes", "/"] as const;
+const recipesKey = ["recipes", "/"] as const;
 /** The deleted ones that can be put back (RecipeBin). */
-export const binKey = ["recipes", "bin"] as const;
+const binKey = ["recipes", "bin"] as const;
 export const binQuery = queryOptions({
   queryKey: binKey,
   queryFn: ({ signal }) => recipesRequest<BinnedRecipe[]>("/bin", { signal }),
 });
 /** The group's task lists, to send ingredients to (AddToTasks). */
-export const listsKey = ["recipe-lists"] as const;
+const listsKey = ["recipe-lists"] as const;
 
 /**
  * Those lists. Loaded with Recipes (ListsKept) and kept on this device, not only as
@@ -67,7 +67,7 @@ export function ListsKept() {
 }
 
 /** A new recipe as the form makes it: its fields, and the id and time it was made on this device. */
-export type NewRecipe = RecipeFields & { id: string; createdAt: string };
+type NewRecipe = RecipeFields & { id: string; createdAt: string };
 
 // A change, as plain data: it can wait in this browser for the connection and
 // be sent after a reload. Each is safe to send twice (the server answers a
@@ -237,7 +237,7 @@ export function setupRecipes(client: QueryClient, userId: string, group: string)
   sendRecipes(client, userId);
 }
 
-export type RecipesData = {
+type RecipesData = {
   /** Whose what is kept on this device is: how far cooking has got, the timers. */
   userId: string;
   /** The user's recipes, the newest first; null until they have loaded. */

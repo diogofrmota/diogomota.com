@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 // Links written in a text (a task's title or notes, an event's place or note), as
 // links to tap. Only http and https: nothing a browser would run.
 
-export type TextPart = { text: string; href?: string };
+type TextPart = { text: string; href?: string };
 
 // From http://, https:// or www. up to a space, a quote or a < or >.
 const link = /(?<![\p{L}\p{N}@/])(?:https?:\/\/|www\.)[^\s<>"“”]+/giu;
@@ -45,9 +45,6 @@ export function linkParts(text: string): TextPart[] {
   if (at < text.length) parts.push({ text: text.slice(at) });
   return parts;
 }
-
-/** Whether there is a link in it: a text without one needs nothing around it. */
-export const hasLink = (text: string) => linkParts(text).some((part) => part.href);
 
 /**
  * The text with its links to tap, each in a new tab. Not inside a button or another

@@ -383,7 +383,7 @@ export function Tasks({ group, userId }: { group: Group; userId: string }) {
             />
           )}
           {list && (
-            <section className={styles.list} aria-labelledby="task-list-name">
+            <section aria-labelledby="task-list-name">
               <SectionHeading
                 id="task-list-name"
                 count={toDo.length ? `${toDo.length} to do` : undefined}

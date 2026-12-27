@@ -5,7 +5,7 @@ import type { RecipeSort } from "@/lib/recipe-types";
 // What the list is searched and sorted by, kept for the visit: in this tab, so
 // a reload, or coming back from Tasks, finds it as it was, and tomorrow it starts afresh.
 
-export type ListVisit = { search: string; tag: string | null; sort: RecipeSort };
+type ListVisit = { search: string; tag: string | null; sort: RecipeSort };
 const fresh: ListVisit = { search: "", tag: null, sort: "newest" };
 
 /** Under the account's other data, in the tab's storage. */

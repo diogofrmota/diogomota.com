@@ -6,7 +6,7 @@ import { unseenChangesSql } from "./notifications";
 // The counts on home's app icons, and on their folders added up (app/page.tsx),
 // read as the page renders: what is waiting for the user in each app.
 
-export type HomeBadges = {
+type HomeBadges = {
   /** Tasks: open tasks due today or before (in Lisbon) in any of the user's groups, assigned to the user or to nobody. */
   tasks: number;
   /** Trackers: recommendations (movies, TV shows and books) of friends not seen yet in Discover. */

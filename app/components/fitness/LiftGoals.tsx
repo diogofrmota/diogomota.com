@@ -31,7 +31,7 @@ export const targetText = (goal: Pick<LiftGoal, "measure" | "target" | "reps">, 
   `${added && goal.measure === "weight" ? "+" : ""}${amountOf(goal.measure, goal.target)}${goal.measure === "weight" ? ` × ${goal.reps}` : ""}`;
 
 /** "10 kg to go"; without a set that says how far it is, what would. */
-export function leftText(goal: Pick<LiftGoal, "measure" | "target" | "reps">, { best }: LiftGoalProgress) {
+function leftText(goal: Pick<LiftGoal, "measure" | "target" | "reps">, { best }: LiftGoalProgress) {
   if (best === null)
     return goal.measure === "weight"
       ? `Log a set of ${goal.reps} or more to see how close`
@@ -98,7 +98,7 @@ export function GoalProgress({
           <>
             <span>{leftText(goal, progress)}</span>
             {goal.byDate && (
-              <span className={styles.by}>
+              <span>
                 {days! > 1
                   ? `${formatNumber(days!)} days left`
                   : days === 1

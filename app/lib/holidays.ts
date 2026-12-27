@@ -22,7 +22,7 @@ export function easter(year: number): string {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-export type Holiday = { date: string; name: string };
+type Holiday = { date: string; name: string };
 
 /** The thirteen of a year, in order. */
 export function portugueseHolidays(year: number): Holiday[] {

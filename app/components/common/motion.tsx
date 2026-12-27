@@ -85,7 +85,7 @@ function slide(element: HTMLElement, from: Box, stretch: boolean) {
  * next starts that one from where it had got to (the box is measured as seen).
  * The ref callback is stable per id, so a re-render doesn't restart it.
  */
-export function useLayoutId<T extends HTMLElement>(layoutId: string, { stretch = false } = {}) {
+function useLayoutId<T extends HTMLElement>(layoutId: string, { stretch = false } = {}) {
   return useCallback(
     (element: T | null) => {
       if (!element) return;

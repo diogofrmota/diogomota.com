@@ -4,7 +4,7 @@ import { foldText } from "./quick-add";
 /** How often a repeating task comes back (018_repeating_tasks.sql): with a RepeatRule, the unit of it. */
 export const repeats = ["daily", "weekly", "monthly", "yearly"] as const;
 export type Repeat = (typeof repeats)[number];
-export const repeatNames: Record<Repeat, string> = {
+const repeatNames: Record<Repeat, string> = {
   daily: "Every day",
   weekly: "Every week",
   monthly: "Every month",
