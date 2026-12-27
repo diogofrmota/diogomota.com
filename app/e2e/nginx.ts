@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, mkdir, rm, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import type { IncomingHttpHeaders } from "node:http";
 import https from "node:https";
 import { assertTestIsolation } from "./isolation";
 
@@ -75,16 +76,48 @@ export async function isolatedNginx(cookie: string) {
       "daemon off;",
     ]);
     const port = Number(docker(["port", name, "443/tcp"]).match(/127\.0\.0\.1:(\d+)/)![1]);
+    const site = { hostname: "127.0.0.1", port, servername: "diogomota.com", rejectUnauthorized: false };
+    // Docker says it runs before nginx listens.
+    const answers = () =>
+      new Promise<boolean>((resolve) => {
+        https
+          .get({ ...site, path: "/" }, (response) => {
+            response.resume();
+            resolve(true);
+          })
+          .on("error", () => resolve(false));
+      });
+    for (let tries = 0; !(await answers()); tries++) {
+      if (tries === 50) throw new Error(`nginx doesn't answer: ${docker(["logs", name])}`);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
     return {
       cleanup,
+      /** A page or file as a browser asks for it: its body as sent, compressed or not. */
+      get: (route: string, acceptEncoding: string) =>
+        new Promise<{ status: number; headers: IncomingHttpHeaders; body: Buffer }>((resolve, reject) => {
+          https
+            .get(
+              {
+                ...site,
+                path: route,
+                headers: { Host: "diogomota.com", "Accept-Encoding": acceptEncoding },
+              },
+              (response) => {
+                const chunks: Buffer[] = [];
+                response.on("data", (chunk) => chunks.push(chunk));
+                response.on("end", () =>
+                  resolve({ status: response.statusCode!, headers: response.headers, body: Buffer.concat(chunks) }),
+                );
+              },
+            )
+            .on("error", reject);
+        }),
       request: (route: string, body: Buffer, contentType: string, chunked = false) =>
         new Promise<{ status: number; body: string }>((resolve, reject) => {
           const request = https.request(
             {
-              hostname: "127.0.0.1",
-              port,
-              servername: "diogomota.com",
-              rejectUnauthorized: false,
+              ...site,
               path: route,
               method: "POST",
               headers: {

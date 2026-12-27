@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { gunzipSync } from "node:zlib";
 import sharp from "sharp";
 import { withDatabase } from "./db";
 import { expect, test, newUser, signUp, logIn, accountSetting } from "./fixtures";
@@ -380,6 +381,29 @@ test("an app open when its device is logged out from another one goes to log in,
   await expect(page).toHaveURL(/\/login\?/);
   await expect(page.getByLabel("Username or email")).toBeVisible();
   await expect.poll(() => page.evaluate(async () => !!(await caches.match(`${location.origin}/books`)))).toBe(false);
+});
+
+test("the built files nginx keeps are the app's own, compressed or not, and a missing one is not found @smoke", async ({
+  page,
+}) => {
+  const html = await (await page.request.get("/")).text();
+  const script = html.match(/\/_next\/static\/[^"?]+\.js/)![0];
+  const own = await (await page.request.get(script)).body();
+  const nginx = await isolatedNginx("");
+  try {
+    // Each twice: the second is the one kept.
+    for (const encoding of ["gzip", "identity", "gzip", "identity"]) {
+      const kept = await nginx.get(script, encoding);
+      expect(kept.status).toBe(200);
+      expect(kept.headers["content-encoding"]).toBe(encoding === "gzip" ? "gzip" : undefined);
+      expect(kept.headers["cache-control"]).toContain("immutable");
+      expect(kept.headers["strict-transport-security"]).toBeTruthy();
+      expect((encoding === "gzip" ? gunzipSync(kept.body) : kept.body).equals(own)).toBe(true);
+    }
+    expect((await nginx.get("/_next/static/chunks/missing.js", "gzip")).status).toBe(404);
+  } finally {
+    await nginx.cleanup();
+  }
 });
 
 test("production nginx and Next accept bounded photos; reject oversized, chunked and malformed bodies @smoke", async ({

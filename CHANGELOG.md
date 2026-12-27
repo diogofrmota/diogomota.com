@@ -9,6 +9,7 @@ What changed for the people who use the site, newest first, under the version it
 **Everything opens faster**
 
 - **Tasks and Calendar draw sooner**, most of all with many tasks or events.
+- **The site's own files arrive sooner** the first time you open it, and after an update.
 
 ## v2.0.43 — 2026-12-27
 
