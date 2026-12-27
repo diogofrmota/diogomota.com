@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { ActivityFeed } from "@/components/common/ActivityFeed";
 import { LibraryIcon } from "@/components/common/icons";
 import { Button } from "@/components/common/ui";
@@ -8,6 +8,7 @@ import ui from "@/components/common/ui.module.css";
 import { useOpenBook } from "@/components/books/books-data";
 import { useOpenTitle } from "@/components/shows/shows-data";
 import cardStyles from "@/components/trackers/Cards.module.css";
+import { useAppView } from "@/hooks/useAppView";
 import type { ActivityItem } from "@/lib/activity-types";
 import { titleKey, type FriendItem, type TitleSummary } from "@/lib/show-types";
 import type { SharedBook, SocialProfile } from "@/lib/social-types";
@@ -108,19 +109,25 @@ function ShelfSkeleton() {
   );
 }
 
+/** To the Discover of the part of Trackers this is in: a view of the same app, not a link to a page. */
+function FindSomething() {
+  const { setView } = useAppView();
+  return (
+    <Button variant="primary" onClick={() => setView("discover")}>
+      Find something to add
+    </Button>
+  );
+}
+
 /** Nobody has added anything: on your own, where to start. */
 function Nothing({ own }: { own: boolean }) {
-  // The part of Trackers this is in (/movies/profile): Discover is the same part's.
-  const section = usePathname().split("/")[1];
   return (
     <div className={styles.nothing}>
       <LibraryIcon />
       {own ? (
         <>
           <p>Nothing here yet. Movies, TV shows and books you add show up here.</p>
-          <Link href={`/${section}/discover`} className={`${ui.button} ${ui.primary}`}>
-            Find something to add
-          </Link>
+          <FindSomething />
         </>
       ) : (
         <p>Nothing here yet: no movies, TV shows or books.</p>

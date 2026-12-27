@@ -1191,6 +1191,14 @@ div:has(> .scope[data-live]) {
   justify-self: center;
   margin-inline: 0;
 }
+.tickNote {
+  text-align: center;
+}
+.tickNote svg {
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.125em;
+}
 .footerDone {
   width: 100%;
 }

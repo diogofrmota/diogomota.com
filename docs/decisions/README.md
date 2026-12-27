@@ -48,3 +48,4 @@ One short record per decision that shapes the site: what was chosen, why, and wh
 | [0042](0042-one-floating-tab-bar-and-more-motion.md)  | One floating tab bar in every app, and the motion phone apps have                        | 2026-12-26 |
 | [0043](0043-pages-loaded-ahead.md)                    | Pages loaded ahead of the tap, and built files kept by nginx                             | 2026-12-27 |
 | [0044](0044-checklists-countdowns-episode-alerts.md)  | Checklists in tasks, countdowns on home, new episode alerts, and shows that have ended   | 2026-12-27 |
+| [0045](0045-the-first-minutes.md)                     | The first minutes: no tours, and one screen at most                                      | 2026-12-27 |

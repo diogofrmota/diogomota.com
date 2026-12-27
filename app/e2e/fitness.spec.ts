@@ -156,7 +156,7 @@ test("a routine: made, started at the gym, its sets logged with the last time's 
     "62.5",
   );
   await expect(workout.getByRole("region", { name: "Squat" })).toBeVisible();
-  await workout.getByRole("button", { name: "Done", exact: true }).click();
+  await workout.getByRole("button", { name: "Continue later" }).click();
   await expect(workout).toBeHidden();
 
   // Today has it, and Progress the record.
@@ -215,12 +215,17 @@ test("a workout gone on with: Continue, a tick that asks for the reps, the rest 
 }) => {
   await openFitness(page);
   await page.getByRole("button", { name: "Start workout" }).click();
-  await page.getByRole("dialog", { name: "Start a workout" }).getByRole("button", { name: "Empty workout" }).click();
+  await page
+    .getByRole("dialog", { name: "Start a workout" })
+    .getByRole("button", { name: "Start without a routine" })
+    .click();
   const workout = page.getByRole("dialog", { name: "Workout", exact: true });
   await workout.getByLabel("Add an exercise").fill("Pull-up");
   await workout.getByLabel("Counted in").selectOption("Body weight");
   await workout.getByRole("button", { name: "Add", exact: true }).click();
   const pullUp = workout.getByRole("region", { name: "Pull-up" });
+  // Typed isn't done: it says what counts, until a set is ticked.
+  await expect(workout.getByText("only ticked sets count")).toBeVisible();
   const tick = pullUp.getByRole("button", { name: "Set 1 done" });
 
   // Without reps it wouldn't count, so it isn't done.
@@ -231,6 +236,8 @@ test("a workout gone on with: Continue, a tick that asks for the reps, the rest 
   await pullUp.getByLabel("Set 1 reps").fill("8");
   await tick.click();
   await expect(tick).toHaveAttribute("aria-pressed", "true");
+
+  await expect(workout.getByText("only ticked sets count")).toHaveCount(0);
 
   // The rest starts, and goes on after a reload.
   const timer = workout.getByRole("timer");
@@ -267,7 +274,7 @@ test("a workout gone on with: Continue, a tick that asks for the reps, the rest 
   await page.keyboard.type("9");
   await expect(pullUp.getByLabel("Set 1 reps")).toHaveValue("9");
   await pullUp.getByRole("button", { name: "Add set to Pull-up" }).click();
-  await workout.getByRole("button", { name: "Done", exact: true }).click();
+  await workout.getByRole("button", { name: "Continue later" }).click();
 
   // Not finished: Continue, and Start another asks first.
   await page.getByRole("button", { name: "Start another" }).click();
@@ -275,7 +282,7 @@ test("a workout gone on with: Continue, a tick that asks for the reps, the rest 
   await expect(start).toContainText("Workout isn’t finished: 1 exercise · 2 of 3 sets.");
   await start.getByRole("button", { name: "Continue workout" }).click();
   await expect(pullUp).toBeVisible();
-  await workout.getByRole("button", { name: "Done", exact: true }).click();
+  await workout.getByRole("button", { name: "Continue later" }).click();
   await page.getByRole("button", { name: "Continue workout" }).click();
   await expect(pullUp).toBeVisible();
   expect((await serverData(page)).workouts).toHaveLength(1);
@@ -318,6 +325,46 @@ test("an exercise renamed keeps its history, one with that name asked about firs
   await expect(exercise).toBeHidden();
   await expect.poll(names).toEqual(["Barbell bench", "Barbell bench"]);
   await expect(page.getByRole("list", { name: "Lifts" }).getByRole("button")).toHaveText(/^Barbell bench60 kg × 8/);
+});
+
+test("someone new: whose the goals are, no to the health data, and a workout with nothing in it isn't kept", async ({
+  page,
+}) => {
+  await openFitness(page);
+  const habits = page.getByRole("region", { name: "Daily habits" });
+  await expect(habits).toContainText("Meet 1 goal to start a streak");
+  await habits.getByRole("button", { name: "Change goals" }).click();
+  const goals = page.getByRole("dialog", { name: "Your goals" });
+  await expect(goals).toContainText("These are only a start.");
+  await page.keyboard.press("Escape");
+  await expect(goals).toBeHidden();
+
+  // Not now takes the card away, for good; Choose cards has it back.
+  const health = page.getByRole("region", { name: "Body weight and supplements" });
+  const saved = changeSent(page, "PATCH", /^\/api\/fitness\/settings$/);
+  await health.getByRole("button", { name: "Not now" }).click();
+  expect((await saved).status()).toBe(200);
+  await expect(health).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Choose cards" })).toBeFocused();
+  await page.reload();
+  await expect(habits).toBeVisible();
+  await expect(health).toHaveCount(0);
+
+  // The first routine is one tap from Start workout.
+  await page.getByRole("button", { name: "Start workout" }).click();
+  const start = page.getByRole("dialog", { name: "Start a workout" });
+  await start.getByRole("button", { name: "Make a routine first" }).click();
+  await expect(page.getByRole("dialog", { name: "New routine" })).toBeVisible();
+  await page.goBack();
+
+  // Started and closed with nothing in it: Today doesn't say it is in progress.
+  await page.getByRole("button", { name: "Start workout" }).click();
+  await start.getByRole("button", { name: "Start without a routine" }).click();
+  const workout = page.getByRole("dialog", { name: "Workout", exact: true });
+  await workout.getByRole("button", { name: "Continue later" }).click();
+  await expect(workout).toBeHidden();
+  await expect(page.getByRole("button", { name: "Continue workout" })).toHaveCount(0);
+  await expect.poll(async () => (await serverData(page)).workouts).toEqual([]);
 });
 
 test("Today's cards: hidden and shown again, kept with the account", async ({ page }) => {
@@ -553,7 +600,7 @@ test("steps, and the goals of the day and the week: logged, set, met, and what c
   expect((await saved).status()).toBe(200);
   await expect(goals).toBeHidden();
   await expect(steps).toContainText("7,500 of 7,000");
-  const day = page.getByRole("region", { name: "Goals of the day" });
+  const day = page.getByRole("region", { name: "Daily habits" });
   // Steps met, water not: half of them, so the day counts.
   await expect(day).toContainText("1 day");
   expect((await serverData(page)).goals).toMatchObject({
@@ -843,7 +890,7 @@ test("a set changed without the keyboard, the rest followed from another view, a
   await expect.poll(sets).toEqual([["62.5x7 done", "62.5x8", "62.5x8"], ["nullx8"]]);
 
   // The rest goes on over every view, and is the way back.
-  await workout.getByRole("button", { name: "Done", exact: true }).click();
+  await workout.getByRole("button", { name: "Continue later" }).click();
   await expect(workout).toBeHidden();
   await tab(page, "Progress").click();
   await page.getByRole("button", { name: /of rest left, back to Push day$/ }).click();
@@ -866,7 +913,10 @@ test("fast taps: one workout started, one run saved, and one Undo for the water 
   await expect(water).toContainText("0 of 2,000 ml");
 
   await page.getByRole("button", { name: "Start workout" }).click();
-  await page.getByRole("dialog", { name: "Start a workout" }).getByRole("button", { name: "Empty workout" }).dblclick();
+  await page
+    .getByRole("dialog", { name: "Start a workout" })
+    .getByRole("button", { name: "Start without a routine" })
+    .dblclick();
   await expect(page.getByRole("dialog", { name: "Workout", exact: true })).toBeVisible();
 
   await page.goto("/fitness?p=new-run:" + lisbonToday());

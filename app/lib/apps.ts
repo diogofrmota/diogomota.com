@@ -73,6 +73,8 @@ export type HomeAppId = "planner" | "trackers" | "fitness";
  */
 export type HomeApp = Pick<AppInfo, "name" | "href" | "description" | "summary" | "logo"> & {
   id: HomeAppId;
+  /** What is in it, in a few words: under its icon on home until there is something in one (AppGrid). */
+  holds: string;
   /** Its apps, by href, in their order. */
   apps: readonly AppInfo["href"][];
   /** Only the group's people see what is in it: a lock on its page. */
@@ -90,6 +92,7 @@ export const homeApps: readonly HomeApp[] = [
     description: "A calendar, task lists and recipes to share",
     summary: "a calendar, task lists and recipes to share",
     logo: "/logos/planner.svg",
+    holds: "Calendar, tasks, recipes",
     apps: ["/calendar", "/tasks", "/recipes"],
     private: true,
   },
@@ -100,6 +103,7 @@ export const homeApps: readonly HomeApp[] = [
     description: "Keep track of movies, TV shows and books",
     summary: "a watchlist and a bookshelf",
     logo: "/logos/trackers.svg",
+    holds: "Movies, TV shows, books",
     apps: ["/shows", "/books"],
     private: false,
     sections: [
@@ -115,6 +119,7 @@ export const homeApps: readonly HomeApp[] = [
     description: "Log workouts and runs, and keep up with your daily goals",
     summary: "a workout and health tracker",
     logo: "/logos/fitness.svg",
+    holds: "Workouts, runs, daily goals",
     apps: ["/fitness"],
     private: false,
   },

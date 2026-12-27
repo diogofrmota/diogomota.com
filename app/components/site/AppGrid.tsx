@@ -5,12 +5,12 @@ import Link, { useLinkStatus } from "next/link";
 import { useId } from "react";
 import { openFrom } from "@/components/common/arrival";
 import { CountBadge } from "@/components/common/motion";
-import type { AppInfo } from "@/lib/apps";
+import type { HomeApp } from "@/lib/apps";
 import styles from "./AppGrid.module.css";
 
 /** An app on /, logged in: where its icon goes, and what is waiting in it. */
 export type GridApp = {
-  app: Pick<AppInfo, "name" | "href" | "description" | "logo">;
+  app: Pick<HomeApp, "name" | "href" | "description" | "logo" | "holds">;
   /** The app's main page. */
   href: string;
   /** How many things are waiting (lib/badges.ts); none shows no badge. */
@@ -32,9 +32,18 @@ function PendingRing() {
  * The apps on /, logged in (Planner, Trackers and Fitness): a grid of their
  * icons, like a phone's home screen, each with its name under it and a count
  * of what is waiting in it on its corner. Each goes straight into its app, on
- * its main page. `className` sizes it for where it is.
+ * its main page. `explain`, for someone new, says what is in each under its name.
+ * `className` sizes it for where it is.
  */
-export function AppGrid({ apps, className = "" }: { apps: readonly GridApp[]; className?: string }) {
+export function AppGrid({
+  apps,
+  explain = false,
+  className = "",
+}: {
+  apps: readonly GridApp[];
+  explain?: boolean;
+  className?: string;
+}) {
   const id = useId();
   return (
     <ul className={`${styles.grid} ${className}`}>
@@ -68,6 +77,12 @@ export function AppGrid({ apps, className = "" }: { apps: readonly GridApp[]; cl
               <PendingRing />
             </span>
             <span className={styles.name}>{app.name}</span>
+            {/* Screen readers have the description. */}
+            {explain && (
+              <span className={styles.holds} aria-hidden="true">
+                {app.holds}
+              </span>
+            )}
           </Link>
           <span id={`${id}-${i}`} hidden>
             {app.description}

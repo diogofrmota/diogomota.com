@@ -317,11 +317,7 @@ function RunFormBody({
         </div>
         <span className={own.gap}>
           {gap === null ? (
-            goalPaceS === null ? (
-              "Add a goal pace to compare"
-            ) : (
-              `Your goal is ${paceText(goalPaceS)} /km`
-            )
+            goalPaceS !== null && `Your goal is ${paceText(goalPaceS)} /km`
           ) : gap <= 0 ? (
             <GoalMet>{paceGapText(gap)}</GoalMet>
           ) : (
@@ -372,6 +368,7 @@ function RunFormBody({
           {error("date")}
         </div>
         <PaceField
+          label="Goal pace (optional)"
           value={goal}
           invalid={invalid("goal")}
           onChange={(value) => {
@@ -383,7 +380,7 @@ function RunFormBody({
         </PaceField>
       </div>
       <label className={styles.field}>
-        Notes
+        Notes (optional)
         <textarea
           rows={2}
           maxLength={fitnessLimits.notes}

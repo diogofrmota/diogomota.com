@@ -12,7 +12,6 @@ import {
   libraryRows,
   mockBase,
   openShows,
-  otherPerson,
   row,
   section,
   tab,
@@ -49,23 +48,13 @@ async function longPress(page: Page, locator: Locator) {
   await cdp.detach();
 }
 
-test("a new account's Library is a guide: their TV shows, then their movies (each Planned, Watching or Completed), friends, and what they added", async ({
+test("a new account's Library is a guide of one screen: a few TV shows, each Planned, Watching or Completed", async ({
   page,
-  browser,
 }) => {
   const user = await openShows(page);
-  const friend = await otherPerson(browser);
   const main = page.getByRole("main");
   await expect(viewHeading(page)).toHaveText("Library");
-  const shows = main.getByRole("region", { name: "Which TV shows do you watch?" });
-  await expect(shows).toContainText("Set up your library · Step 1 of 3");
-  // What each status means, over the posters.
-  await expect(shows.getByRole("list", { name: "Where a title can go" }).getByRole("listitem")).toHaveText([
-    /^Planned/,
-    /^Watching/,
-    /^Completed/,
-  ]);
-
+  const shows = main.getByRole("region", { name: "Add a few TV shows" });
   // What's trending and popular: a tap on a poster opens the chooser over it.
   const glass = card(grid(shows, "TV shows to choose from"), "Glass Meridian");
   await expect(glass).toHaveAttribute("aria-expanded", "false");
@@ -73,12 +62,11 @@ test("a new account's Library is a guide: their TV shows, then their movies (eac
   await expect(glass).toHaveAttribute("aria-expanded", "true");
   const chooser = shows.getByRole("group", { name: "Add Glass Meridian as" });
   await expect(chooser.getByRole("button", { name: "Planned" })).toBeFocused();
-  // Watching a TV show goes on to the last episode watched, over the poster: the first one to start with.
+  // Watching a TV show goes on to the last episode watched, over the poster: none to start with.
   await chooser.getByRole("button", { name: "Watching" }).click();
   const lastWatched = shows.getByRole("group", { name: "Last watched" });
   await expect(lastWatched.getByLabel("Season", { exact: true })).toBeFocused();
-  await expect(lastWatched.getByLabel("Season", { exact: true })).toHaveValue("1");
-  await expect(lastWatched.getByLabel("Episode", { exact: true })).toHaveValue("1");
+  await expect(lastWatched.getByLabel("Season", { exact: true })).toHaveValue("");
   await expect.poll(() => libraryRows(user.username)).toEqual([row("tv", mockBase + 401)]);
   await lastWatched.getByLabel("Season", { exact: true }).selectOption("2");
   await expect(lastWatched.getByLabel("Episode", { exact: true }).locator("option")).toHaveCount(8);
@@ -131,56 +119,47 @@ test("a new account's Library is a guide: their TV shows, then their movies (eac
   await expect(main.getByText("2 TV shows added")).toBeVisible();
   await expect(wholeCard(card(results, "Harbor Lights"))).toContainText("Completed");
 
-  // Then movies, the same way. Focus moves to the step.
-  await main.getByRole("button", { name: "Next" }).click();
-  const movies = main.getByRole("region", { name: "And which movies?" });
-  await expect(movies.getByRole("heading", { level: 2 })).toBeFocused();
-  await expect(movies).toContainText("Step 2 of 3");
-  const northern = card(grid(movies, "Movies to choose from"), "Northern Line");
-  await northern.click();
-  await movies.getByRole("group", { name: "Add Northern Line as" }).getByRole("button", { name: "Planned" }).click();
-  await expect(northern).toHaveAccessibleName("Northern Line, 2025, rated 7.2 out of 10, in your library as Planned");
-  await expect(main.getByText("1 movie added")).toBeVisible();
-  await expect
-    .poll(() => libraryRows(user.username))
-    .toEqual([
-      row("tv", harbor.tmdbId, { status: "completed" }),
-      row("tv", mockBase + 401),
-      row("movie", mockBase + 301, { status: "planned" }),
-    ]);
-
-  // Their friends are added in Profile.
-  await main.getByRole("button", { name: "Next" }).click();
-  const friends = main.getByRole("region", { name: "Watch together" });
-  await expect(friends.getByRole("heading", { level: 2 })).toBeFocused();
-  await expect(friends).toContainText("Step 3 of 3");
-  await expect(friends.getByRole("link", { name: "your profile" })).toHaveAttribute("href", "/shows/profile");
-
-  // Back keeps what was picked.
-  await main.getByRole("button", { name: "Back" }).click();
-  await expect(movies.getByRole("heading", { level: 2 })).toBeFocused();
-  await expect(card(grid(movies, "Movies to choose from"), "Northern Line")).toHaveAccessibleName(
-    /, in your library as Planned$/,
-  );
-  await main.getByRole("button", { name: "Next" }).click();
-
-  // Finish: what they added, by status; then the Library is the library, and the request is in Profile.
-  await main.getByRole("button", { name: "Finish" }).click();
-  const allSet = main.getByRole("region", { name: "You’re all set!" });
-  await expect(allSet.getByRole("heading", { level: 2 })).toBeFocused();
-  await expect(allSet.getByRole("list", { name: "In your library" }).getByRole("listitem")).toHaveText([
-    "1 Planned",
-    "1 Watching",
-    "1 Completed",
-  ]);
+  // Done: the library, with them in it.
   await expect(main.getByRole("button", { name: "Skip" })).toHaveCount(0);
-  await allSet.getByRole("button", { name: "Go to my library" }).click();
+  await main.getByRole("button", { name: "Done", exact: true }).click();
   await expect(card(grid(section(page, "Watching"), "Watching TV shows"), "Glass Meridian")).toBeVisible();
   const ended = grid(section(page, completedEnded), "Completed TV shows that have ended");
   await expect(card(ended, "Harbor Lights")).toBeVisible();
-  await page.goto("/shows/profile");
-  await expect(page.getByRole("heading", { name: "Friends", exact: true, level: 2 })).toBeVisible();
-  await friend.context.close();
+  // The other tab has none of its kind: it says so, and doesn't start a guide by itself.
+  await typeSwitch(page, "Movies").click();
+  await expect(main.getByRole("heading", { name: "No movies yet" })).toBeVisible();
+  await main.getByRole("button", { name: "Pick a few" }).click();
+  const movies = main.getByRole("region", { name: "Add a few movies" });
+  await card(grid(movies, "Movies to choose from"), "Northern Line").click();
+  await movies.getByRole("group", { name: "Add Northern Line as" }).getByRole("button", { name: "Planned" }).click();
+  await expect(main.getByText("1 movie added")).toBeVisible();
+  await main.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(card(section(page, "Planned"), "Northern Line")).toBeVisible();
+});
+
+test("the guide, skipped, doesn't come back by itself; what is added elsewhere first is in the Library", async ({
+  page,
+}) => {
+  await openShows(page);
+  const main = page.getByRole("main");
+  await main.getByRole("button", { name: "Skip" }).click();
+  await expect(main.getByRole("heading", { name: "No TV shows yet" })).toBeVisible();
+  await page.reload();
+  await expect(main.getByRole("heading", { name: "No TV shows yet" })).toBeVisible();
+  // An empty profile's one button goes to Discover.
+  await tab(page, "Profile").click();
+  await main.getByRole("button", { name: "Find something to add" }).click();
+  await expect(page).toHaveURL("/shows/discover");
+  await expect(viewHeading(page)).toHaveText("Discover");
+
+  // Opened first on Discover, by someone who never saw the guide.
+  await page.evaluate(() => localStorage.clear());
+  await page.goto("/shows/discover");
+  await page.getByRole("button", { name: "Add Glass Meridian to your library" }).first().click();
+  await page.getByRole("group", { name: "Add Glass Meridian as" }).getByRole("button", { name: "Planned" }).click();
+  await expect(page.getByRole("button", { name: "Quick actions for Glass Meridian" }).first()).toBeVisible();
+  await tab(page, "Library").click();
+  await expect(card(section(page, "Planned"), "Glass Meridian")).toBeVisible();
 });
 
 test("the guide gives way to the library when the Library is shown again with titles in it, and comes back from an empty Library", async ({
@@ -188,7 +167,7 @@ test("the guide gives way to the library when the Library is shown again with ti
 }) => {
   await openShows(page);
   const main = page.getByRole("main");
-  const guide = main.getByRole("region", { name: "Which TV shows do you watch?" });
+  const guide = main.getByRole("region", { name: "Add a few TV shows" });
   // Away and back with nothing added: still the guide.
   await expect(guide).toBeVisible();
   await tab(page, "Discover").click();
@@ -301,6 +280,7 @@ test("a poster's + adds the title as Planned, Watching or Completed; once it's i
     .getByRole("button", { name: "Watching" })
     .click();
   const lastWatched = trending.getByRole("group", { name: "Last watched" });
+  await lastWatched.getByLabel("Season", { exact: true }).selectOption("1");
   await lastWatched.getByLabel("Episode", { exact: true }).selectOption("6");
   await lastWatched.getByRole("button", { name: "Save" }).click();
   await expect(lastWatched).toBeHidden();
@@ -319,11 +299,11 @@ test("the Library starts with a welcome, fills up from Discover, and Trackers' M
   await expect(viewHeading(page)).toHaveText("Library");
   // Without the guide: the welcome, which can start the guide again.
   await main.getByRole("button", { name: "Skip" }).click();
-  await expect(main.getByRole("heading", { name: "Start by discovering TV shows!" })).toBeVisible();
-  await main.getByRole("button", { name: "Set up step by step" }).click();
-  await expect(main.getByRole("region", { name: "Which TV shows do you watch?" })).toBeVisible();
+  await expect(main.getByRole("heading", { name: "No TV shows yet" })).toBeVisible();
+  await main.getByRole("button", { name: "Pick a few" }).click();
+  await expect(main.getByRole("region", { name: "Add a few TV shows" })).toBeVisible();
   await main.getByRole("button", { name: "Skip" }).click();
-  await expect(main.getByRole("heading", { name: "Start by discovering TV shows!" })).toBeVisible();
+  await expect(main.getByRole("heading", { name: "No TV shows yet" })).toBeVisible();
   // Trackers' tabs over the views: Movies, TV Shows and Books, this one TV Shows.
   await expect(page.getByRole("navigation", { name: "Trackers" }).getByRole("link")).toHaveText([
     "Movies",
@@ -366,7 +346,7 @@ test("the Library starts with a welcome, fills up from Discover, and Trackers' M
   await typeSwitch(page, "TV Shows").click();
   await expect(page).toHaveURL("/shows/discover");
   await tab(page, "Library").click();
-  await expect(main.getByRole("heading", { name: "Start by discovering TV shows!" })).toHaveCount(0);
+  await expect(main.getByRole("heading", { name: "No TV shows yet" })).toHaveCount(0);
   // Watching, Planned, then Completed.
   await expect(main.getByRole("heading", { level: 2 })).toHaveText(["Watching", "Planned", "Completed"]);
   const watching = section(page, "Watching");
@@ -380,7 +360,7 @@ test("the Library starts with a welcome, fills up from Discover, and Trackers' M
     wholeCard(harborCard).getByRole("button", { name: "Mark S1 E1 of Harbor Lights as watched" }),
   ).toBeVisible();
   await harborCard.click();
-  await detail.getByRole("button", { name: /^Next episode/ }).click();
+  await detail.getByRole("button", { name: /^Mark S\d+ E\d+ watched$/ }).click();
   await page.keyboard.press("Escape");
   await expect(wholeCard(harborCard)).toContainText("2021 · S1 E1");
   await expect(harborCard.locator("img")).toHaveAttribute("src", new RegExp(`/e2e-poster-${harbor.tmdbId}\\.jpg$`));
@@ -469,27 +449,27 @@ test("the detail panel changes status, progress and favourite, and removes the t
   const expectRow = (fields: Parameters<typeof row>[2]) =>
     expect.poll(() => libraryRows(user.username)).toEqual([row("tv", harbor.tmdbId, fields)]);
 
-  // Progress: Next episode, quickly several times, then the season and episode pickers.
+  // Progress: Mark watched, quickly several times, then the season and episode pickers.
   const progress = detail.getByRole("group", { name: "Progress" });
   const season = progress.getByLabel("Season", { exact: true });
   const episode = progress.getByLabel("Episode", { exact: true });
-  const next = progress.getByRole("button", { name: /^Next episode/ });
+  const next = progress.getByRole("button", { name: /^Mark S\d+ E\d+ watched$/ });
   await expect(progress).toContainText("Not started");
-  // The pickers are folded away: Next episode and the seasons' own episodes do for most days.
+  // The pickers are folded away: Mark watched and the seasons' own episodes do for most days.
   await expect(season).toBeHidden();
   await progress.getByText("Set the episode").click();
   await expect(episode).toBeDisabled();
-  await expect(next).toHaveText("Next episode S1 E1");
+  await expect(next).toHaveText("Mark S1 E1 watched");
   await next.click();
   await expect(season).toHaveValue("1");
   await expect(episode).toHaveValue("1");
   await expectRow({ current_season: 1, current_episode: 1 });
   for (let i = 0; i < 3; i++) await next.click();
-  await expect(next).toHaveText("Next episode S1 E5");
+  await expect(next).toHaveText("Mark S1 E5 watched");
   await expectRow({ current_season: 1, current_episode: 4 });
   // From a season's last episode, on to the next season.
   await episode.selectOption("10");
-  await expect(next).toHaveText("Next episode S2 E1");
+  await expect(next).toHaveText("Mark S2 E1 watched");
   await season.selectOption("2");
   await expect(episode).toHaveValue("1");
   await expect(episode.locator("option")).toHaveCount(8);
@@ -600,7 +580,7 @@ test("the detail panel changes status, progress and favourite, and removes the t
 
   // The Library is empty again; adding it back starts afresh.
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("main").getByRole("heading", { name: "Start by discovering TV shows!" })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("heading", { name: "No TV shows yet" })).toBeVisible();
 });
 
 test("the quick actions menu changes the status from a card, and undoes a refused change", async ({
@@ -720,7 +700,7 @@ test.describe("on a phone", () => {
     await detail.getByRole("group", { name: "Status" }).getByRole("button", { name: "Watching" }).tap();
     await detail
       .getByRole("group", { name: "Progress" })
-      .getByRole("button", { name: /^Next episode/ })
+      .getByRole("button", { name: /^Mark S\d+ E\d+ watched$/ })
       .tap();
     await expect(detail.getByRole("group", { name: "Progress" })).toContainText("S1 E1");
     // At least 16px, so iOS doesn't zoom in on the pickers.

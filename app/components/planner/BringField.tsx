@@ -9,9 +9,7 @@ export function BringField({ contents, disabled = false }: { contents: GroupCont
   return (
     <label className={formStyles.check}>
       <input type="checkbox" name="bring" disabled={disabled} />
-      <span>
-        Bring my {contentsText(contents)} into it. Everyone in it will see them, and the group I have on my own closes.
-      </span>
+      <span>Move my {contentsText(contents)} there too. Everyone in the group will see them.</span>
     </label>
   );
 }

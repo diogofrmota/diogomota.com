@@ -6,7 +6,7 @@ import { appViewport } from "@/lib/apps";
 import { calendarViews, viewFromParams } from "@/lib/app-views";
 import { tasksDue } from "@/lib/badges";
 import { unseenChanges } from "@/lib/notifications";
-import { openPlanner } from "@/lib/groups";
+import { bringable, openPlanner } from "@/lib/groups";
 import { findUserById } from "@/lib/users";
 
 export const metadata: Metadata = { title: "Calendar", robots: { index: false } };
@@ -22,7 +22,13 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
   const { id } = await requireUser("/calendar");
   // First: with no group yet, it makes one.
   const { group, groups } = await openPlanner(id, asked);
-  const [user, due, unseen] = await Promise.all([findUserById(id), tasksDue(id), unseenChanges(id)]);
+  const alone = group.members.length === 1;
+  const [user, due, unseen, contents] = await Promise.all([
+    findUserById(id),
+    tasksDue(id),
+    unseenChanges(id),
+    alone ? bringable(id) : null,
+  ]);
   if (!user) notFound();
   return (
     <CalendarApp
@@ -32,6 +38,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
       initial={initial}
       tasksDue={due}
       unseen={unseen}
+      used={!alone || !!contents}
       version={process.env.APP_VERSION ?? "dev"}
     />
   );

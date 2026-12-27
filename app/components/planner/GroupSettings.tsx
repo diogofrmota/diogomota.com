@@ -204,7 +204,7 @@ function Settings({ userId, initialGroup, groups, bring, open }: SettingsProps) 
           <LeaveGroup group={group} userId={userId} />
         </div>
       </div>
-      <JoinedHello group={group} userId={userId} />
+      <JoinedHello group={group} groups={groups} userId={userId} />
     </div>
   );
 }

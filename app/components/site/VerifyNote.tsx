@@ -17,8 +17,7 @@ export function VerifyNote({ email }: { email: string }) {
   return (
     <form action={action} className={styles.note}>
       <p>
-        Confirm your email (<strong>{email}</strong>) with the link we sent, so we know it&rsquo;s yours: password
-        resets and warnings about your account go to it.
+        Confirm your email (<strong>{email}</strong>): open the link we sent to it.
       </p>
       <button type="submit" className={ui.button} disabled={pending || sent} aria-busy={pending || undefined}>
         {sent ? "Sent" : "Send it again"}

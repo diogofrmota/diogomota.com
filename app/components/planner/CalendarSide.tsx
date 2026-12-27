@@ -79,9 +79,16 @@ export function layersOf(event: CalendarEvent, { members }: Pick<Group, "members
   if (members.length > 1 && members.every((member) => event.assigneeIds.includes(member.id))) return ["together"];
   return event.assigneeIds.map((id) => `member:${id}`);
 }
-/** Whether an event shows: one of its calendars isn't hidden. */
-export const shownIn = (hidden: ReadonlySet<string>, group: Group) => (event: CalendarEvent) =>
-  !hidden.size || layersOf(event, group).some((layer) => !hidden.has(layer));
+/**
+ * Whether an event shows: one of its calendars isn't hidden. Someone alone has no Together to tick
+ * (Layers), so what is for the group goes by their own.
+ */
+export const shownIn = (hidden: ReadonlySet<string>, group: Pick<Group, "members">) => (event: CalendarEvent) =>
+  !hidden.size ||
+  layersOf(event, group).some(
+    (layer) =>
+      !hidden.has(layer === "together" && group.members.length === 1 ? `member:${group.members[0].id}` : layer),
+  );
 
 // The calendars hidden, on this device, for this group: localStorage (in memory
 // where that can't be written). The server can't know, so the page comes with
@@ -220,7 +227,7 @@ export function Layers({
     <fieldset className={styles.layers}>
       <legend>Calendars</legend>
       {group.members.map((member) => box(`member:${member.id}`, memberName(member)))}
-      {box("together", group.members.length > 2 ? "Whole group" : "Together")}
+      {group.members.length > 1 && box("together", group.members.length > 2 ? "Whole group" : "Together")}
       {box(tasksLayer, "Tasks due")}
       {followed.length > 0 && (
         <>

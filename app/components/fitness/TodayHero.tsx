@@ -4,6 +4,7 @@ import { CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, FlameIco
 import { RollingNumber } from "@/components/common/motion";
 import { Button, SrOnly } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
+import { useAppView } from "@/hooks/useAppView";
 import { datePlus } from "@/lib/calendar";
 import { dayGoalLabels, dayScore, streakOf, weekOf, type DayGoal, type DayScore } from "@/lib/fitness-goals";
 import {
@@ -179,13 +180,13 @@ function Streak({ data, today }: { data: FitnessData; today: string }) {
           <FlameIcon />
         </span>
         <span className={look.streakDays}>
-          {streak.current ? `${countOf(streak.current, "day")} in a row` : "Start a streak today"}
+          {streak.current ? `${countOf(streak.current, "day")} in a row` : `Meet ${needed} to start a streak`}
         </span>
         <ChevronDownIcon />
       </summary>
       <p className={styles.cardNote}>
-        {!streak.today && `${needed} today ${streak.current ? `makes it ${streak.current + 1}` : "starts it"}. `}A day
-        counts when at least half its goals are met.
+        {!streak.today && streak.current > 0 && `${needed} today makes it ${streak.current + 1}. `}A day counts when at
+        least half of these are met. Workouts and runs count for your week instead.
         {streak.best > 1 && ` Best: ${countOf(streak.best, "day")}.`}
       </p>
     </details>
@@ -199,6 +200,7 @@ function Streak({ data, today }: { data: FitnessData; today: string }) {
  */
 export function DayHero({ day, today, data }: { day: string; today: string; data: FitnessData }) {
   const id = useId();
+  const { openPanel } = useAppView();
   const score = dayScore(data, day);
   const { goals, done, total } = score;
   const { weightKg } = dayOf(data.days, day);
@@ -207,10 +209,17 @@ export function DayHero({ day, today, data }: { day: string; today: string; data
   return (
     <section className={`${styles.card} ${look.hero}`} aria-labelledby={id}>
       <div className={look.heroHead}>
-        <h2 id={id}>Goals of the day</h2>
-        <p className={look.score}>
-          <RollingNumber value={done} /> of {total} met
-        </p>
+        <h2 id={id}>Daily habits</h2>
+        {data.days.length ? (
+          <p className={look.score}>
+            <RollingNumber value={done} /> of {total} met
+          </p>
+        ) : (
+          // Nothing logged yet: these are the ones everybody starts with.
+          <Button variant="quiet" className={styles.cardAction} onClick={() => openPanel("goals")}>
+            Change goals
+          </Button>
+        )}
       </div>
       <div className={look.heroBody}>
         <div className={look.rings}>

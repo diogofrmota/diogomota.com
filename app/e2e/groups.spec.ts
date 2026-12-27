@@ -43,10 +43,11 @@ async function join(page: Page, code: string) {
 /** Leaves the group from its settings, once it said what that takes away. Planner then opens on another. */
 async function leave(page: Page, says: string | RegExp) {
   await settings(page);
-  await page.getByRole("button", { name: "Leave the group", exact: true }).click();
-  const question = page.getByRole("region", { name: /^Leave .*\?$/ });
+  // Alone in it, leaving is deleting it, and says so.
+  await page.getByRole("button", { name: /^(Leave the group|Delete this group and what’s in it)$/ }).click();
+  const question = page.getByRole("region", { name: /^(Leave|Delete) .*\?$/ });
   await expect(question).toContainText(says);
-  await question.getByRole("button", { name: /^Leave (the group|and delete)$/ }).click();
+  await question.getByRole("button", { name: /^(Leave the group|Delete)$/ }).click();
   await expect(page).toHaveURL("/calendar", { timeout: 15_000 });
   await expect(page.getByRole("heading", { name: "Calendar", exact: true })).toBeVisible();
 }
@@ -64,7 +65,7 @@ test("two users create, copy invite, join, transfer ownership and delete the las
   // Inviting is under the members, while there is room for one more.
   const invite = page.getByRole("region", { name: "Members" });
   await invite.getByRole("button", { name: "Share invite link" }).click();
-  await expect(invite.getByRole("status")).toHaveText("Link copied. Send it to them: it works once, for 24 hours.");
+  await expect(invite.getByRole("status")).toHaveText("Link copied. It’s for one person, for 24 hours.");
   const linkInput = invite.getByLabel("Invite link");
   await expect(linkInput).toHaveValue(/\/join\/[A-HJ-NP-Z2-9]{8}$/);
   const link = await linkInput.inputValue();
@@ -77,12 +78,12 @@ test("two users create, copy invite, join, transfer ownership and delete the las
   await expect(invite.getByRole("status")).toHaveText("Link copied.");
   // Pressed again it is the same link; another, for someone else, leaves it working.
   await invite.getByRole("button", { name: "Share invite link" }).click();
-  await expect(invite.getByRole("status")).toContainText("Link copied. Send it");
+  await expect(invite.getByRole("status")).toContainText("Link copied. It’s for one person");
   await expect(linkInput).toHaveValue(link);
-  await invite.getByRole("button", { name: "Make another link" }).click();
+  await invite.getByRole("button", { name: "Make a link for someone else" }).click();
   await expect(invite.getByRole("status")).toHaveText("Another link copied. The one before still works.");
   await expect(linkInput).not.toHaveValue(link);
-  await expect(invite.getByRole("button", { name: "Make another link" })).toBeFocused();
+  await expect(invite.getByRole("button", { name: "Make a link for someone else" })).toBeFocused();
 
   const context = await browser.newContext(contextOptions());
   const other = await context.newPage();
@@ -130,7 +131,7 @@ test("two users create, copy invite, join, transfer ownership and delete the las
       other.getByRole("region", { name: "Members" }).getByRole("button", { name: "Share invite link" }),
     ).toBeVisible();
     await expect(other.getByRole("region", { name: "Members" })).toContainText("Owner");
-    await leave(other, "leaving deletes its 1 recipe for good");
+    await leave(other, "this deletes its 1 recipe for good");
     await withDatabase(async (db) => {
       expect((await db.query("SELECT id FROM spaces WHERE id = $1", [group.id])).rowCount).toBe(0);
       expect((await db.query("SELECT id FROM invites WHERE space_id = $1", [group.id])).rowCount).toBe(0);
@@ -304,7 +305,9 @@ test("an invite link shows who sent it, and joins once logged in (never by itsel
     // Logged out: who sent it, then Sign up and Log in, which come back to it.
     await other.goto(`/join/${code}`);
     await expect(other.getByRole("heading", { level: 1 })).toHaveText(`${owner.name} invited you to their group`);
-    await expect(other.getByRole("main")).toContainText("1 person · calendar, tasks and recipes");
+    await expect(other.getByRole("main")).toContainText(
+      "You’ll share one calendar, task lists and recipes. 1 person is in it now.",
+    );
     await other.getByRole("main").getByRole("link", { name: "Sign up" }).click();
     const member = newUser();
     await other.getByLabel("Name", { exact: true }).fill(member.name);
@@ -364,11 +367,16 @@ test("someone with a group of their own joins another: theirs stays, or comes al
         201,
       );
       await other.goto(`/join/${await generate(page, group.id)}`);
-      const box = other.getByRole("checkbox", { name: /^Bring my 1 recipe into it\./ });
+      const box = other.getByRole("checkbox", { name: /^Move my 1 recipe there too\./ });
       await expect(box).not.toBeChecked();
       if (bring) await box.check();
       await other.getByRole("button", { name: /^Join / }).click();
       await expect(other).toHaveURL("/calendar");
+      // What stayed behind is said to be there, and where.
+      const hello = other.getByRole("status").filter({ hasText: "You’re in, with" });
+      await expect(hello).toBeVisible();
+      if (bring) await expect(hello).not.toContainText("Your other things");
+      else await expect(hello).toContainText("Your other things: tap the name at the top.");
       expect((await own(other)).id).toBe(group.id);
       expect((await other.request.get(`${base}/${mine.id}`)).status()).toBe(bring ? 404 : 200);
       await page.goto("/recipes");

@@ -4,6 +4,21 @@ What changed for the people who use the site, newest first, under the version it
 
 **When you add to this file:** write under `## Unreleased`. In the commit you are about to push, put the version in its place: `## vX.Y.Z — YYYY-MM-DD`. It is the newest tag (`git fetch --tags`, then `git tag --sort=-v:refname | head -n 1`) with one more at the end, or `app/package.json`'s own version if you just raised that. A deploy that fails doesn't use its number up, so the heading stays right for the next try.
 
+## v2.0.46 — 2026-12-27
+
+**The first minutes in each app are clearer**
+
+- **Trackers’ setup is one screen instead of four**: tap a few posters, then Done, or Skip. It doesn’t start again by itself.
+- **A tab with nothing in it says so**, in place of a page of empty boxes.
+- **Planner offers to share your calendar once there is something in it**, and says that each person needs their own link.
+- **Joining a group says what you’ll share**, and where your own things are if you didn’t move them.
+- **Alone in a group, “Leave the group” is now “Delete this group and what’s in it”**, which is what it does.
+- **Fitness says that only ticked sets count**, and a workout’s last button is Finish, or Continue later. Before, Done only closed it. One closed with nothing in it isn’t kept.
+- **Fitness’s goals are yours to change from the start**, and you can say Not now to body weight and supplements.
+- **A TV show’s button says “Mark S1 E1 watched”** in place of “Next episode”, and one added as Watching starts as Not started.
+- **Home says what is in each app** while your account is new.
+- **Fixed**: “Find something to add” in an empty profile did nothing. A TV show added in Discover could be hidden behind the setup.
+
 ## v2.0.45 — 2026-12-27
 
 **Checklists, countdowns and new episodes**

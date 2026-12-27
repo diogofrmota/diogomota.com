@@ -1054,6 +1054,13 @@
   grid-area: kind;
   min-width: 0;
 }
+/* Its label, as over the sets and reps. */
+.exerciseKind > span:first-child {
+  display: block;
+  margin-bottom: var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
 /* On a phone, each word is over its field, and the fields give way to the buttons beside them. */
 .targets {
   grid-area: targets;

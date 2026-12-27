@@ -28,6 +28,7 @@ import {
   roundTo,
   tidy,
   todayCards,
+  defaultGoals,
   type Goals,
 } from "@/lib/fitness-types";
 import { supplementUndoId, useFitness } from "./fitness-data";
@@ -212,6 +213,7 @@ function GoalsForm({
     isGoalsDraft,
   );
   const limits = fitnessLimits;
+  const untouched = Object.entries(defaultGoals).every(([name, value]) => base[name as keyof Goals] === value);
   const groups: { title: string; note?: string; fields: GoalInput[] }[] = [
     {
       title: "Each day",
@@ -273,7 +275,7 @@ function GoalsForm({
     },
     {
       title: "In the long run",
-      note: "Leave one empty for no goal. Races and lifts have goals of their own, in Workouts and Progress.",
+      note: `Distance${health ? ", pace and goal weight" : " and pace"} can stay empty. Don’t track steps or water? Untick them in Choose cards, on Today.`,
       fields: [
         {
           name: "runPaceS",
@@ -357,6 +359,7 @@ function GoalsForm({
         />
       )}
       {Object.keys(errors).length > 0 && <Alert>Check the fields marked below.</Alert>}
+      {untouched && <p className={styles.sheetLead}>These are only a start. Change them to suit you.</p>}
       {groups.map((group) => (
         <fieldset key={group.title} className={look.goalGroup}>
           <legend>{group.title}</legend>
@@ -446,7 +449,7 @@ export function CardsDialog() {
   const hidden = data.settings.hiddenCards;
   return (
     <Sheet title="Cards on Today" onClose={closePanel}>
-      <p className={styles.sheetLead}>Untick what you don&rsquo;t use. What you logged there is kept.</p>
+      <p className={styles.sheetLead}>Untick what you don&rsquo;t use. Its goal goes too; what you logged is kept.</p>
       <ul className={styles.checklist}>
         {todayCards.map((card) => (
           <li key={card}>

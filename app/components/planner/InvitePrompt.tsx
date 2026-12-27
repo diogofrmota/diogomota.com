@@ -45,17 +45,26 @@ function useInviteDismissed(groupId: string): boolean {
   );
 }
 
-/** Planner opens on a calendar of one's own: sharing it is the next step, whenever there is someone to. */
-export function InvitePrompt({ group }: { group: Group }) {
+/**
+ * Planner opens on a calendar of one's own: sharing it is the next step, once there is something
+ * in it (`used`). Before, only a line for someone who came with a code.
+ */
+export function InvitePrompt({ group, used }: { group: Group; used: boolean }) {
   const hidden = useInviteDismissed(group.id);
   if (group.members.length > 1 || hidden) return null;
+  if (!used)
+    return (
+      <p className={styles.code}>
+        Got an invite code? <Link href="/planner/settings?open=join">Join with it</Link>
+      </p>
+    );
   return (
     <section className={styles.invitePrompt} aria-labelledby="invite-prompt">
       <div className={styles.inviteText}>
         <h2 id="invite-prompt">Share this calendar</h2>
         <p className={ui.muted}>
-          Send your partner, family or flatmates a link: they join your calendar, tasks and recipes. Got an invite code?{" "}
-          <Link href="/planner/settings?open=join">Join with it</Link>.
+          Invite your partner, family or flatmates to your calendar, tasks and recipes. Each person needs their own
+          link.
         </p>
       </div>
       <div className={styles.inviteShare}>

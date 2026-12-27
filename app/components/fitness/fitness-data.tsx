@@ -376,6 +376,9 @@ export function useFitness(): FitnessContextValue {
  * and sets, at the weights of the last time), or an empty one, "Workout".
  * Opening it is the caller's (from a dialog, once that has closed).
  */
+/** One started without a routine is called this until it is given a name. */
+export const emptyWorkoutName = "Workout";
+
 export function useStartWorkout() {
   const { data, createWorkout } = useFitness();
   return (date: string, routine?: Routine) => {
@@ -384,7 +387,16 @@ export function useStartWorkout() {
     createWorkout(
       routine
         ? workoutFromRoutine(routine, data?.workouts ?? [], { id, date, createdAt, newId: () => crypto.randomUUID() })
-        : { id, date, name: "Workout", routineId: null, exercises: [], notes: "", createdAt, updatedAt: createdAt },
+        : {
+            id,
+            date,
+            name: emptyWorkoutName,
+            routineId: null,
+            exercises: [],
+            notes: "",
+            createdAt,
+            updatedAt: createdAt,
+          },
     );
     return id;
   };

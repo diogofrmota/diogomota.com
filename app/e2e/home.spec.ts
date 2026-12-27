@@ -384,11 +384,18 @@ test("logged in, / is who is here and the apps, Planner, Trackers and Fitness, n
   const boxes = await Promise.all(links.map(async (link) => (await link.boundingBox())!));
   for (const box of boxes) expect(box.y).toBe(boxes[0].y);
   expect(boxes[0].y).toBeGreaterThan((await account.boundingBox())!.y);
-  expect(Math.abs((boxes[0].x + boxes[2].x + boxes[2].width) / 2 - width / 2)).toBeLessThanOrEqual(2);
+  expect(Math.abs((centre(boxes[0]) + centre(boxes[2])) / 2 - width / 2)).toBeLessThanOrEqual(2);
+  // Their names in one line, however long what is under each is.
+  const names = await Promise.all(
+    links.map(async (link, i) => (await link.getByText(homeApps[i].name, { exact: true }).boundingBox())!.y),
+  );
+  for (const y of names) expect(y).toBe(names[0]);
   for (const [i, app] of homeApps.entries()) {
     await expect(links[i]).toHaveAttribute("href", app.href);
     await expect(links[i]).toHaveAccessibleDescription(app.description);
     await expect(links[i].locator("img")).toHaveAttribute("src", app.logo);
+    // Someone new is told what is in each, under its name.
+    await expect(links[i]).toContainText(app.holds);
   }
   // No folders any more, and Books is no app of its own on home: it is Trackers' other tab.
   await expect(main.getByRole("button", { name: /Planner|Trackers|Fitness|For PlannerView|Health/ })).toHaveCount(0);

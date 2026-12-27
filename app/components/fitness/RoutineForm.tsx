@@ -145,6 +145,7 @@ function ExerciseRow({
         }}
       />
       <span className={styles.exerciseKind}>
+        <span aria-hidden="true">Counted in</span>
         <KindSelect
           label={`How exercise ${n} is counted`}
           value={row.kind}
@@ -470,6 +471,7 @@ function RoutineFormBody({
               Add exercise
             </Button>
           </div>
+          <p className={styles.sheetNote}>You add the weights when you lift.</p>
         </fieldset>
         <label className={styles.field}>
           Notes

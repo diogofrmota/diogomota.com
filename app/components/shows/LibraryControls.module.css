@@ -1,4 +1,4 @@
-/* What only Shows' controls have: Next episode, setting it by hand and the
+/* What only Shows' controls have: Mark watched, setting it by hand and the
    offers. The rest is Books' too (components/trackers/Controls.module.css). */
 
 .nextEpisode.nextEpisode {
@@ -22,7 +22,7 @@
 .offer p {
   margin: 0 0 0.65rem;
 }
-/* In Next episode's place while it is still to air: when it does. */
+/* In Mark watched's place while it is still to air: when it does. */
 .airing {
   margin: 0;
   padding: 0.8rem 1rem;

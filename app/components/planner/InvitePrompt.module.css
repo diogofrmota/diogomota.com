@@ -19,6 +19,13 @@
   background: var(--surface);
   box-shadow: var(--card-shadow);
 }
+/* Before there is anything to share: one quiet line. */
+.code {
+  margin: 0 0 var(--space-4);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
 .inviteText {
   grid-area: text;
   display: grid;

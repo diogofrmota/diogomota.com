@@ -141,11 +141,13 @@ export function TimeFields({
 
 /** The pace aimed for, in minutes a km. */
 export function PaceField({
+  label = "Goal pace",
   value,
   onChange,
   invalid,
   children,
 }: {
+  label?: string;
   value: string;
   onChange: (value: string) => void;
   invalid?: Invalid;
@@ -153,7 +155,7 @@ export function PaceField({
 }) {
   return (
     <label className={styles.field}>
-      Goal pace
+      {label}
       <span className={`${styles.entryField} ${own.paceField}`}>
         <input
           aria-label="Goal pace per km"

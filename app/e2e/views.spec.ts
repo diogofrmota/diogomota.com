@@ -257,8 +257,8 @@ test("Planner: Calendar, Tasks and the group's settings, every view and dialog, 
   await expect(page.getByLabel("Calendar link")).toHaveValue(/\/api\/calendar\//);
   await checkView(page, "Group settings");
   // The last member: leaving deletes the group, so it asks first.
-  await page.getByRole("button", { name: "Leave the group", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Leave and delete" })).toBeVisible();
+  await page.getByRole("button", { name: /^Delete this group/ }).click();
+  await expect(page.getByRole("button", { name: "Delete", exact: true })).toBeVisible();
   await checkView(page, "Group settings, confirm leave");
   await page.goto("/planner/notifications");
   await expect(viewHeading(page)).toHaveText("Notifications");
@@ -272,9 +272,9 @@ test("Planner: Calendar, Tasks and the group's settings, every view and dialog, 
 
 test("Shows: every view and dialog, each closed with Back @smoke", async ({ page, browser }) => {
   const me = await openShows(page);
-  // A new account's guide: TV shows, movies, friends, then what was added.
+  // A new account's guide.
   const main = page.getByRole("main");
-  const guide = main.getByRole("region", { name: "Which TV shows do you watch?" });
+  const guide = main.getByRole("region", { name: "Add a few TV shows" });
   const glass = card(grid(guide, "TV shows to choose from"), "Glass Meridian");
   await expect(glass).toBeVisible();
   await expect(guide.getByTestId("skeleton")).toHaveCount(0);
@@ -289,23 +289,7 @@ test("Shows: every view and dialog, each closed with Back @smoke", async ({ page
   await lastWatched.getByRole("button", { name: "Save" }).click();
   await expect(glass).toHaveAccessibleName(/, in your library as Watching$/);
   await checkView(page, "Library, the guide");
-  await main.getByRole("button", { name: "Next" }).click();
-  await expect(main.getByRole("region", { name: "And which movies?" })).toBeVisible();
-  await main.getByRole("button", { name: "Next" }).click();
-  await expect(main.getByRole("region", { name: "Watch together" })).toBeVisible();
-  await checkView(page, "Library, the guide's friends step");
-  await main.getByRole("button", { name: "Back" }).click();
-  await main.getByRole("button", { name: "Back" }).click();
-  await expect(guide).toBeVisible();
-  for (let i = 0; i < 3; i++) await main.getByRole("button", { name: /^(Next|Finish)$/ }).click();
-  const allSet = main.getByRole("region", { name: "You’re all set!" });
-  await expect(allSet.getByRole("list", { name: "In your library" }).getByRole("listitem")).toHaveText([
-    "0 Planned",
-    "1 Watching",
-    "0 Completed",
-  ]);
-  await checkView(page, "Library, the guide's end");
-  await allSet.getByRole("button", { name: "Go to my library" }).click();
+  await main.getByRole("button", { name: "Done", exact: true }).click();
   await expect(card(grid(section(page, "Watching"), "Watching TV shows"), "Glass Meridian")).toBeVisible();
 
   await tab(page, "Discover").click();
@@ -518,7 +502,7 @@ test("Fitness: every view and dialog, each closed with Back @smoke", async ({ pa
   // Today's dialogs, with nothing yet.
   await page.getByRole("button", { name: "Start workout" }).click();
   const start = page.getByRole("dialog", { name: "Start a workout" });
-  await expect(start.getByRole("button", { name: "Empty workout" })).toBeVisible();
+  await expect(start.getByRole("button", { name: "Start without a routine" })).toBeVisible();
   await checkView(page, "start a workout, no routines");
   await page.goBack();
   await expect(start).toBeHidden();
@@ -778,7 +762,7 @@ test("a load that fails says so, and Retry loads it again", async ({ page, isMob
     },
     "Shows Library",
   );
-  await expect(page.getByRole("heading", { name: "Which TV shows do you watch?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Add a few TV shows" })).toBeVisible();
   // Not Popular or Trending, which the guide just loaded: Discover shows those again without asking.
   await failing(
     "**/api/shows/discover/tv/top-rated",

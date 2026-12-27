@@ -11,7 +11,7 @@ import { useLibrary } from "./library";
 const aboutTitle = new WeakMap<Undoable, string>();
 
 /**
- * Setting how far a TV show is: Next episode, a season's episodes, the selects.
+ * Setting how far a TV show is: Mark watched, a season's episodes, the selects.
  * Each is done at once, with Undo, in the page (UndoProgress) and, once it is
  * closed, in the app's message. A planned show starts being watched, and the last
  * episode completes one (progressChange).
@@ -20,7 +20,7 @@ export function useEpisodeProgress(item: LibraryItem) {
   const { change, undo } = useLibrary();
   const { pending } = undo;
   return {
-    /** `watchedOn` only for Next episode: the rest can be catching up on what was seen long ago. */
+    /** `watchedOn` only for Mark watched: the rest can be catching up on what was seen long ago. */
     set(episode: Episode | null, watchedOn?: string) {
       const { status, currentSeason, currentEpisode } = item.library;
       const fields = progressChange(item, episode);

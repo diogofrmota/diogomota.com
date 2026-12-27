@@ -501,9 +501,17 @@ test("the group's settings have a calendar link that calendar apps subscribe to;
   }
 });
 
-test("someone alone in a group is offered to share it, until someone joins or Not now", async ({ page, browser }) => {
+test("someone alone in a group is offered to share it once there is something in it, until someone joins or Not now", async ({
+  page,
+  browser,
+}) => {
   const { group } = await setup(page);
   const prompt = page.getByRole("region", { name: "Share this calendar" });
+  // Nothing to share yet: only a way in for someone who came with a code.
+  await expect(page.getByRole("link", { name: "Join with it" })).toBeVisible();
+  await expect(prompt).toHaveCount(0);
+  expect((await page.request.post("/api/planner/tasks/lists", { data: { name: "House" } })).status()).toBe(201);
+  await page.reload();
   await expect(prompt).toBeVisible();
   await expect(prompt.getByRole("button", { name: "Share invite link" })).toBeVisible();
   // The share button and the × side by side, apart, on a computer and on a phone (the × in its corner).

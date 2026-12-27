@@ -136,6 +136,10 @@ describe("people's names", () => {
       "You’re in Casa, with Ana and Rui.",
     );
     expect(helloText(group(null, "Ana Ribeiro", "Eva Sousa"), "1")).toBe("You’re in, with Ana.");
+    // With another group of theirs, where what they had is.
+    expect(helloText(group(null, "Ana Ribeiro", "Eva Sousa"), "1", true)).toBe(
+      "You’re in, with Ana. Your other things: tap the name at the top.",
+    );
     expect(helloText(group("Casa", "A", "B", "C", "D", "E", "Eva"), "5")).toBe(
       "You’re in Casa, with A, B, C and 2 more.",
     );

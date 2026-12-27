@@ -353,7 +353,7 @@
   font-weight: var(--weight-semibold);
 }
 
-/* In the quick actions: beside Next episode, which gives it room and stays under the finger. */
+/* In the quick actions: beside Mark watched, which gives it room and stays under the finger. */
 .withUndo {
   display: flex;
   align-items: center;

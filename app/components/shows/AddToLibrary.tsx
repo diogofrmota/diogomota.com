@@ -5,7 +5,6 @@ import { BookmarkIcon, CheckIcon, DoneIcon, PlayIcon, PlusIcon, StoppedIcon } fr
 import { flyTo, IconSwap, successPulse } from "@/components/common/motion";
 import {
   addStatuses,
-  nextEpisode,
   progressChange,
   progressOf,
   shareWatched,
@@ -28,14 +27,6 @@ export const statusIcons: Record<LibraryStatus, () => React.ReactNode> = {
   planned: BookmarkIcon,
   completed: DoneIcon,
   stopped: StoppedIcon,
-};
-
-/** What each status means, in the guide's words. */
-export const statusHints: Record<LibraryStatus, string> = {
-  watching: "In the middle of it",
-  planned: "Want to watch it",
-  completed: "Seen it all",
-  stopped: "Not going on with it",
 };
 
 type TitleStatus = {
@@ -149,13 +140,13 @@ function celebrateAdding(card: Element | null) {
 }
 
 // Over the poster, once a TV show is Watching: the last episode watched (its
-// progress, or the first episode), saved with Save. Leaving it (a tap outside,
+// progress, or Not started: Save alone says nothing was seen), saved with Save. Leaving it (a tap outside,
 // Escape) keeps the progress it had: Not started, for a title just added.
 function ProgressStep({ item, headingId, onDone }: { item: LibraryItem; headingId: string; onDone: () => void }) {
   const { change } = useLibrary();
   const seasons = item.episodesPerSeason ?? [];
   const saved = progressOf(item.library);
-  const [progress, setProgress] = useState<Episode | null>(() => saved ?? nextEpisode(seasons, null));
+  const [progress, setProgress] = useState<Episode | null>(saved);
   const first = useRef<HTMLSelectElement>(null);
   useEffect(() => first.current?.focus({ preventScroll: true }), []);
   function save() {

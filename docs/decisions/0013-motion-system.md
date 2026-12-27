@@ -6,7 +6,7 @@
 
 **What it is:** the tokens on `.shell` (`components/common/AppShell.module.css`, Motion) and the same numbers in `lib/motion.ts` for what moves from script:
 
-- Entrances ease out (`--ease-out`); what moves on screen eases in and out (`--ease-in-out`); no overshoot on everyday parts, only on the Shows guide's celebration (`--ease-celebrate`).
+- Entrances ease out (`--ease-out`); what moves on screen eases in and out (`--ease-in-out`); no overshoot on everyday parts, only on a celebration (`--ease-celebrate`; the Shows guide's went with [0045](0045-the-first-minutes.md)).
 - 150 ms for a press or an icon, 180 ms for a dropdown (150-200), 220 ms for a dialog or a message, 260 ms for something crossing the screen, all under 400 ms (the Doherty threshold). The more often something is seen, the quicker and quieter (switching tabs: 220 ms, 0.75 rem).
 - Exits are 20% shorter than entrances (`--exit: 0.8`, `exitMs`).
 - A list's rows come in 30 ms apart, ten deep at most, the first time only (`useSettled`, `stagger`).

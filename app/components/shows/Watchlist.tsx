@@ -114,24 +114,23 @@ const readyFirst = (items: readonly LibraryItem[]) => [
   ...items.filter(isWaiting),
 ];
 
-// An empty library once the guide is skipped or done, or emptied again.
+// Nothing of this tab's kind: the guide was skipped or done, or the other tab's has some.
 function EmptyLibrary({ type, onSetUp }: { type: MediaType; onSetUp: () => void }) {
   const { setView } = useAppView();
   return (
     <Welcome
       icon={<PlayIcon />}
-      heading={`Start by discovering ${type === "tv" ? "TV shows" : "movies"}!`}
+      heading={`No ${type === "tv" ? "TV shows" : "movies"} yet`}
       actions={
         <>
           <Button variant="primary" onClick={() => setView("discover")}>
             Go to Discover
           </Button>
-          <Button onClick={onSetUp}>Set up step by step</Button>
+          <Button onClick={onSetUp}>Pick a few</Button>
         </>
       }
     >
-      Add TV shows and movies to your library from Discover or search, then keep track of what you&rsquo;re watching,
-      what&rsquo;s planned and what you&rsquo;ve finished.
+      Add what you&rsquo;re watching, want to watch or have finished, and keep track of it here.
     </Welcome>
   );
 }
@@ -186,6 +185,21 @@ function Sections({ type, found, searched }: { type: MediaType; found: readonly 
   );
 }
 
+// The guide was skipped or done, by this user on this device: it doesn't start by itself again.
+const guideKey = (userId: string) => `library-guide-done:${userId}`;
+function guideDone(userId: string) {
+  try {
+    return localStorage.getItem(guideKey(userId)) === "1";
+  } catch {
+    return false;
+  }
+}
+function endGuide(userId: string) {
+  try {
+    localStorage.setItem(guideKey(userId), "1");
+  } catch {}
+}
+
 /**
  * Library, the user's library: a search in it and how it is sorted, then the
  * completed TV shows with new episodes since, if any, then Watching, Planned and
@@ -196,10 +210,10 @@ function Sections({ type, found, searched }: { type: MediaType; found: readonly 
  * another way, it is only that way. The order stands still while it is being
  * used (useSteadyOrder). Searched, only the
  * sections with a match. A library that is empty when the app opens gets the guide
- * (Onboarding) instead.
+ * (Onboarding) instead, once; after it, a tab with nothing of its kind says so (EmptyLibrary).
  */
-export function Watchlist() {
-  const { items, loadError, checked, reload } = useLibrary();
+export function Watchlist({ userId }: { userId: string }) {
+  const { items, loadError, checked, reload, undo } = useLibrary();
   // Movies or TV shows: Trackers' tab this is.
   const type = useShowsType();
   const kind = type === "tv" ? "TV shows" : "movies";
@@ -209,21 +223,19 @@ export function Watchlist() {
   // Whether the guide shows: decided once the library first loads (from the
   // server: one kept in this browser may be from before titles were added), then until
   // it is skipped or done, however many titles it adds; or until the user comes
-  // back to Library from another view with titles in the library (added
-  // in the guide or there), which then shows them. Its effects end while
-  // another view is shown, and start again when it's back, in this order.
+  // to Library from another view with titles in the library (added in the
+  // guide or there), which then shows them. Its effects end while another view
+  // is shown, and start when it's shown again. A library whose last title was just
+  // removed isn't new (its Undo still shows). Skipped or done once, it only
+  // comes back when asked for (Pick a few).
   const [guide, setGuide] = useState<boolean | null>(null);
-  if (guide === null && items && checked) setGuide(items.length === 0);
+  if (guide === null && items && checked) setGuide(items.length === 0 && !undo.pending && !guideDone(userId));
   const hasTitles = useRef(false);
-  const left = useRef(false);
   useEffect(() => {
     hasTitles.current = !!items?.length;
   }, [items]);
   useEffect(() => {
-    if (left.current && hasTitles.current) setGuide((shown) => shown && false);
-    return () => {
-      left.current = true;
-    };
+    if (hasTitles.current) setGuide((shown) => shown && false);
   }, []);
   const ofType = items?.filter((item) => item.type === type) ?? null;
   const matching = ofType?.filter((item) => matchesSearch(search, item.title)) ?? null;
@@ -238,22 +250,24 @@ export function Watchlist() {
       {!items && loadError ? (
         <LoadFailed icon={<LibraryIcon />} message={loadError} onRetry={reload} />
       ) : items && guide ? (
-        <Onboarding onDone={() => setGuide(false)} />
-      ) : items?.length === 0 ? (
+        <Onboarding
+          onDone={() => {
+            endGuide(userId);
+            setGuide(false);
+          }}
+        />
+      ) : ofType?.length === 0 && !typed ? (
         <EmptyLibrary type={type} onSetUp={() => setGuide(true)} />
       ) : (
         <>
-          {/* Nothing of this tab's yet: nothing to search in or sort (but what is typed stays, to clear). */}
-          {(typed || ofType?.length !== 0) && (
-            <LibraryTools
-              label={`Search your ${kind}`}
-              search={typed}
-              onSearch={setTyped}
-              sort={sort}
-              sorts={sorts}
-              onSort={setSort}
-            />
-          )}
+          <LibraryTools
+            label={`Search your ${kind}`}
+            search={typed}
+            onSearch={setTyped}
+            sort={sort}
+            sorts={sorts}
+            onSort={setSort}
+          />
           {search && found?.length === 0 && (
             <EmptyNote icon={<SearchIcon />} role="status">
               None of your {kind} match &ldquo;{search}&rdquo;. <DiscoverLink>Look in Discover</DiscoverLink>.

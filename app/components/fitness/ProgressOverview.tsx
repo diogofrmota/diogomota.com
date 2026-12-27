@@ -192,9 +192,7 @@ export function Overview({ scope, onSection }: { scope: ProgressScope; onSection
               </div>
             </div>
           ) : (
-            <p className={styles.empty}>
-              None yet: a day counts with half its goals met. How many do, and how many in a row, shows here.
-            </p>
+            <p className={styles.empty}>None yet. Meet half of a day&rsquo;s goals and it shows here.</p>
           )}
           {scores.size > 0 && (
             <DayCalendar scores={scores} first={first} end={elapsed(period, today).to} today={today} />
@@ -268,59 +266,64 @@ export function Overview({ scope, onSection }: { scope: ProgressScope; onSection
               )}
             </Summary>
           )}
-          <Summary
-            icon={<DumbbellIcon />}
-            title="Lifting"
-            metric="lifting"
-            onCharts={() => onSection("lifting")}
-            none={stats.workouts ? null : "No workouts in this time."}
-          >
-            <Stat
-              label="Workouts"
-              value={formatNumber(stats.workouts)}
-              unit={weekly ? `of ${goals.workoutsWeek}` : undefined}
-              change={count(stats.workouts, before?.workouts)}
-            />
-            <Stat label="Sets" value={formatNumber(stats.sets)} change={percent(stats.sets, before?.sets)} />
-            {stats.volumeKg > 0 && (
+          {/* What was never done isn't shown as missing. */}
+          {data.workouts.length > 0 && (
+            <Summary
+              icon={<DumbbellIcon />}
+              title="Lifting"
+              metric="lifting"
+              onCharts={() => onSection("lifting")}
+              none={stats.workouts ? null : "No workouts in this time."}
+            >
               <Stat
-                label="Volume"
-                value={lifted.value}
-                unit={lifted.unit}
-                change={percent(stats.volumeKg, before?.volumeKg)}
+                label="Workouts"
+                value={formatNumber(stats.workouts)}
+                unit={weekly ? `of ${goals.workoutsWeek}` : undefined}
+                change={count(stats.workouts, before?.workouts)}
               />
-            )}
-          </Summary>
-          <Summary
-            icon={<ShoeIcon />}
-            title="Running"
-            metric="running"
-            onCharts={() => onSection("running")}
-            none={stats.runs ? null : "No runs in this time."}
-          >
-            <Stat
-              label="Distance"
-              value={formatNumber(Math.round(stats.distanceM / 100) / 10)}
-              unit={weekly && goals.runWeekM ? `of ${formatNumber(goals.runWeekM / 1000)} km` : "km"}
-              change={percent(stats.distanceM, before?.distanceM)}
-            />
-            <Stat label="Runs" value={formatNumber(stats.runs)} change={count(stats.runs, before?.runs)} />
-            <Stat
-              label="Average pace"
-              value={stats.paceS === null ? null : formatDuration(stats.paceS)}
-              unit="/km"
-              change={said(paceChange(stats.paceS, before?.paceS ?? null), than)}
-            />
-            <Stat
-              label="Time"
-              value={hours(stats.durationS).value}
-              unit={hours(stats.durationS).unit}
-              change={percent(stats.durationS, before?.durationS)}
-            />
-          </Summary>
+              <Stat label="Sets" value={formatNumber(stats.sets)} change={percent(stats.sets, before?.sets)} />
+              {stats.volumeKg > 0 && (
+                <Stat
+                  label="Volume"
+                  value={lifted.value}
+                  unit={lifted.unit}
+                  change={percent(stats.volumeKg, before?.volumeKg)}
+                />
+              )}
+            </Summary>
+          )}
+          {data.runs.length > 0 && (
+            <Summary
+              icon={<ShoeIcon />}
+              title="Running"
+              metric="running"
+              onCharts={() => onSection("running")}
+              none={stats.runs ? null : "No runs in this time."}
+            >
+              <Stat
+                label="Distance"
+                value={formatNumber(Math.round(stats.distanceM / 100) / 10)}
+                unit={weekly && goals.runWeekM ? `of ${formatNumber(goals.runWeekM / 1000)} km` : "km"}
+                change={percent(stats.distanceM, before?.distanceM)}
+              />
+              <Stat label="Runs" value={formatNumber(stats.runs)} change={count(stats.runs, before?.runs)} />
+              <Stat
+                label="Average pace"
+                value={stats.paceS === null ? null : formatDuration(stats.paceS)}
+                unit="/km"
+                change={said(paceChange(stats.paceS, before?.paceS ?? null), than)}
+              />
+              <Stat
+                label="Time"
+                value={hours(stats.durationS).value}
+                unit={hours(stats.durationS).unit}
+                change={percent(stats.durationS, before?.durationS)}
+              />
+            </Summary>
+          )}
         </div>
       </div>
-      <Records data={data} today={today} />
+      {(data.workouts.length > 0 || data.runs.length > 0) && <Records data={data} today={today} />}
       <Milestones families={families} today={today} />
     </div>
   );

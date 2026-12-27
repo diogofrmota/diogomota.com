@@ -19,4 +19,8 @@ test("an event for both is Together's; one for one of them, or in a group of one
   // Together hidden hides it; both people hidden doesn't.
   expect(shownIn(new Set(["together"]), two)(event(["ana", "rui"]))).toBe(false);
   expect(shownIn(new Set(["member:ana", "member:rui"]), two)(event(["ana", "rui"]))).toBe(true);
+  // Alone there is no Together to tick, hidden before or not: what is for the group goes by their own.
+  const forAll = event([], { isGroup: true });
+  expect(shownIn(new Set(["together"]), group("ana"))(forAll)).toBe(true);
+  expect(shownIn(new Set(["member:ana"]), group("ana"))(forAll)).toBe(false);
 });

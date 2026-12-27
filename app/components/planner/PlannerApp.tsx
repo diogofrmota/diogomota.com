@@ -50,7 +50,7 @@ function PlannerView({
   const page = (
     <>
       {view(group)}
-      <JoinedHello group={group} userId={user.id} />
+      <JoinedHello group={group} groups={groups} userId={user.id} />
     </>
   );
   return (
@@ -89,15 +89,15 @@ function PlannerApp({ version, ...props }: PlannerAppProps) {
   );
 }
 
-/** Calendar (/calendar): the group's events, by month, week or as a list. */
-export function CalendarApp(props: AppProps) {
+/** Calendar (/calendar): the group's events, by month, week or as a list. `used`: there is something in Planner already. */
+export function CalendarApp({ used, ...props }: AppProps & { used: boolean }) {
   return (
     <PlannerApp
       {...props}
       name="Calendar"
       basePath="/calendar"
       icon={<CalendarIcon />}
-      view={(group) => <Calendar group={group} userId={props.user.id} />}
+      view={(group) => <Calendar group={group} userId={props.user.id} used={used} />}
     />
   );
 }

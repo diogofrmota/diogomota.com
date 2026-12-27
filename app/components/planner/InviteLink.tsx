@@ -29,7 +29,7 @@ export function CopyButton({ copied, onClick }: { copied: boolean; onClick: () =
  * share sheet (Messages, WhatsApp...) where there is one, and copied otherwise.
  * The code is shown too, for typing on another device. Pressed again, it is the same
  * one, while nobody has joined with it: each one left open is a way in. For a second
- * person there is Make another link; the first still works. Any member can invite.
+ * person there is Make a link for someone else; the first still works. Any member can invite.
  */
 export function InviteLink({
   group,
@@ -78,11 +78,11 @@ export function InviteLink({
       if (typeof navigator.share === "function") {
         try {
           await navigator.share({ title: "Planner", text, url });
-          setNotice({ text: "Invite sent. It works once, for 24 hours." });
+          setNotice({ text: "Invite sent. It’s for one person, for 24 hours." });
         } catch (error) {
           // Closing the share sheet isn't an error: the link is there to copy.
           if ((error as Error).name !== "AbortError")
-            setNotice({ text: "Couldn't open sharing. The link is above to copy.", error: true });
+            setNotice({ text: "Couldn't open sharing. The link is below to copy.", error: true });
         }
       } else {
         try {
@@ -90,10 +90,10 @@ export function InviteLink({
           setNotice({
             text: another
               ? "Another link copied. The one before still works."
-              : "Link copied. Send it to them: it works once, for 24 hours.",
+              : "Link copied. It’s for one person, for 24 hours.",
           });
         } catch {
-          // The link is made, and above to copy: not the browser's own words for it.
+          // The link is made, and below to copy: not the browser's own words for it.
           setNotice(notCopied);
         }
       }
@@ -127,6 +127,7 @@ export function InviteLink({
         <ShareIcon />
         {label}
       </Button>
+      {notice && <Notice error={notice.error}>{notice.text}</Notice>}
       {usable && (
         <div className={styles.made}>
           <div className={ui.field}>
@@ -150,7 +151,7 @@ export function InviteLink({
             </strong>
           </p>
           <p>
-            For their Group settings, in Your groups, Join with a code. Works once, until{" "}
+            To type it instead: Planner&rsquo;s gear, Your groups, Join with a code. Until{" "}
             <time dateTime={usable.expiresAt}>{dateTimeLabel(usable.expiresAt)}</time>.
           </p>
           <Button
@@ -160,11 +161,10 @@ export function InviteLink({
             disabled={!!busy}
             onClick={(event) => share(event.currentTarget, true)}
           >
-            Make another link
+            Make a link for someone else
           </Button>
         </div>
       )}
-      {notice && <Notice error={notice.error}>{notice.text}</Notice>}
     </div>
   );
 }

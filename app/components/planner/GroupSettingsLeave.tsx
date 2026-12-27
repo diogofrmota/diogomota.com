@@ -53,10 +53,10 @@ function Question({ group, userId, onStay }: { group: Group; userId: string; onS
   return (
     <Card aria-labelledby="leave-heading" className={styles.leaving}>
       <h2 id="leave-heading" className={ui.cardHeading} tabIndex={-1} ref={focusOnce}>
-        {others.length ? `Leave ${group.name ?? `the group with ${label}`}?` : "Leave and delete this group?"}
+        {others.length ? `Leave ${group.name ?? `the group with ${label}`}?` : "Delete this group?"}
       </h2>
       <Confirm
-        confirmLabel={others.length ? "Leave the group" : "Leave and delete"}
+        confirmLabel={others.length ? "Leave the group" : "Delete"}
         cancelLabel="Stay"
         busy={leaving}
         onConfirm={leave}
@@ -73,8 +73,8 @@ function Question({ group, userId, onStay }: { group: Group; userId: string; onS
           </>
         ) : what ? (
           <>
-            You&rsquo;re the only one in it, so leaving deletes its {what} <strong>for good</strong>. This can&rsquo;t
-            be undone. To keep a copy, first get <Link href="/account">Download my data</Link>, in Account.
+            You&rsquo;re the only one in it, so this deletes its {what} <strong>for good</strong>. This can&rsquo;t be
+            undone. To keep a copy, first get <Link href="/account">Download my data</Link>, in Account.
           </>
         ) : (
           "You're the only one in it, so it's deleted. There's nothing in it."
@@ -91,6 +91,7 @@ function Question({ group, userId, onStay }: { group: Group; userId: string; onS
  * for good.
  */
 export function LeaveGroup({ group, userId }: { group: Group; userId: string }) {
+  const alone = group.members.length === 1;
   const [asking, setAsking] = useState(false);
   const place = useRef<HTMLDivElement>(null);
   const stayed = useRef(false);
@@ -112,7 +113,11 @@ export function LeaveGroup({ group, userId }: { group: Group; userId: string }) 
         />
       ) : (
         <SettingRows>
-          <SettingRow danger title="Leave the group" onClick={() => setAsking(true)} />
+          <SettingRow
+            danger
+            title={alone ? "Delete this group and what’s in it" : "Leave the group"}
+            onClick={() => setAsking(true)}
+          />
         </SettingRows>
       )}
     </div>

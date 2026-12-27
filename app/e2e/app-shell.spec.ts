@@ -280,9 +280,9 @@ test("Planner opens ready to use, on any of its pages; leaving the last group as
 
   await page.goto("/planner/settings");
   await expect(viewHeading(page)).toHaveText("Group settings");
-  await page.getByRole("button", { name: "Leave the group", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Leave and delete this group?" })).toBeFocused();
-  await page.getByRole("button", { name: "Leave and delete" }).click();
+  await page.getByRole("button", { name: /^Delete this group/ }).click();
+  await expect(page.getByRole("heading", { name: "Delete this group?" })).toBeFocused();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page).toHaveURL("/calendar");
   await expect(viewHeading(page)).toHaveText("Calendar");
   expect(await group()).not.toBe(first);

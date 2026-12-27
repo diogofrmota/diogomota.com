@@ -74,7 +74,7 @@ import {
   withoutLeft,
 } from "@/lib/fitness-workout";
 import { KindSelect } from "./ExerciseForm";
-import { exerciseUndoId, setUndoId, useFitness } from "./fitness-data";
+import { emptyWorkoutName, exerciseUndoId, setUndoId, useFitness } from "./fitness-data";
 import { useOnce } from "./form-guards";
 import { InlineUndo } from "./InlineUndo";
 import { GoalLine, targetText } from "./LiftGoals";
@@ -753,6 +753,7 @@ function Notes({ workout }: { workout: Workout }) {
     <label className={styles.field}>
       Notes
       <textarea
+        name="workout-notes"
         rows={2}
         value={notes}
         maxLength={fitnessLimits.notes}
@@ -861,7 +862,15 @@ function bringToSet(root: HTMLElement, setId: string, behavior: ScrollBehavior, 
   return true;
 }
 
-function WorkoutBody({ workout, workouts }: { workout: Workout; workouts: readonly Workout[] }) {
+function WorkoutBody({
+  workout,
+  workouts,
+  onClose,
+}: {
+  workout: Workout;
+  workouts: readonly Workout[];
+  onClose: () => void;
+}) {
   const { data, today, hidden, removeWorkout, updateExercises, undo } = useFitness();
   const { closePanel, openPanel } = useAppView();
   const once = useOnce();
@@ -1104,15 +1113,21 @@ function WorkoutBody({ workout, workouts }: { workout: Workout; workouts: readon
         </div>
       )}
       <div className={lifting.footer}>
-        {/* Everything is saved already: Done only closes it, as × does, here at the end of a long workout. */}
-        {!finished && (
-          <Button variant="primary" className={`${styles.go} ${lifting.footerDone}`} onClick={closePanel}>
-            Done
-          </Button>
+        {/* Typed isn't done: said here, where someone who hasn't found the tick comes to finish. */}
+        {sets > 0 && !done && (
+          <p className={`${styles.sheetNote} ${lifting.tickNote}`}>
+            Tick <CheckIcon /> each set once you&rsquo;ve done it: only ticked sets count.
+          </p>
         )}
         {done > 0 && !finished && (
-          <Button variant="quiet" onClick={finishEarly}>
+          <Button variant="primary" className={`${styles.go} ${lifting.footerDone}`} onClick={finishEarly}>
             Finish without the {sets - done === 1 ? "set" : `${sets - done} sets`} left
+          </Button>
+        )}
+        {/* Everything is saved already: this only closes it, as × does, here at the end of a long workout. */}
+        {!finished && (
+          <Button className={`${styles.soft} ${lifting.footerDone}`} onClick={onClose}>
+            {live ? "Continue later" : "Close"}
           </Button>
         )}
         <Button
@@ -1170,12 +1185,20 @@ function Loading() {
  * is timed from a tick (RestTimer), at the foot of the sheet. Then Add an
  * exercise; what it came to once every set is done, or finishing without those
  * left; its name, day and notes; and Delete workout, which closes it with Undo.
+ * Closed with nothing put in it, it isn't kept.
  * Everything is saved as it is done.
  */
 export function WorkoutDialog({ id }: { id: string }) {
-  const { data, loadError, hidden } = useFitness();
+  const { data, loadError, hidden, removeWorkout } = useFitness();
   const { closePanel } = useAppView();
   const workout = hidden.has(id) ? undefined : data?.workouts.find((w) => w.id === id);
+  // Only looked at, with nothing put in it: it isn't kept, or Today would say it is in progress.
+  function close() {
+    const notes = document.querySelector<HTMLTextAreaElement>("dialog[open] textarea[name='workout-notes']")?.value;
+    if (workout && !workout.exercises.length && workout.name === emptyWorkoutName && !workout.notes && !notes?.trim())
+      removeWorkout(workout.id);
+    closePanel();
+  }
   // Looked at between sets, without touching the screen.
   useWakeLock();
   if (!workout || !data) {
@@ -1191,8 +1214,8 @@ export function WorkoutDialog({ id }: { id: string }) {
     );
   }
   return (
-    <Sheet title={workout.name} onClose={closePanel} wide>
-      <WorkoutBody workout={workout} workouts={data.workouts} />
+    <Sheet title={workout.name} onClose={close} wide>
+      <WorkoutBody workout={workout} workouts={data.workouts} onClose={close} />
     </Sheet>
   );
 }

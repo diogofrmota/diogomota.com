@@ -15,19 +15,19 @@ import look from "./Today.module.css";
 /**
  * In place of Today's Body weight and Supplements until the user allows them to be
  * kept: they can say something about their health, so nothing is kept before.
+ * Not now hides both cards; Choose cards has them back, and asks again.
  * Someone who logged them before this was asked can delete them instead.
  */
 export function HealthConsent({ data }: { data: FitnessData }) {
-  const { setHealthConsent, undo } = useFitness();
+  const { setHealthConsent, updateSettings, undo } = useFitness();
   const id = useId();
   const logged = hasHealthData(data);
   return (
     <section className={`${styles.card} ${look.card}`} data-metric="weight" aria-labelledby={id}>
       <CardHeader id={id} icon={<ScaleIcon />} title="Body weight and supplements" />
       <p className={styles.cardNote}>
-        Log your weight, set a goal weight and tick off what you take each day. They can say something about your
-        health, so they are only kept if you allow it. Only you see them, and you can stop at any time, which deletes
-        them. The rest of Fitness works without. <Link href="/privacy">Privacy</Link>
+        These say something about your health, so they are kept only if you allow it. Only you see them, and stopping
+        deletes them. <Link href="/privacy">Privacy</Link>
       </p>
       {logged && (
         <p className={styles.cardNote}>You logged some before this was asked. They stay hidden until you choose.</p>
@@ -36,6 +36,20 @@ export function HealthConsent({ data }: { data: FitnessData }) {
         <Button className={styles.soft} onClick={() => setHealthConsent(true)}>
           Allow
         </Button>
+        {!logged && (
+          <Button
+            variant="quiet"
+            onClick={() => {
+              updateSettings({
+                hiddenCards: [...new Set([...data.settings.hiddenCards, "weight", "supplements"] as const)],
+              });
+              // The card goes, and the focus with it: to what brings it back.
+              requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-choose-cards]")?.focus());
+            }}
+          >
+            Not now
+          </Button>
+        )}
         {logged && (
           <Button
             variant="remove"
@@ -57,7 +71,7 @@ export function TodayFooter({ health }: { health: boolean }) {
   const { openPanel } = useAppView();
   return (
     <p className={styles.todayFooter}>
-      <Button variant="quiet" onClick={() => openPanel("cards")}>
+      <Button variant="quiet" data-choose-cards onClick={() => openPanel("cards")}>
         Choose cards
       </Button>
       {health && (

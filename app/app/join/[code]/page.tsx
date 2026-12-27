@@ -99,12 +99,12 @@ export default async function JoinPage({ params }: PageProps<"/join/[code]">) {
     user,
     from: preview.from,
     title: from ? `${from} invited you to ${group}` : `You’re invited to ${group}`,
-    line: `${preview.members === 1 ? "1 person" : `${preview.members} people`} · calendar, tasks and recipes`,
+    line: `You’ll share one calendar, task lists and recipes. ${preview.members === 1 ? "1 person is" : `${preview.members} people are`} in it now.`,
   };
   if (!user) {
     const next = `/join/${code}`;
     return (
-      <InvitePage {...invite} after="Then you join, and Planner opens.">
+      <InvitePage {...invite} after="Sign up or log in, then tap Join.">
         <div className={styles.ways}>
           <MainLink href={authHref("/signup", next)}>Sign up</MainLink>
           <Link href={authHref("/login", next)} className={`${ui.button} ${ui.soft} ${styles.main}`}>
@@ -119,7 +119,16 @@ export default async function JoinPage({ params }: PageProps<"/join/[code]">) {
   // Someone with things of their own in Planner: they stay where they are.
   const settled = bring || groups.length > 1 || (groups[0]?.members.length ?? 0) > 1;
   return (
-    <InvitePage {...invite} after={settled ? "The groups you’re in stay as they are." : undefined}>
+    <InvitePage
+      {...invite}
+      after={
+        bring
+          ? "If you don’t move them, they stay yours alone: tap the name at the top of Planner to see them."
+          : settled
+            ? "The groups you’re in stay as they are."
+            : undefined
+      }
+    >
       <JoinForm
         code={code}
         groupId={preview.groupId}

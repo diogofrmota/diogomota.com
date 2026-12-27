@@ -100,7 +100,7 @@ function MyShows({
         avatarUrl={user.avatarUrl}
         theme={theme}
         tabs={[
-          { id: "library", label: "Library", icon: <LibraryIcon />, view: <Watchlist /> },
+          { id: "library", label: "Library", icon: <LibraryIcon />, view: <Watchlist userId={user.id} /> },
           { id: "discover", label: "Discover", icon: <CompassIcon />, view: <Discover /> },
           {
             id: "profile",

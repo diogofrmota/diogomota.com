@@ -70,6 +70,8 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   // The image's Docker Hub version tag (Dockerfile, deploy.yml); unset outside the image.
   const version = process.env.APP_VERSION ?? "dev";
   const [badges, today] = await Promise.all([homeBadges(user.id), readHomeToday(user.id)]);
+  // Nothing in Today is someone new: the icons say what is in each app.
+  const isNew = !!today && !today.events && !today.tasks && !today.shows;
   const planner = badges.tasks + badges.changes;
   const trackers = badges.shows + badges.social;
   const counts: Record<HomeAppId, [number, string]> = {
@@ -93,7 +95,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         {!user.emailVerified && <VerifyNote email={user.email} />}
         <div className={styles.launcher}>
           <ProfileHeader username={user.username} name={user.name} avatarUrl={user.avatarUrl} />
-          <AppGrid apps={gridApps} />
+          <AppGrid apps={gridApps} explain={isNew} />
           {today && <Countdowns countdowns={today.countdowns} />}
           {today && <HomeToday today={today} />}
         </div>

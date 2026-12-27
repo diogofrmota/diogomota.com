@@ -48,7 +48,7 @@ function useStartNow() {
   const { today } = useFitness();
   const { openPanel } = useAppView();
   const start = useStartWorkout();
-  return (routine: Routine) => {
+  return (routine?: Routine) => {
     if (new URLSearchParams(window.location.search).has("p")) return;
     openPanel(`workout:${start(today, routine)}`);
   };
@@ -273,7 +273,7 @@ const samples = ["Push", "Pull", "Legs"];
 /** No routine yet: what one is for, and the way to make it. `first`: nothing was logged either. */
 function Welcome({ first }: { first: boolean }) {
   const { openPanel } = useAppView();
-  const { today } = useFitness();
+  const startNow = useStartNow();
   const id = useId();
   return (
     <section className={styles.welcome} data-metric="lifting" aria-labelledby={id}>
@@ -296,7 +296,7 @@ function Welcome({ first }: { first: boolean }) {
           Create your first routine
         </Button>
         {first && (
-          <Button className={shared.soft} onClick={() => openPanel(`start:${today}`)}>
+          <Button className={shared.soft} onClick={() => startNow()}>
             Start without one
           </Button>
         )}

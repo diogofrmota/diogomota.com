@@ -606,6 +606,7 @@ function Fields({
             max={recipeLimits.servings}
             step={1}
             required
+            placeholder="e.g. 4"
             defaultValue={start.servings}
             {...servings.props}
           />

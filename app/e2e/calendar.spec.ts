@@ -12,9 +12,10 @@ async function setup(page: Page) {
   const user = newUser();
   await signUp(page, user, "/signup?next=/calendar");
   await expect(page.getByRole("region", { name: /^(agenda|month|week|day) calendar$/ })).toBeVisible();
-  // Alone in a group, there is an offer to share it (planner-features.spec.ts): not now, so the grid has the room.
-  await page.getByRole("region", { name: "Share this calendar" }).getByRole("button", { name: "Not now" }).click();
-  return { user, group: (await (await page.request.get("/api/planner/spaces")).json()).data as Group };
+  const group = (await (await page.request.get("/api/planner/spaces")).json()).data as Group;
+  // Alone in a group, the first event brings an offer to share it (planner-features.spec.ts): not now, so the grid has the room.
+  await page.evaluate((id) => localStorage.setItem(`shared-invite-dismissed:${id}`, "1"), group.id);
+  return { user, group };
 }
 /** The month (the calendar opens on it). */
 async function showMonth(page: Page) {
@@ -646,9 +647,22 @@ test("the week: events among their hours, side by side where they overlap; a day
 
 test("the calendars: one unchecked hides its events in every view, on this device; the small month goes to a day", async ({
   page,
+  browser,
 }) => {
   const { group } = await setup(page);
   const me = group.members[0];
+  // Together is there once there are two.
+  await expect(page.getByRole("checkbox", { name: me.name!, exact: true })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Together", exact: true })).toHaveCount(0);
+  const context = await browser.newContext({
+    extraHTTPHeaders: { "X-Forwarded-For": `10.${[...randomBytes(3)].join(".")}` },
+  });
+  const other = await context.newPage();
+  await setup(other);
+  const { code } = (await (await page.request.post(`/api/planner/spaces/${group.id}/invites`, { data: {} })).json())
+    .data;
+  expect((await other.request.post("/api/planner/spaces/join", { data: { code } })).ok()).toBe(true);
+  await context.close();
   const today = localParts(new Date()).date;
   const at = (time: string) => localInstants(today, time)[0];
   for (const data of [

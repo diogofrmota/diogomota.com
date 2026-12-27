@@ -300,7 +300,7 @@ test("Movies and TV Shows are Trackers' tabs, in the URL, and Discover loads its
   // watched (Watching is still one of a movie's statuses).
   await tab(page, "Library").click();
   await expect(page).toHaveURL("/movies");
-  await expect(section(page, "Planned")).toHaveText(/No movies planned yet/);
+  await expect(page.getByRole("main").getByRole("heading", { name: "No movies yet" })).toBeVisible();
   await expect(section(page, "Watching")).toHaveCount(0);
   await add(page, { type: "movie", tmdbId: mockBase + 201 }, "watching");
   await page.reload();
@@ -458,7 +458,7 @@ test("a show on air says when its next episode is, rather than offering it", asy
   await card(section(page, "Watching"), "Weekly Signal").click();
   const progress = page.getByRole("dialog", { name: "Weekly Signal" }).getByRole("group", { name: "Progress" });
   await expect(progress).toContainText(/S2 E6 airs on \w+day \d+ \w+/);
-  await expect(progress.getByRole("button", { name: /^Next episode/ })).toHaveCount(0);
+  await expect(progress.getByRole("button", { name: /^Mark S\d+ E\d+ watched$/ })).toHaveCount(0);
 });
 
 test("completed shows with more seasons to come are apart from the ones that have ended", async ({ page }) => {
@@ -547,16 +547,8 @@ test("a title says where to watch it in Portugal", async ({ page }) => {
   );
 });
 
-test("the guide starts with movies from Movies, and a removed title's Undo is still there once its panel closes", async ({
-  page,
-}) => {
+test("a removed title's Undo is still there once its panel closes", async ({ page }) => {
   await openShows(page);
-  await page.goto("/movies");
-  const main = page.getByRole("main");
-  await expect(main.getByRole("region", { name: "Which movies do you like?" })).toContainText("Step 1 of 3");
-  await main.getByRole("button", { name: "Next" }).click();
-  await expect(main.getByRole("region", { name: "And which TV shows?" })).toBeVisible();
-
   await add(page, harbor, "planned");
   await page.goto(`/shows?p=title:tv:${harbor.tmdbId}`);
   const panel = page.getByRole("dialog", { name: "Harbor Lights" });

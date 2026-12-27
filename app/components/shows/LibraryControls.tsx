@@ -151,7 +151,7 @@ export function airingText({ episode, airDate }: UpNext): string {
 }
 
 /**
- * Next episode, the one filled button of a TV show's page and of its quick
+ * Mark S1 E1 watched, the next episode, the one filled button of a TV show's page and of its quick
  * actions: what's done most often. One still to air says when it does instead;
  * nothing once there is none.
  */
@@ -164,7 +164,7 @@ export function NextEpisode({ item, buttonRef }: { item: LibraryItem; buttonRef?
     <Button ref={buttonRef} variant="primary" className={styles.nextEpisode} onClick={() => set(next.episode, today())}>
       <CheckIcon />
       <span>
-        Next episode <span className={styles.episode}>{formatEpisode(next.episode)}</span>
+        Mark <span className={styles.episode}>{formatEpisode(next.episode)}</span> watched
       </span>
     </Button>
   );
@@ -172,7 +172,7 @@ export function NextEpisode({ item, buttonRef }: { item: LibraryItem; buttonRef?
 
 // A TV show's progress: the last episode watched, how far through the show that
 // is (a bar, and the episodes in words: watched, and left of those out), then
-// Next episode. The season and the episode can be set by hand too, folded away
+// Mark watched. The season and the episode can be set by hand too, folded away
 // under it (Seasons has every episode to tap). The last episode completes the
 // show (progressChange); one back in Watching from there is offered it again.
 function Progress({ item, seasons }: { item: LibraryItem; seasons: readonly number[] }) {

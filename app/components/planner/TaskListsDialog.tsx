@@ -42,7 +42,7 @@ export function FirstList({ onCreate }: { onCreate: (name: string) => void }) {
             ))}
           </div>
           <label className={styles.field}>
-            Or a name of your own
+            Name
             <input name="name" aria-label="List name" required maxLength={80} autoComplete="off" />
           </label>
           <Button variant="go" type="submit">
@@ -51,7 +51,7 @@ export function FirstList({ onCreate }: { onCreate: (name: string) => void }) {
         </form>
       }
     >
-      Groceries, chores, a trip: you can both add and tick off tasks.
+      Tap an idea, or give it a name of your own.
     </Welcome>
   );
 }

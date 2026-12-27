@@ -141,7 +141,7 @@ const subscribeNever = () => () => {};
  * browser's to know (the view last picked, the size of the screen), so the server
  * sends its shape and the calendar takes its place once hydrated.
  */
-export function Calendar(props: { group: Group; userId: string }) {
+export function Calendar(props: { group: Group; userId: string; used: boolean }) {
   const inBrowser = useSyncExternalStore(
     subscribeNever,
     () => true,
@@ -150,7 +150,7 @@ export function Calendar(props: { group: Group; userId: string }) {
   return inBrowser ? <CalendarView {...props} /> : <CalendarShape />;
 }
 
-function CalendarView({ group, userId }: { group: Group; userId: string }) {
+function CalendarView({ group, userId, used }: { group: Group; userId: string; used: boolean }) {
   const phone = usePhone();
   const wide = useWide();
   const now = useToday();
@@ -611,7 +611,7 @@ function CalendarView({ group, userId }: { group: Group; userId: string }) {
           />
         )}
         <div className={styles.invite}>
-          <InvitePrompt group={group} />
+          <InvitePrompt group={group} used={used || data.events.length > 0} />
         </div>
         {phone && (
           // A phone's one way to add an event, on the day picked.
