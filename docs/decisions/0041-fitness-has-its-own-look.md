@@ -15,3 +15,5 @@
 **Costs:** Fitness no longer matches the other apps' colors, and the days of the week no longer show their number: the date is over the day's name.
 
 **Update, 2026-12-26:** the floating pill is every app's ([0042](0042-one-floating-tab-bar-and-more-motion.md)).
+
+**Update, 2026-12-27:** what is pressed is indigo, not lime. The user asked for a better palette. Lime can't be read on white, so in Light it was a dark olive with gray-green tints; it was also too close to the green of what is done, as the steps' red was to an error's. Now each thing logged has a hue at least 25° from the others', green is only for what is done and red only for what is wrong or deletes (`test/themes.test.ts`). Orange was tried too: readable on white, it is brown. The grays and black stay.

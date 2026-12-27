@@ -84,8 +84,8 @@
 }
 
 /* Fitness has colors of its own on the same two themes (AppFrame's `look`): light
-   gray with white cards, or black with dark gray ones, and lime for what is
-   pressed. Whether it is light or dark is still the theme's color-scheme. After the
+   gray with white cards, or black with dark gray ones, and indigo for what is
+   pressed. Green is only for what is done, and red for what is wrong or deletes. Whether it is light or dark is still the theme's color-scheme. After the
    themes, whose rules are as specific. The same pairs pass (test/themes.test.ts);
    --bg is in lib/themes.ts too. */
 .theme[data-look="fitness"],
@@ -97,10 +97,10 @@
   --muted: light-dark(#5c5c63, #a1a1a8);
   --border: light-dark(#d1d1d6, #38383a);
   --control-border: light-dark(#7a7a80, #8e8e93);
-  --accent: light-dark(#356800, #b4f52d);
-  --accent-soft: light-dark(#e0efcb, #2a3510);
-  --danger: light-dark(#c0001f, #ff8a80);
-  --success: light-dark(#157037, #30d158);
+  --accent: light-dark(#5644f6, #8a90ff);
+  --accent-soft: light-dark(#e2e6fe, #282b55);
+  --danger: light-dark(#cb001b, #ff8278);
+  --success: light-dark(#037434, #40d872);
 }
 
 :global(html):has(.theme[data-theme]) {

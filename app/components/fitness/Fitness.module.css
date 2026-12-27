@@ -8,16 +8,17 @@
    icon, ring, bar, line and button, never alone: its name is always by it), and
    rounded numbers. data-metric gives a card and what is in it their color,
    --metric. As text and on fills each passes 4.5:1 on --bg, --surface and
-   --hover, in both themes (test/themes.test.ts). Nothing has an outline or a
-   shadow: a card is its shape on the page. */
+   --hover, in both themes, and no two are close in hue, nor to the green of
+   what is done or the red of what is wrong (test/themes.test.ts). Lifting's is
+   the accent. Nothing has an outline or a shadow: a card is its shape on the page. */
 .view,
 .dialog {
-  --steps: light-dark(#c4003f, #ff5c7f);
-  --water: light-dark(#0060b0, #5cb8ff);
-  --supplements: light-dark(#8429c4, #cf8fff);
-  --weight: light-dark(#944500, #ffb340);
-  --lifting: light-dark(#356800, #b4f52d);
-  --running: light-dark(#00656c, #22e3e0);
+  --steps: light-dark(#c3026c, #fe79ac);
+  --water: light-dark(#0065b3, #79bbfe);
+  --supplements: light-dark(#a11acd, #dc8cff);
+  --weight: light-dark(#995101, #ffad4f);
+  --lifting: light-dark(#5644f6, #8a90ff);
+  --running: light-dark(#017070, #00e0e0);
   --metric: var(--accent);
   --metric-soft: color-mix(in oklch, var(--metric) 14%, var(--surface));
   /* What the apps' common parts take their color from (components/common/parts.module.css). */

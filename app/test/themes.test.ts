@@ -40,6 +40,19 @@ function contrast(a: string, b: string): number {
   return (light + 0.05) / (dark + 0.05);
 }
 
+/** A color's hue in OKLCH, in degrees: how far apart two are is how unlike they look, whatever their lightness. */
+function hue(hex: string): number {
+  const [r, g, b] = [1, 3, 5]
+    .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const a = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+  const yellow = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  return (Math.atan2(yellow, a) * 180) / Math.PI;
+}
+
 describe("the themes", () => {
   test("Automatic, the default, has Light's colors, and Dark's on a device set to dark", () => {
     expect(defaultTheme).toBe("automatic");
@@ -90,10 +103,44 @@ describe("Fitness's colors, one for each thing kept", () => {
 
   const metrics = ["steps", "water", "supplements", "weight", "lifting", "running"];
 
-  test.each(metrics)("%s: 4.5:1 as text, and under text on it, in Light and Dark", (metric) => {
+  /** A thing's color in Light and in Dark. */
+  function metricColors(metric: string): [string, string] {
     const found = [...fitness.matchAll(new RegExp(`--${metric}:\\s*light-dark\\((#\\w{6}),\\s*(#\\w{6})\\);`, "g"))];
     expect(found).toHaveLength(1);
-    const [, light, dark] = found[0];
+    return [found[0][1], found[0][2]];
+  }
+
+  test.each(themes)("on $name, each is told apart by its hue, from what is done and what is wrong too", ({ id }) => {
+    const look = fitnessColors(id);
+    const colorOf = (metric: string) => metricColors(metric)[id === "graphite" ? 1 : 0];
+    expect(colorOf("lifting"), "lifting is the accent").toBe(look["--accent"]);
+    const hues = [
+      ...metrics.map((metric) => [metric, hue(colorOf(metric))] as const),
+      ["done", hue(look["--success"])] as const,
+      ["wrong", hue(look["--danger"])] as const,
+    ];
+    for (const [i, [name, one]] of hues.entries())
+      for (const [other, two] of hues.slice(i + 1)) {
+        const apart = Math.abs(one - two) % 360;
+        expect(Math.min(apart, 360 - apart), `${name} and ${other}`).toBeGreaterThanOrEqual(25);
+      }
+  });
+
+  test("the rings' brighter colors: 3:1 on the page and on a card", () => {
+    const today = read("components/fitness/Today.module.css");
+    const found = [...today.matchAll(/--(?:from|to):\s*light-dark\((#\w{6}),\s*(#\w{6})\);/g)];
+    expect(found).toHaveLength(8);
+    for (const [, light, dark] of found)
+      for (const name of ["--bg", "--surface"]) {
+        expect(contrast(light, fitnessColors("minimal-neutrals")[name]), `${light} on ${name}`).toBeGreaterThanOrEqual(
+          3,
+        );
+        expect(contrast(dark, fitnessColors("graphite")[name]), `${dark} on ${name}`).toBeGreaterThanOrEqual(3);
+      }
+  });
+
+  test.each(metrics)("%s: 4.5:1 as text, and under text on it, in Light and Dark", (metric) => {
+    const [light, dark] = metricColors(metric);
     for (const [id, color] of [
       ["minimal-neutrals", light],
       ["graphite", dark],

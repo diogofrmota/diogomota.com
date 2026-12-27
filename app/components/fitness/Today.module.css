@@ -110,7 +110,7 @@
 .weekDay[data-today] .weekName {
   color: var(--accent);
 }
-/* The day shown: its letter on a disc, in lime for today. */
+/* The day shown: its letter on a disc, in the accent for today. */
 .weekDay[aria-current] .weekName {
   background: var(--text);
   color: var(--bg);
@@ -261,20 +261,20 @@
 /* Each ring in its thing's color at its most vivid, brighter towards one end:
    nothing is read on them, so 3:1 on the page and on a card is enough. */
 [data-metric="steps"] > .ringColors {
-  --from: light-dark(#d6003a, #f0114c);
-  --to: light-dark(#ff3b66, #ff5c7f);
+  --from: light-dark(#cc0071, #fa028b);
+  --to: light-dark(#ff3394, #fe79ac);
 }
 [data-metric="water"] > .ringColors {
-  --from: light-dark(#0058d0, #1a78ff);
-  --to: light-dark(#2089f5, #6cc8ff);
+  --from: light-dark(#0069b9, #008ef7);
+  --to: light-dark(#068df6, #79bbfe);
 }
 [data-metric="supplements"] > .ringColors {
-  --from: light-dark(#7a1fd0, #a24dff);
-  --to: light-dark(#b45cf5, #d9a3ff);
+  --from: light-dark(#a901d9, #ca30ff);
+  --to: light-dark(#ce4dff, #dc8cff);
 }
 [data-metric="weight"] > .ringColors {
-  --from: light-dark(#b04a00, #ff8a00);
-  --to: light-dark(#dd6b00, #ffc44d);
+  --from: light-dark(#b85c00, #f58300);
+  --to: light-dark(#d27204, #ffad4f);
 }
 .ringColors > :first-child {
   stop-color: var(--from);
