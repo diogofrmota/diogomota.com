@@ -464,78 +464,85 @@ test("production nginx and Next accept bounded photos; reject oversized, chunked
   }
 });
 
-test("unsupported journals remain unchanged, pause editing, and can be downloaded for recovery @smoke", async ({
-  page,
-}) => {
-  const user = newUser();
-  await signUp(page, user);
-  await expect(page).toHaveURL("/");
-  const id = await userId(user.username);
-  const raw = JSON.stringify({
-    format: "future-format-v99",
-    mutations: [
-      { mutationKey: ["fitness", "unknown-operation"], state: { variables: { privatePendingValue: "recover-me" } } },
-    ],
-  });
-  const key = `diogomota-cache:${id}:fitness:v1:pending`;
-  await page.evaluate(({ key, raw }) => localStorage.setItem(key, raw), { key, raw });
-  await page.goto("/fitness");
-  await expect(page.getByRole("alert").filter({ hasText: "queue needs recovery" })).toBeVisible();
-  expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe(raw);
-  const downloaded = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download pending changes" }).click();
-  const download = await downloaded;
-  expect(download.suggestedFilename()).toBe("diogomota-pending-changes.json");
-  const recovered = JSON.parse(await readFile((await download.path())!, "utf8"));
-  expect(recovered.entries[key]).toBe(raw);
-  expect((await (await page.request.get("/api/fitness")).json()).data.days).toEqual([]);
-});
+// What Fitness itself does with a journal it can't use, so without the service worker: when a request
+// of its fails, it answers with a page of its own ("isn't available offline"), and a test that only
+// waits for Fitness then says nothing of why.
+test.describe("a journal that can't be used", () => {
+  test.use({ serviceWorkers: "block" });
 
-test("offline journal discovery failure pauses editing and offers the retained changes for download @smoke", async ({
-  page,
-}) => {
-  const user = newUser();
-  await signUp(page, user);
-  await expect(page).toHaveURL("/");
-  const id = await userId(user.username);
-  const key = `diogomota-cache:${id}:fitness:v1:pending`;
-  const raw = JSON.stringify({
-    format: "operations-v1",
-    mutations: [
-      { mutationKey: ["fitness", "change"], state: { status: "pending", variables: { privateValue: "recover-me" } } },
-    ],
+  test("unsupported journals remain unchanged, pause editing, and can be downloaded for recovery @smoke", async ({
+    page,
+  }) => {
+    const user = newUser();
+    await signUp(page, user);
+    await expect(page).toHaveURL("/");
+    const id = await userId(user.username);
+    const raw = JSON.stringify({
+      format: "future-format-v99",
+      mutations: [
+        { mutationKey: ["fitness", "unknown-operation"], state: { variables: { privatePendingValue: "recover-me" } } },
+      ],
+    });
+    const key = `diogomota-cache:${id}:fitness:v1:pending`;
+    await page.evaluate(({ key, raw }) => localStorage.setItem(key, raw), { key, raw });
+    await page.goto("/fitness");
+    await expect(page.getByRole("alert").filter({ hasText: "queue needs recovery" })).toBeVisible();
+    expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe(raw);
+    const downloaded = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download pending changes" }).click();
+    const download = await downloaded;
+    expect(download.suggestedFilename()).toBe("diogomota-pending-changes.json");
+    const recovered = JSON.parse(await readFile((await download.path())!, "utf8"));
+    expect(recovered.entries[key]).toBe(raw);
+    expect((await (await page.request.get("/api/fitness")).json()).data.days).toEqual([]);
   });
-  // Fail before a journal is claimed, in the outer initialization catch. The
-  // warning starts "Editing is paused"; recovery must not depend on its case.
-  await page.addInitScript(
-    ({ key, raw }) => {
-      // Put there as Fitness loads: home, still starting, would send it.
-      localStorage.setItem(key, raw);
-      // Only the first look for the journals fails: the download looks for them too.
-      const keys = Object.keys;
-      let failed = false;
-      Object.keys = (of: object) => {
-        if (of === localStorage && !failed) {
-          failed = true;
-          throw new DOMException("Local storage unavailable", "SecurityError");
-        }
-        return keys(of);
-      };
-    },
-    { key, raw },
-  );
-  await page.goto("/fitness");
-  await expect(page.getByRole("alert").filter({ hasText: "Offline storage is unavailable" })).toHaveText(
-    "Offline storage is unavailable. Editing is paused to protect your changes.",
-  );
-  await expect(page.getByRole("button", { name: "250 ml", exact: true })).toHaveCount(0);
-  expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe(raw);
-  const downloaded = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download pending changes" }).click();
-  const download = await downloaded;
-  const recovered = JSON.parse(await readFile((await download.path())!, "utf8"));
-  expect(recovered.entries[key]).toBe(raw);
-  expect((await (await page.request.get("/api/fitness")).json()).data.days).toEqual([]);
+
+  test("offline journal discovery failure pauses editing and offers the retained changes for download @smoke", async ({
+    page,
+  }) => {
+    const user = newUser();
+    await signUp(page, user);
+    await expect(page).toHaveURL("/");
+    const id = await userId(user.username);
+    const key = `diogomota-cache:${id}:fitness:v1:pending`;
+    const raw = JSON.stringify({
+      format: "operations-v1",
+      mutations: [
+        { mutationKey: ["fitness", "change"], state: { status: "pending", variables: { privateValue: "recover-me" } } },
+      ],
+    });
+    // Fail before a journal is claimed, in the outer initialization catch. The
+    // warning starts "Editing is paused"; recovery must not depend on its case.
+    await page.addInitScript(
+      ({ key, raw }) => {
+        // Put there as Fitness loads: home, still starting, would send it.
+        localStorage.setItem(key, raw);
+        // Only the first look for the journals fails: the download looks for them too.
+        const keys = Object.keys;
+        let failed = false;
+        Object.keys = (of: object) => {
+          if (of === localStorage && !failed) {
+            failed = true;
+            throw new DOMException("Local storage unavailable", "SecurityError");
+          }
+          return keys(of);
+        };
+      },
+      { key, raw },
+    );
+    await page.goto("/fitness");
+    await expect(page.getByRole("alert").filter({ hasText: "Offline storage is unavailable" })).toHaveText(
+      "Offline storage is unavailable. Editing is paused to protect your changes.",
+    );
+    await expect(page.getByRole("button", { name: "250 ml", exact: true })).toHaveCount(0);
+    expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe(raw);
+    const downloaded = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download pending changes" }).click();
+    const download = await downloaded;
+    const recovered = JSON.parse(await readFile((await download.path())!, "utf8"));
+    expect(recovered.entries[key]).toBe(raw);
+    expect((await (await page.request.get("/api/fitness")).json()).data.days).toEqual([]);
+  });
 });
 
 test("browsers without Web Locks retain connected use and explicitly reject offline edits @smoke", async ({

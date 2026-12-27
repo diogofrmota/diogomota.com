@@ -27,7 +27,7 @@ export default defineConfig({
   workers: Number(process.env.E2E_WORKERS) || (production ? 4 : 2),
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  // In CI, annotations on the run plus an HTML report, kept when a run fails (.github/workflows/ci.yml).
+  // In CI, annotations on the run plus an HTML report, kept for a week (.github/workflows/ci.yml).
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   // The dev server compiles routes on first use, so flows need longer than the
   // 5 s / 30 s defaults there.
