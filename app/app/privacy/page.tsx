@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 export const viewport = appViewport;
 
 /** The day what this page says last changed: set it with every change to the words. */
-const lastChanged = "2026-12-23";
+const lastChanged = "2026-12-27";
 const longDate = (date: string) =>
   new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`));
 

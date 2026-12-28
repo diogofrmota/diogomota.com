@@ -10,6 +10,7 @@ What changed for the people who use the site, newest first, under the version it
 - **An account can save up to 100 MB in a day**, photos included. That is far more than a busy day takes, and it keeps one account from filling the server.
 - **The front page’s Login button now says “Log in”**, as everywhere else.
 - **Fixed**: when two people moved tasks or lists in the same group at the same moment, one of the moves could be lost.
+- **Fixed**: the Privacy page now gives the day its words last changed, 27 December.
 
 ## v2.0.47 — 2026-12-27
 
