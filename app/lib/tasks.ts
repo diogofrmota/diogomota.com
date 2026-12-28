@@ -117,8 +117,16 @@ async function saveAssignees(db: PoolClient, taskId: string, ids: string[]) {
     );
 }
 
+/**
+ * One move at a time in a group, until the end of its transaction. A move numbers
+ * every row again from the order it read, so of two at once the second would undo
+ * the first. Taken before any row, so two moves can't wait on each other.
+ */
+const oneMoveAtATime = (db: PoolClient, group: Group) =>
+  db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`task-order:${group.id}`]);
+
 // Puts `id` before `before` (null: at the end) and renumbers the rows 0, 1, 2...
-// `table` and `scope` are constants, never user input.
+// Only with oneMoveAtATime. `table` and `scope` are constants, never user input.
 async function move(
   db: PoolClient,
   table: "tasks" | "task_lists",
@@ -228,6 +236,7 @@ export async function restoreList(
   beforeId: string | null,
 ): Promise<null> {
   if (!isUuid(id)) throw new HttpError("List not found.", 404);
+  await oneMoveAtATime(db, group);
   const { rowCount } = await db.query(
     `INSERT INTO task_lists (id, space_id, name, position)
      SELECT d.id, d.space_id, d.list->>'name',
@@ -288,6 +297,7 @@ export async function readDeletedLists(db: PoolClient, group: Group) {
 }
 
 export async function moveList(db: PoolClient, group: Group, id: string, beforeId: string | null): Promise<null> {
+  await oneMoveAtATime(db, group);
   await findList(db, group, id);
   await move(db, "task_lists", "space_id", group.id, id, beforeId);
   return null;
@@ -500,6 +510,7 @@ export async function moveTask(
   beforeId: string | null,
   listId?: string,
 ): Promise<null> {
+  await oneMoveAtATime(db, group);
   const task = await findTask(db, group, id);
   if (listId && listId !== task.listId) {
     const { name } = await findList(db, group, listId);

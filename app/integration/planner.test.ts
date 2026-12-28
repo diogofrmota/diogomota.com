@@ -10,6 +10,7 @@ import { assertTestIsolation } from "../e2e/isolation";
 
 assertTestIsolation();
 afterAll(() => getPool().end());
+type GroupChange = Parameters<typeof inGroup>[1];
 async function fixture() {
   const id = randomUUID();
   await getPool().query("INSERT INTO users (id, username, email) VALUES ($1, $2, $3)", [
@@ -171,23 +172,23 @@ it("an event changed by two people keeps both changes, and says when they change
   expect(await change({}, null)).toMatchObject(opened);
 });
 
-it("retains independent task patches when the first transaction holds its result uncommitted", async () => {
-  const { id, task } = await fixture();
+/** Makes `second` while the transaction of `first` holds what it did, uncommitted, until the second waits for it. */
+async function overlapping(id: string, first: GroupChange, second: GroupChange) {
   let release!: () => void;
-  let updated!: () => void;
+  let made!: () => void;
   const ready = new Promise<void>((resolve) => {
-    updated = resolve;
+    made = resolve;
   });
   const barrier = new Promise<void>((resolve) => {
     release = resolve;
   });
-  const first = inGroup(id, async (db, s) => {
-    await updateTask(db, s, id, task.id, { title: "Renamed", assigneeIds: [id] });
-    updated();
+  const holding = inGroup(id, async (db, s) => {
+    await first(db, s);
+    made();
     await barrier;
   });
   await ready;
-  const second = inGroup(id, (db, s) => updateTask(db, s, id, task.id, { notes: "Independent notes" }));
+  const waiting = inGroup(id, second);
   // Wait for the second database connection to block on the first transaction.
   for (let i = 0; i < 100; i++) {
     const result = await getPool().query(
@@ -197,7 +198,16 @@ it("retains independent task patches when the first transaction holds its result
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
   release();
-  await Promise.all([first, second]);
+  await Promise.all([holding, waiting]);
+}
+
+it("retains independent task patches when the first transaction holds its result uncommitted", async () => {
+  const { id, task } = await fixture();
+  await overlapping(
+    id,
+    (db, s) => updateTask(db, s, id, task.id, { title: "Renamed", assigneeIds: [id] }),
+    (db, s) => updateTask(db, s, id, task.id, { notes: "Independent notes" }),
+  );
   const lists = await inGroup(id, readLists);
   expect(lists[0].tasks[0]).toMatchObject({
     title: "Renamed",
@@ -205,6 +215,28 @@ it("retains independent task patches when the first transaction holds its result
     assigneeId: id,
     assigneeIds: [id],
   });
+});
+
+it("keeps both of two moves made at once, of tasks and of lists", async () => {
+  const { id, task } = await fixture();
+  const plain = { notes: "", dueDate: null, assigneeId: null, isComplete: false, repeat: null };
+  const add = (title: string) => inGroup(id, (db, s) => addTask(db, s, id, task.listId, { title, ...plain }));
+  const [b, c, d] = [await add("B"), await add("C"), await add("D")];
+  await overlapping(
+    id,
+    (db, s) => moveTask(db, s, id, d.id, task.id),
+    (db, s) => moveTask(db, s, id, c.id, b.id),
+  );
+  const list = (name: string) => inGroup(id, (db, s) => createList(db, s, id, { name }));
+  const [home, shop, work] = [await list("Home"), await list("Shop"), await list("Work")];
+  await overlapping(
+    id,
+    (db, s) => moveList(db, s, work.id, task.listId),
+    (db, s) => moveList(db, s, shop.id, home.id),
+  );
+  const lists = await inGroup(id, readLists);
+  expect(lists.map(({ name }) => name)).toEqual(["Work", "Concurrency", "Shop", "Home"]);
+  expect(lists[1].tasks.map(({ title }) => title)).toEqual(["D", "Original", "C", "B"]);
 });
 
 it("concurrent fixture imports create one event and report accurate counts", async () => {
