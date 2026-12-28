@@ -221,7 +221,8 @@ test("a workout gone on with: Continue, a tick that asks for the reps, the rest 
     .click();
   const workout = page.getByRole("dialog", { name: "Workout", exact: true });
   await workout.getByLabel("Add an exercise").fill("Pull-up");
-  await workout.getByLabel("Counted in").selectOption("Body weight");
+  // One that is known isn't asked about: counted in reps, with a weight added or none.
+  await expect(workout.getByLabel("Counted in")).toHaveCount(0);
   await workout.getByRole("button", { name: "Add", exact: true }).click();
   const pullUp = workout.getByRole("region", { name: "Pull-up" });
   // Typed isn't done: it says what counts, until a set is ticked.
@@ -332,7 +333,7 @@ test("someone new: whose the goals are, no to the health data, and a workout wit
 }) => {
   await openFitness(page);
   const habits = page.getByRole("region", { name: "Daily habits" });
-  await expect(habits).toContainText("Meet 1 goal to start a streak");
+  await expect(habits).toContainText("Meet 1 goal, or train");
   await habits.getByRole("button", { name: "Change goals" }).click();
   const goals = page.getByRole("dialog", { name: "Your goals" });
   await expect(goals).toContainText("These are only a start.");
@@ -638,7 +639,7 @@ test("steps, and the goals of the day and the week: logged, set, met, and what c
   await expect(steps).toContainText("7,500 of 7,000");
   const day = page.getByRole("region", { name: "Daily habits" });
   // Steps met, water not: half of them, so the day counts.
-  await expect(day).toContainText("1 day");
+  await expect(day.getByRole("button", { name: /^1-day streak/ })).toContainText("Today counts");
   expect((await serverData(page)).goals).toMatchObject({
     steps: 7000,
     workoutsWeek: 4,

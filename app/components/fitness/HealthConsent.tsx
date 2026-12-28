@@ -66,11 +66,14 @@ export function HealthConsent({ data }: { data: FitnessData }) {
   );
 }
 
-/** Under Today's cards: which of them to show, and, once body weight and supplements are allowed, the way to take it back. */
+/** Under Today's cards: the reminders, which of the cards to show, and, once body weight and supplements are allowed, the way to take it back. */
 export function TodayFooter({ health }: { health: boolean }) {
   const { openPanel } = useAppView();
   return (
     <p className={styles.todayFooter}>
+      <Button variant="quiet" onClick={() => openPanel("reminders")}>
+        Reminders
+      </Button>
       <Button variant="quiet" data-choose-cards onClick={() => openPanel("cards")}>
         Choose cards
       </Button>

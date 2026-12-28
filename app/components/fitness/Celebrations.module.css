@@ -1,0 +1,168 @@
+/* What was just reached (Celebrations.tsx): a banner at the top, over everything,
+   which takes no taps. The colors (--metric) are Fitness.module.css's. */
+
+/* Over the browser's own look of a popover, and over .view, which it has for its colors. */
+.place.place {
+  position: fixed;
+  z-index: 60;
+  inset: calc(env(safe-area-inset-top) + var(--space-3)) 0 auto;
+  display: grid;
+  width: fit-content;
+  max-width: min(100% - 2 * var(--space-3), 27rem);
+  height: auto;
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: none;
+  color: var(--text);
+  pointer-events: none;
+}
+.banner {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-4);
+  min-width: min(18rem, 100%);
+  padding: var(--space-3) var(--space-6) var(--space-3) var(--space-3);
+  border: 1px solid color-mix(in oklch, var(--metric) 35%, var(--surface));
+  border-radius: var(--card-radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  animation: come 420ms var(--ease-celebrate) backwards;
+  transition:
+    opacity calc(var(--duration) * 0.8) var(--ease-out),
+    translate calc(var(--duration) * 0.8) var(--ease-out);
+}
+.banner[data-leaving] {
+  opacity: 0;
+  translate: 0 -0.75rem;
+}
+@keyframes come {
+  from {
+    opacity: 0;
+    translate: 0 -2.5rem;
+    scale: 0.9;
+  }
+}
+/* Green is for what is done: the day's goals, and the day that counts. */
+.banner:is([data-kind="day"], [data-kind="streak"]) {
+  border-color: color-mix(in oklch, var(--success) 45%, var(--surface));
+}
+
+.picture {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  animation: land 480ms 90ms var(--ease-celebrate) backwards;
+}
+@keyframes land {
+  from {
+    opacity: 0;
+    scale: 0.4;
+    rotate: -18deg;
+  }
+}
+.icon {
+  display: grid;
+  place-items: center;
+  width: 3.75rem;
+  height: 3.75rem;
+  border-radius: 50%;
+  background: var(--metric);
+  color: var(--bg);
+}
+.icon[data-done] {
+  background: var(--success);
+}
+.icon svg {
+  width: 2rem;
+  height: 2rem;
+}
+.level {
+  color: var(--metric);
+  font-family: var(--rounded);
+  font-size: var(--text-2xl);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+  line-height: 1;
+}
+
+.text {
+  display: grid;
+  gap: 0.125rem;
+}
+.text strong {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-snug);
+  text-wrap: balance;
+}
+.text span {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-snug);
+  text-wrap: pretty;
+}
+
+/* Thrown from the middle of the picture, behind it: out and up, then down as they fade. */
+.confetti {
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  left: 50%;
+}
+.confetti i {
+  position: absolute;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin: -0.25rem;
+  border-radius: 2px;
+  background: var(--color);
+  opacity: 0;
+  animation: throw 1300ms calc(120ms + var(--wait)) both;
+}
+.confetti i:nth-child(3n) {
+  border-radius: 50%;
+}
+.confetti i:nth-child(4n) {
+  width: 0.25rem;
+  height: 0.75rem;
+}
+@keyframes throw {
+  from {
+    opacity: 1;
+    translate: 0 0;
+    scale: 0.4;
+    animation-timing-function: var(--ease-out);
+  }
+  45% {
+    opacity: 1;
+    translate: var(--x) var(--y);
+    rotate: calc(var(--turn) * 0.5);
+    scale: 1;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.8, 0.5);
+  }
+  to {
+    opacity: 0;
+    translate: calc(var(--x) * 1.15) calc(var(--y) + 9rem);
+    rotate: var(--turn);
+    scale: 0.8;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .banner,
+  .picture {
+    animation: none;
+    transition: none;
+  }
+  .confetti {
+    display: none;
+  }
+}

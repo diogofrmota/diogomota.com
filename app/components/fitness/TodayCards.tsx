@@ -4,7 +4,7 @@ import { DropIcon, MinusIcon, PillIcon, PlusIcon, ScaleIcon, StepsIcon } from "@
 import { successPulse } from "@/components/common/motion";
 import { Button, SrOnly } from "@/components/common/ui";
 import { useAppView } from "@/hooks/useAppView";
-import { shareOf, weightProgress } from "@/lib/fitness-goals";
+import { shareOf, targetsOn, weightProgress } from "@/lib/fitness-goals";
 import {
   dayOf,
   fitnessLimits,
@@ -151,7 +151,7 @@ export function Steps({ day, data }: { day: string; data: FitnessData }) {
   const { change, pending, undo } = useDayChange(day, "steps", id);
   const logged = dayOf(data.days, day).steps;
   const steps = logged ?? 0;
-  const goal = data.goals.steps;
+  const goal = targetsOn(data, day).steps;
   const written = logged === null ? "" : formatNumber(logged);
   const [text, setText] = useState(written);
   const [error, setError] = useState("");
@@ -287,7 +287,7 @@ export function Water({ day, data }: { day: string; data: FitnessData }) {
   const id = useId();
   const { change, pending, undo } = useDayChange(day, "waterMl", id);
   const water = dayOf(data.days, day).waterMl;
-  const goal = data.goals.waterMl;
+  const goal = targetsOn(data, day).waterMl;
   const [glass] = waterAmounts;
   const pour = (by: number) => {
     change(

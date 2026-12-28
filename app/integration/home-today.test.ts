@@ -44,7 +44,14 @@ const titles = (part: { items: { title: string }[] } | null) => part?.items.map(
 
 it("has only the parts someone uses", async () => {
   const id = await person();
-  expect(await readHomeToday(id, now)).toEqual({ day: today, events: null, tasks: null, shows: null, countdowns: [] });
+  expect(await readHomeToday(id, now)).toEqual({
+    day: today,
+    events: null,
+    tasks: null,
+    shows: null,
+    fitness: null,
+    countdowns: [],
+  });
   await createGroup(id);
   await event(id, "Breakfast", "08:00", "09:00");
   // Used, with nothing more today.

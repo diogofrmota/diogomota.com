@@ -192,6 +192,11 @@
   letter-spacing: var(--tracking-tight);
   line-height: var(--leading-tight);
 }
+.sectionActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
 
 /* --- Goals -------------------------------------------------------------------------- */
 
@@ -490,28 +495,79 @@
   flex: 1 1 auto;
   background: var(--surface);
 }
-.samples {
-  display: flex;
-  flex-wrap: wrap;
+/* The ready-made plans, each to look into. */
+.programs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   gap: var(--space-2);
+  width: 100%;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+.programs button {
+  display: grid;
+  align-content: center;
+  gap: 0.125rem;
+  width: 100%;
+  height: 100%;
+  min-height: 4rem;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  border-radius: 1.25rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: scale var(--duration-fast) var(--ease-out);
+}
+.programs button:active {
+  scale: var(--press);
+}
+@media (hover: hover) {
+  .programs button:hover {
+    background: color-mix(in oklch, var(--metric) 6%, var(--surface));
+  }
+}
+.programs strong {
+  color: var(--metric);
+  font-weight: var(--weight-semibold);
+}
+.programs span {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+/* One of their routines, before it is added: its exercises, with their sets and reps. */
+.planned {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5);
+  border-radius: 1.25rem;
+  background: var(--metric-soft);
+}
+.planned h3 {
+  margin: 0;
+  font-size: var(--text-lg);
+  line-height: var(--leading-snug);
+}
+.planned ul {
+  display: grid;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.samples li {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-full);
-  background: var(--surface);
-  color: var(--metric);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
+.planned li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
 }
-.samples svg {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
+.planned li > :last-child {
+  flex: none;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 @media (min-width: 48rem) {
   .welcome {
@@ -883,6 +939,34 @@ div:has(> .scope[data-live]) {
 }
 .goalLine[data-reached] {
   color: var(--success);
+}
+/* A weight to try: said as a line, pressed as a button. */
+.heavier {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-self: start;
+  gap: 0 var(--space-2);
+  min-height: var(--control-height);
+  margin-top: var(--space-1);
+  padding: var(--space-1) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--metric-soft);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  cursor: pointer;
+  transition: scale var(--duration-fast) var(--ease-out);
+}
+.heavier strong {
+  color: var(--metric);
+  font-weight: var(--weight-semibold);
+}
+.heavier:active {
+  scale: var(--press);
 }
 
 /* The sets: number, weight, reps and the tick, in columns, each to hit with a thumb. */
@@ -1445,12 +1529,30 @@ div:has(> .scope[data-live]) {
   letter-spacing: var(--tracking-tight);
   line-height: var(--leading-tight);
 }
-.goalsReached {
+.more {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+}
+.goalsReached,
+.recordsSet {
   display: grid;
   gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
+}
+.recordsSet li {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+.recordsSet svg {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--metric);
 }
 .goalsReached li {
   display: flex;
@@ -1483,12 +1585,16 @@ div:has(> .scope[data-live]) {
     animation: none;
   }
   .goalCard,
+  .programs button,
+  .heavier,
   .setRow > *,
   .stepper button,
   .tick {
     transition: none;
   }
   .goalCard:active,
+  .programs button:active,
+  .heavier:active,
   .stepper button:active,
   .tick:active {
     scale: none;

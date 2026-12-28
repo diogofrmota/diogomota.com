@@ -3,6 +3,8 @@ import { query, transaction } from "./db";
 import { randomUUID } from "node:crypto";
 import type { PoolClient, QueryResultRow } from "pg";
 import type { z } from "zod";
+import { localParts } from "./calendar";
+import { goalsToKeep, type DayData } from "./fitness-goals";
 import {
   changeExercise,
   defaultGoals,
@@ -12,6 +14,7 @@ import {
   foldName,
   isEmptyDay,
   type Day,
+  type EarlierGoals,
   type FitnessData,
   type FitnessSettings,
   type Goals,
@@ -21,6 +24,7 @@ import {
   type Run,
   type Supplement,
   type Workout,
+  type WorkoutExercise,
 } from "./fitness-types";
 import { HttpError } from "./http";
 import {
@@ -53,7 +57,7 @@ import {
 
 const routineColumns = `id, name, exercises, notes, created_at AS "createdAt", updated_at AS "updatedAt"`;
 const workoutColumns = `id, date::text AS date, name, routine_id AS "routineId", exercises, notes,
-  created_at AS "createdAt", updated_at AS "updatedAt"`;
+  duration_s AS "durationS", created_at AS "createdAt", updated_at AS "updatedAt"`;
 const runColumns = `id, date::text AS date, distance_m AS "distanceM", duration_s AS "durationS", notes,
   kind, name, goal_pace_s AS "goalPaceS", race_id AS "raceId", created_at AS "createdAt", updated_at AS "updatedAt"`;
 // A supplement's dose (fitness_supplements.dose) is no longer asked for or shown: new ones get its default, ''.
@@ -64,10 +68,11 @@ const liftGoalColumns = `id, exercise, measure, target::float8 AS target, reps, 
   created_at AS "createdAt", updated_at AS "updatedAt"`;
 const dayColumns = `date::text AS date, steps, water_ml AS "waterMl", weight_kg::float8 AS "weightKg",
   supplements_taken AS taken`;
+const earlierGoalColumns = `until::text AS until, steps, water_ml AS "waterMl", workouts_week AS "workoutsWeek", cards`;
 
 /** Everything the app shows (GET /api/fitness), in the order of FitnessData. */
 export async function readFitness(userId: string): Promise<FitnessData> {
-  const [routines, workouts, runs, supplements, days, goals, healthConsent, settings, races, liftGoals] =
+  const [routines, workouts, runs, supplements, days, goals, healthConsent, settings, races, liftGoals, earlierGoals] =
     await Promise.all([
       query<Routine>(`SELECT ${routineColumns} FROM fitness_routines WHERE user_id = $1 ORDER BY created_at, id`, [
         userId,
@@ -85,12 +90,15 @@ export async function readFitness(userId: string): Promise<FitnessData> {
       ),
       query<Day>(`SELECT ${dayColumns} FROM fitness_days WHERE user_id = $1 ORDER BY date`, [userId]),
       readGoals(userId),
-      query<{ allowed: boolean }>(`SELECT health_consent_at IS NOT NULL AS allowed FROM users WHERE id = $1`, [userId]),
+      readConsent(userId),
       readSettings(userId),
       query<Race>(`SELECT ${raceColumns} FROM fitness_races WHERE user_id = $1 ORDER BY date, created_at, id`, [
         userId,
       ]),
       query<LiftGoal>(`SELECT ${liftGoalColumns} FROM fitness_lift_goals WHERE user_id = $1 ORDER BY created_at, id`, [
+        userId,
+      ]),
+      query<EarlierGoals>(`SELECT ${earlierGoalColumns} FROM fitness_earlier_goals WHERE user_id = $1 ORDER BY until`, [
         userId,
       ]),
     ]);
@@ -101,10 +109,61 @@ export async function readFitness(userId: string): Promise<FitnessData> {
     supplements: supplements.rows,
     days: days.rows,
     goals,
-    healthConsent: healthConsent.rows[0]?.allowed ?? false,
+    earlierGoals: earlierGoals.rows,
+    healthConsent,
     settings,
     races: races.rows,
     liftGoals: liftGoals.rows,
+  };
+}
+
+/**
+ * What the days in a row and the next routine are worked out from (lib/fitness-home.ts):
+ * all of the log, but of the workouts only when each was, from which routine, and whether
+ * something was done in it, which a set done says. The sets of years are too much to read
+ * for a line on home.
+ */
+export async function readFitnessDays(userId: string): Promise<DayData & Pick<FitnessData, "routines">> {
+  const [routines, workouts, runs, supplements, days, goals, healthConsent, settings, earlierGoals] = await Promise.all(
+    [
+      query<Routine>(`SELECT ${routineColumns} FROM fitness_routines WHERE user_id = $1 ORDER BY created_at, id`, [
+        userId,
+      ]),
+      query<Workout & { trained: boolean }>(
+        // As lib/fitness-types.ts, counts.
+        `SELECT id, date::text AS date, name, routine_id AS "routineId", '' AS notes,
+           created_at AS "createdAt", updated_at AS "updatedAt", jsonb_path_exists(exercises,
+             '$[*].sets[*] ? (@.done == true && (@.reps > 0 || @.seconds > 0))') AS trained
+         FROM fitness_workouts WHERE user_id = $1 ORDER BY date DESC, created_at DESC, id`,
+        [userId],
+      ),
+      query<Run>(`SELECT ${runColumns} FROM fitness_runs WHERE user_id = $1 ORDER BY date DESC, created_at DESC, id`, [
+        userId,
+      ]),
+      query<Supplement>(
+        `SELECT ${supplementColumns} FROM fitness_supplements WHERE user_id = $1 ORDER BY created_at, id`,
+        [userId],
+      ),
+      query<Day>(`SELECT ${dayColumns} FROM fitness_days WHERE user_id = $1 ORDER BY date`, [userId]),
+      readGoals(userId),
+      readConsent(userId),
+      readSettings(userId),
+      query<EarlierGoals>(`SELECT ${earlierGoalColumns} FROM fitness_earlier_goals WHERE user_id = $1 ORDER BY until`, [
+        userId,
+      ]),
+    ],
+  );
+  const done: WorkoutExercise = { id: "", name: "", sets: [{ reps: 1, weightKg: null, done: true }] };
+  return {
+    routines: routines.rows,
+    workouts: workouts.rows.map(({ trained, ...workout }) => ({ ...workout, exercises: trained ? [done] : [] })),
+    runs: runs.rows,
+    supplements: supplements.rows,
+    days: days.rows,
+    goals,
+    earlierGoals: earlierGoals.rows,
+    healthConsent,
+    settings,
   };
 }
 
@@ -232,16 +291,25 @@ export function deleteRoutine(userId: string, id: string): Promise<null> {
 export async function createWorkout(userId: string, input: z.output<typeof workoutCreate>): Promise<Workout> {
   const id = input.id ?? randomUUID();
   await query(
-    `INSERT INTO fitness_workouts (id, user_id, date, name, routine_id, exercises, notes)
-     VALUES ($1, $2, $3, $4, (SELECT r.id FROM fitness_routines r WHERE r.id = $5 AND r.user_id = $2), $6, $7)
+    `INSERT INTO fitness_workouts (id, user_id, date, name, routine_id, exercises, notes, duration_s)
+     VALUES ($1, $2, $3, $4, (SELECT r.id FROM fitness_routines r WHERE r.id = $5 AND r.user_id = $2), $6, $7, $8)
      ON CONFLICT (id) DO NOTHING`,
-    [id, userId, input.date, input.name, input.routineId, JSON.stringify(input.exercises), input.notes],
+    [
+      id,
+      userId,
+      input.date,
+      input.name,
+      input.routineId,
+      JSON.stringify(input.exercises),
+      input.notes,
+      input.durationS,
+    ],
   );
   return readOwned<Workout>(workouts, userId, id).catch(alreadyTaken("workout"));
 }
 
 export function updateWorkout(userId: string, id: string, patch: z.output<typeof workoutPatch>): Promise<Workout> {
-  const fields = { date: "date", name: "name", exercises: "exercises", notes: "notes" };
+  const fields = { date: "date", name: "name", exercises: "exercises", notes: "notes", durationS: "duration_s" };
   return updateOwned<Workout>(workouts, userId, id, patch, fields);
 }
 
@@ -411,17 +479,72 @@ async function lockUser(db: PoolClient, userId: string, health: boolean): Promis
     throw new HttpError("Allow body weight and supplements to be kept first, on Today.", 403);
 }
 
+/** `query`, in a transaction. */
+const queryIn =
+  (db: PoolClient): typeof query =>
+  (text, params) =>
+    db.query(text, params);
+
+const readConsent = async (userId: string, ask = query): Promise<boolean> =>
+  (
+    await ask<{ allowed: boolean }>("SELECT health_consent_at IS NOT NULL AS allowed FROM users WHERE id = $1", [
+      userId,
+    ])
+  ).rows[0]?.allowed ?? false;
+
+/** What the user's days and weeks are measured by now (lib/fitness-goals.ts, targetsNow). */
+const readTargets = async (db: PoolClient, userId: string) => ({
+  goals: await readGoals(userId, queryIn(db)),
+  settings: await readSettings(userId, queryIn(db)),
+  healthConsent: await readConsent(userId, queryIn(db)),
+});
+
+/**
+ * Makes a change that may measure the days and weeks by something else, and then
+ * keeps what those before today were measured by. For a transaction with the user locked.
+ */
+async function keepingGoals<T>(db: PoolClient, userId: string, change: () => Promise<T>): Promise<T> {
+  const before = await readTargets(db, userId);
+  const answer = await change();
+  const { rows } = await db.query<{ since: string | null }>(
+    `SELECT least((SELECT min(date) FROM fitness_days WHERE user_id = $1), (SELECT min(date) FROM fitness_workouts
+       WHERE user_id = $1), (SELECT min(date) FROM fitness_runs WHERE user_id = $1))::text AS since`,
+    [userId],
+  );
+  const kept = goalsToKeep({ ...before, earlierGoals: [] }, await readTargets(db, userId), {
+    today: localParts(new Date()).date,
+    since: rows[0].since,
+  });
+  if (kept)
+    // The first change of a day keeps them: another the same day finds its row there.
+    await db.query(
+      `INSERT INTO fitness_earlier_goals (user_id, until, steps, water_ml, workouts_week, cards)
+       VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`,
+      [userId, kept.until, kept.steps, kept.waterMl, kept.workoutsWeek, kept.cards],
+    );
+  return answer;
+}
+
 /** Records that the user allows their body weight and supplements to be kept, or no longer does, which deletes them. */
 export async function setHealthConsent(userId: string, allowed: boolean): Promise<{ allowed: boolean }> {
   return transaction(async (db) => {
     await lockUser(db, userId, false);
-    if (allowed) {
-      await db.query("UPDATE users SET health_consent_at = coalesce(health_consent_at, now()) WHERE id = $1", [userId]);
-      return { allowed };
-    }
+    if (allowed)
+      return keepingGoals(db, userId, async () => {
+        await db.query("UPDATE users SET health_consent_at = coalesce(health_consent_at, now()) WHERE id = $1", [
+          userId,
+        ]);
+        return { allowed };
+      });
     await db.query("UPDATE users SET health_consent_at = NULL WHERE id = $1", [userId]);
     await db.query("DELETE FROM fitness_supplements WHERE user_id = $1", [userId]);
     await db.query("UPDATE fitness_goals SET weight_kg = NULL, weight_start_kg = NULL WHERE user_id = $1", [userId]);
+    // Nothing is left to say they were met: they count for no day any more.
+    await db.query(
+      `UPDATE fitness_earlier_goals SET cards = array_remove(array_remove(cards, 'weight'), 'supplements')
+       WHERE user_id = $1`,
+      [userId],
+    );
     // A day with nothing else logged has no row.
     await db.query("DELETE FROM fitness_days WHERE user_id = $1 AND steps IS NULL AND water_ml = 0", [userId]);
     await db.query("UPDATE fitness_days SET weight_kg = NULL, supplements_taken = '{}' WHERE user_id = $1", [userId]);
@@ -463,38 +586,49 @@ export function deleteSupplement(userId: string, id: string): Promise<null> {
 
 // --- Settings --------------------------------------------------------------------------
 
-const settingsColumns = `hidden_cards AS "hiddenCards", rest_seconds AS "restSeconds", rest_sound AS "restSound"`;
+const settingsColumns = `hidden_cards AS "hiddenCards", rest_seconds AS "restSeconds", rest_sound AS "restSound",
+  to_char(evening_at, 'HH24:MI') AS "eveningAt", train_days AS "trainDays", to_char(train_at, 'HH24:MI') AS "trainAt",
+  recap`;
 
-async function readSettings(userId: string): Promise<FitnessSettings> {
-  const { rows } = await query<FitnessSettings>(`SELECT ${settingsColumns} FROM fitness_settings WHERE user_id = $1`, [
+async function readSettings(userId: string, ask = query): Promise<FitnessSettings> {
+  const { rows } = await ask<FitnessSettings>(`SELECT ${settingsColumns} FROM fitness_settings WHERE user_id = $1`, [
     userId,
   ]);
   return rows[0] ?? defaultSettings;
 }
 
+/** Changes the settings given, and answers with all of them. */
 export async function updateSettings(
   userId: string,
   patch: z.output<typeof fitnessSettingsPatch>,
 ): Promise<FitnessSettings> {
-  const { hiddenCards, restSeconds, restSound } = defaultSettings;
-  const { rows } = await query<FitnessSettings>(
-    `INSERT INTO fitness_settings (user_id, hidden_cards, rest_seconds, rest_sound)
-     VALUES ($1, coalesce($2::text[], $5::text[]), coalesce($3::int, $6::int), coalesce($4::boolean, $7::boolean))
-     ON CONFLICT (user_id) DO UPDATE SET hidden_cards = coalesce($2::text[], fitness_settings.hidden_cards),
-       rest_seconds = coalesce($3::int, fitness_settings.rest_seconds),
-       rest_sound = coalesce($4::boolean, fitness_settings.rest_sound)
-     RETURNING ${settingsColumns}`,
-    [
-      userId,
-      patch.hiddenCards ?? null,
-      patch.restSeconds ?? null,
-      patch.restSound ?? null,
-      hiddenCards,
-      restSeconds,
-      restSound,
-    ],
-  );
-  return rows[0];
+  return transaction(async (db) => {
+    // One change at a time per user, so two don't undo each other.
+    await lockUser(db, userId, false);
+    const changed = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
+    const settings: FitnessSettings = { ...(await readSettings(userId, queryIn(db))), ...changed };
+    return keepingGoals(db, userId, async () => {
+      const { rows } = await db.query<FitnessSettings>(
+        `INSERT INTO fitness_settings (user_id, hidden_cards, rest_seconds, rest_sound, evening_at, train_days, train_at, recap)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT (user_id) DO UPDATE SET hidden_cards = EXCLUDED.hidden_cards, rest_seconds = EXCLUDED.rest_seconds,
+           rest_sound = EXCLUDED.rest_sound, evening_at = EXCLUDED.evening_at, train_days = EXCLUDED.train_days,
+           train_at = EXCLUDED.train_at, recap = EXCLUDED.recap, updated_at = now()
+         RETURNING ${settingsColumns}`,
+        [
+          userId,
+          settings.hiddenCards,
+          settings.restSeconds,
+          settings.restSound,
+          settings.eveningAt,
+          settings.trainDays,
+          settings.trainAt,
+          settings.recap,
+        ],
+      );
+      return rows[0];
+    });
+  });
 }
 
 // --- Days and goals -------------------------------------------------------------------
@@ -540,8 +674,8 @@ const goalColumns = `water_ml AS "waterMl", steps, weight_kg::float8 AS "weightK
   weight_start_kg::float8 AS "weightStartKg", workouts_week AS "workoutsWeek", run_week_m AS "runWeekM",
   run_pace_s AS "runPaceS"`;
 
-async function readGoals(userId: string): Promise<Goals> {
-  const { rows } = await query<Goals>(`SELECT ${goalColumns} FROM fitness_goals WHERE user_id = $1`, [userId]);
+async function readGoals(userId: string, ask = query): Promise<Goals> {
+  const { rows } = await ask<Goals>(`SELECT ${goalColumns} FROM fitness_goals WHERE user_id = $1`, [userId]);
   return rows[0] ?? defaultGoals;
 }
 
@@ -550,31 +684,30 @@ export async function updateGoals(userId: string, patch: z.output<typeof goalsPa
   return transaction(async (db) => {
     // One change at a time per user, so two don't undo each other; the body weight's only once allowed.
     await lockUser(db, userId, patch.weightKg != null || patch.weightStartKg != null);
-    const { rows: kept } = await db.query<Goals>(`SELECT ${goalColumns} FROM fitness_goals WHERE user_id = $1`, [
-      userId,
-    ]);
     const changed = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
-    const goals: Goals = { ...(kept[0] ?? defaultGoals), ...changed };
+    const goals: Goals = { ...(await readGoals(userId, queryIn(db))), ...changed };
     // Without a goal weight there is no reason to keep what it was measured from.
     if (patch.weightKg === null) goals.weightStartKg = null;
-    const { rows } = await db.query<Goals>(
-      `INSERT INTO fitness_goals (user_id, water_ml, steps, weight_kg, weight_start_kg, workouts_week, run_week_m, run_pace_s)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       ON CONFLICT (user_id) DO UPDATE SET water_ml = EXCLUDED.water_ml, steps = EXCLUDED.steps,
-         weight_kg = EXCLUDED.weight_kg, weight_start_kg = EXCLUDED.weight_start_kg,
-         workouts_week = EXCLUDED.workouts_week, run_week_m = EXCLUDED.run_week_m, run_pace_s = EXCLUDED.run_pace_s
-       RETURNING ${goalColumns}`,
-      [
-        userId,
-        goals.waterMl,
-        goals.steps,
-        goals.weightKg,
-        goals.weightStartKg,
-        goals.workoutsWeek,
-        goals.runWeekM,
-        goals.runPaceS,
-      ],
-    );
-    return rows[0];
+    return keepingGoals(db, userId, async () => {
+      const { rows } = await db.query<Goals>(
+        `INSERT INTO fitness_goals (user_id, water_ml, steps, weight_kg, weight_start_kg, workouts_week, run_week_m, run_pace_s)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT (user_id) DO UPDATE SET water_ml = EXCLUDED.water_ml, steps = EXCLUDED.steps,
+           weight_kg = EXCLUDED.weight_kg, weight_start_kg = EXCLUDED.weight_start_kg,
+           workouts_week = EXCLUDED.workouts_week, run_week_m = EXCLUDED.run_week_m, run_pace_s = EXCLUDED.run_pace_s
+         RETURNING ${goalColumns}`,
+        [
+          userId,
+          goals.waterMl,
+          goals.steps,
+          goals.weightKg,
+          goals.weightStartKg,
+          goals.workoutsWeek,
+          goals.runWeekM,
+          goals.runPaceS,
+        ],
+      );
+      return rows[0];
+    });
   });
 }

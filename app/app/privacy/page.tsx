@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 export const viewport = appViewport;
 
 /** The day what this page says last changed: set it with every change to the words. */
-const lastChanged = "2026-12-27";
+const lastChanged = "2026-12-28";
 const longDate = (date: string) =>
   new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`));
 
@@ -75,10 +75,10 @@ export default async function PrivacyPage() {
           with its events.
         </li>
         <li>
-          <strong>Notifications:</strong> when to remind you and what to tell you about (Planner, and new episodes of
-          the TV shows you watch or finished, with how many you were told of), the last time you looked, and, if you
-          turn them on on a device, the address its browser gives for sending them there. It goes when you turn them off
-          or log out.
+          <strong>Notifications:</strong> when to remind you and what to tell you about (Planner, Fitness, and new
+          episodes of the TV shows you watch or finished, with how many you were told of), the last time you looked,
+          and, if you turn them on on a device, the address its browser gives for sending them there. It goes when you
+          turn them off or log out.
         </li>
         <li>
           <strong>Trackers, movies and TV shows:</strong> your library (what you watch, plan, finished and stopped, and
@@ -96,14 +96,17 @@ export default async function PrivacyPage() {
         <li>
           <strong>Fitness:</strong> your gym routines, workouts (exercises, sets, reps and weights), runs, and races
           (their name, day, distance, the time you aim for and your notes), the steps and water you log each day, your
-          goals for the day, the week and each lift, and how you set it up (the cards you hide, the rest timer). You
-          type your steps in: the site can&rsquo;t read them from your phone. The steps you logged before they were
-          taken off Fitness are shown again. Only you see any of it.
+          goals for the day, the week and each lift, those you had before you changed them, how long a workout took, and
+          how you set it up (the cards you hide, the rest timer, the days you train and when to remind you). You type
+          your steps in: the site can&rsquo;t read them from your phone. The steps you logged before they were taken off
+          Fitness are shown again. Only you see any of it. A picture of your week or year is made on your device, and
+          goes nowhere unless you share it.
         </li>
         <li>
           <strong>Fitness, health data:</strong> your body weight, the weight you aim for (and what you weighed when you
-          set it) and the supplements you take, only if you allow it on Fitness&rsquo;s Today. Only you see them. Health
-          data, at the bottom of Today, takes that back and deletes them.
+          set it) and the supplements you take, only if you allow it on Fitness&rsquo;s Today. Only you see them. They
+          are never in a reminder or in a picture to share. A supplement you remove is deleted; the days you took it
+          keep only that one was taken. Health data, at the bottom of Today, takes that back and deletes them all.
         </li>
         <li>
           <strong>Friends:</strong> your friends and requests, and who you blocked, which they aren&rsquo;t told. A

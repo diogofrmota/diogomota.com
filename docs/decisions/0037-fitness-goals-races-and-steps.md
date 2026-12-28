@@ -16,3 +16,5 @@
 - `049_fitness_races_and_goals.sql` only adds ([0004](0004-expand-and-contract-migrations.md)). `fitness_days.steps` and `fitness_goals.steps` are in use again, so they no longer wait to be dropped.
 
 **Costs:** steps are still typed in: a website can't read a phone's count. Changing a goal also changes how past days and weeks look, as only the goal of now is kept. One result is expected per race, but two runs can name the same one. The likely time knows nothing of hills, heat or training.
+
+**Update, 2026-12-28** ([0047](0047-fitness-is-kept-up.md)): a workout or a run makes a day count too, rest days keep the days in a row over a missed one, and changing a goal no longer changes how past days and weeks look.

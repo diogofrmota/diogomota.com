@@ -10,9 +10,10 @@ import {
   ShoeIcon,
   StepsIcon,
 } from "@/components/common/icons";
-import { Button } from "@/components/common/ui";
+import { Button, SrOnly } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { useAppView } from "@/hooks/useAppView";
+import { muscleLabels, muscles, muscleWeek } from "@/lib/fitness-exercises";
 import { liftGoalProgress, trained } from "@/lib/fitness-goals";
 import {
   adherenceDays,
@@ -20,6 +21,7 @@ import {
   bucketOf,
   chartRange,
   dailySeries,
+  elapsed,
   goalOnChart,
   raceDays,
   rangeLabel,
@@ -50,6 +52,7 @@ import {
   type Day,
   type LiftGoal,
   type Measure,
+  type Workout,
 } from "@/lib/fitness-types";
 import { BarChart, LineChart } from "./Charts";
 import { Records } from "./ProgressRecords";
@@ -493,6 +496,65 @@ function Weekly({
   );
 }
 
+/** Sets, in halves while they are few: a set counts half for the muscles that help. */
+const formatSets = (sets: number) => formatNumber(sets < 10 ? Math.round(sets * 2) / 2 : Math.round(sets));
+
+/** "Sled push, Zercher hold and 2 more". */
+const someOf = (names: readonly string[], most = 3) =>
+  names.length > most
+    ? `${names.slice(0, most - 1).join(", ")} and ${names.length - most + 1} more`
+    : names.join(", ").replace(/, ([^,]*)$/, " and $1");
+
+/**
+ * The sets each muscle got: a week's, so what is still to train this week is
+ * seen, or an average week's of a longer time. Its numbers are written by its
+ * bars, which are as long as they are beside the most trained.
+ */
+function Muscles({ scope, done }: { scope: ProgressScope; done: Workout[] }) {
+  const { period, title, today } = scope;
+  const { sets, unknown, total, average } = remember(done, `muscles:${today}:${period.from}:${period.to}`, () =>
+    muscleWeek(done, elapsed(period, today)),
+  );
+  const most = Math.max(...muscles.map((muscle) => sets[muscle]));
+  return (
+    <ChartCard
+      metric="lifting"
+      icon={<DumbbellIcon />}
+      title="Muscles trained"
+      wide
+      value={
+        total ? `${formatSets(total)} ${Math.round(total) === 1 ? "set" : "sets"}${average ? " a week" : ""}` : null
+      }
+      note={total ? (average ? `On average · ${title}` : title) : null}
+    >
+      {!total ? (
+        nothing
+      ) : (
+        <>
+          <ul className={own.muscles}>
+            {muscles.map((muscle) => (
+              <li key={muscle}>
+                <span>{muscleLabels[muscle]}</span>
+                <span className={own.muscleBar} aria-hidden="true">
+                  {sets[muscle] > 0 && <span style={{ inlineSize: `${(sets[muscle] / most) * 100}%` }} />}
+                </span>
+                <span className={own.muscleSets}>
+                  {formatSets(sets[muscle])}
+                  <SrOnly> sets</SrOnly>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className={styles.cardNote}>
+            A set counts once for the muscles it is for, and half for those that help.
+            {unknown.length > 0 && ` Not counted, as their muscles aren’t known here: ${someOf(unknown)}.`}
+          </p>
+        </>
+      )}
+    </ChartCard>
+  );
+}
+
 export function Lifting({ scope }: { scope: ProgressScope }) {
   const { data, period, today } = scope;
   const range = useMemo(() => chartRange(period, today), [period, today]);
@@ -536,6 +598,7 @@ export function Lifting({ scope }: { scope: ProgressScope }) {
             range={range}
             format={(value) => formatKg(Math.round(value))}
           />
+          <Muscles scope={scope} done={done} />
         </>
       )}
       <Records data={data} today={today} show="lifting" />

@@ -4,6 +4,23 @@ What changed for the people who use the site, newest first, under the version it
 
 **When you add to this file:** write under `## Unreleased`. In the commit you are about to push, put the version in its place: `## vX.Y.Z — YYYY-MM-DD`. It is the newest tag (`git fetch --tags`, then `git tag --sort=-v:refname | head -n 1`) with one more at the end, or `app/package.json`'s own version if you just raised that. A deploy that fails doesn't use its number up, so the heading stays right for the next try.
 
+## v2.0.50 — 2026-12-28
+
+**Fitness: easier to keep up, and more to look forward to**
+
+- **A missed day doesn’t end your streak any more.** Every 7 days that count earn you a rest day, up to 2, and a day you miss uses one.
+- **A workout or a run makes the day count**, whatever else you logged.
+- **Reminders, if you want them**: in the evening when the day doesn’t count yet, on the days you train, and on Monday with how your week went. They are off until you turn them on, under Reminders on Today.
+- **Points and levels** for the goals you meet, your workouts, runs and records. Tap your streak on Today to see how they add up.
+- **Milestones, records, levels and streaks are celebrated** the moment you reach them.
+- **Look back on your week and your year**, and share either as a picture. Your body weight and supplements are never in it.
+- **Ready-made routines**: Full body, Push, pull, legs, Upper and lower, and At home. Add one with a tap, then change what you like.
+- **Exercises are suggested as you type**, and counted in reps, weight or time by themselves.
+- **A workout tells you when to go heavier**, how long it took, and what was more than last time.
+- **Muscles trained**, in Progress under Lifting: the sets each one got in a week.
+- **Home shows your streak**, and the next routine on a day you train.
+- **Fixed**: setting a harder goal, showing another card or allowing body weight could end your streak and change days gone by. They now start from the day you change them. Removing a supplement no longer takes away from the days you took it.
+
 ## v2.0.49 — 2026-12-28
 
 - **A movie’s or TV show’s page also names the friends who want to watch it**, as their profile already did.

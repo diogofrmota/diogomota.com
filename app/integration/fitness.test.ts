@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, expect, it } from "vitest";
 import { homeBadges } from "../lib/badges";
+import { datePlus, localParts } from "../lib/calendar";
 import { getPool } from "../lib/db";
 import {
   createLiftGoal,
@@ -20,13 +21,16 @@ import {
   updateRace,
   updateRun,
   updateSettings,
+  updateWorkout,
 } from "../lib/fitness";
-import { defaultGoals, fitnessLimits } from "../lib/fitness-types";
+import { scoreDays, streakOf } from "../lib/fitness-goals";
+import { defaultGoals, defaultSettings, fitnessLimits } from "../lib/fitness-types";
 import { assertTestIsolation } from "../e2e/isolation";
 
 // What Fitness does in the database: an exercise renamed everywhere it is
 // written, and only for its user, how the app is set up, races and their
-// results, and the goals, the body weight's only with the consent.
+// results, the goals, the body weight's only with the consent, and what the days
+// before a change of them were measured by.
 
 assertTestIsolation();
 afterAll(() => getPool().end());
@@ -48,6 +52,7 @@ const workout = (userId: string, name: string, date = "2026-12-01") =>
     name: "Push day",
     routineId: null,
     notes: "",
+    durationS: null,
     exercises: [
       { id: randomUUID(), name, sets: [set(60, 8)] },
       { id: randomUUID(), name: "Dips", sets: [set(null, 12)] },
@@ -81,18 +86,24 @@ it("an exercise renamed in every workout and routine, its sets kept, twice as on
 
 it("the settings: what they start as, changed one at a time, each user's own", async () => {
   const [ana, rui] = [await user(), await user()];
-  const start = { hiddenCards: [], restSeconds: 90, restSound: true };
+  // Nothing is told until it is asked for.
+  const start = { ...defaultSettings, eveningAt: null, trainDays: [], trainAt: null, recap: false };
   expect((await readFitness(ana)).settings).toEqual(start);
   expect(await updateSettings(ana, { hiddenCards: ["water"] })).toEqual({ ...start, hiddenCards: ["water"] });
   expect(await updateSettings(ana, { restSeconds: 0 })).toEqual({ ...start, hiddenCards: ["water"], restSeconds: 0 });
   expect(await updateSettings(ana, { hiddenCards: [], restSound: false })).toEqual({
-    hiddenCards: [],
+    ...start,
     restSeconds: 0,
     restSound: false,
   });
+  const told = { eveningAt: "20:30", trainDays: [1, 3, 5], trainAt: "18:00", recap: true };
+  expect(await updateSettings(ana, told)).toEqual({ ...start, restSeconds: 0, restSound: false, ...told });
+  expect(await updateSettings(ana, { eveningAt: null, trainAt: null, trainDays: [] })).toMatchObject({
+    ...{ eveningAt: null, trainAt: null, trainDays: [], recap: true, restSeconds: 0 },
+  });
   expect((await readFitness(rui)).settings).toEqual(start);
   await getPool().query("DELETE FROM users WHERE id = $1", [ana]);
-  expect((await getPool().query("SELECT 1 FROM fitness_settings")).rowCount).toBe(0);
+  expect((await getPool().query("SELECT 1 FROM fitness_settings WHERE user_id = $1", [ana])).rowCount).toBe(0);
 });
 
 it("supplements to take aren't counted on home once their card is hidden", async () => {
@@ -250,4 +261,60 @@ it("the goal weight: only with the consent, its start goes with it, and both go 
   const left = await readFitness(ana);
   expect(left.goals).toEqual({ ...defaultGoals, steps: 8000 });
   expect(left.days).toEqual([{ date: "2026-12-01", steps: 5000, waterMl: 0, weightKg: null, taken: [] }]);
+});
+
+const today = localParts(new Date()).date;
+
+it("a harder goal, or one more card, counts from today: the days before are measured by what they were", async () => {
+  const ana = await user();
+  await updateGoals(ana, { steps: 8000 });
+  // Nothing was done before: nothing to keep.
+  expect((await readFitness(ana)).earlierGoals).toEqual([]);
+  for (let ago = 1; ago <= 10; ago++) await updateDay(ana, datePlus(today, -ago), { steps: 8000 });
+  expect(streakOf(scoreDays(await readFitness(ana), today), today).current).toBe(10);
+
+  const was = { until: datePlus(today, -1), steps: 8000, waterMl: 2000, workoutsWeek: 3, cards: ["steps", "water"] };
+  for (let sent = 0; sent < 2; sent++) await updateGoals(ana, { steps: 12_000 });
+  // The same day again: what yesterday was measured by is kept already.
+  await updateGoals(ana, { steps: 15_000, workoutsWeek: 5 });
+  await setHealthConsent(ana, true);
+  await updateSettings(ana, { hiddenCards: ["water"] });
+  const data = await readFitness(ana);
+  expect(data.earlierGoals).toEqual([was]);
+  expect(data.goals).toMatchObject({ steps: 15_000, workoutsWeek: 5 });
+  expect(streakOf(scoreDays(data, today), today)).toMatchObject({ current: 10, best: 10 });
+});
+
+it("what isn't measured keeps nothing, and the health data's cards go with the consent", async () => {
+  const [ana, rui] = [await user(), await user()];
+  await workout(ana, "Squat");
+  await updateGoals(ana, { runWeekM: 20_000 });
+  await updateSettings(ana, { restSeconds: 60, hiddenCards: ["training"], recap: true });
+  expect((await readFitness(ana)).earlierGoals).toEqual([]);
+
+  await setHealthConsent(ana, true);
+  await getPool().query("UPDATE fitness_earlier_goals SET until = '2026-12-05' WHERE user_id = $1", [ana]);
+  await updateGoals(ana, { waterMl: 3000 });
+  const cards = async () => (await readFitness(ana)).earlierGoals.map((goals) => goals.cards);
+  expect(await cards()).toEqual([
+    ["steps", "water"],
+    ["steps", "water", "supplements", "weight"],
+  ]);
+  await setHealthConsent(ana, false);
+  expect(await cards()).toEqual([
+    ["steps", "water"],
+    ["steps", "water"],
+  ]);
+  expect((await readFitness(rui)).earlierGoals).toEqual([]);
+  await getPool().query("DELETE FROM users WHERE id = $1", [ana]);
+  expect((await getPool().query("SELECT 1 FROM fitness_earlier_goals WHERE user_id = $1", [ana])).rowCount).toBe(0);
+});
+
+it("how long a workout took is kept with it", async () => {
+  const ana = await user();
+  const { id, durationS } = await workout(ana, "Squat");
+  expect(durationS).toBeNull();
+  expect(await updateWorkout(ana, id, { durationS: 3120 })).toMatchObject({ durationS: 3120, name: "Push day" });
+  expect(await updateWorkout(ana, id, { name: "Legs" })).toMatchObject({ durationS: 3120, name: "Legs" });
+  expect(await updateWorkout(ana, id, { durationS: null })).toMatchObject({ durationS: null });
 });

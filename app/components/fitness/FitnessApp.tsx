@@ -1,5 +1,5 @@
 "use client";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { AppShell } from "@/components/common/AppShell";
 import { ChartIcon, DumbbellIcon, PulseIcon } from "@/components/common/icons";
 import { OpenAfterCloseProvider, useOpenQueuedPanel } from "@/components/common/OpenAfterClose";
@@ -7,19 +7,25 @@ import { QueryProvider } from "@/components/common/QueryProvider";
 import { UndoToast } from "@/components/common/Undo";
 import { useAppView } from "@/hooks/useAppView";
 import type { AppViewState } from "@/lib/app-views";
+import { renewDevice } from "@/lib/push-client";
 import type { Theme } from "@/lib/themes";
+import { Celebrations } from "./Celebrations";
 import { CardsDialog, GoalsDialog, RestDialog, SupplementsDialog } from "./DailyDialogs";
 import { ExerciseForm } from "./ExerciseForm";
 import { FitnessProvider, setupFitness, useFitness } from "./fitness-data";
 import { HealthDataDialog } from "./HealthConsent";
 import { useUndoInPlace } from "./InlineUndo";
 import { LiftGoalForm } from "./LiftGoalForm";
+import { ProgramsDialog } from "./ProgramsDialog";
 import { ProgressView } from "./ProgressView";
 import { RaceForm } from "./RaceForm";
+import { WeekDialog, YearDialog } from "./RecapDialog";
+import { RemindersDialog, remindersOn } from "./RemindersDialog";
 import { RestAlarm, RestPill } from "./RestTimer";
 import { RoutineForm } from "./RoutineForm";
 import { RunForm } from "./RunForm";
 import { StartWorkout } from "./StartWorkout";
+import { StreakDialog } from "./StreakDialog";
 import { TodayView } from "./TodayView";
 import { WorkoutDialog } from "./WorkoutDialog";
 import { WorkoutsView } from "./WorkoutsView";
@@ -29,6 +35,7 @@ import { WorkoutsView } from "./WorkoutsView";
 //   start:<date>:<routine>  the same for one routine, when another workout isn't finished
 //   workout:<id>     a workout, its exercises and sets
 //   new-routine      a new routine's form; routine:<id> one's
+//   programs         the ready-made routines, to add; programs:<id> with one of them shown first
 //   new-run:<date>   Log a run on that day; run:<id> a run's
 //   new-run:<date>:<race>  the result of a planned race
 //   new-race         a race to plan; race:<id> one's form
@@ -38,6 +45,9 @@ import { WorkoutsView } from "./WorkoutsView";
 //   exercise:<name>  an exercise's name and how it is counted, wherever it is written
 //   rest             the rest timer: how long, its sound, or off
 //   cards            the cards shown on Today
+//   streak           the days in a row and the level, and what makes them grow
+//   reminders        what to be reminded of and when, and the days to train
+//   week:<monday>    a week to look back on; year:<year> a year
 //   health           what was allowed to be kept (body weight, supplements), and stopping it
 // A workout started from Start a workout opens once that has closed (useOpenAfterClose).
 
@@ -53,6 +63,8 @@ function Panel({ panel }: { panel: string }) {
       return <RoutineForm />;
     case "routine":
       return <RoutineForm id={value} />;
+    case "programs":
+      return <ProgramsDialog id={value} />;
     case "new-run":
       return <RunForm date={value.split(":")[0]} raceId={value.split(":")[1] ?? null} />;
     case "run":
@@ -77,6 +89,14 @@ function Panel({ panel }: { panel: string }) {
       return <CardsDialog />;
     case "health":
       return <HealthDataDialog />;
+    case "streak":
+      return <StreakDialog />;
+    case "reminders":
+      return <RemindersDialog />;
+    case "week":
+      return <WeekDialog monday={value} />;
+    case "year":
+      return <YearDialog year={value} />;
     default:
       return null;
   }
@@ -84,8 +104,13 @@ function Panel({ panel }: { panel: string }) {
 
 function Panels() {
   const { panels } = useAppView();
-  const { undo } = useFitness();
+  const { undo, data } = useFitness();
   useOpenQueuedPanel();
+  // As Planner does: a device with notifications on says so again, or a new login here would be told nothing.
+  const reminded = !!data && remindersOn(data.settings);
+  useEffect(() => {
+    if (reminded) void renewDevice();
+  }, [reminded]);
   // Offered beside what changed (InlineUndo), it isn't at the bottom of the page too.
   const inPlace = useUndoInPlace(undo.pending?.id);
   return (
@@ -93,6 +118,7 @@ function Panels() {
       {panels.map((panel) => (
         <Panel key={panel} panel={panel} />
       ))}
+      <Celebrations />
       <RestAlarm />
       <RestPill raised={!!undo.pending && !inPlace} />
       {!inPlace && <UndoToast undo={undo} />}

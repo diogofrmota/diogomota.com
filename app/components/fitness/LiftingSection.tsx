@@ -3,7 +3,6 @@ import { memo, useDeferredValue, useId, useMemo, useState } from "react";
 import {
   CheckIcon,
   ChevronRightIcon,
-  DumbbellIcon,
   FlameIcon,
   PencilIcon,
   PlayIcon,
@@ -14,6 +13,7 @@ import { stagger, useSettled } from "@/components/common/motion";
 import { Button, SrOnly } from "@/components/common/ui";
 import { useAppView } from "@/hooks/useAppView";
 import { dateLabel } from "@/lib/calendar";
+import { programs } from "@/lib/fitness-exercises";
 import { daysUntil, trained, weekGoals, weekOf, weekStreak } from "@/lib/fitness-goals";
 import {
   countOf,
@@ -268,28 +268,28 @@ function RoutineCard({
   );
 }
 
-const samples = ["Push", "Pull", "Legs"];
-
-/** No routine yet: what one is for, and the way to make it. `first`: nothing was logged either. */
+/** No routine yet: what one is for, the ready-made ones, and the way to make one. `first`: nothing was logged either. */
 function Welcome({ first }: { first: boolean }) {
   const { openPanel } = useAppView();
   const startNow = useStartNow();
   const id = useId();
   return (
     <section className={styles.welcome} data-metric="lifting" aria-labelledby={id}>
-      <ul className={styles.samples} aria-hidden="true">
-        {samples.map((name) => (
-          <li key={name}>
-            <DumbbellIcon />
-            {name}
+      <h2 id={id}>Plan your workouts</h2>
+      <p>
+        A routine is a list of exercises with their sets and reps. Start it at the gym and tick off each set as you
+        lift. Pick a ready-made plan, or make your own.
+      </p>
+      <ul className={styles.programs} aria-label="Ready-made plans">
+        {programs.map(({ id, name, days }) => (
+          <li key={id}>
+            <button type="button" onClick={() => openPanel(`programs:${id}`)}>
+              <strong>{name}</strong>
+              <span>{days}</span>
+            </button>
           </li>
         ))}
       </ul>
-      <h2 id={id}>Plan your workouts</h2>
-      <p>
-        Make a routine for each kind of day at the gym, with its exercises, sets and reps. Start it there and tick off
-        each set as you lift.
-      </p>
       <div className={styles.nextActions}>
         <Button variant="primary" className={shared.go} onClick={() => openPanel("new-routine")}>
           <PlusIcon />
@@ -322,10 +322,15 @@ const Routines = memo(function Routines({
     <section className={styles.section} aria-labelledby={id} data-metric="lifting">
       <div className={styles.sectionHeader}>
         <h2 id={id}>Routines</h2>
-        <Button className={shared.soft} onClick={() => openPanel("new-routine")}>
-          <PlusIcon />
-          New routine
-        </Button>
+        <div className={styles.sectionActions}>
+          <Button variant="quiet" onClick={() => openPanel("programs")}>
+            Ready-made
+          </Button>
+          <Button className={shared.soft} onClick={() => openPanel("new-routine")}>
+            <PlusIcon />
+            New routine
+          </Button>
+        </div>
       </div>
       <ul className={styles.routineGrid}>
         {routines.map((routine, i) => (

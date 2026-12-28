@@ -4,7 +4,8 @@ import { ChevronRightIcon, DumbbellIcon, FlagIcon, PlayIcon, ShoeIcon } from "@/
 import { Button, SrOnly } from "@/components/common/ui";
 import { useAppView } from "@/hooks/useAppView";
 import { nextRoutine } from "@/lib/fitness-workout";
-import { countdown, daysUntil, paceGap, paceGapText, plannedRaces, weekGoals } from "@/lib/fitness-goals";
+import { dateLabel, datePlus } from "@/lib/calendar";
+import { countdown, daysUntil, paceGap, paceGapText, plannedRaces, trainingDay, weekGoals } from "@/lib/fitness-goals";
 import {
   countOf,
   formatKm,
@@ -199,7 +200,7 @@ const runTitle = (run: Run) => (run.kind === "training" ? "Run" : run.name || "R
 
 /** What is still to do of the day's training: the next routine in one tap, another workout, a run. */
 function TrainingActions({ day, data, done }: { day: string; data: FitnessData; done: boolean }) {
-  const { today, hidden } = useFitness();
+  const { today } = useFitness();
   const { openPanel } = useAppView();
   const start = useStartWorkout();
   const unfinished = useWorkoutInProgress();
@@ -207,13 +208,7 @@ function TrainingActions({ day, data, done }: { day: string; data: FitnessData; 
   const isToday = day === today;
   // Something else is the main thing on the screen, or the day's is done: nothing filled here.
   const busy = !!unfinished || racesToLog(data, today).length > 0;
-  const next =
-    isToday && !unfinished && !done
-      ? nextRoutine(
-          data.routines.filter((routine) => !hidden.has(routine.id)),
-          data.workouts,
-        )
-      : undefined;
+  const next = isToday && !unfinished && !done ? nextRoutine(data.routines, data.workouts) : undefined;
   const main = isToday && !busy && !done ? styles.go : styles.soft;
   return (
     <div className={look.actions}>
@@ -241,6 +236,17 @@ function TrainingActions({ day, data, done }: { day: string; data: FitnessData; 
       </Button>
     </div>
   );
+}
+
+/** With nothing trained on the day: whether it is one to train on, for who chose theirs (Reminders), or when the next one is. */
+function noneYet({ settings }: FitnessData, day: string, today: string): string {
+  if (day !== today) return "No workout or run on this day.";
+  if (!settings.trainDays.length) return "No workout or run yet today.";
+  if (trainingDay(settings, today)) return "Today is a training day.";
+  const next = [1, 2, 3, 4, 5, 6].map((days) => datePlus(today, days)).find((date) => trainingDay(settings, date));
+  if (!next) return "No workout or run yet today.";
+  const when = next === datePlus(today, 1) ? "tomorrow" : `on ${dateLabel(next, { weekday: "long" })}`;
+  return `A day off from training. The next one is ${when}.`;
 }
 
 /**
@@ -321,11 +327,7 @@ export function Training({ day, data }: { day: string; data: FitnessData }) {
               })}
             </ul>
           ) : (
-            !unfinished && (
-              <p className={styles.empty}>
-                {day === today ? "No workout or run yet today." : "No workout or run on this day."}
-              </p>
-            )
+            !unfinished && <p className={styles.empty}>{noneYet(data, day, today)}</p>
           )}
           <TrainingActions day={day} data={data} done={done} />
         </div>

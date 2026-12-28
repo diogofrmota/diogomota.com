@@ -12,13 +12,11 @@ import {
   TargetIcon,
 } from "@/components/common/icons";
 import ui from "@/components/common/ui.module.css";
-import { streakOf } from "@/lib/fitness-goals";
 import {
   comparedLabel,
   comparedWith,
   countChange,
   elapsed,
-  milestones,
   paceChange,
   percentChange,
   periodStats,
@@ -27,12 +25,15 @@ import {
   type Range,
 } from "@/lib/fitness-stats";
 import { countOf, formatDuration, formatKg, formatNumber } from "@/lib/fitness-types";
+import { useAppView } from "@/hooks/useAppView";
+import { milestonesIn, streakIn } from "./habits";
 import { DayCalendar } from "./ProgressCalendar";
 import { Milestones } from "./ProgressMilestones";
 import { Records } from "./ProgressRecords";
 import type { ProgressScope, Section } from "./ProgressView";
 import { CardHeader, GoalBar, type Metric } from "./parts";
 import { remember } from "./progress-cache";
+import { hasRecap } from "./RecapDialog";
 import styles from "./Fitness.module.css";
 import own from "./Progress.module.css";
 
@@ -142,16 +143,15 @@ function sharePoints(now: number, then: number, than: string): Said {
 /** The period in numbers, each with how it changed on the one before; the days that counted, the records and the milestones. */
 export function Overview({ scope, onSection }: { scope: ProgressScope; onSection: (section: Section) => void }) {
   const { data, scores, period, today, first, show } = scope;
+  const { openPanel } = useAppView();
   const id = useId();
   const statsOf = (range: Range) =>
     remember(data, `stats:${today}:${range.from}:${range.to}`, () => periodStats(data, scores, range, today));
   const stats = statsOf(period);
   const range = comparedWith(period, today);
   const before = range && range.to >= first ? statsOf(range) : null;
-  const streak = remember(data, `streak:${today}`, () => streakOf(data, today));
-  const families = remember(data, `milestones:${today}`, () => milestones(data, scores, today)).filter(
-    (family) => family.id !== "streak" || show.days,
-  );
+  const streak = streakIn(data, today);
+  const families = milestonesIn(data, today).filter((family) => family.id !== "streak" || show.days);
   const than = comparedLabel(period, today);
   const count = (now: number, then = 0) => said(countChange(now, then), than);
   const percent = (now: number | null, then: number | null = null) => said(percentChange(now, then), than);
@@ -165,7 +165,26 @@ export function Overview({ scope, onSection }: { scope: ProgressScope; onSection
     <div className={own.content}>
       {show.days && (
         <section className={`${styles.card} ${own.hero}`} aria-labelledby={`${id}-days`}>
-          <CardHeader id={`${id}-days`} icon={<CalendarIcon />} title="Days that counted" />
+          <CardHeader
+            id={`${id}-days`}
+            icon={<CalendarIcon />}
+            title="Days that counted"
+            action={
+              hasRecap(data, period.kind, period.from, today) && (
+                <button
+                  type="button"
+                  className={own.open}
+                  aria-label={`Look back on ${inTime}`}
+                  onClick={() =>
+                    openPanel(period.kind === "week" ? `week:${period.from}` : `year:${period.from.slice(0, 4)}`)
+                  }
+                >
+                  Look back
+                  <ChevronRightIcon />
+                </button>
+              )
+            }
+          />
           {stats.days || stats.counted ? (
             <div className={own.heroTop}>
               <p className={styles.amount}>
@@ -192,10 +211,16 @@ export function Overview({ scope, onSection }: { scope: ProgressScope; onSection
               </div>
             </div>
           ) : (
-            <p className={styles.empty}>None yet. Meet half of a day&rsquo;s goals and it shows here.</p>
+            <p className={styles.empty}>None yet. Meet half of a day&rsquo;s goals, or train, and it shows here.</p>
           )}
           {scores.size > 0 && (
-            <DayCalendar scores={scores} first={first} end={elapsed(period, today).to} today={today} />
+            <DayCalendar
+              scores={scores}
+              rested={streak.rested}
+              first={first}
+              end={elapsed(period, today).to}
+              today={today}
+            />
           )}
         </section>
       )}

@@ -7,6 +7,7 @@ import { LinkPending } from "@/components/common/LinkPending";
 import ui from "@/components/common/ui.module.css";
 import { useToday } from "@/components/planner/useToday";
 import { dateLabel } from "@/lib/calendar";
+import type { FitnessToday } from "@/lib/fitness-home";
 import type { HomeToday as Today, TodayEpisode } from "@/lib/home-today";
 import { airsWhen, formatEpisode } from "@/lib/show-types";
 import styles from "./HomeToday.module.css";
@@ -74,16 +75,37 @@ function Card({
 
 const showHref = (show: TodayEpisode) => `/shows?${new URLSearchParams({ p: `title:${show.key}` })}`;
 
+/** The days in a row, and whether today is one; on a day they train, until they do, the routine that is next. */
+function fitnessRows({ streak, counts, needed, training }: FitnessToday, past: boolean): ReactNode[] {
+  const today = counts
+    ? "Today counts."
+    : streak
+      ? `${needed} makes it ${streak + 1}.`
+      : `${needed} today starts a streak.`;
+  return [
+    <Row key="streak" href="/fitness" title={streak ? `${streak}-day streak` : "Today in Fitness"}>
+      {!past && today}
+    </Row>,
+    ...(training && !past
+      ? [
+          <Row key="training" href={training.href} title={training.routine ?? "A workout or a run"}>
+            Training day
+          </Row>,
+        ]
+      : []),
+  ];
+}
+
 /**
- * Today, under the apps on /, logged in: the events still to come, the tasks due
- * and the next episodes to watch (lib/home-today.ts), each a link to it. Only the
+ * Today, under the apps on /, logged in: the events still to come, the tasks due, the days
+ * in a row in Fitness and the next episodes to watch (lib/home-today.ts), each a link to it. Only the
  * parts the user uses; nothing at all for someone new. Opened offline on another
  * day, it says which day it is of.
  */
 export function HomeToday({ today }: { today: Today }) {
   const now = useToday();
-  const { day, events, tasks, shows } = today;
-  if (!events && !tasks && !shows) return null;
+  const { day, events, tasks, shows, fitness } = today;
+  if (!events && !tasks && !shows && !fitness) return null;
   const past = day !== now;
   const short = (date: string) => dateLabel(date, { day: "numeric", month: "short" });
   return (
@@ -120,6 +142,11 @@ export function HomeToday({ today }: { today: Today }) {
                 {task.group && <> · {task.group}</>}
               </Row>
             ))}
+          </Card>
+        )}
+        {fitness && (
+          <Card name="Fitness" empty="">
+            {fitnessRows(fitness, past)}
           </Card>
         )}
         {shows && (

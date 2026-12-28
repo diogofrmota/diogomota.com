@@ -614,6 +614,7 @@ const workoutFields = {
     .array(workoutExercise, { error: "Send the workout's exercises." })
     .max(fitnessLimits.exercises, { error: `A workout can have up to ${fitnessLimits.exercises} exercises.` }),
   notes: fitnessNotes,
+  durationS: wholeNumber(1, fitnessLimits.workoutMaxS, "Enter a time up to 24 hours.").nullable(),
 };
 
 /** A new workout: its day and name; from a routine (routineId), with exercises, or empty. */
@@ -624,9 +625,10 @@ export const workoutCreate = z.object({
   routineId: uuid.nullable().default(null),
   exercises: workoutFields.exercises.default([]),
   notes: workoutFields.notes.default(""),
+  durationS: workoutFields.durationS.default(null),
 });
 
-/** A change to a workout: its day, name, exercises (all of them, with their sets) or notes. */
+/** A change to a workout: its day, name, exercises (all of them, with their sets), notes or how long it took. */
 export const workoutPatch = z.object(workoutFields).partial();
 
 const goalPace = wholeNumber(fitnessLimits.paceMinS, fitnessLimits.paceMaxS, "Enter a pace from 2:00 to 30:00 a km.");
@@ -748,7 +750,11 @@ export const healthConsentPatch = z.object({
   allowed: z.boolean({ error: "Say whether they may be kept." }),
 });
 
-/** A change to how Fitness is set up: the cards hidden on Today, and the rest timer. */
+const clockTime = z
+  .string({ error: "Enter a time as hh:mm." })
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: "Enter a time as hh:mm." });
+
+/** A change to how Fitness is set up: the cards hidden on Today, the rest timer, the days to train and what to be told. */
 export const fitnessSettingsPatch = z
   .object({
     hiddenCards: z
@@ -756,6 +762,12 @@ export const fitnessSettingsPatch = z
       .transform((cards) => [...new Set(cards)]),
     restSeconds: wholeNumber(0, fitnessLimits.restSeconds, "Enter a rest of up to an hour."),
     restSound: z.boolean({ error: "Turn the sound on or off." }),
+    eveningAt: clockTime.nullable(),
+    trainDays: z
+      .array(wholeNumber(0, 6, "Choose the days to train."), { error: "Choose the days to train." })
+      .transform((days) => [...new Set(days)].sort()),
+    trainAt: clockTime.nullable(),
+    recap: z.boolean({ error: "Turn the week's summary on or off." }),
   })
   .partial();
 

@@ -8,9 +8,13 @@ import {
   foldName,
   formatKg,
   formatSeconds,
+  isLive,
   kindOf,
   roundTo,
+  workoutDone,
+  workoutSummary,
   type Routine,
+  type RoutineExercise,
   type Workout,
   type WorkoutExercise,
   type WorkoutSet,
@@ -42,6 +46,54 @@ export function carryWeight(
     const now = set.weightKg ?? lastKg[i] ?? null;
     return i > index && !set.done && now === (planned[i] ?? null) && now === plan ? { ...set, weightKg } : set;
   });
+}
+
+/** How much more to try, by how heavy it is already: a dumbbell goes up by a kilo or two, a heavy bar by five. */
+const stepUp = (kg: number) => (kg < 10 ? 1 : kg < 20 ? 2 : kg < 100 ? 2.5 : 5);
+
+/**
+ * The weight to try next in an exercise, once every set its routine asks for was done
+ * the last time with all of its reps, at the same weight. Null while there is still
+ * something to do at that weight, or for one that isn't counted in a weight.
+ */
+export function nextWeight(
+  last: readonly WorkoutSet[],
+  target: Pick<RoutineExercise, "sets" | "reps" | "kind">,
+): number | null {
+  if (kindOf(target) !== "weight") return null;
+  const top = Math.max(0, ...last.map((set) => set.weightKg ?? 0));
+  const there = last.filter((set) => set.weightKg === top && (set.reps ?? 0) >= target.reps);
+  return top > 0 && there.length >= target.sets ? roundTo(top + stepUp(top), 0.01) : null;
+}
+
+/** More than this and it was left open, not going on; less than this for each set and it was written down afterwards. */
+const longestS = 4 * 3600;
+const leastASetS = 20;
+
+/**
+ * How long a workout took, in seconds, when changing its exercises to these is what
+ * finishes it: from when it was started. Null when it isn't, or when that says nothing.
+ */
+export function timeTaken(
+  workout: Workout,
+  exercises: readonly WorkoutExercise[],
+  today: string,
+  now = Date.now(),
+): number | null {
+  const after = { exercises: [...exercises] };
+  if (!isLive(workout, today, now) || workoutDone(workout) || !workoutDone(after)) return null;
+  const seconds = Math.round((now - Date.parse(workout.createdAt)) / 1000);
+  return seconds >= workoutSummary(after).sets * leastASetS && seconds <= longestS ? seconds : null;
+}
+
+/** What a workout did more of than the one before it: "320 kg more than last time", or reps without a weight; null for nothing. */
+export function moreThan(workout: Pick<Workout, "exercises">, last: Pick<Workout, "exercises">): string | null {
+  const [now, then] = [workoutSummary(workout).volumeKg, workoutSummary(last).volumeKg];
+  if (now && then) return now > then ? `${formatKg(now - then)} more than last time` : null;
+  const reps = ({ exercises }: Pick<Workout, "exercises">) =>
+    exercises.reduce((sum, e) => sum + e.sets.reduce((all, set) => all + (counts(set) ? (set.reps ?? 0) : 0), 0), 0);
+  const more = reps(workout) - reps(last);
+  return !now && !then && more > 0 ? `${countOf(more, "more rep")} than last time` : null;
 }
 
 /** The last workout with something done from a routine; `workouts` newest first. */

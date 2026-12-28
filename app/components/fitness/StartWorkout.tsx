@@ -16,7 +16,8 @@ import lifting from "./Lifting.module.css";
 /**
  * Start a workout on a day (start:<date>; today, or an earlier day for one
  * done then): one of the routines, at the weights of the last time, or an
- * empty one; with no routine yet, making the first is offered too. The workout opens in its place. With one going on (last night's too),
+ * empty one; with no routine yet, a ready-made one or making the first is offered
+ * too. The workout opens in its place. With one going on (last night's too),
  * it says so first, and Continue opens that one: starting another is a choice.
  * With `routineId` (Start on a routine's card), it only offers that routine.
  */
@@ -103,24 +104,29 @@ export function StartWorkout({ date, routineId }: { date: string; routineId?: st
                 <PlusIcon />
                 {day === today ? "Start without a routine" : "Without a routine"}
               </Button>
-              {routines.length === 0 && (
-                <Button
-                  className={styles.soft}
-                  onClick={() =>
-                    once(() => {
-                      openAfterClose("new-routine");
-                      closePanel();
-                    })
-                  }
-                >
-                  Make a routine first
-                </Button>
-              )}
+              {routines.length === 0 &&
+                [
+                  { panel: "programs", label: "Pick a ready-made routine" },
+                  { panel: "new-routine", label: "Make a routine first" },
+                ].map(({ panel, label }) => (
+                  <Button
+                    key={panel}
+                    className={styles.soft}
+                    onClick={() =>
+                      once(() => {
+                        openAfterClose(panel);
+                        closePanel();
+                      })
+                    }
+                  >
+                    {label}
+                  </Button>
+                ))}
             </div>
           )}
           {routines.length === 0 && (
             <p className={styles.sheetNote}>
-              Add exercises as you go. Or make a routine, a list of exercises to use each time.
+              Add exercises as you go. Or use a routine, a list of exercises to start from each time.
             </p>
           )}
         </div>

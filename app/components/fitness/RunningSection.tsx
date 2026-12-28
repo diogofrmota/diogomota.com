@@ -324,7 +324,7 @@ function Week({ runs }: { runs: readonly Run[] }) {
   const { data, today } = useFitness();
   const { openPanel } = useAppView();
   const id = useId();
-  const week = weekGoals({ workouts: [], runs: [...runs], goals: data!.goals }, today);
+  const week = weekGoals({ ...data!, workouts: [], runs: [...runs] }, today);
   const goal = week.distanceGoalM;
   const left = goal === null ? 0 : Math.max(0, goal - week.distanceM);
   const days = weekOf(today).map((date) => ({

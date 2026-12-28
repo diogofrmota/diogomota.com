@@ -3,20 +3,19 @@ import { useMemo, useRef, useState, type RefObject } from "react";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/common/icons";
 import { Button } from "@/components/common/ui";
 import { useAppView } from "@/hooks/useAppView";
-import { dayScore, type DayScore } from "@/lib/fitness-goals";
+import { dayScore, firstDay, trainedDays, type DayScore } from "@/lib/fitness-goals";
 import {
-  firstDay,
   periodKinds,
   periodLabels,
   periodOf,
   periodTitle,
-  scoreDays,
   shiftPeriod,
   type Period,
   type PeriodKind,
 } from "@/lib/fitness-stats";
 import type { FitnessData } from "@/lib/fitness-types";
 import { useFitness } from "./fitness-data";
+import { scoresOf } from "./habits";
 import { Habits, Lifting, Running } from "./ProgressCharts";
 import { FirstMedals } from "./ProgressMilestones";
 import { Overview } from "./ProgressOverview";
@@ -54,20 +53,6 @@ export type ProgressScope = {
   };
 };
 
-/** The data without what was just deleted, while its Undo is there. */
-function withoutHidden(data: FitnessData, hidden: ReadonlySet<string>): FitnessData {
-  if (!hidden.size) return data;
-  const kept = (item: { id: string }) => !hidden.has(item.id);
-  return {
-    ...data,
-    workouts: data.workouts.filter(kept),
-    runs: data.runs.filter(kept),
-    races: data.races.filter(kept),
-    liftGoals: data.liftGoals.filter(kept),
-    supplements: data.supplements.filter(({ id }) => !hidden.has(`supplement:${id}`)),
-  };
-}
-
 /** What there is to show of the days logged. */
 function shownOf(data: FitnessData, today: string): ProgressScope["show"] {
   const visible = (card: "steps" | "water" | "weight" | "supplements") => !data.settings.hiddenCards.includes(card);
@@ -79,7 +64,8 @@ function shownOf(data: FitnessData, today: string): ProgressScope["show"] {
     data.supplements.length > 0 &&
     (visible("supplements") || data.days.some((day) => day.taken.length));
   return {
-    days: dayScore(data, today).total > 0,
+    // With every goal's card hidden, a workout or a run still makes a day count.
+    days: dayScore(data, today).total > 0 || trainedDays(data).size > 0,
     habits: steps || water || weight || supplements,
     steps,
     water,
@@ -197,14 +183,13 @@ function Loading({ section }: { section: Section }) {
  * the charts of the habits, lifting and running.
  */
 export function ProgressView() {
-  const { data: kept, loadError, hidden, today } = useFitness();
+  const { counted: data, loadError, today } = useFitness();
   const { setView, openPanel } = useAppView();
   const [picked, setSection] = useState<Section>("overview");
   const [kind, setKind] = useState<PeriodKind>("month");
   // The day whose period it is; null for today's, also once that is tomorrow.
   const [at, setAt] = useState<string | null>(null);
   const picker = useRef<HTMLDivElement>(null);
-  const data = useMemo(() => kept && withoutHidden(kept, hidden), [kept, hidden]);
   const first = useMemo(() => {
     const day = data && firstDay(data);
     return day && day > today ? today : day;
@@ -218,7 +203,7 @@ export function ProgressView() {
       data && first
         ? {
             data,
-            scores: remember(data, `scores:${today}`, () => scoreDays(data, today)),
+            scores: scoresOf(data, today),
             period,
             title: periodTitle(period),
             today,

@@ -31,6 +31,7 @@ import { MaskedField } from "@/components/planner/MaskedField";
 import { useAppView } from "@/hooks/useAppView";
 import { useCommitOnLeave } from "@/hooks/useCommitOnLeave";
 import { useWakeLock } from "@/hooks/useWakeLock";
+import { kindFor, suggestedExercises } from "@/lib/fitness-exercises";
 import { liftGoalProgress } from "@/lib/fitness-goals";
 import {
   counts,
@@ -38,18 +39,18 @@ import {
   fitnessLimits,
   foldName,
   formatKg,
+  formatMinutes,
   formatNumber,
   formatSeconds,
   hasAmount,
   isLive,
   kindOf,
-  knownExercises,
-  knownKind,
   lastTime,
   nextSet,
   parseCount,
   parseDecimal,
   parseSeconds,
+  recordsAt,
   recordSets,
   roundTo,
   setsLine,
@@ -60,6 +61,8 @@ import {
   workoutSummary,
   type ExerciseKind,
   type LiftGoal,
+  type RecordSet,
+  type RoutineExercise,
   type Workout,
   type WorkoutExercise,
   type WorkoutSet,
@@ -68,6 +71,9 @@ import {
   carryWeight,
   exerciseDone,
   exerciseLine,
+  lastOf,
+  moreThan,
+  nextWeight,
   putBackLeft,
   setNumbers,
   stepped,
@@ -385,9 +391,10 @@ function SetRow({
 }
 
 /**
- * An exercise of the workout: the last time's sets, its own (weight, reps, done),
- * Add set and Remove set, Edit (its name and kind) and Remove. Finished and
- * left behind (`folded`), a line that opens it again.
+ * An exercise of the workout: the last time's sets, a weight to try when every rep
+ * was done then, its own sets (weight, reps, done), Add set and Remove set, Edit (its
+ * name and kind) and Remove. Finished and left behind (`folded`), a line that opens
+ * it again.
  */
 function Exercise({
   workout,
@@ -395,6 +402,7 @@ function Exercise({
   workouts,
   records,
   goals,
+  target,
   nextSetId,
   folded,
   onOpen,
@@ -408,6 +416,8 @@ function Exercise({
   records: ReadonlySet<string>;
   /** The goals for this exercise. */
   goals: LiftGoal[];
+  /** What its routine asks for, while the workout is being done. */
+  target: RoutineExercise | undefined;
   /** The set to do now, as records has them. */
   nextSetId: string | null;
   folded: boolean;
@@ -436,6 +446,15 @@ function Exercise({
   const [planned, setPlanned] = useState(() => exercise.sets.map((set, i) => set.weightKg ?? lastKg[i]));
   if (planned.length !== exercise.sets.length)
     setPlanned(exercise.sets.map((set, i) => (i < planned.length ? planned[i] : (set.weightKg ?? lastKg[i]))));
+
+  // A weight to try, until the sets still to do have it (or more).
+  const heavier = last && target && kind === "weight" ? nextWeight(last.sets, target) : null;
+  const lighter = (set: WorkoutSet, i: number) => !counts(set) && (set.weightKg ?? lastKg[i] ?? 0) < (heavier ?? 0);
+  const offersMore = heavier !== null && exercise.sets.some(lighter);
+  function goHeavier() {
+    setSets((sets) => sets.map((set, i) => (lighter(set, i) ? { ...set, weightKg: heavier } : set)));
+    setPlanned(planned.map((kg, i) => (exercise.sets[i] && lighter(exercise.sets[i], i) ? heavier : kg)));
+  }
 
   function changeSet(index: number, next: WorkoutSet, justTicked: boolean) {
     if (!justTicked || kind === "time") return setSets((sets) => sets.map((s, i) => (i === index ? next : s)));
@@ -528,6 +547,11 @@ function Exercise({
           {goals.map((goal) => (
             <GoalLine key={goal.id} goal={goal} workouts={workouts} added={kind === "bodyweight"} />
           ))}
+          {offersMore && (
+            <button type="button" className={lifting.heavier} onClick={goHeavier}>
+              Every rep done.<strong>Try {formatKg(heavier)}</strong>
+            </button>
+          )}
         </div>
       )}
       {exercise.sets.length > 0 && (
@@ -605,16 +629,16 @@ function Exercise({
   );
 }
 
-/** Add an exercise: its name (the ones written before suggested), and for a new one how it is counted; its sets as many as the last time. */
+/** Add an exercise: its name (those written before, and the known ones, suggested), and for any other how it is counted; its sets as many as the last time. */
 function AddExercise({
   workout,
   workouts,
-  known,
+  suggested,
 }: {
   workout: Workout;
   /** The others. */
   workouts: readonly Workout[];
-  known: string[];
+  suggested: string[];
 }) {
   const { data, updateExercises } = useFitness();
   const [name, setName] = useState("");
@@ -623,7 +647,7 @@ function AddExercise({
   const routines = data?.routines;
   // Those of this workout too: what was just added isn't asked about again.
   const knownAs = useMemo(
-    () => (name.trim() ? knownKind(routines ?? [], [workout, ...workouts], name) : null),
+    () => (name.trim() ? kindFor(routines ?? [], [workout, ...workouts], name) : null),
     [routines, workouts, workout, name],
   );
   const full = workout.exercises.length >= fitnessLimits.exercises;
@@ -661,7 +685,7 @@ function AddExercise({
         onChange={(e) => setName(e.target.value)}
       />
       <datalist id={`${id}-known`}>
-        {known.map((exercise) => (
+        {suggested.map((exercise) => (
           <option key={exercise} value={exercise} />
         ))}
       </datalist>
@@ -765,16 +789,19 @@ function Notes({ workout }: { workout: Workout }) {
   );
 }
 
-/** Every set done: what the workout came to, the goals it reached, and Done. */
+/** Every set done: what the workout came to, how it went against the last time, its records, the goals it reached, and Done. */
 function Finish({
   workout,
+  last,
   records,
   reached,
   bodyweight,
   onDone,
 }: {
-  workout: Pick<Workout, "exercises">;
-  records: number;
+  workout: Pick<Workout, "exercises" | "durationS">;
+  /** The one before it from the same routine. */
+  last: Workout | undefined;
+  records: RecordSet[];
   reached: LiftGoal[];
   /** Whether a goal's exercise is one with the body's weight. */
   bodyweight: (goal: LiftGoal) => boolean;
@@ -782,6 +809,7 @@ function Finish({
 }) {
   const id = useId();
   const { sets, volumeKg } = workoutSummary(workout);
+  const more = last && moreThan(workout, last);
   return (
     <section className={lifting.finish} aria-labelledby={id}>
       <span className={lifting.medal} aria-hidden="true">
@@ -789,6 +817,12 @@ function Finish({
       </span>
       <h3 id={id}>All sets done</h3>
       <dl className={lifting.totals}>
+        {!!workout.durationS && (
+          <div>
+            <dt>Time</dt>
+            <dd>{formatMinutes(workout.durationS)}</dd>
+          </div>
+        )}
         <div>
           <dt>{sets === 1 ? "Set" : "Sets"}</dt>
           <dd>{formatNumber(sets)}</dd>
@@ -799,13 +833,26 @@ function Finish({
             <dd>{formatKg(volumeKg)}</dd>
           </div>
         )}
-        {records > 0 && (
+        {records.length > 0 && (
           <div>
-            <dt>{records === 1 ? "Record" : "Records"}</dt>
-            <dd>{formatNumber(records)}</dd>
+            <dt>{records.length === 1 ? "Record" : "Records"}</dt>
+            <dd>{formatNumber(records.length)}</dd>
           </div>
         )}
       </dl>
+      {more && <p className={lifting.more}>{more}</p>}
+      {records.length > 0 && (
+        <ul className={lifting.recordsSet} aria-label="Personal records">
+          {records.map(({ exerciseId, name, set }) => (
+            <li key={exerciseId}>
+              <TrophyIcon />
+              <span>
+                {name}: {set}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
       {reached.length > 0 && (
         <ul className={lifting.goalsReached} aria-label="Goals reached">
           {reached.map((goal) => (
@@ -881,6 +928,9 @@ function WorkoutBody({
 
   // Years of workouts, and only this one changes with a tick: what the others say is worked out once.
   const others = useSame(workouts.filter((w) => w.id !== workout.id));
+  const earlier = others.filter(
+    (w) => w.date < workout.date || (w.date === workout.date && w.createdAt < workout.createdAt),
+  );
   const names = [...new Set(workout.exercises.map((e) => foldName(e.name)))].sort().join("\n");
   const related = useMemo(() => {
     const wanted = new Set(names.split("\n"));
@@ -893,13 +943,15 @@ function WorkoutBody({
   }, [others, names]);
   const history = useMemo(() => [workout, ...related], [workout, related]);
   const records = useMemo(() => recordSets(workout, related), [workout, related]);
-  const known = useMemo(() => knownExercises(routines, others), [routines, others]);
+  const suggested = useMemo(() => suggestedExercises(routines, others), [routines, others]);
 
   const shown = { ...workout, exercises: workout.exercises.filter((e) => !hidden.has(exerciseUndoId(e.id))) };
   const { sets, done } = workoutSummary(shown);
   const finished = workoutDone(shown);
   const nextSetId =
     shown.exercises.flatMap((e) => e.sets.map((set, i) => (counts(set) ? null : `${e.id}:${i}`))).find(Boolean) ?? null;
+  const routine = routines.find((r) => r.id === workout.routineId);
+  const targetOf = (name: string) => routine?.exercises.find((e) => foldName(e.name) === foldName(name));
   const goals = liftGoals.filter((goal) => !hidden.has(goal.id));
   const goalsOf = (name: string) => goals.filter((goal) => foldName(goal.exercise) === foldName(name));
   // Reached for the first time on this day, and by this workout.
@@ -1070,6 +1122,7 @@ function WorkoutBody({
               workouts={history}
               records={records}
               goals={goalsOf(exercise.name)}
+              target={live ? targetOf(exercise.name) : undefined}
               nextSetId={nextSetId}
               folded={folded.has(exercise.id) && exerciseDone(exercise)}
               onOpen={() => setFolded(new Set([...folded].filter((id) => id !== exercise.id)))}
@@ -1084,7 +1137,7 @@ function WorkoutBody({
       {workout.exercises.length === 0 && (
         <p className={styles.empty}>Add the exercises you do, one at a time, and their sets as you go.</p>
       )}
-      <AddExercise workout={workout} workouts={others} known={known} />
+      <AddExercise workout={workout} workouts={others} suggested={suggested} />
       <div ref={end} className={lifting.end} data-place="end" tabIndex={-1}>
         <div data-undo>
           <InlineUndo id={finishUndoId}>Finished without the sets left.</InlineUndo>
@@ -1092,7 +1145,8 @@ function WorkoutBody({
         {finished && (
           <Finish
             workout={shown}
-            records={records.size}
+            last={routine && lastOf(routine, earlier)}
+            records={recordsAt(shown, records)}
             reached={reached}
             bodyweight={(goal) =>
               shown.exercises.some((e) => foldName(e.name) === foldName(goal.exercise) && kindOf(e) === "bodyweight")

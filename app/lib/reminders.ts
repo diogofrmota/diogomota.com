@@ -7,6 +7,7 @@ import { occurrenceId, occurrencesIn, type RepeatingEvent } from "./event-repeat
 import { instantIn } from "./time-zones";
 import { query, transaction } from "./db";
 import { sendEpisodes } from "./episode-alerts";
+import { sendFitness } from "./fitness-reminders";
 import { memberName } from "./names";
 import { morning, type PushMessage } from "./notification-types";
 import { sendPush } from "./push";
@@ -18,8 +19,9 @@ import { testHooksEnabled } from "./test-hooks";
 // What the devices that asked for notifications are sent (lib/push.ts), looked for
 // every minute: each user's events coming up, as long before as they chose; in the
 // morning, their tasks due that day and the new episodes of their shows
-// (lib/episode-alerts.ts); and what the others in their groups changed,
-// once they have stopped for a moment, so nine tasks added are one notification.
+// (lib/episode-alerts.ts); what they asked Fitness for (lib/fitness-reminders.ts);
+// and what the others in their groups changed, once they have stopped for a
+// moment, so nine tasks added are one notification.
 
 const minute = 60_000;
 /** A reminder missed by longer than this (the server was down) isn't sent. */
@@ -170,6 +172,7 @@ export async function sendReminders(now = new Date()): Promise<void> {
   if (!from) return;
   for (const { userId, message, ttl } of await dueReminders(from, now)) await sendPush(userId, message, { ttl });
   await sendEpisodes(from, now);
+  await sendFitness(from, now);
 }
 
 /** What opens to show a change. */

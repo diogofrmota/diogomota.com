@@ -4,13 +4,13 @@ import { ChevronDownIcon, ChevronUpIcon, CloseIcon, PlusIcon, TrashIcon } from "
 import { Alert, Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { useAppView } from "@/hooks/useAppView";
+import { kindFor, suggestedExercises } from "@/lib/fitness-exercises";
 import {
   defaultTarget,
   exerciseKinds,
   fitnessLimits,
   foldName,
   kindOf,
-  knownExercises,
   knownKind,
   parseCount,
   parseSeconds,
@@ -109,7 +109,7 @@ function ExerciseRow({
   count,
   listId,
   error,
-  kindFor,
+  kindOfName,
   onChange,
   onMove,
   onRemove,
@@ -119,8 +119,8 @@ function ExerciseRow({
   count: number;
   listId: string;
   error?: string;
-  /** How an exercise written before is counted. */
-  kindFor: (name: string) => ExerciseKind | null;
+  /** How an exercise written before, or known, is counted. */
+  kindOfName: (name: string) => ExerciseKind | null;
   onChange: (row: Row) => void;
   onMove: (by: -1 | 1) => void;
   onRemove: () => void;
@@ -140,7 +140,7 @@ function ExerciseRow({
         autoComplete="off"
         onChange={(e) => onChange({ ...row, name: e.target.value })}
         onBlur={() => {
-          const kind = row.name === row.was ? null : kindFor(row.name);
+          const kind = row.name === row.was ? null : kindOfName(row.name);
           if (kind && kind !== row.kind) onChange({ ...row, kind });
         }}
       />
@@ -265,7 +265,7 @@ function RoutineFormBody({
   onStartOver: () => void;
 }) {
   const { data, createRoutine, updateRoutine, updateExercise, removeRoutine, undo } = useFitness();
-  const { closePanel } = useAppView();
+  const { closePanel, replacePanel } = useAppView();
   // As it was when the form opened: only what is changed from it is saved, not what another device changed since.
   const [base] = useState(routine);
   const draft = useFormDraft(
@@ -312,8 +312,7 @@ function RoutineFormBody({
   useEffect(() => {
     if (startedOver) form.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
   }, [startedOver]);
-  const known = useMemo(() => knownExercises(data?.routines ?? [], data?.workouts ?? []), [data]);
-  const kindFor = (name: string) => knownKind(data?.routines ?? [], data?.workouts ?? [], name);
+  const suggested = useMemo(() => suggestedExercises(data?.routines ?? [], data?.workouts ?? []), [data]);
   // Exercises whose name changed, asked about one at a time before saving: the
   // same exercise under a new name, or another one in its place.
   const [asking, setAsking] = useState<{ fields: RoutineFields; left: Rename[]; same: ExerciseChange[] } | null>(null);
@@ -325,7 +324,8 @@ function RoutineFormBody({
     return rows.flatMap((row) => {
       if (!row.was || !tidy(row.name) || names.has(foldName(row.was))) return [];
       if (!knownKind(others, data?.workouts ?? [], row.was)) return [];
-      return [{ from: row.was, to: tidy(row.name), kind: row.kind, joins: !!kindFor(row.name) }];
+      const joins = !!knownKind(data?.routines ?? [], data?.workouts ?? [], row.name);
+      return [{ from: row.was, to: tidy(row.name), kind: row.kind, joins }];
     });
   }
 
@@ -414,6 +414,15 @@ function RoutineFormBody({
           />
         )}
         {failed && <Alert>Check the fields marked below.</Alert>}
+        {!routine && !draft.restored && (
+          <p className={styles.sheetLead}>
+            Or pick a{" "}
+            <button type="button" className={styles.inlineLink} onClick={() => replacePanel("programs")}>
+              ready-made one
+            </button>
+            .
+          </p>
+        )}
         <label className={styles.field}>
           Name
           <input
@@ -444,7 +453,7 @@ function RoutineFormBody({
                 count={rows.length}
                 listId={`${id}-known`}
                 error={errors.rows?.[row.key]}
-                kindFor={kindFor}
+                kindOfName={(name) => kindFor(data?.routines ?? [], data?.workouts ?? [], name)}
                 onChange={(next) => setRows((current) => current.map((r) => (r.key === row.key ? next : r)))}
                 onMove={(by) => move(i, by)}
                 onRemove={() => setRows((current) => current.filter((r) => r.key !== row.key))}
@@ -452,7 +461,7 @@ function RoutineFormBody({
             ))}
           </ol>
           <datalist id={`${id}-known`}>
-            {known.map((exercise) => (
+            {suggested.map((exercise) => (
               <option key={exercise} value={exercise} />
             ))}
           </datalist>

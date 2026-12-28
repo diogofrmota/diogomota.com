@@ -1,5 +1,6 @@
 "use client";
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { MoonIcon } from "@/components/common/icons";
 import ui from "@/components/common/ui.module.css";
 import { dateLabel, datePlus } from "@/lib/calendar";
 import { daysUntil, type DayScore } from "@/lib/fitness-goals";
@@ -20,11 +21,19 @@ const square = (x: number, y: number, side: number, r: number) => {
   return `M${x + r},${y}h${flat}${corner(r, r)}v${flat}${corner(-r, r)}h${-flat}${corner(-r, -r)}v${-flat}${corner(r, -r)}z`;
 };
 
-/** "2 of 4 goals met, counts for the streak". */
-const scoreText = (score: DayScore | undefined) =>
-  !score || !score.total
-    ? "nothing logged"
-    : `${score.done} of ${score.total} goals met${score.counts ? ", counts for the streak" : ""}`;
+/** A crescent as wide as most of a day, on the 24 by 24 of MoonIcon. */
+const moon = "M20 14.2A8.5 8.5 0 1 1 9.8 4a6.7 6.7 0 0 0 10.2 10.2Z";
+
+/** "2 of 4 goals met, trained, counts for the streak", "A rest day": what was done on a day. */
+const scoreText = (score: DayScore | undefined, rested: boolean) =>
+  [
+    score?.total && `${score.done} of ${score.total} goals met`,
+    score?.trained && "trained",
+    score?.counts && "counts for the streak",
+    rested && "a rest day kept the streak",
+  ]
+    .filter(Boolean)
+    .join(", ") || "nothing logged";
 
 /**
  * The days up to a year back, a column a week from Monday, each as full as its
@@ -34,11 +43,14 @@ const scoreText = (score: DayScore | undefined) =>
  */
 export function DayCalendar({
   scores,
+  rested,
   first,
   end,
   today,
 }: {
   scores: ReadonlyMap<string, DayScore>;
+  /** The days a rest day was used for. */
+  rested: ReadonlySet<string>;
   /** The first day with anything logged. */
   first: string;
   /** The last day to show: its week is the last column. */
@@ -115,14 +127,17 @@ export function DayCalendar({
         const date = datePlus(monday, day);
         if (date > lastDay) break;
         const [x, y] = [left + week * step, top + day * step];
-        const level = scoreLevel(scores.get(date));
+        // A rest day has its moon alone, whatever else was done.
+        const level = rested.has(date) ? 0 : scoreLevel(scores.get(date));
         const by = size * inset[level];
         paths[0].push(square(x, y, size, 4));
         if (level) paths[level].push(square(x + by, y + by, size - 2 * by, level === 1 ? 2 : 4));
       }
     });
     return paths.map((path) => path.join(""));
-  }, [weeks, lastDay, scores, left, top, step]);
+  }, [weeks, lastDay, scores, rested, left, top, step]);
+  const rests = [...rested].filter((date) => date >= weeks[0] && date <= lastDay);
+  const saidOf = (date: string) => scoreText(scores.get(date), rested.has(date));
 
   return (
     <div className={styles.calendar}>
@@ -159,6 +174,17 @@ export function DayCalendar({
               {cells.map((d, level) => (
                 <path key={level} className={level ? styles.day : styles.dayBox} data-level={level} d={d} />
               ))}
+              {rests.map((date) => {
+                const { x, y } = place(date)!;
+                return (
+                  <path
+                    key={date}
+                    className={styles.dayRest}
+                    transform={`translate(${x + 1.5} ${y + 1.5}) scale(${(size - 3) / 24})`}
+                    d={moon}
+                  />
+                );
+              })}
               {[today, active].map((date, i) => {
                 const at = date && place(date);
                 return at ? (
@@ -176,26 +202,38 @@ export function DayCalendar({
       <p className={styles.calendarFoot}>
         {active ? (
           <>
-            <strong>{shortDate(active, today)}</strong>: {scoreText(scores.get(active))}
+            <strong>{shortDate(active, today)}</strong>: {saidOf(active)}
           </>
         ) : (
-          "A day counts with half its goals met."
+          "A day counts with half its goals met, a workout or a run."
         )}
       </p>
       <span className={ui.srOnly} aria-live="polite">
-        {active && `${shortDate(active, today)}: ${scoreText(scores.get(active))}`}
+        {active && `${shortDate(active, today)}: ${saidOf(active)}`}
       </span>
       <div className={styles.calendarMore}>
         <TableView
           header="Goals met"
-          rows={[...scores]
-            .filter(([date]) => date >= weeks[0] && date <= lastDay)
-            .map(([date, score]) => ({
-              date,
-              value: `${score.done} of ${score.total}${score.counts ? ", counts" : ""}`,
-            }))}
+          rows={[...new Set([...scores.keys(), ...rests])]
+            .filter((date) => date >= weeks[0] && date <= lastDay)
+            .sort()
+            .map((date) => {
+              const score = scores.get(date);
+              const said = [
+                score?.total && `${score.done} of ${score.total}`,
+                score?.trained && "trained",
+                score?.counts && "counts",
+                rested.has(date) && "rest day",
+              ];
+              return { date, value: said.filter(Boolean).join(", ") || "–" };
+            })}
         />
         <p className={styles.levels} aria-hidden="true">
+          {rests.length > 0 && (
+            <span className={styles.restKey}>
+              <MoonIcon /> Rest day
+            </span>
+          )}
           None
           {[0, 1, 2, 3].map((level) => (
             <span key={level} className={styles.level} data-level={level} />

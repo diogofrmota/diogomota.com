@@ -7,6 +7,7 @@ import {
   completeFitness,
   dayName,
   defaultGoals,
+  defaultSettings,
   durationOf,
   durationParts,
   exerciseProgress,
@@ -51,6 +52,7 @@ import {
   type Workout,
   type WorkoutSet,
 } from "@/lib/fitness-types";
+import { formatMinutes } from "@/lib/fitness-types";
 import {
   dayPatch,
   exerciseChange,
@@ -217,6 +219,11 @@ describe("a workout", () => {
     expect(workoutLine(w)).toBe("2 exercises · 3 of 5 sets · 960 kg");
     expect(workoutLine(workout("2026-11-17", [["Plank", [done(null, 1)]]]))).toBe("1 exercise · 1 set");
     expect(workoutLine(workout("2026-11-17", []))).toBe("No exercises yet");
+    // How long it took, once it is done.
+    const finished = { ...workout("2026-11-17", [["Squat", [done(60, 8)]]]), durationS: 3720 };
+    expect(workoutLine(finished)).toBe("1 exercise · 1 set · 480 kg · 1 h 2 min");
+    expect(workoutLine({ ...w, durationS: 3720 })).toBe("2 exercises · 3 of 5 sets · 960 kg");
+    expect([20, 60, 2700, 3600].map(formatMinutes)).toEqual(["1 min", "1 min", "45 min", "1 h"]);
   });
 
   test("the one to go on with: today's latest that isn't finished", () => {
@@ -533,7 +540,8 @@ describe("records and progress", () => {
       days: [],
       healthConsent: false,
       goals: defaultGoals,
-      settings: { hiddenCards: ["water"], restSeconds: 0, restSound: false },
+      earlierGoals: [],
+      settings: { ...defaultSettings, hiddenCards: ["water"], restSeconds: 0, restSound: false },
       races: [],
       liftGoals: [],
     });
@@ -569,8 +577,9 @@ describe("data kept by a version from before races and goals", () => {
     const data = completeFitness(old);
     expect(data.races).toEqual([]);
     expect(data.liftGoals).toEqual([]);
+    expect(data.earlierGoals).toEqual([]);
     expect(data.goals).toEqual({ ...defaultGoals, waterMl: 2500, steps: 8000 });
-    expect(data.settings).toEqual(old.settings);
+    expect(data.settings).toEqual({ ...defaultSettings, ...old.settings });
     expect(data.runs).toEqual([{ ...oldRun, kind: "training", name: "", goalPaceS: null, raceId: null }]);
     // Done again, it changes nothing: a race stays a race.
     const race = { ...data.runs[0], kind: "official" as const, name: "Lisbon Half" };

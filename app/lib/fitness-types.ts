@@ -60,11 +60,13 @@ export type Workout = {
   routineId: string | null;
   exercises: WorkoutExercise[];
   notes: string;
+  /** How long it took, in seconds, when it was done here from start to end; null or missing when that isn't known. */
+  durationS?: number | null;
   createdAt: string;
   updatedAt: string;
 };
 
-export type WorkoutChange = Partial<Pick<Workout, "date" | "name" | "exercises" | "notes">>;
+export type WorkoutChange = Partial<Pick<Workout, "date" | "name" | "exercises" | "notes" | "durationS">>;
 
 /** What a run was: training, a race among friends or on one's own, or an official one, with a bib. */
 export const runKinds = ["training", "casual", "official"] as const;
@@ -169,6 +171,22 @@ export const cardLabels: Record<TodayCard, string> = {
   water: "Water",
 };
 
+/** The cards with a goal for the day, in the order a day's goals are shown. */
+export const goalCards = ["steps", "water", "supplements", "weight"] as const satisfies readonly TodayCard[];
+export type GoalCard = (typeof goalCards)[number];
+/** Those of health data, which only count once it may be kept. */
+export const healthCards: readonly GoalCard[] = ["supplements", "weight"];
+
+/** What the days and weeks are measured by: the goals they meet or not, and the cards whose goals count. */
+export type Targets = Pick<Goals, "steps" | "waterMl" | "workoutsWeek"> & { cards: GoalCard[] };
+
+/**
+ * What they were measured by up to and including a day: kept when a goal, the
+ * cards shown or what may be kept changes, so a harder goal or one more card counts
+ * from then on, and never undoes the days before it.
+ */
+export type EarlierGoals = Targets & { until: string };
+
 /** How the user set the app up. */
 export type FitnessSettings = {
   /** The cards not shown on Today. */
@@ -177,9 +195,29 @@ export type FitnessSettings = {
   restSeconds: number;
   /** Whether the end of the rest is heard and felt, where the device can. */
   restSound: boolean;
+  /** When to be told, on Lisbon's clock ("20:30"), that the day doesn't count yet; null for never. */
+  eveningAt: string | null;
+  /** The days of the week to train on: 0 is Sunday, as in the calendar's repeats. */
+  trainDays: number[];
+  /** When to be told, on those days, that nothing was trained yet; null for never. */
+  trainAt: string | null;
+  /** Whether to be told on Monday morning how the week before went. */
+  recap: boolean;
 };
 
-export const defaultSettings: FitnessSettings = { hiddenCards: [], restSeconds: 90, restSound: true };
+/** Nothing is told until it is asked for. */
+export const defaultSettings: FitnessSettings = {
+  hiddenCards: [],
+  restSeconds: 90,
+  restSound: true,
+  eveningAt: null,
+  trainDays: [],
+  trainAt: null,
+  recap: false,
+};
+
+/** With nothing logged for this many days, nothing is told of it any more until something is: what nobody acts on is only noise. */
+export const quietAfter = 14;
 
 /** The rests to choose from, in seconds. */
 export const restChoices = [30, 45, 60, 90, 120, 150, 180, 240, 300] as const;
@@ -199,6 +237,8 @@ export type FitnessData = {
   /** Oldest first; only the days something was logged. */
   days: Day[];
   goals: Goals;
+  /** What the days before a change of the goals were measured by, the earliest first. */
+  earlierGoals: EarlierGoals[];
   settings: FitnessSettings;
   /** The soonest day first, those already run too. */
   races: Race[];
@@ -244,6 +284,8 @@ export const fitnessLimits = {
   paceMaxS: 1800,
   liftGoals: 50,
   races: 200,
+  /** A workout's time, when it is known: a day. */
+  workoutMaxS: 86_400,
 } as const;
 
 export const defaultGoals: Goals = {
@@ -285,12 +327,22 @@ export const formatMl = (ml: number) => `${numberFormat.format(ml)} ml`;
 /** Text as typed, tidied: one space between words, none around. */
 export const tidy = (text: string) => text.replace(/\s+/g, " ").trim();
 
+/** The names folded lately: there are few, and each is asked for in every workout. */
+const folded = new Map<string, string>();
+
 /** A name for matching exercises: in any case and without accents ("Supino" is "supino", "Développé" "developpe"). */
-export const foldName = (name: string) =>
-  tidy(name)
+export function foldName(name: string): string {
+  const known = folded.get(name);
+  if (known !== undefined) return known;
+  const made = tidy(name)
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase();
+  // On the server they are everybody's: it doesn't keep them for ever.
+  if (folded.size >= 1000) folded.clear();
+  folded.set(name, made);
+  return made;
+}
 
 /** A number as typed, with a point or a comma ("78,4"); null for anything else, or nothing. */
 export function parseDecimal(text: string): number | null {
@@ -508,8 +560,15 @@ export const workoutInProgress = (workouts: readonly Workout[], today: string, n
 export const trainingDone = (workouts: readonly Pick<Workout, "exercises">[], runs: readonly Pick<Run, "id">[]) =>
   runs.length > 0 || workouts.some(workoutDone);
 
-/** "4 exercises · 9 of 12 sets · 3,240 kg": a workout in a line. */
-export function workoutLine(workout: Pick<Workout, "exercises">): string {
+/** "52 min", "1 h 5 min": how long a workout took. */
+export function formatMinutes(seconds: number): string {
+  const all = Math.max(1, Math.round(seconds / 60));
+  const [hours, minutes] = [Math.floor(all / 60), all % 60];
+  return [hours > 0 && `${hours} h`, minutes > 0 && `${minutes} min`].filter(Boolean).join(" ");
+}
+
+/** "4 exercises · 9 of 12 sets · 3,240 kg": a workout in a line; how long it took too, once it is done. */
+export function workoutLine(workout: Pick<Workout, "exercises" | "durationS">): string {
   const { exercises, sets, done, volumeKg } = workoutSummary(workout);
   if (!exercises) return "No exercises yet";
   const parts = [
@@ -517,6 +576,7 @@ export function workoutLine(workout: Pick<Workout, "exercises">): string {
     done === sets ? countOf(sets, "set") : `${done} of ${countOf(sets, "set")}`,
   ];
   if (volumeKg > 0) parts.push(formatKg(volumeKg));
+  if (workout.durationS && sets > 0 && done === sets) parts.push(formatMinutes(workout.durationS));
   return parts.join(" · ");
 }
 
@@ -812,10 +872,13 @@ function recordsAgainst(workout: Workout, best: Map<string, Best>): Set<string> 
     const kind = kindOf(exercise);
     const previous = best.get(foldName(exercise.name));
     if (previous) {
-      const isRecord = ({ kg, reps }: Lift) =>
+      const isRecord = ({ kg, reps }: Lift) => {
         // The first weight added to the body's is a record; the first weight written for a barbell isn't.
-        (kg > previous.heaviest && (previous.heaviest > 0 || (kind === "bodyweight" && previous.reps.size > 0))) ||
-        (previous.reps.has(kg) && [...previous.reps].every(([at, most]) => at < kg || most < reps));
+        if (kg > previous.heaviest) return previous.heaviest > 0 || (kind === "bodyweight" && previous.reps.size > 0);
+        if (!previous.reps.has(kg)) return false;
+        for (const [at, most] of previous.reps) if (at >= kg && most >= reps) return false;
+        return true;
+      };
       let top: { index: number; lift: Lift } | null = null;
       let longest: { index: number; seconds: number } | null = null;
       exercise.sets.forEach((set, index) => {
@@ -871,6 +934,22 @@ export function recordsByWorkout(workouts: readonly Workout[]): ReadonlyMap<stri
   for (const workout of oldestFirst) found.set(workout.id, recordsAgainst(workout, best));
   recordsKept.set(workouts, found);
   return found;
+}
+
+/** A personal record, to say: the exercise, and the set it was ("62.5 kg × 5"). */
+export type RecordSet = { exerciseId: string; name: string; set: string };
+
+/** The records among a workout's sets (`places`, as recordSets has them), to say, in the order of its exercises. */
+export const recordsAt = (workout: Pick<Workout, "exercises">, places: ReadonlySet<string>): RecordSet[] =>
+  workout.exercises.flatMap((exercise) => {
+    const set = exercise.sets.find((_, i) => places.has(`${exercise.id}:${i}`));
+    return set ? [{ exerciseId: exercise.id, name: exercise.name, set: setsLine([set], kindOf(exercise)) }] : [];
+  });
+
+/** A workout's records, to say, of a list that has it in it. */
+export function recordsIn(workout: Workout, workouts: readonly Workout[]): RecordSet[] {
+  const places = recordsByWorkout(workouts).get(workout.id);
+  return places?.size ? recordsAt(workout, places) : [];
 }
 
 /** What an exercise's chart can show: a day's best of each. */
@@ -1007,6 +1086,10 @@ const newestFirst = <T extends { date: string; createdAt: string; id: string }>(
 const oldestMade = <T extends { createdAt: string; id: string }>(a: T, b: T) =>
   a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
 
+/** A list in order: the same one when it already is, so what was worked out from it (recordsByWorkout) is kept. */
+const ordered = <T>(items: T[], compare: (a: T, b: T) => number): T[] =>
+  items.every((item, i) => i === 0 || compare(items[i - 1], item) <= 0) ? items : [...items].sort(compare);
+
 /** The data with what a version of the app before didn't have (it may have been kept on this device by one). */
 export function completeFitness(data: FitnessData): FitnessData {
   return {
@@ -1014,10 +1097,13 @@ export function completeFitness(data: FitnessData): FitnessData {
     races: data.races ?? [],
     liftGoals: data.liftGoals ?? [],
     goals: { ...defaultGoals, ...data.goals },
+    earlierGoals: data.earlierGoals ?? [],
     settings: { ...defaultSettings, ...data.settings },
-    runs: data.runs.map((run) =>
-      run.kind ? run : { ...run, kind: "training", name: "", goalPaceS: null, raceId: null },
-    ),
+    runs: data.runs.every((run) => run.kind)
+      ? data.runs
+      : data.runs.map((run) =>
+          run.kind ? run : { ...run, kind: "training", name: "", goalPaceS: null, raceId: null },
+        ),
   };
 }
 
@@ -1025,15 +1111,16 @@ export function completeFitness(data: FitnessData): FitnessData {
 export function sortFitness(kept: FitnessData): FitnessData {
   const data = completeFitness(kept);
   return {
-    routines: [...data.routines].sort(oldestMade),
-    workouts: [...data.workouts].sort(newestFirst),
-    runs: [...data.runs].sort(newestFirst),
-    supplements: [...data.supplements].sort(oldestMade),
-    days: [...data.days].sort((a, b) => a.date.localeCompare(b.date)),
+    routines: ordered(data.routines, oldestMade),
+    workouts: ordered(data.workouts, newestFirst),
+    runs: ordered(data.runs, newestFirst),
+    supplements: ordered(data.supplements, oldestMade),
+    days: ordered(data.days, (a, b) => a.date.localeCompare(b.date)),
     healthConsent: data.healthConsent,
     goals: data.goals,
+    earlierGoals: ordered(data.earlierGoals, (a, b) => a.until.localeCompare(b.until)),
     settings: data.settings,
-    races: [...data.races].sort((a, b) => a.date.localeCompare(b.date) || oldestMade(a, b)),
-    liftGoals: [...data.liftGoals].sort(oldestMade),
+    races: ordered(data.races, (a, b) => a.date.localeCompare(b.date) || oldestMade(a, b)),
+    liftGoals: ordered(data.liftGoals, oldestMade),
   };
 }

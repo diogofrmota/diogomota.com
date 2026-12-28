@@ -522,6 +522,15 @@ export function FlameIcon() {
   );
 }
 
+// A moon: a rest day (Fitness).
+export function MoonIcon() {
+  return (
+    <Icon>
+      <path d="M20 14.2A8.5 8.5 0 1 1 9.8 4a6.7 6.7 0 0 0 10.2 10.2Z" />
+    </Icon>
+  );
+}
+
 // A target: a goal (Fitness).
 export function TargetIcon() {
   return (

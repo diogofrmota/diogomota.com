@@ -475,6 +475,8 @@ test("Recipes: every view and dialog, each closed with Back @smoke", async ({ pa
 });
 
 test("Fitness: every view and dialog, each closed with Back @smoke", async ({ page }) => {
+  // The most views of any app: over a minute alone, and near three with four tests at once.
+  test.setTimeout(300_000);
   const fitnessTab = (view: string) =>
     page.getByRole("navigation", { name: "Fitness", exact: true }).getByRole("button", { name: view, exact: true });
   await signUp(page, newUser(), "/signup?next=/fitness");
@@ -610,7 +612,6 @@ test("Fitness: every view and dialog, each closed with Back @smoke", async ({ pa
   await workout.getByRole("button", { name: "Skip" }).click();
   // With nothing to count yet, a tick asks for it.
   await workout.getByLabel("Add an exercise").fill("Plank");
-  await workout.getByLabel("Counted in").selectOption("Time");
   await workout.getByRole("button", { name: "Add", exact: true }).click();
   await workout.getByRole("region", { name: "Plank" }).getByRole("button", { name: "Set 1 done" }).click();
   await expect(workout.getByText("Enter how many seconds it lasted, then tick it.")).toBeVisible();
@@ -708,6 +709,37 @@ test("Fitness: every view and dialog, each closed with Back @smoke", async ({ pa
   await checkView(page, "Progress, lifting");
   await goBackTo(page, "Workouts");
   await goBackTo(page, "Today");
+});
+
+// Apart from the walk above, which is long enough.
+test("Fitness: the streak, the reminders, the ready-made routines, a week and a year @smoke", async ({ page }) => {
+  await signUp(page, newUser(), "/signup?next=/fitness");
+  await expect(page.getByText("No workout or run yet today.")).toBeVisible();
+  const lisbonToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon" }).format(new Date());
+  const day = (n: number) =>
+    new Date(Date.parse(`${lisbonToday}T12:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
+  // Two weeks of runs, all but the last days, which the rest days earned keep.
+  for (let n = 15; n >= 2; n--) {
+    const response = await page.request.post("/api/fitness/runs", {
+      data: { date: day(n), distanceM: 4000 + n * 100, durationS: 1500 + n * 40 },
+    });
+    expect(response.status()).toBe(201);
+  }
+  const reminders = await page.request.patch("/api/fitness/settings", { data: { trainDays: [1, 3, 5] } });
+  expect(reminders.ok()).toBe(true);
+  /** The Monday of the week before this one. */
+  const lastMonday = day(((new Date(`${lisbonToday}T12:00:00Z`).getUTCDay() + 6) % 7) + 7);
+  for (const [panel, title] of [
+    ["streak", "Your streak"],
+    ["reminders", "Reminders"],
+    ["programs:home", "Ready-made routines"],
+    [`week:${lastMonday}`, /^Your week/],
+    [`year:${day(15).slice(0, 4)}`, /^Your \d{4}$/],
+  ] as const) {
+    await page.goto(`/fitness?p=${encodeURIComponent(panel)}`);
+    await expect(page.getByRole("dialog", { name: title })).toBeVisible();
+    await checkView(page, `Fitness, ${panel.split(":")[0]}`);
+  }
 });
 
 test("a load that fails says so, and Retry loads it again", async ({ page, isMobile }) => {

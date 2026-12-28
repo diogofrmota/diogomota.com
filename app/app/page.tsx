@@ -71,7 +71,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const version = process.env.APP_VERSION ?? "dev";
   const [badges, today] = await Promise.all([homeBadges(user.id), readHomeToday(user.id)]);
   // Nothing in Today is someone new: the icons say what is in each app.
-  const isNew = !!today && !today.events && !today.tasks && !today.shows;
+  const isNew = !!today && !today.events && !today.tasks && !today.shows && !today.fitness;
   const planner = badges.tasks + badges.changes;
   const trackers = badges.shows + badges.social;
   const counts: Record<HomeAppId, [number, string]> = {

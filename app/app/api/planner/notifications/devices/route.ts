@@ -4,7 +4,7 @@ import { addDevice, isPushService, pushPublicKey, removeDevice, sendPush } from 
 import { deviceLimit } from "@/lib/rate-limit";
 import { pushDevice } from "@/lib/schemas";
 
-// GET /api/planner/notifications/devices: the key to ask this browser for notifications with (Trackers' Library asks too).
+// GET /api/planner/notifications/devices: the key to ask this browser for notifications with (Trackers' Library and Fitness ask too).
 export const GET = apiRoute({ label: "Reading the notifications' key" }, async () => ({
   publicKey: await pushPublicKey(),
 }));
@@ -22,7 +22,7 @@ export const POST = apiRoute(
         user.id,
         {
           title: "Notifications are on",
-          body: "You'll be told here of your events and tasks, what the others change, and new episodes.",
+          body: "You'll be told here of your events and tasks, what the others change, new episodes, and what you ask Fitness for.",
           url: "/planner/notifications",
           tag: "notifications-on",
         },

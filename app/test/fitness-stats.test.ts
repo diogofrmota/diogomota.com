@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { datePlus } from "@/lib/calendar";
+import { firstDay, scoreDays } from "@/lib/fitness-goals";
 import {
   adherenceDays,
   adherenceSeries,
@@ -9,7 +10,6 @@ import {
   comparedWith,
   countChange,
   dailySeries,
-  firstDay,
   goalOnChart,
   milestones,
   paceChange,
@@ -19,7 +19,6 @@ import {
   periodTitle,
   raceBests,
   rangeLabel,
-  scoreDays,
   scoreLevel,
   shiftPeriod,
   weeklySeries,
@@ -45,6 +44,7 @@ const empty: FitnessData = {
   healthConsent: true,
   days: [],
   goals: { ...defaultGoals, steps: 10_000, waterMl: 2000 },
+  earlierGoals: [],
   settings: defaultSettings,
   races: [],
   liftGoals: [],
@@ -182,8 +182,8 @@ describe("a period's numbers", () => {
       weight: { from: 80, to: 78.8, changeKg: -1.2 },
       supplements: null,
     });
-    // The 1st has all 3 of its goals; 6 days are over, today hasn't counted yet.
-    expect([stats.counted, stats.days]).toEqual([1, 6]);
+    // The 1st has all 3 of its goals, and 4 days a workout or a run; 6 days are over, today hasn't counted yet.
+    expect([stats.counted, stats.days]).toEqual([5, 6]);
   });
 
   test("nothing in it is nothing, not 0", () => {
@@ -323,6 +323,18 @@ describe("series", () => {
       1, 2, 3, 0,
     ]);
   });
+  test("a day only trained on counts too, in its place in the calendar and in the period's days", () => {
+    const data = dataOf({
+      days: [day("2027-01-01", { steps: 10_000, waterMl: 2000 }), day("2027-01-04", { steps: 100 })],
+      workouts: [workout("2027-01-03"), workout("2027-01-06"), workout("2027-01-02", 100, 10, false)],
+      runs: [run("2027-01-02", 5000, 1500)],
+    });
+    const scores = scoreDays(data, "2027-01-05");
+    expect([...scores.keys()]).toEqual(["2027-01-01", "2027-01-02", "2027-01-03", "2027-01-04"]);
+    expect([...scores.values()].map(scoreLevel)).toEqual([2, 2, 2, 1]);
+    expect(statsOf(data, "2027-01-01", "2027-01-31", "2027-01-05")).toMatchObject({ counted: 3, days: 4 });
+    expect(statsOf(data, "2027-01-03", "2027-01-04", "2027-01-05")).toMatchObject({ counted: 1, days: 2 });
+  });
 });
 
 describe("races and milestones", () => {
@@ -396,6 +408,10 @@ describe("races and milestones", () => {
       ],
       next: 14,
     });
+    // A rest day carries it over the 17th: the 14th day is the 24th.
+    const rested = [...days, ...Array.from({ length: 7 }, (_, i) => good(datePlus("2027-04-18", i)))];
+    expect(of(dataOf({ days: rested }), "streak")).toMatchObject({ value: 14, next: 30 });
+    expect(of(dataOf({ days: rested }), "streak").reached.at(-1)).toEqual({ at: 14, date: "2027-04-24" });
   });
 
   test("lift goals reached, and the goal pace met in a race", () => {

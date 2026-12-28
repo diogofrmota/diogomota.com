@@ -1,10 +1,11 @@
 "use client";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { defineChanges, setupChanges, unlessGone, useChanges } from "@/components/common/changes";
 import type { useUndo } from "@/components/common/Undo";
 import { apiRequest } from "@/lib/api-request";
 import { localParts } from "@/lib/calendar";
+import { firstDay, goalsToKeep, withoutHealthCards } from "@/lib/fitness-goals";
 import {
   changeExercise,
   completeFitness,
@@ -36,6 +37,7 @@ import {
   type WorkoutChange,
   type WorkoutExercise,
 } from "@/lib/fitness-types";
+import { timeTaken } from "@/lib/fitness-workout";
 
 // The Fitness app's data for the whole app (FitnessApp): the user's routines,
 // workouts, runs, supplements, daily log, goals and settings, in one answer, loaded with
@@ -80,6 +82,15 @@ type Change =
   | { kind: "settings"; fields: Partial<FitnessSettings> }
   | { kind: "health-consent"; allowed: boolean };
 
+/** Those that log something done: what they bring is celebrated (Celebrations.tsx). */
+const logs: ReadonlySet<Change["kind"]> = new Set([
+  "day",
+  "workout-create",
+  "workout-update",
+  "run-create",
+  "run-update",
+]);
+
 const upsert = <T extends { id: string }>(items: readonly T[], item: T) => [
   ...items.filter((other) => other.id !== item.id),
   item,
@@ -91,6 +102,12 @@ const without = <T extends { id: string }>(items: readonly T[], id: string) => i
 function withDayChanged(data: FitnessData, day: Day): FitnessData {
   const others = data.days.filter((other) => other.date !== day.date);
   return { ...data, days: isEmptyDay(day) ? others : [...others, day] };
+}
+
+/** The data after a change that may measure the days and weeks by something else: those before today keep what it was. */
+function keepingGoals(before: FitnessData, after: FitnessData): FitnessData {
+  const kept = goalsToKeep(before, after, { today: localParts(new Date()).date, since: firstDay(before) });
+  return kept ? { ...after, earlierGoals: [...after.earlierGoals, kept] } : after;
 }
 
 // A change applied on screen, before the server has it.
@@ -145,7 +162,7 @@ function applyChange(kept: FitnessData, change: Change): FitnessData {
       const goals = { ...data.goals, ...change.fields };
       // As on the server: the weight it started from goes with the goal weight.
       if (change.fields.weightKg === null) goals.weightStartKg = null;
-      return { ...data, goals };
+      return keepingGoals(data, { ...data, goals });
     }
     case "exercise": {
       const changed = <T extends { exercises: WorkoutExercise[] | RoutineExercise[] }>(item: T): T => ({
@@ -163,12 +180,13 @@ function applyChange(kept: FitnessData, change: Change): FitnessData {
       };
     }
     case "settings":
-      return { ...data, settings: { ...data.settings, ...change.fields } };
+      return keepingGoals(data, { ...data, settings: { ...data.settings, ...change.fields } });
     case "health-consent":
-      if (change.allowed) return { ...data, healthConsent: true };
+      if (change.allowed) return keepingGoals(data, { ...data, healthConsent: true });
       return {
         ...data,
         healthConsent: false,
+        earlierGoals: withoutHealthCards(data.earlierGoals),
         supplements: [],
         goals: { ...data.goals, weightKg: null, weightStartKg: null },
         days: data.days.map(withoutHealthData).filter((day) => !isEmptyDay(day)),
@@ -189,10 +207,10 @@ function send(change: Change): Promise<unknown> {
     case "routine-delete":
       return request<null>(`/routines/${change.id}`, { method: "DELETE" }).catch(unlessGone);
     case "workout-create": {
-      const { id, date, name, routineId, exercises, notes } = change.workout;
+      const { id, date, name, routineId, exercises, notes, durationS } = change.workout;
       return request<Workout>("/workouts", {
         method: "POST",
-        body: { id, date, name, routineId, exercises, notes },
+        body: { id, date, name, routineId, exercises, notes, durationS },
       });
     }
     case "workout-update":
@@ -272,9 +290,9 @@ function keepAnswer(kept: FitnessData, change: Change, answer: unknown): Fitness
     case "day":
       return withDayChanged(data, answer as Day);
     case "goals":
-      return { ...data, goals: answer as Goals };
+      return keepingGoals(data, { ...data, goals: answer as Goals });
     case "settings":
-      return { ...data, settings: answer as FitnessSettings };
+      return keepingGoals(data, { ...data, settings: answer as FitnessSettings });
     default:
       return applyChange(data, change);
   }
@@ -316,11 +334,31 @@ export const setUndoId = (exerciseId: string) => `set:${exerciseId}`;
 /** The id a supplement removed waits for its Undo under (in Supplements). */
 export const supplementUndoId = (supplementId: string) => `supplement:${supplementId}`;
 
+/** The data without what was just deleted, while its Undo is there. */
+function withoutHidden(data: FitnessData, hidden: ReadonlySet<string>): FitnessData {
+  if (!hidden.size) return data;
+  const kept = (item: { id: string }) => !hidden.has(item.id);
+  return {
+    ...data,
+    routines: data.routines.filter(kept),
+    workouts: data.workouts.filter(kept),
+    runs: data.runs.filter(kept),
+    races: data.races.filter(kept),
+    liftGoals: data.liftGoals.filter(kept),
+    supplements: data.supplements.filter(({ id }) => !hidden.has(supplementUndoId(id))),
+  };
+}
+
 type FitnessContextValue = {
   /** Whose it is: what is typed in a form is kept under it (useFormDraft). */
   userId: string;
   /** Everything, newest workouts and runs first; null until it has loaded. */
   data: FitnessData | null;
+  /**
+   * The same without what waits for its Undo: what is shown and counted. One for
+   * the whole app, so what is worked out from it (habits.ts) is worked out once.
+   */
+  counted: FitnessData | null;
   /** Today in Lisbon. */
   today: string;
   /** Why the last load failed ("" once one works), also while what was kept from before is shown. */
@@ -334,7 +372,7 @@ type FitnessContextValue = {
   removeRoutine: (id: string) => void;
   createWorkout: (workout: Workout) => void;
   updateWorkout: (id: string, fields: WorkoutChange) => void;
-  /** Changes a workout's exercises from what they are now (with the changes not sent yet). */
+  /** Changes a workout's exercises from what they are now (with the changes not sent yet); once that finishes it, how long it took is kept too. */
   updateExercises: (id: string, change: (exercises: WorkoutExercise[]) => WorkoutExercise[]) => void;
   removeWorkout: (id: string) => void;
   createRun: (run: Run) => void;
@@ -361,6 +399,8 @@ type FitnessContextValue = {
   undo: ReturnType<typeof useUndo>;
   /** What is waiting for its Undo, hidden meanwhile: workouts', runs', routines', races' and lift goals' ids, and exercise:<id>, supplement:<id>. */
   hidden: ReadonlySet<string>;
+  /** How many times something done was logged on this device since the page loaded. */
+  logged: RefObject<number>;
 };
 
 const FitnessContext = createContext<FitnessContextValue | null>(null);
@@ -417,14 +457,33 @@ export function FitnessProvider({ userId, children }: { userId: string; children
     queryFn: ({ signal }) => fitnessRequest<FitnessData>("", { signal }),
     meta: { persist: true },
   });
-  const { shown, latest, change, error, dismissError, reload, undo, hidden } = useChanges(fitnessChanges, query.data);
+  const {
+    shown,
+    latest,
+    change: make,
+    error,
+    dismissError,
+    reload,
+    undo,
+    hidden,
+  } = useChanges(fitnessChanges, query.data);
+  const logged = useRef(0);
+  const change = useCallback(
+    (next: Change) => {
+      if (logs.has(next.kind)) logged.current++;
+      make(next);
+    },
+    [make],
+  );
   const data = useMemo(() => (shown ? sortFitness(shown) : null), [shown]);
+  const counted = useMemo(() => data && withoutHidden(data, hidden), [data, hidden]);
   const today = useToday();
 
   const value = useMemo<FitnessContextValue>(() => {
     return {
       userId,
       data,
+      counted,
       today,
       loadError: query.error?.message ?? "",
       error,
@@ -437,7 +496,10 @@ export function FitnessProvider({ userId, children }: { userId: string; children
       updateWorkout: (id, fields) => change({ kind: "workout-update", id, fields }),
       updateExercises: (id, next) => {
         const workout = latest.current?.workouts.find((w) => w.id === id);
-        if (workout) change({ kind: "workout-update", id, fields: { exercises: next(workout.exercises) } });
+        if (!workout) return;
+        const exercises = next(workout.exercises);
+        const durationS = timeTaken(workout, exercises, today);
+        change({ kind: "workout-update", id, fields: durationS === null ? { exercises } : { exercises, durationS } });
       },
       removeWorkout: (id) => change({ kind: "workout-delete", id }),
       createRun: (run) => change({ kind: "run-create", run }),
@@ -461,8 +523,9 @@ export function FitnessProvider({ userId, children }: { userId: string; children
       setHealthConsent: (allowed) => change({ kind: "health-consent", allowed }),
       undo,
       hidden,
+      logged,
     };
-  }, [userId, data, latest, today, query.error, error, dismissError, reload, change, undo, hidden]);
+  }, [userId, data, counted, latest, today, query.error, error, dismissError, reload, change, undo, hidden]);
 
   return <FitnessContext value={value}>{children}</FitnessContext>;
 }

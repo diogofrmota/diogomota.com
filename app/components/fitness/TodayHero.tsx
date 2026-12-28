@@ -1,12 +1,21 @@
 "use client";
-import { useId, useMemo, useRef } from "react";
-import { CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, FlameIcon } from "@/components/common/icons";
+import { useId, useRef } from "react";
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, FlameIcon, MoonIcon } from "@/components/common/icons";
 import { RollingNumber } from "@/components/common/motion";
 import { Button, SrOnly } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { useAppView } from "@/hooks/useAppView";
 import { datePlus } from "@/lib/calendar";
-import { dayGoalLabels, dayScore, streakOf, weekOf, type DayGoal, type DayScore } from "@/lib/fitness-goals";
+import {
+  dayGoalLabels,
+  dayScore,
+  goalsToCount,
+  trainingDay,
+  weekOf,
+  type DayGoal,
+  type DayScore,
+  type Streak,
+} from "@/lib/fitness-goals";
 import {
   countOf,
   dayName,
@@ -17,6 +26,8 @@ import {
   longDate,
   type FitnessData,
 } from "@/lib/fitness-types";
+import { levelIn, streakIn } from "./habits";
+import { Ring } from "./parts";
 import styles from "./Fitness.module.css";
 import look from "./Today.module.css";
 
@@ -27,7 +38,9 @@ const listOf = new Intl.ListFormat("en-GB", { type: "conjunction" });
  * The day shown, as the view's title, its date over it; at the end of the line ‹
  * and › to the one before and after (not past today). On another day, Back to today
  * is in the place of the date, so nothing moves. Under it its week, Monday to
- * Sunday, each day with its goals' rings and a flame when it counts for the streak.
+ * Sunday, each day with its goals' rings and, under them, a flame when it counts for
+ * the streak, a moon when a rest day was used for it, or a dot on a day to train
+ * (lib/fitness-types.ts, trainDays) still to come.
  */
 export function DayPicker({
   day,
@@ -41,6 +54,7 @@ export function DayPicker({
   onChange: (day: string | null) => void;
 }) {
   const week = useRef<HTMLOListElement>(null);
+  const rested = data && streakIn(data, today).rested;
   const pick = (date: string) => onChange(date >= today ? null : date);
   // Back on today, the button pressed is gone or can't be pressed any more: the focus goes to the day itself.
   const toToday = () => {
@@ -84,7 +98,13 @@ export function DayPicker({
       <ol ref={week} className={look.week} aria-label="Week">
         {weekOf(day).map((date, i) => {
           const score = data && dayScore(data, date);
-          const said = score?.total && date <= today ? `, ${score.done} of ${countOf(score.total, "goal")} met` : "";
+          const toTrain = !!data && !!score && date >= today && !score.trained && trainingDay(data.settings, date);
+          const said = [
+            score?.total && date <= today && `${score.done} of ${countOf(score.total, "goal")} met`,
+            score?.counts && "counts for your streak",
+            rested?.has(date) && "a rest day",
+            toTrain && "a day to train",
+          ].filter(Boolean);
           return (
             <li key={date}>
               <button
@@ -96,12 +116,22 @@ export function DayPicker({
                 onClick={() => pick(date)}
               >
                 {/* In full for screen readers, in place of what is drawn. */}
-                <span className={ui.srOnly}>{`${longDate(date)}${said}`}</span>
+                <span className={ui.srOnly}>{[longDate(date), ...said].join(", ")}</span>
                 <span className={look.weekName} aria-hidden="true">
                   {weekdays[i]}
                 </span>
                 <span className={look.weekRings}>{score && <Rings goals={score.goals} />}</span>
-                <span className={look.weekFlame}>{score?.counts && <FlameIcon />}</span>
+                <span className={look.weekMark}>
+                  {score?.counts ? (
+                    <FlameIcon />
+                  ) : rested?.has(date) ? (
+                    <span className={look.weekRest}>
+                      <MoonIcon />
+                    </span>
+                  ) : (
+                    toTrain && <span className={look.weekTrain} />
+                  )}
+                </span>
               </button>
             </li>
           );
@@ -168,35 +198,62 @@ function leftLine({ goals, perfect, counts }: DayScore, isToday: boolean): strin
   return `${listOf.format(left)} to go.`;
 }
 
-/** The days in a row that count; opened, what makes today one, how a day counts, and the best. */
-function Streak({ data, today }: { data: FitnessData; today: string }) {
-  const streak = useMemo(() => streakOf(data, today), [data, today]);
-  const { done, total } = dayScore(data, today);
-  const needed = countOf(Math.ceil(total / 2) - done, done ? "more goal" : "goal");
+/** Under the streak on Today: that today counts, that a rest day kept it over yesterday, or the least that makes it. */
+function streakNote(streak: Streak, score: DayScore, today: string): string {
+  if (streak.today) return "Today counts";
+  if (streak.current && streak.rested.has(datePlus(today, -1))) return "Kept by a rest day";
+  const goals = goalsToCount(score);
+  const needed = goals ? countOf(goals, score.done ? "more goal" : "goal") : "A workout or a run";
+  if (!streak.current) return goals ? `Meet ${countOf(goals, "goal")}, or train` : needed;
+  return `${needed} ${goals > 1 ? "make" : "makes"} it ${streak.current + 1}`;
+}
+
+/** The days in a row that count, and the level: both open the sheet that says how they grow (StreakDialog). */
+function StreakAndLevel({ data, today }: { data: FitnessData; today: string }) {
+  const { openPanel } = useAppView();
+  const streak = streakIn(data, today);
+  const { level, into, size } = levelIn(data, today);
   return (
-    <details className={look.streak} data-on={streak.today || undefined}>
-      <summary>
+    <div className={look.tiles}>
+      <button
+        type="button"
+        className={look.tile}
+        data-on={streak.today || undefined}
+        onClick={() => openPanel("streak")}
+      >
         <span className={look.flame} aria-hidden="true">
           <FlameIcon />
         </span>
-        <span className={look.streakDays}>
-          {streak.current ? `${countOf(streak.current, "day")} in a row` : `Meet ${needed} to start a streak`}
+        <span className={look.tileText}>
+          <strong>
+            {streak.current ? (
+              // All of it in one: beside a number that rolls, the rest would be read as a word of its own.
+              <RollingNumber value={streak.current}>{formatNumber(streak.current)}-day streak</RollingNumber>
+            ) : (
+              "Start a streak"
+            )}
+          </strong>
+          <span>{streakNote(streak, dayScore(data, today), today)}</span>
         </span>
-        <ChevronDownIcon />
-      </summary>
-      <p className={styles.cardNote}>
-        {!streak.today && streak.current > 0 && `${needed} today makes it ${streak.current + 1}. `}A day counts when at
-        least half of these are met. Workouts and runs count for your week instead.
-        {streak.best > 1 && ` Best: ${countOf(streak.best, "day")}.`}
-      </p>
-    </details>
+      </button>
+      <button type="button" className={look.tile} onClick={() => openPanel("streak")}>
+        <Ring share={into / size} size={30} width={4} />
+        <span className={look.tileText}>
+          <strong>
+            Level <RollingNumber value={level} />
+          </strong>
+          <span>{countOf(size - into, "point")} to go</span>
+        </span>
+      </button>
+    </div>
   );
 }
 
 /**
  * The day at a glance: how many of its goals are met, a ring for each, and under
- * them the streak (for a day gone by, whether it counts). What is left is said in
- * words only where there is room: the numbers are already beside the rings.
+ * them the streak and the level (for a day gone by, whether it counts). What is left
+ * is said in words only where there is room: the numbers are already beside the rings.
+ * With every goal's card hidden, training still counts: today's streak and level alone.
  */
 export function DayHero({ day, today, data }: { day: string; today: string; data: FitnessData }) {
   const id = useId();
@@ -204,8 +261,13 @@ export function DayHero({ day, today, data }: { day: string; today: string; data
   const score = dayScore(data, day);
   const { goals, done, total } = score;
   const { weightKg } = dayOf(data.days, day);
-  if (!total) return null;
   const isToday = day === today;
+  if (!total)
+    return isToday ? (
+      <section className={`${styles.card} ${look.hero}`} aria-label="Your streak and level">
+        <StreakAndLevel data={data} today={today} />
+      </section>
+    ) : null;
   return (
     <section className={`${styles.card} ${look.hero}`} aria-labelledby={id}>
       <div className={look.heroHead}>
@@ -255,7 +317,7 @@ export function DayHero({ day, today, data }: { day: string; today: string; data
           <p className={look.left} data-past={!isToday || undefined}>
             {leftLine(score, isToday)}
           </p>
-          {isToday && <Streak data={data} today={today} />}
+          {isToday && <StreakAndLevel data={data} today={today} />}
         </div>
       </div>
     </section>

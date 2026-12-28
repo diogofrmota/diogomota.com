@@ -76,7 +76,7 @@ export async function turnOffDevice(): Promise<DeviceState> {
 
 const renewedKey = "planner-device-renewed";
 
-/** As Planner opens, once a tab: a device with notifications on tells the server so again, in case it forgot it. */
+/** As Planner opens, or Fitness with reminders, once a tab: a device with notifications on tells the server so again, in case it forgot it. */
 export async function renewDevice(): Promise<void> {
   try {
     if (sessionStorage.getItem(renewedKey) || (await deviceState()) !== "on") return;

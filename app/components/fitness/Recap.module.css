@@ -1,0 +1,192 @@
+/* Looking back on a week or a year (RecapDialog.tsx). The colors (--metric) and the
+   numbers' font are Fitness.module.css's. */
+
+.top {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  text-align: center;
+}
+.when {
+  margin: 0;
+  color: var(--muted);
+  font-weight: var(--weight-semibold);
+}
+.headline {
+  display: grid;
+  margin: 0;
+  font-weight: var(--weight-semibold);
+}
+.headline strong {
+  font-family: var(--rounded);
+  font-size: 3rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+  line-height: 1.1;
+}
+.best {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: var(--space-1) var(--space-4) var(--space-1) var(--space-3);
+  border-radius: var(--radius-full);
+  background: color-mix(in oklch, var(--success) 14%, var(--surface));
+  color: var(--success);
+  font-weight: var(--weight-semibold);
+}
+.best svg,
+.line svg {
+  flex: none;
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+.tile {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-4);
+  border-radius: 1.25rem;
+  background: var(--metric-soft);
+}
+/* Two beside each other on a phone: "184 tonnes" on one line. */
+@media (max-width: 30rem) {
+  .tile {
+    padding-inline: var(--space-3);
+  }
+  .tile.tile strong {
+    font-size: 1.5rem;
+  }
+}
+.tile dt {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--metric);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+.tile dt svg {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+.tile dd {
+  display: grid;
+  margin: 0;
+}
+.tile strong {
+  font-family: var(--rounded);
+  font-size: var(--text-2xl);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+.tile dd > span {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--success);
+  font-weight: var(--weight-semibold);
+}
+
+.group {
+  display: grid;
+  gap: var(--space-3);
+}
+.group h3 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+.records {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.records li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.records svg {
+  align-self: center;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--metric);
+}
+.records span {
+  overflow-wrap: anywhere;
+}
+.records strong {
+  font-variant-numeric: tabular-nums;
+}
+.medals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr));
+  gap: var(--space-4) var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.medals li {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.share {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  text-align: center;
+}
+.share button {
+  width: 100%;
+}
+.share p {
+  font-size: var(--text-sm);
+}
+.share p:empty {
+  display: none;
+}
+
+/* On Today: the words, the way in, and × at the end. */
+.offer.offer {
+  gap: var(--space-2);
+}
+@media (min-width: 48rem) {
+  .offer.offer {
+    display: flex;
+  }
+}

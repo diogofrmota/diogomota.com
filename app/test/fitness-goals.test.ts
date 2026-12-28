@@ -5,6 +5,8 @@ import {
   dayScore,
   daysUntil,
   goalPaceOf,
+  goalsToCount,
+  goalsToKeep,
   liftGoalProgress,
   paceGap,
   paceGapText,
@@ -12,18 +14,22 @@ import {
   raceForecast,
   raceResults,
   runGoalPaceOf,
+  scoreDays,
   shareOf,
   streakOf,
   weekGoals,
   weekOf,
   weekStreak,
   weightProgress,
+  withoutHealthCards,
 } from "@/lib/fitness-goals";
+import { datePlus } from "@/lib/calendar";
 import {
   defaultGoals,
   defaultSettings,
   emptyDay,
   type Day,
+  type EarlierGoals,
   type ExerciseKind,
   type LiftGoal,
   type Race,
@@ -34,6 +40,7 @@ import {
   type WorkoutSet,
 } from "@/lib/fitness-types";
 
+const streakIn = (data: Parameters<typeof scoreDays>[0], today: string) => streakOf(scoreDays(data, today), today);
 const at = (date: string) => ({ createdAt: `${date}T09:00:00.000Z`, updatedAt: `${date}T09:00:00.000Z` });
 const day = (date: string, fields: Partial<Day> = {}): Day => ({ ...emptyDay(date), ...fields });
 const supplement = (id: string, createdAt: string): Supplement => ({ id, name: id, createdAt });
@@ -83,8 +90,11 @@ const race = (id: string, date: string, fields: Partial<Race> = {}): Race => ({
 const data = (days: Day[], shown: TodayCard[], supplements: Supplement[] = [], healthConsent = true) => ({
   days,
   goals: defaultGoals,
+  earlierGoals: [] as EarlierGoals[],
   supplements,
   healthConsent,
+  workouts: [] as Workout[],
+  runs: [] as Run[],
   settings: {
     ...defaultSettings,
     hiddenCards: (["training", "steps", "water", "weight", "supplements"] as const).filter((c) => !shown.includes(c)),
@@ -131,6 +141,17 @@ describe("the day", () => {
     expect(dayScore(data([], []), "2026-12-10")).toMatchObject({ share: 0, counts: false, perfect: false });
   });
 
+  test("how many more of its goals make it count: up to half of them, none once it does", () => {
+    const more = (fields: Partial<Day>, shown = all, workouts: Workout[] = []) => {
+      const taken = [supplement("a", at("2026-12-01").createdAt)];
+      const kept = { ...data([day("2026-12-10", fields)], shown, taken), workouts };
+      return goalsToCount(dayScore(kept, "2026-12-10"));
+    };
+    expect([more({}), more({ waterMl: 2000 }), more({ waterMl: 2000, taken: ["a"] })]).toEqual([2, 1, 0]);
+    expect([more({}, ["steps", "water", "weight"]), more({}, ["steps"]), more({}, [])]).toEqual([2, 1, 0]);
+    expect(more({}, all, [workout("2026-12-10")])).toBe(0);
+  });
+
   test("a supplement counts from the Lisbon day it was added, and before it only when taken", () => {
     // 00:30 on 2 July in Lisbon, still the 1st in UTC.
     const added = [supplement("a", "2026-07-01T23:30:00.000Z")];
@@ -138,24 +159,110 @@ describe("the day", () => {
     expect(goals("2026-07-01")).toEqual([]);
     expect(goals("2026-07-02")).toMatchObject([{ value: 0, goal: 1 }]);
     expect(goals("2026-06-30", [day("2026-06-30", { taken: ["a"] })])).toMatchObject([{ value: 1, goal: 1 }]);
-    // One removed since is no goal, though the day still names it.
-    expect(goals("2026-07-02", [day("2026-07-02", { taken: ["gone"] })])).toMatchObject([{ value: 0, goal: 1 }]);
+  });
+
+  test("removing a supplement takes nothing from the days it was taken on", () => {
+    const [a, b] = [supplement("a", "2026-07-01T10:00:00.000Z"), supplement("b", "2026-07-01T10:00:00.000Z")];
+    const taken = (ids: string[], left: Supplement[]) =>
+      dayGoals(data([day("2026-07-02", { taken: ids })], ["supplements"], left), "2026-07-02");
+    expect(taken(["a"], [a, b])).toMatchObject([{ value: 1, goal: 2 }]);
+    // Taken that day: as it was. Not taken: no longer asked for.
+    expect(taken(["a"], [b])).toMatchObject([{ value: 1, goal: 2 }]);
+    expect(taken(["a"], [a])).toMatchObject([{ value: 1, goal: 1 }]);
+    expect(taken(["a"], [])).toMatchObject([{ value: 1, goal: 1, done: true }]);
+    expect(taken([], [])).toEqual([]);
   });
 });
 
 describe("the days in a row", () => {
   const met = (date: string) => day(date, { waterMl: 2000 });
-  const streak = (dates: string[], today: string) => streakOf(data(dates.map(met), ["water"]), today);
+  const streak = (dates: string[], today: string) => streakIn(data(dates.map(met), ["water"]), today);
+  /** `count` days that count, from one on. */
+  const from = (date: string, count: number) => Array.from({ length: count }, (_, i) => datePlus(date, i));
 
   test("today adds to them, and doesn't end them until it is over", () => {
-    expect(streak([], "2026-12-10")).toEqual({ current: 0, best: 0, today: false });
-    expect(streak(["2026-12-10"], "2026-12-10")).toEqual({ current: 1, best: 1, today: true });
-    expect(streak(["2026-12-08", "2026-12-09"], "2026-12-10")).toEqual({ current: 2, best: 2, today: false });
-    expect(streak(["2026-12-08", "2026-12-09"], "2026-12-11")).toEqual({ current: 0, best: 2, today: false });
+    expect(streak([], "2026-12-10")).toMatchObject({ current: 0, best: 0, today: false });
+    expect(streak(["2026-12-10"], "2026-12-10")).toMatchObject({ current: 1, best: 1, today: true });
+    expect(streak(["2026-12-08", "2026-12-09"], "2026-12-10")).toMatchObject({ current: 2, best: 2, today: false });
+    expect(streak(["2026-12-08", "2026-12-09"], "2026-12-11")).toMatchObject({ current: 0, best: 2, today: false });
+  });
+
+  test("every 7 earn a rest day, up to 2", () => {
+    expect(streak([], "2026-12-10")).toMatchObject({ rests: 0, toRest: 7 });
+    expect(streak(from("2026-12-01", 6), "2026-12-06")).toMatchObject({ current: 6, rests: 0, toRest: 1 });
+    expect(streak(from("2026-12-01", 7), "2026-12-07")).toMatchObject({ current: 7, rests: 1, toRest: 7 });
+    expect(streak(from("2026-12-01", 16), "2026-12-16")).toMatchObject({ current: 16, rests: 2, toRest: null });
+    expect(streak(from("2026-12-01", 28), "2026-12-28")).toMatchObject({ current: 28, rests: 2, toRest: null });
+    // The day that earns one says so, that day only; with both kept, there is nothing to earn.
+    const earned = (days: number, today: string) => streak(from("2026-12-01", days), today).earned;
+    expect([earned(6, "2026-12-06"), earned(7, "2026-12-07"), earned(7, "2026-12-08")]).toEqual([false, true, false]);
+    expect([earned(14, "2026-12-14"), earned(21, "2026-12-21")]).toEqual([true, false]);
+  });
+
+  test("a day missed uses one, and isn't one of the days in a row", () => {
+    const week = from("2026-12-01", 7);
+    // The 8th is still going, then missed.
+    expect(streak(week, "2026-12-08")).toMatchObject({ current: 7, rests: 1, today: false, rested: new Set() });
+    expect(streak(week, "2026-12-09")).toEqual({
+      current: 7,
+      best: 7,
+      today: false,
+      earned: false,
+      rests: 0,
+      toRest: 7,
+      rested: new Set(["2026-12-08"]),
+    });
+    expect(streak([...week, "2026-12-09"], "2026-12-09")).toMatchObject({
+      current: 8,
+      today: true,
+      rests: 0,
+      toRest: 6,
+    });
+    // Logged late, the day counts and the rest day is back.
+    expect(streak([...week, "2026-12-08", "2026-12-09"], "2026-12-09")).toMatchObject({
+      current: 9,
+      rests: 1,
+      rested: new Set(),
+    });
+  });
+
+  test("with more days missed than rest days, they start again, without any", () => {
+    const week = from("2026-12-01", 7);
+    expect(streak(week, "2026-12-10")).toMatchObject({ current: 0, best: 7, rests: 0, toRest: 7, rested: new Set() });
+    expect(streak([...week, "2026-12-10"], "2026-12-10")).toMatchObject({ current: 1, best: 7, rests: 0, toRest: 6 });
+    // Two in a row with both, and one used for each of two gaps.
+    const two = from("2026-12-01", 14);
+    expect(streak(two, "2026-12-17")).toMatchObject({ current: 14, rests: 0, toRest: 7 });
+    expect(streak(two, "2026-12-18").current).toBe(0);
+    expect(streak([...two, "2026-12-16", "2026-12-18"], "2026-12-18")).toMatchObject({
+      current: 16,
+      rests: 0,
+      rested: new Set(["2026-12-15", "2026-12-17"]),
+    });
+  });
+
+  test("a workout or a run makes a day count, whatever its goals", () => {
+    const kept = {
+      ...data([met("2026-12-08")], ["water"]),
+      workouts: [
+        workout("2026-12-10"),
+        workout("2026-12-09", "Squat", [{ weightKg: 60, reps: 5, done: false }]),
+        workout("2026-12-07"),
+        workout("2026-12-12"),
+      ],
+      runs: [run("2026-12-09", 5000, 1500)],
+    };
+    expect(streakIn(kept, "2026-12-10")).toMatchObject({ current: 4, today: true });
+    expect(dayScore(kept, "2026-12-10")).toMatchObject({ trained: true, counts: true, perfect: false, share: 0 });
+    expect(dayScore(kept, "2026-12-08")).toMatchObject({ trained: false, counts: true, perfect: true });
+    // Only planned, nothing of it done.
+    expect(dayScore({ ...kept, runs: [] }, "2026-12-09")).toMatchObject({ trained: false, counts: false });
+    // With every card hidden, training is what is left to count.
+    expect(dayScore({ ...data([], []), workouts: kept.workouts }, "2026-12-10").counts).toBe(true);
   });
 
   test("a gap starts them again, the best is kept, and they go over months, years and the clocks changing", () => {
-    expect(streak(["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-05"], "2026-12-05")).toEqual({
+    expect(streak(["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-05"], "2026-12-05")).toMatchObject({
       current: 1,
       best: 3,
       today: true,
@@ -166,10 +273,95 @@ describe("the days in a row", () => {
 
   test("a day needs half its goals, and one still to come counts for nothing", () => {
     const half = data([day("2026-12-10", { waterMl: 2000 })], ["water", "steps"]);
-    expect(streakOf(half, "2026-12-10").current).toBe(1);
+    expect(streakIn(half, "2026-12-10").current).toBe(1);
     const third = data([day("2026-12-10", { waterMl: 2000 })], ["water", "steps", "weight"]);
-    expect(streakOf(third, "2026-12-10").current).toBe(0);
-    expect(streak(["2026-12-10", "2026-12-11"], "2026-12-10")).toEqual({ current: 1, best: 1, today: true });
+    expect(streakIn(third, "2026-12-10").current).toBe(0);
+    expect(streak(["2026-12-10", "2026-12-11"], "2026-12-10")).toMatchObject({ current: 1, best: 1, today: true });
+  });
+});
+
+describe("goals changed", () => {
+  const today = "2026-12-27";
+  const all: TodayCard[] = ["training", "steps", "water", "weight", "supplements"];
+  const days = Array.from({ length: 40 }, (_, i) => day(datePlus(today, i - 39), { steps: 8000 }));
+  const before = {
+    ...data(days, all, [], false),
+    goals: { ...defaultGoals, steps: 8000 },
+  };
+  type Data = typeof before;
+  /** The data after a change made on a day, with what the days before were measured by. */
+  const changed = (was: Data, fields: Partial<Data>, on = today): Data => {
+    const after = { ...was, ...fields };
+    const kept = goalsToKeep(was, after, { today: on, since: was.days[0]?.date ?? null });
+    return kept ? { ...after, earlierGoals: [...after.earlierGoals, kept] } : after;
+  };
+
+  test("a harder goal counts from today: the days before stay as they were", () => {
+    expect(streakIn(before, today)).toMatchObject({ current: 40, best: 40 });
+    const harder = changed(before, { goals: { ...before.goals, steps: 12_000 } });
+    expect(harder.earlierGoals).toEqual([
+      { until: "2026-12-26", steps: 8000, waterMl: 2000, workoutsWeek: 3, cards: ["steps", "water"] },
+    ]);
+    // Today's 8,000 are no longer enough; yesterday's were.
+    expect(streakIn(harder, today)).toMatchObject({ current: 39, best: 39, today: false });
+    expect(dayGoals(harder, today)[0]).toMatchObject({ goal: 12_000, done: false });
+    expect(dayGoals(harder, "2026-12-26")[0]).toMatchObject({ goal: 8000, done: true });
+  });
+
+  test("nor does one more card, or allowing body weight, undo them", () => {
+    const allowed = changed(before, { healthConsent: true });
+    expect(dayGoals(allowed, today).map((g) => g.id)).toEqual(["steps", "water", "weight"]);
+    expect(dayGoals(allowed, "2026-12-26").map((g) => g.id)).toEqual(["steps", "water"]);
+    expect(streakIn(allowed, today)).toMatchObject({ current: 39, best: 39 });
+    const settings = { ...before.settings, hiddenCards: ["water" as const] };
+    const hidden = changed(before, { settings });
+    expect(dayGoals(hidden, "2026-12-26").map((g) => g.id)).toEqual(["steps", "water"]);
+    expect(dayGoals(hidden, today).map((g) => g.id)).toEqual(["steps"]);
+  });
+
+  test("each day is measured by what it was then, and by the last change of a day before it", () => {
+    const first = changed(before, { goals: { ...before.goals, steps: 9000 } }, "2026-12-10");
+    const again = changed(first, { goals: { ...before.goals, steps: 9500 } }, "2026-12-10");
+    const last = changed(again, { goals: { ...before.goals, steps: 5000 } }, "2026-12-20");
+    expect(last.earlierGoals.map(({ until, steps }) => [until, steps])).toEqual([
+      ["2026-12-09", 8000],
+      ["2026-12-19", 9500],
+    ]);
+    const goalOn = (date: string) => dayGoals(last, date)[0].goal;
+    expect(["2026-11-20", "2026-12-09", "2026-12-10", "2026-12-19", "2026-12-20", today].map(goalOn)).toEqual([
+      8000, 8000, 9500, 9500, 5000, 5000,
+    ]);
+  });
+
+  test("nothing to keep when nothing they are measured by changed, or nothing was done before", () => {
+    expect(changed(before, { goals: { ...before.goals, runWeekM: 20_000, weightKg: 75 } }).earlierGoals).toEqual([]);
+    expect(changed(before, { settings: { ...before.settings, restSeconds: 60 } }).earlierGoals).toEqual([]);
+    expect(changed(before, { settings: { ...before.settings, hiddenCards: ["training"] } }).earlierGoals).toEqual([]);
+    const harder = { goals: { ...before.goals, steps: 12_000 } };
+    expect(changed({ ...before, days: [] }, harder).earlierGoals).toEqual([]);
+    expect(changed({ ...before, days: [day(today, { steps: 1 })] }, harder).earlierGoals).toEqual([]);
+  });
+
+  test("a week is measured by the goal it ended with, and a harder one keeps the weeks in a row", () => {
+    const workouts = ["2026-12-07", "2026-12-14", "2026-12-21"].flatMap((monday) => [
+      workout(monday),
+      workout(datePlus(monday, 2)),
+    ]);
+    const twice = { ...before, workouts, goals: { ...before.goals, workoutsWeek: 2 } };
+    expect(weekStreak(twice, today)).toBe(3);
+    const harder = changed(twice, { goals: { ...twice.goals, workoutsWeek: 4 } });
+    expect(weekStreak(harder, today)).toBe(2);
+    expect(weekGoals(harder, today).workoutsGoal).toBe(4);
+    expect(weekGoals(harder, "2026-12-14").workoutsGoal).toBe(2);
+  });
+
+  test("no longer allowed, body weight and supplements count for no day", () => {
+    const allowed = { ...before, healthConsent: true };
+    const kept = changed(allowed, { goals: { ...before.goals, steps: 12_000 } }).earlierGoals;
+    expect(kept[0].cards).toEqual(["steps", "water", "supplements", "weight"]);
+    expect(withoutHealthCards(kept)[0].cards).toEqual(["steps", "water"]);
+    const goals = dayGoals({ ...allowed, healthConsent: false, earlierGoals: kept }, "2026-12-20");
+    expect(goals.map((g) => g.id)).toEqual(["steps", "water"]);
   });
 });
 
@@ -191,6 +383,7 @@ describe("the week", () => {
     const planned = workout("2026-12-23", "Squat", [{ weightKg: 60, reps: 5, done: false }]);
     const week = weekGoals(
       {
+        ...data([], []),
         workouts: [workout("2026-12-20"), workout("2026-12-21"), planned],
         runs: [run("2026-12-20", 9000, 3000), run("2026-12-22", 5000, 1500), run("2026-12-27", 7000, 2400)],
         goals: { ...defaultGoals, runWeekM: 20_000 },
@@ -201,13 +394,13 @@ describe("the week", () => {
   });
 
   test("the weeks in a row: this one only adds to them", () => {
-    const goals = { ...defaultGoals, workoutsWeek: 2 };
+    const goals = { ...data([], []), goals: { ...defaultGoals, workoutsWeek: 2 } };
     const before = ["2026-12-07", "2026-12-13", "2026-12-14", "2026-12-20"].map((date) => workout(date));
-    expect(weekStreak({ workouts: before, goals }, "2026-12-21")).toBe(2);
+    expect(weekStreak({ ...goals, workouts: before }, "2026-12-21")).toBe(2);
     const now = [...before, workout("2026-12-21"), workout("2026-12-21")];
-    expect(weekStreak({ workouts: now, goals }, "2026-12-21")).toBe(3);
-    expect(weekStreak({ workouts: before, goals }, "2026-12-28")).toBe(0);
-    expect(weekStreak({ workouts: [], goals }, "2026-12-21")).toBe(0);
+    expect(weekStreak({ ...goals, workouts: now }, "2026-12-21")).toBe(3);
+    expect(weekStreak({ ...goals, workouts: before }, "2026-12-28")).toBe(0);
+    expect(weekStreak({ ...goals, workouts: [] }, "2026-12-21")).toBe(0);
   });
 });
 

@@ -5,10 +5,13 @@ import {
   exerciseDone,
   exerciseLine,
   lastSets,
+  moreThan,
   nextRoutine,
+  nextWeight,
   putBackLeft,
   setNumbers,
   stepped,
+  timeTaken,
   withoutLeft,
   workoutOfSet,
 } from "@/lib/fitness-workout";
@@ -33,6 +36,59 @@ describe("stepped", () => {
     expect(stepped(1, -2.5, 0, 1000)).toBe(0);
     expect(stepped(1, -1, 1, 1000)).toBe(1);
     expect(stepped(999, 2.5, 0, 1000)).toBe(1000);
+  });
+});
+
+describe("nextWeight", () => {
+  const target = { sets: 3, reps: 8 };
+  const all = (kg: number, reps = 8, count = 3) => Array.from({ length: count }, () => set(kg, reps, true));
+  it("goes up by more the heavier it is, once every set had all of its reps", () => {
+    expect([8, 12, 60, 100].map((kg) => nextWeight(all(kg), target))).toEqual([9, 14, 62.5, 105]);
+    expect(nextWeight(all(60, 10, 4), target)).toBe(62.5);
+  });
+  it("says nothing with a set short of its reps, missing or lighter", () => {
+    expect(nextWeight([...all(60, 8, 2), set(60, 7, true)], target)).toBeNull();
+    expect(nextWeight(all(60, 8, 2), target)).toBeNull();
+    expect(nextWeight([...all(60, 8, 2), set(55, 8, true)], target)).toBeNull();
+    expect(nextWeight([], target)).toBeNull();
+  });
+  it("is only for what is counted in a weight", () => {
+    expect(nextWeight(all(10), { ...target, kind: "bodyweight" })).toBeNull();
+    expect(nextWeight(all(10), { ...target, kind: "time" })).toBeNull();
+  });
+});
+
+describe("timeTaken", () => {
+  const today = "2026-12-28";
+  const start = Date.parse(`${today}T18:00:00Z`);
+  const going: Workout = {
+    ...{ id: "w", date: today, name: "Push", routineId: null, notes: "" },
+    ...{ createdAt: `${today}T18:00:00Z`, updatedAt: `${today}T18:00:00Z` },
+    exercises: [exercise("a", [set(60, 8, true), set(60)])],
+  };
+  const done = [exercise("a", [set(60, 8, true), set(60, 8, true)])];
+  const after = (minutes: number, exercises = done, workout = going) =>
+    timeTaken(workout, exercises, today, start + minutes * 60_000);
+  it("is from its start to the change that finishes it", () => {
+    expect(after(45)).toBe(2700);
+    expect(after(45, going.exercises)).toBeNull();
+    expect(after(45, done, { ...going, exercises: done })).toBeNull();
+  });
+  it("is left out when it says nothing: written down at once, left open, or of another day", () => {
+    expect(after(0.5)).toBeNull();
+    expect(after(5 * 60)).toBeNull();
+    expect(after(45, done, { ...going, date: "2026-12-20" })).toBeNull();
+  });
+});
+
+describe("moreThan", () => {
+  const of = (...sets: WorkoutSet[]) => ({ exercises: [exercise("a", sets)] });
+  it("compares the weight, or else the reps, and only says it when it is more", () => {
+    expect(moreThan(of(set(60, 10, true)), of(set(60, 8, true)))).toBe("120 kg more than last time");
+    expect(moreThan(of(set(60, 8, true)), of(set(60, 8, true)))).toBeNull();
+    expect(moreThan(of(set(50, 8, true)), of(set(60, 8, true)))).toBeNull();
+    expect(moreThan(of(set(null, 12, true)), of(set(null, 10, true)))).toBe("2 more reps than last time");
+    expect(moreThan(of(set(60, 12, true)), of(set(null, 10, true)))).toBeNull();
   });
 });
 

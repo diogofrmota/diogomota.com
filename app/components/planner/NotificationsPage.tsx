@@ -17,13 +17,13 @@ import {
 } from "@/components/common/States";
 import { Button, Notice } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
+import { deviceNotes, usePushDevice, type PushDevice } from "@/hooks/usePushDevice";
 import { dayHeading } from "@/lib/activity-text";
 import type { GroupItem } from "@/lib/activity-types";
 import { localParts } from "@/lib/calendar";
 import type { GroupSummary } from "@/lib/group-types";
 import { memberName } from "@/lib/names";
 import { reminderChoices, type Change, type Notifications, type NotificationSettings } from "@/lib/notification-types";
-import { deviceState, turnOffDevice, turnOnDevice, type DeviceState } from "@/lib/push-client";
 import { ChangeList } from "./ChangeRow";
 import { InviteLink } from "./InviteLink";
 import { SectionHeading } from "./parts/layout";
@@ -152,62 +152,13 @@ function NoChanges({
   );
 }
 
-/** This device's notifications: null while it is being asked. */
-function useDevice(publicKey: string | undefined) {
-  const [state, setState] = useState<DeviceState | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  /** Asked here, from the card over the changes: its answer stays there, where the button was. */
-  const [asked, setAsked] = useState(false);
-  useEffect(() => {
-    let shown = true;
-    deviceState().then(
-      (now) => shown && setState(now),
-      () => shown && setState("unsupported"),
-    );
-    return () => {
-      shown = false;
-    };
-  }, []);
-  async function change(action: () => Promise<DeviceState>) {
-    setBusy(true);
-    setError("");
-    try {
-      setState(await action());
-    } catch (error) {
-      setError((error as Error).message);
-      setState(await deviceState().catch(() => "off" as const));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return {
-    state,
-    busy,
-    error,
-    asked,
-    turnOn: () => {
-      setAsked(true);
-      if (publicKey) void change(() => turnOnDevice(publicKey));
-    },
-    turnOff: () => {
-      setAsked(false);
-      void change(turnOffDevice);
-    },
-  };
-}
-type Device = ReturnType<typeof useDevice>;
-
-const blockedText =
-  "This browser blocks notifications from this site. Allow them in the browser’s settings for the site, then load this page again.";
-
 /** Over the changes while notifications are off here: turning them on asks the browser, which asks the user. Then, what came of it. */
-function AskCard({ device, others }: { device: Device; others: string[] }) {
+function AskCard({ device, others }: { device: PushDevice; others: string[] }) {
   if (device.asked && device.state === "on") return <Notice focus>Notifications are on on this device.</Notice>;
   if (device.asked && device.state === "blocked")
     return (
       <Notice focus error>
-        {blockedText}
+        {deviceNotes.blocked}
       </Notice>
     );
   if (device.state !== "off") return null;
@@ -239,15 +190,13 @@ function AskCard({ device, others }: { device: Device; others: string[] }) {
 }
 
 /** This device, once there is nothing to ask: on, with the way to turn it off, or why it can't be. */
-function DeviceRow({ device }: { device: Device }) {
-  const note: Partial<Record<DeviceState, string>> = {
+function DeviceRow({ device }: { device: PushDevice }) {
+  const note = {
+    ...deviceNotes,
     on: "Until you log out here",
     off: "Off",
     // Why is said over the changes, for who has just been refused.
-    blocked: device.asked ? "Blocked by this browser" : blockedText,
-    install:
-      "On an iPhone or iPad, notifications work once the site is on your Home Screen: in Safari, press Share, then Add to Home Screen, and turn them on from there.",
-    unsupported: "This browser can’t show notifications.",
+    blocked: device.asked ? "Blocked by this browser" : deviceNotes.blocked,
   };
   if (!device.state) return null;
   return (
@@ -266,7 +215,7 @@ function DeviceRow({ device }: { device: Device }) {
 }
 
 /** What to be told, on every device: each change is saved at once, and undone if it can't be. */
-function Settings({ saved, device }: { saved: NotificationSettings; device: Device }) {
+function Settings({ saved, device }: { saved: NotificationSettings; device: PushDevice }) {
   const client = useQueryClient();
   const [settings, setSettings] = useState(saved);
   const [error, setError] = useState("");
@@ -372,7 +321,7 @@ function Loaded({ userId, groupId, groups }: { userId: string; groupId: string; 
     gcTime: 0,
   });
   const online = useOnline();
-  const device = useDevice(loaded.data?.publicKey);
+  const device = usePushDevice(loaded.data?.publicKey);
   const others = [
     ...new Map(
       groups

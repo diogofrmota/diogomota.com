@@ -6,14 +6,16 @@
 
 import { dateLabel, datePlus } from "./calendar";
 import {
-  dayGoals,
-  dayScore,
+  countedDays,
   daysUntil,
+  firstDay,
   goalPaceOf,
   liftGoalProgress,
   raceDistances,
   raceResults,
+  supplementsOn,
   trained,
+  walkDays,
   type DayScore,
 } from "./fitness-goals";
 import {
@@ -22,6 +24,7 @@ import {
   emptyDay,
   foldName,
   formatDuration,
+  formatNumber,
   mondayOf,
   oneRepMax,
   paceOf,
@@ -46,7 +49,7 @@ export type Range = { from: string; to: string };
 /** A calendar week (from Monday), month or year, or everything from the first day logged to today. */
 export type Period = Range & { kind: PeriodKind };
 
-const within = (date: string, range: Range) => date >= range.from && date <= range.to;
+export const within = (date: string, range: Range) => date >= range.from && date <= range.to;
 const earlier = (a: string, b: string) => (a < b ? a : b);
 const later = (a: string, b: string) => (a > b ? a : b);
 const lengthOf = (range: Range) => daysUntil(range.to, range.from) + 1;
@@ -56,14 +59,6 @@ const monthEnd = (month: string) => {
   const [year, number] = month.split("-").map(Number);
   return new Date(Date.UTC(year, number, 0, 12)).toISOString().slice(0, 10);
 };
-
-/** The first day with anything logged, a workout or a run; null without any. */
-export function firstDay(data: Pick<FitnessData, "days" | "workouts" | "runs">): string | null {
-  let first: string | null = null;
-  for (const list of [data.days, data.workouts, data.runs])
-    for (const { date } of list) if (!first || date < first) first = date;
-  return first;
-}
 
 /** The period of a kind that `date` is in; `first` is where All starts (`date`, without one). */
 export function periodOf(kind: PeriodKind, date: string, first: string | null = null): Period {
@@ -149,20 +144,12 @@ export function chartRange(period: Period, today: string): Range {
 // --- A period's numbers -------------------------------------------------------------
 
 type Adherence = { taken: number; due: number };
-
-/** Supplements taken, of those due that day (from when each was added, or first taken); null with none due. */
-function adherenceOf(data: AdherenceData, date: string, day: Day): Adherence | null {
-  // Shown on Today or not, what was taken counts here.
-  const goal = dayGoals({ ...data, settings: { ...data.settings, hiddenCards: [] } }, date, day).find(
-    ({ id }) => id === "supplements",
-  );
-  return goal ? { taken: goal.value, due: goal.goal } : null;
-}
-type AdherenceData = Pick<FitnessData, "days" | "goals" | "supplements" | "settings" | "healthConsent">;
+type AdherenceData = Pick<FitnessData, "days" | "supplements" | "healthConsent">;
 
 /**
- * Each day's supplements, taken and due, over a range, the days nothing was
- * logged too. Today's still to take aren't due until it is over.
+ * Each day's supplements, taken and due (from when each was added, or first taken),
+ * over a range, the days nothing was logged too; shown on Today or not. Today's still
+ * to take aren't due until it is over.
  */
 export function adherenceDays(data: AdherenceData, range: Range, today: string): (Adherence & { date: string })[] {
   if (!data.healthConsent || !data.supplements.length) return [];
@@ -172,15 +159,14 @@ export function adherenceDays(data: AdherenceData, range: Range, today: string):
   const found: (Adherence & { date: string })[] = [];
   const to = earlier(range.to, today);
   for (let date = later(range.from, earlier(since, first)); date <= to; date = datePlus(date, 1)) {
-    const day = adherenceOf(data, date, byDate.get(date) ?? emptyDay(date));
-    if (!day) continue;
-    const due = date === today ? day.taken : day.due;
-    if (due) found.push({ date, taken: day.taken, due });
+    const { taken, asked } = supplementsOn(data, date, byDate.get(date) ?? emptyDay(date));
+    const due = date === today ? taken : asked;
+    if (due) found.push({ date, taken, due });
   }
   return found;
 }
 
-type PeriodStats = {
+export type PeriodStats = {
   workouts: number;
   volumeKg: number;
   /** Sets that counted. */
@@ -223,7 +209,7 @@ export function periodStats(
   const weights = data.healthConsent ? days.map((day) => day.weightKg).filter((value) => value !== null) : [];
   const supplements = adherenceDays(data, range, today);
   const due = supplements.reduce((sum, day) => sum + day.due, 0);
-  const counted = days.filter((day) => scores.get(day.date)?.counts).length;
+  const counted = [...scores].filter(([date, score]) => score.counts && within(date, range)).length;
   const first = firstDay(data);
   const since = first && later(first, range.from);
   // Today is one of the days once it counts: until it is over, it may still.
@@ -289,16 +275,9 @@ export function paceChange(now: number | null, before: number | null): Change | 
 
 // --- Consistency ----------------------------------------------------------------------
 
-/** The score of each day logged, to today. */
-export function scoreDays(data: AdherenceData, today: string): Map<string, DayScore> {
-  const scores = new Map<string, DayScore>();
-  for (const day of data.days) if (day.date <= today) scores.set(day.date, dayScore(data, day.date, day));
-  return scores;
-}
-
 /** How full a day of the calendar is: nothing, something, enough for the streak, or every goal. */
 export const scoreLevel = (score: DayScore | undefined): 0 | 1 | 2 | 3 =>
-  !score || !score.share ? 0 : score.perfect ? 3 : score.counts ? 2 : 1;
+  !score ? 0 : score.perfect ? 3 : score.counts ? 2 : score.share ? 1 : 0;
 
 /** The weeks of the calendar of days, by their Mondays: the year to the period's end (or today). */
 export function calendarWeeks(end: string, count = 53): string[] {
@@ -487,6 +466,33 @@ export const milestoneSteps: Record<MilestoneId, readonly number[]> = {
   "race-goals": [1, 3, 5, 10, 25],
 };
 
+/** What a milestone is called: "10 workouts", "First race", "14 days in a row". */
+export function milestoneName(id: MilestoneId, at: number): string {
+  const first = at === 1;
+  switch (id) {
+    case "workouts":
+      return first ? "First workout" : `${formatNumber(at)} workouts`;
+    case "lifted":
+      return first ? "1 tonne lifted" : `${formatNumber(at)} tonnes lifted`;
+    case "streak":
+      return `${at} days in a row`;
+    case "distance":
+      return `${formatNumber(at)} km run`;
+    case "races":
+      return first ? "First race" : `${at} races`;
+    case "lift-goals":
+      return first ? "First lift goal" : `${at} lift goals`;
+    case "race-goals":
+      return first ? "First race at goal pace" : `${at} races at goal pace`;
+  }
+}
+
+/** The milestones still to reach, the one furthest along first. */
+export const nextMilestones = (families: readonly MilestoneFamily[]): (MilestoneFamily & { at: number })[] =>
+  families
+    .flatMap((family) => (family.next === null ? [] : [{ ...family, at: family.next }]))
+    .sort((a, b) => b.value / b.at - a.value / a.at);
+
 /**
  * A family from what was added on each day, in the days' order: in whole metres
  * or kilograms, `per` 1,000 of them, as km added up drift (0.1 + 0.2).
@@ -503,21 +509,14 @@ function addingUp(id: MilestoneId, added: readonly { date: string; amount: numbe
   return { id, value: total / per, reached, next: steps[reached.length] ?? null };
 }
 
-/** The best run of days that counted, each step reached on the day a run first got to it. */
+/** The most days in a row, each step reached on the day a row first got to it. */
 function streakFamily(scores: ReadonlyMap<string, DayScore>): MilestoneFamily {
   const steps = milestoneSteps.streak;
   const reached: MilestoneFamily["reached"] = [];
   let best = 0;
-  let run = 0;
-  let expected = "";
-  for (const date of [...scores]
-    .filter(([, score]) => score.counts)
-    .map(([day]) => day)
-    .sort()) {
-    run = date === expected ? run + 1 : 1;
-    expected = datePlus(date, 1);
-    best = Math.max(best, run);
-    if (run === steps[reached.length]) reached.push({ at: run, date });
+  for (const { date, days } of walkDays(countedDays(scores)).rows) {
+    best = Math.max(best, days);
+    if (days === steps[reached.length]) reached.push({ at: days, date });
   }
   return { id: "streak", value: best, reached, next: steps[reached.length] ?? null };
 }

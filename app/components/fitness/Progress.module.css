@@ -230,6 +230,9 @@
 .dayActive {
   stroke-width: 3;
 }
+.dayRest {
+  fill: var(--muted);
+}
 /* Fuller as more goals were met; a start is small as well as pale. */
 .day,
 .level {
@@ -266,6 +269,17 @@
   margin: 0;
   color: var(--muted);
   font-size: var(--text-xs);
+}
+.restKey {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1875rem;
+  margin-inline-end: var(--space-2);
+}
+.restKey svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  fill: currentColor;
 }
 .level {
   box-sizing: border-box;
@@ -328,16 +342,17 @@
   font-weight: var(--weight-semibold);
   cursor: pointer;
 }
-.open::after {
+/* In a summary, all of its card is the button. */
+.summary .open::after {
   position: absolute;
   inset: 0;
   border-radius: var(--card-radius);
   content: "";
 }
-.open:focus-visible {
+.summary .open:focus-visible {
   outline: none;
 }
-.open:focus-visible::after {
+.summary .open:focus-visible::after {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -346,7 +361,7 @@
   height: var(--icon-sm);
 }
 @media (hover: hover) {
-  .open:hover::after {
+  .summary .open:hover::after {
     background: color-mix(in oklch, var(--metric) 5%, transparent);
   }
 }
@@ -791,6 +806,52 @@
   }
   .nextValue {
     grid-column: 2;
+  }
+}
+
+/* --- The muscles trained ------------------------------------------------------------------------ */
+
+/* Names, bars and numbers each in their own column, the bars from one line. */
+.muscles {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.muscles li {
+  display: grid;
+  grid-column: span 3;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+.muscleBar {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  border-inline-start: 1px solid var(--border);
+}
+.muscleBar > span {
+  min-width: 3px;
+  height: 0.625rem;
+  border-radius: 0 4px 4px 0;
+  background: var(--metric);
+}
+.muscleSets {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-semibold);
+  text-align: end;
+}
+/* The upper body, then the rest beside it. */
+@container (min-width: 42rem) {
+  .muscles {
+    grid-template-rows: repeat(3, auto);
+    grid-template-columns: repeat(2, max-content minmax(0, 1fr) max-content);
+    grid-auto-flow: column;
+  }
+  .muscles li:nth-child(n + 4) {
+    padding-inline-start: var(--space-5);
   }
 }
 

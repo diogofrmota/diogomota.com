@@ -4,6 +4,7 @@ import { calendarZone, datePlus, isFor, localInstants, localParts, timesThere, t
 import { query, transaction } from "./db";
 import { byStart } from "./event-repeats";
 import { listEvents, listPinned } from "./events";
+import { readFitnessToday, type FitnessToday } from "./fitness-home";
 import { groupLabel } from "./group-types";
 import { readGroupsInTransaction } from "./groups";
 import {
@@ -16,8 +17,8 @@ import {
   type TitleSummary,
 } from "./show-types";
 
-// Today, on home (components/site/HomeToday): what is on, what is due and what to
-// watch next, a few of each, with links to them; and the events they pinned, to count down to. Of every group the user is in, as
+// Today, on home (components/site/HomeToday): what is on, what is due, what to
+// watch next and the days in a row in Fitness, a few of each, with links to them; and the events they pinned, to count down to. Of every group the user is in, as
 // the counts on the apps are (lib/badges.ts), and only what is for them: theirs, the
 // whole group's, or nobody's in particular. A part they don't use is null, and doesn't show.
 
@@ -51,6 +52,7 @@ export type HomeToday = {
     /** With nothing ready to watch: the first one to air, and the day it does. */
     waiting: (TodayEpisode & { airDate: string }) | null;
   } | null;
+  fitness: FitnessToday | null;
   /** The pinned events that aren't over, the soonest first. */
   countdowns: Countdown[];
 };
@@ -194,8 +196,13 @@ async function readShows(userId: string, day: string): Promise<HomeToday["shows"
 /** Home's Today, or null when it can't be read: home is the way to the apps, so it opens without it. */
 export async function readHomeToday(userId: string, now = new Date()): Promise<HomeToday | null> {
   try {
-    const [planner, shows] = await Promise.all([readPlanner(userId, now), readShows(userId, localParts(now).date)]);
-    return { ...planner, shows };
+    const day = localParts(now).date;
+    const [planner, shows, fitness] = await Promise.all([
+      readPlanner(userId, now),
+      readShows(userId, day),
+      readFitnessToday(userId, day),
+    ]);
+    return { ...planner, shows, fitness };
   } catch (error) {
     console.error("Reading home's Today failed", error);
     return null;
