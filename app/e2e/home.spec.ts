@@ -45,7 +45,7 @@ test("logged out, home is the website's front page (/apps redirects to it): what
   await expect(hero.getByRole("heading", { level: 1 })).toHaveText(siteTagline);
   await expect(hero).toContainText(siteLead);
   await expect(hero.getByRole("link", { name: "Sign up" })).toHaveAttribute("href", "/signup");
-  await expect(hero.getByRole("link", { name: "Login", exact: true })).toHaveAttribute("href", "/login");
+  await expect(hero.getByRole("link", { name: "Log in", exact: true })).toHaveAttribute("href", "/login");
   // Only the buttons: no "Have an account? Log in" under them, and no pictures of the apps.
   await expect(hero.getByText("Have an account?")).toHaveCount(0);
   await expect(main.getByText(/^diogomota\.com\//)).toHaveCount(0);
@@ -172,7 +172,7 @@ test("logged out, home is the website's front page (/apps redirects to it): what
   expect(image.ok()).toBe(true);
   expect(image.headers()["content-type"]).toBe("image/png");
 
-  await hero.getByRole("link", { name: "Login", exact: true }).click();
+  await hero.getByRole("link", { name: "Log in", exact: true }).click();
   await expect(page).toHaveURL("/login");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Log in");
 });
@@ -243,7 +243,7 @@ test.describe("on a phone", () => {
     await expect(siteNav(page)).toBeHidden();
     await expect(header.getByRole("link", { name: "Log in" })).toBeHidden();
     await expect(header.getByRole("link", { name: "Sign up" })).toBeVisible();
-    await expect(page.getByRole("main").getByRole("link", { name: "Login", exact: true })).toHaveAttribute(
+    await expect(page.getByRole("main").getByRole("link", { name: "Log in", exact: true })).toHaveAttribute(
       "href",
       "/login",
     );
@@ -283,7 +283,7 @@ test.describe("on a phone", () => {
     await expect(guide.locator("[aria-roledescription='slide']").nth(1)).toBeInViewport({ ratio: 0.9 });
     await expect(guide.getByRole("button", { name: "Previous step" })).toBeEnabled();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.getByRole("main").getByRole("link", { name: "Login", exact: true }).click();
+    await page.getByRole("main").getByRole("link", { name: "Log in", exact: true }).click();
     await expect(page).toHaveURL("/login");
   });
 });

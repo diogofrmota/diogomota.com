@@ -173,7 +173,7 @@ test("logged out, the apps and Account send home, with the app's login prompt, a
   await expect(header.getByRole("link", { name: "Log in" })).toHaveAttribute("href", `/login?${back}`);
   await expect(header.getByRole("link", { name: "Sign up" })).toHaveAttribute("href", `/signup?${back}`);
   await expect(hero.getByRole("link", { name: "Sign up" })).toHaveAttribute("href", `/signup?${back}`);
-  await expect(hero.getByRole("link", { name: "Login", exact: true })).toHaveAttribute("href", `/login?${back}`);
+  await expect(hero.getByRole("link", { name: "Log in", exact: true })).toHaveAttribute("href", `/login?${back}`);
 
   // An app's view: home, with that app's login prompt open.
   for (const [path, app] of [

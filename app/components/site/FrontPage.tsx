@@ -19,7 +19,7 @@ const steps = [
 
 /**
  * The front page (home, logged out; docs/decisions/0016), in the website's
- * frame (SiteFrame): what the site is, Sign up and Login; then the apps in
+ * frame (SiteFrame): what the site is, Sign up and Log in; then the apps in
  * three groups (AppSections: Planner, Trackers, Fitness), How it works,
  * Add to Home Screen (HomeScreenGuide, step by step on an iPhone or Android), and
  * Sign up once more. `next` (from a protected page) makes Log in and Sign up
@@ -44,7 +44,7 @@ export function FrontPage({ next, deleted }: { next: string | null; deleted: boo
             <LinkPending />
           </Link>
           <Link href={authHref("/login", next)} className={`${ui.button} ${styles.big}`}>
-            Login
+            Log in
             <LinkPending />
           </Link>
         </div>
