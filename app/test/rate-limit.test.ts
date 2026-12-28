@@ -8,7 +8,7 @@ vi.mock("@/lib/email", () => ({
   escapeHtml: (text: string) => text,
 }));
 import { sendContactForm } from "@/lib/contact-message";
-import { changeEmailLimit, clientNetwork, loginAccountLimit, networkOf } from "@/lib/rate-limit";
+import { changeEmailLimit, clientNetwork, loginAccountLimit, networkOf, savedLimit } from "@/lib/rate-limit";
 
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date("2026-12-23T12:00:00Z") });
@@ -58,6 +58,20 @@ test("wrong passwords for one account: 20, from any network, and started again b
   expect(loginAccountLimit("rui")).toBe(true);
   loginAccountLimit.forget("ana");
   expect(loginAccountLimit("ana")).toBe(true);
+});
+
+test("what one user saves is counted by its size: 100 MB a day", () => {
+  const megabyte = 1024 * 1024;
+  const day = 24 * 60 * 60;
+  expect(savedLimit("ana", 99 * megabyte)).toBe(true);
+  // One too large isn't saved, so it isn't counted: a smaller one still fits.
+  expect(savedLimit("ana", 2 * megabyte)).toBe(false);
+  expect(savedLimit("ana", megabyte)).toBe(true);
+  expect(savedLimit("ana", 1)).toBe(false);
+  expect(savedLimit.retryAfter("ana")).toBe(day);
+  expect(savedLimit("rui", 1)).toBe(true);
+  vi.advanceTimersByTime(day * 1000 + 1);
+  expect(savedLimit("ana", 1)).toBe(true);
 });
 
 test("the forms send at most 20 messages a day, everyone's together, and keep the one refused", async () => {

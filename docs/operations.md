@@ -62,7 +62,7 @@ What the symptoms usually mean:
 
 - **502 or 504 from the site**: nginx is up but the app isn't answering. `docker compose ps app` and `docker compose logs --tail 100 app`.
 - **app `(unhealthy)`**: its health check calls `/api/health` every 30 s. Usually the database: `docker compose logs --tail 50 postgres`.
-- **429**: too many requests. nginx allows an address 20 a minute to the login, sign-up, reset and join forms, and 30 a minute to the calendar subscriptions (`nginx/nginx.conf`); the app has limits of its own for the rest (`app/lib/rate-limit.ts`).
+- **429**: too many requests. nginx allows an address 20 a minute to the login, sign-up, reset and join forms, and 30 a minute to the calendar subscriptions (`nginx/nginx.conf`); the app has limits of its own for the rest, with how much an account can save in a day (100 MB) among them (`app/lib/rate-limit.ts`).
 - **No answer at all, or a certificate error**: nginx is down or the certificate expired; see `docker compose logs nginx` and [Certificates](#certificates).
 
 ## Restart

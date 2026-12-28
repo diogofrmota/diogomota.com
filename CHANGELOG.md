@@ -7,6 +7,7 @@ What changed for the people who use the site, newest first, under the version it
 ## v2.0.49 — 2026-12-28
 
 - **A movie’s or TV show’s page also names the friends who want to watch it**, as their profile already did.
+- **An account can save up to 100 MB in a day**, photos included. That is far more than a busy day takes, and it keeps one account from filling the server.
 - **Fixed**: when two people moved tasks or lists in the same group at the same moment, one of the moves could be lost.
 
 ## v2.0.47 — 2026-12-27

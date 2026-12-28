@@ -1,7 +1,7 @@
 import { getSession } from "@/auth";
 import { groupHeader } from "@/lib/api-request";
 import { fromThisSite, HttpError } from "@/lib/http";
-import { recipePhotoUploadLimit } from "@/lib/rate-limit";
+import { recipePhotoUploadLimit, savedLimit, savedTooMuch } from "@/lib/rate-limit";
 import { processPhoto } from "@/lib/recipe-photos";
 import { photoMaxBytes, photoTooBig } from "@/lib/recipe-types";
 import { addPhoto, checkPhotoRoom } from "@/lib/recipes";
@@ -39,6 +39,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/reci
     if (!(photo instanceof File) || photo.size === 0) return fail("Choose a photo.", 400);
     if (photo.size > photoMaxBytes) return fail(photoTooBig, 413);
     const processed = await processPhoto(Buffer.from(await photo.arrayBuffer()));
+    if (!savedLimit(session.user.id, processed.large.length + processed.thumb.length)) return fail(savedTooMuch, 429);
     return Response.json({ data: await addPhoto(who, id, processed) }, { status: 201, headers });
   } catch (error) {
     if (error instanceof HttpError) return fail(error.message, error.status);

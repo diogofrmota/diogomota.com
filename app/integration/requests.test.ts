@@ -8,6 +8,7 @@ import { friendRequests, homeBadges } from "../lib/badges";
 import { getPool } from "../lib/db";
 import { acceptFriendRequest, removeFriend, sendFriendRequest } from "../lib/friends";
 import { apiRoute } from "../lib/http";
+import { savedLimit } from "../lib/rate-limit";
 import { discoverSection } from "../lib/shows";
 import { userHeader } from "../lib/api-request";
 import { eventInput, taskCreate } from "../lib/schemas";
@@ -127,4 +128,30 @@ it("a route without a limit of its own has the one they share, per user; null is
   expect((await photos(get(), context)).status).toBe(200);
   session.id = randomUUID();
   expect((await one(get(), context)).status).toBe(200);
+});
+
+it("changes are refused once a user has saved what they can in a day, theirs only, and reading isn't", async () => {
+  const context = { params: Promise.resolve({}) };
+  const url = "http://localhost:3100/api/test";
+  const route = apiRoute({ label: "Test" }, async () => null);
+  const save = (text: string) =>
+    route(
+      new Request(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text }),
+      }),
+      context,
+    );
+  session.id = randomUUID();
+  // All of a day's but 5 KB: each change counts as what it sends and 1 KB more, so four small ones fit.
+  savedLimit(session.id, 100 * 1024 * 1024 - 5 * 1024);
+  for (let i = 0; i < 4; i++) expect((await save("small")).status).toBe(200);
+  const refused = await save("small");
+  expect(refused.status).toBe(429);
+  expect(await refused.json()).toEqual({ error: expect.stringContaining("Try again tomorrow") });
+  expect(Number(refused.headers.get("Retry-After"))).toBeGreaterThan(80_000);
+  expect((await route(new Request(url), context)).status).toBe(200);
+  session.id = randomUUID();
+  expect((await save("small")).status).toBe(200);
 });

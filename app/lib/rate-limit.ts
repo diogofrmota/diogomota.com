@@ -25,24 +25,26 @@ export const booksRequestLimit = rateLimit("books", 120, MINUTE);
  */
 export const bookSearchLimit = rateLimit("book-search", 60, MINUTE);
 
-// Returns a function that records one attempt for `key` and says whether it is
-// within `limit` attempts per `windowMs`; its `forget` starts `key` again, and
-// its `retryAfter` says in how many seconds `key` can try again.
+// Returns a function that says whether one more attempt for `key` is within
+// `limit` per `windowMs`, and counts it if so: as one, or as its `cost` where the
+// limit is on more than how many. Its `forget` starts `key` again, and its
+// `retryAfter` says in how many seconds `key` can try again.
 function rateLimit(name: string, limit: number, windowMs: number) {
-  const attempt = (key: string): boolean => {
+  const attempt = (key: string, cost = 1): boolean => {
     const now = Date.now();
     if (windows.size > 10_000) {
       for (const [k, window] of windows) if (window.resetAt <= now) windows.delete(k);
     }
 
     const id = `${name}:${key}`;
-    const window = windows.get(id);
+    let window = windows.get(id);
     if (!window || window.resetAt <= now) {
-      windows.set(id, { count: 1, resetAt: now + windowMs });
-      return true;
+      window = { count: 0, resetAt: now + windowMs };
+      windows.set(id, window);
     }
-    window.count += 1;
-    return window.count <= limit;
+    if (window.count + cost > limit) return false;
+    window.count += cost;
+    return true;
   };
   return Object.assign(attempt, {
     forget: (key: string) => void windows.delete(`${name}:${key}`),
@@ -50,6 +52,15 @@ function rateLimit(name: string, limit: number, windowMs: number) {
       Math.max(1, Math.ceil(((windows.get(`${name}:${key}`)?.resetAt ?? 0) - Date.now()) / 1000)),
   });
 }
+
+/**
+ * What an authenticated user saves in a day, in bytes: their changes (lib/http.ts),
+ * and their recipes' photos as they are kept. By the number of requests alone, one
+ * account could fill the server's disk in days. A busy day is a few megabytes, and
+ * this is over 200 photos. A queued change it refuses waits (lib/offline-retry.ts).
+ */
+export const savedLimit = rateLimit("saved", 100 * 1024 * 1024, DAY);
+export const savedTooMuch = "You've saved as much as one account can in a day. Try again tomorrow.";
 
 /** Login attempts per client network (clientNetwork). */
 export const loginLimit = rateLimit("login", 10, 15 * MINUTE);

@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "./zod";
 import { getSession, type SessionUser } from "@/auth";
 import { groupHeader, userHeader } from "./api-request";
-import { requestLimit } from "./rate-limit";
+import { requestLimit, savedLimit, savedTooMuch } from "./rate-limit";
 
 /** A refused request: the message the API answers with, and its HTTP status. */
 export class HttpError extends Error {
@@ -34,10 +34,22 @@ function refuseNul(value: unknown) {
     throw new HttpError("The text has a character that can't be saved. Remove it and try again.");
 }
 
-async function jsonBody(request: Request): Promise<unknown> {
+/** What a change counts as on top of its own size: the rows it makes can be larger than it is. */
+const rowsBytes = 1024;
+
+/** The JSON a change by `userId` sends, counted in what they save in a day (savedLimit). */
+async function jsonBody(request: Request, userId: string): Promise<unknown> {
   if (!request.headers.get("content-type")?.includes("application/json"))
     throw new HttpError("Send a JSON request.", 415);
-  const body = await request.json().catch(() => null);
+  const text = await request.text().catch(() => "");
+  if (!savedLimit(userId, Buffer.byteLength(text) + rowsBytes))
+    throw new HttpError(savedTooMuch, 429, savedLimit.retryAfter(userId));
+  let body: unknown = null;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    // Not JSON: refused below.
+  }
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new HttpError("Invalid JSON request.");
   // Every text in it, however deep (JSON.stringify goes through them all).
   JSON.stringify(body, (_key, value: unknown) => {
@@ -64,10 +76,11 @@ export type ApiContext<Body> = {
  * An API route handler for one method: `{ data }` (with `status`), or `{ error }`
  * and its status for a refused request. It checks the session, that a change
  * comes from this site, the rate limit (`limit`, per user; without one of its own,
- * the one every such route shares, and null for none) and the JSON body
- * against `body` (a zod schema, whose first problem is the answer), then runs
- * `handler`. Errors it doesn't know become a 500, logged with `label`; `mapError`
- * can answer some of them first (a TMDB failure, say).
+ * the one every such route shares, and null for none), that it is within what
+ * they can save in a day, and the JSON body against `body` (a zod schema, whose
+ * first problem is the answer), then runs `handler`. Errors it doesn't know
+ * become a 500, logged with `label`; `mapError` can answer some of them first (a
+ * TMDB failure, say).
  */
 export function apiRoute<Schema extends z.ZodType = z.ZodType<Record<string, never>>>(
   options: {
@@ -94,12 +107,13 @@ export function apiRoute<Schema extends z.ZodType = z.ZodType<Record<string, nev
         throw new HttpError("Too many requests. Wait a minute and try again.", 429, limit.retryAfter(session.user.id));
       let body: unknown = {};
       if (options.body) {
-        const raw = request.method === "GET" || request.method === "DELETE" ? {} : await jsonBody(request);
+        const raw =
+          request.method === "GET" || request.method === "DELETE" ? {} : await jsonBody(request, session.user.id);
         const parsed = options.body.safeParse(raw);
         if (!parsed.success) throw new HttpError(parsed.error.issues[0]?.message ?? "Invalid request.");
         body = parsed.data;
       } else if (request.method === "POST" || request.method === "PATCH") {
-        await jsonBody(request);
+        await jsonBody(request, session.user.id);
       }
       const params = Object.fromEntries(
         Object.entries((await context?.params) ?? {}).map(([key, value]) => [key, String(value ?? "")]),
