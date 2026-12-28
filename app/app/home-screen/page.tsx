@@ -26,7 +26,7 @@ export default async function HomeScreenPage() {
     <article className={`${styles.page} ${user ? "" : styles.inSite}`}>
       <h1 className={ui.heading}>Add to Home Screen</h1>
       <p className={ui.muted}>Then it opens from your Home Screen like an app of its own, full screen.</p>
-      <HomeScreenGuide />
+      <HomeScreenGuide heading="h2" />
     </article>
   );
   if (!user)

@@ -102,7 +102,7 @@
   text-transform: uppercase;
 }
 
-.words h3 {
+.words :is(h2, h3) {
   margin: 0;
   font-size: var(--text-xl);
   font-weight: var(--weight-bold);
@@ -611,7 +611,7 @@
     text-align: start;
   }
 
-  .words h3 {
+  .words :is(h2, h3) {
     font-size: var(--text-2xl);
   }
 

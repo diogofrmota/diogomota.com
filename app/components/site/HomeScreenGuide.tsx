@@ -299,9 +299,10 @@ function Phone({ screen }: { screen: Screen }) {
 /**
  * Add to Home Screen, on the front page and at /home-screen: the steps in
  * Safari on an iPhone or in Chrome on Android, starting with the phone it is
- * read on (an iPhone's on anything else).
+ * read on (an iPhone's on anything else). `heading` is each step's level, under
+ * the one the page has over the guide.
  */
-export function HomeScreenGuide() {
+export function HomeScreenGuide({ heading = "h3" }: { heading?: "h2" | "h3" }) {
   const onAndroid = useSyncExternalStore(
     noChanges,
     () => /android/i.test(navigator.userAgent),
@@ -321,7 +322,7 @@ export function HomeScreenGuide() {
         ))}
       </div>
       {/* Its own for each phone, so the other's starts from its first step. */}
-      <Steps key={current} steps={platforms.find(({ id }) => id === current)!.steps} />
+      <Steps key={current} steps={platforms.find(({ id }) => id === current)!.steps} heading={heading} />
     </div>
   );
 }
@@ -332,7 +333,7 @@ export function HomeScreenGuide() {
  * (a finger's size) or the arrow keys, Home and End; the dots under it, one a
  * step, follow whichever is showing.
  */
-function Steps({ steps }: { steps: Step[] }) {
+function Steps({ steps, heading: Heading }: { steps: Step[]; heading: "h2" | "h3" }) {
   const track = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
 
@@ -382,7 +383,7 @@ function Steps({ steps }: { steps: Step[] }) {
               <p className={styles.stepLabel} aria-hidden="true">
                 Step {i + 1} of {steps.length}
               </p>
-              <h3>{step.title}</h3>
+              <Heading>{step.title}</Heading>
               <p>{step.text}</p>
             </div>
           </div>

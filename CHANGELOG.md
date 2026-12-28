@@ -11,6 +11,7 @@ What changed for the people who use the site, newest first, under the version it
 - **The front page’s Login button now says “Log in”**, as everywhere else.
 - **Fixed**: when two people moved tasks or lists in the same group at the same moment, one of the moves could be lost.
 - **Fixed**: the Privacy page now gives the day its words last changed, 27 December.
+- **Fixed**: on the Add to Home Screen page, the steps’ headings skipped a level, which matters to people who use a screen reader.
 
 ## v2.0.47 — 2026-12-27
 

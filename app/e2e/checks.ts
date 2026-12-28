@@ -133,11 +133,11 @@ function layoutProblems({ phone, bottomInset }: { phone: boolean; bottomInset: n
   return problems;
 }
 
-/** axe's serious and critical findings, other than in Next.js's dev tools. */
+/** axe's serious and critical findings, and headings that skip a level, other than in Next.js's dev tools. */
 async function seriousAxeViolations(page: Page): Promise<string[]> {
   const { violations } = await new AxeBuilder({ page }).exclude("nextjs-portal").analyze();
   return violations
-    .filter((v) => v.impact === "serious" || v.impact === "critical")
+    .filter((v) => v.impact === "serious" || v.impact === "critical" || v.id === "heading-order")
     .map((v) => `${v.id} (${v.impact}): ${v.help}\n    ${v.nodes.map((node) => node.target.join(" ")).join("\n    ")}`);
 }
 
