@@ -2,6 +2,7 @@ import "server-only";
 import { query } from "./db";
 import { calendarZone } from "./calendar";
 import { unseenChangesSql } from "./notifications";
+import type { FromFriends } from "./social-types";
 
 // The counts on home's app icons, and on their folders added up (app/page.tsx),
 // read as the page renders: what is waiting for the user in each app.
@@ -11,7 +12,7 @@ type HomeBadges = {
   tasks: number;
   /** Trackers: recommendations (movies, TV shows and books) of friends not seen yet in Discover. */
   shows: number;
-  /** Social: incoming friend requests. */
+  /** Social: incoming friend requests, and friends' cheers not seen yet. */
   social: number;
   /** Fitness: the supplements not ticked off yet today (in Lisbon), once the user allowed them to be kept, unless they hid that card. */
   fitness: number;
@@ -43,14 +44,18 @@ export async function tasksDue(userId: string): Promise<number> {
 
 // The friend requests waiting for the user `me`.
 const friendRequestsSql = `(SELECT count(*) FROM friendships f WHERE f.friend_id = me.id AND f.status = 'pending')::int`;
+/** The cheers the user `me` hasn't seen, a friend's for several things at once as one (SQL). */
+const unseenCheersSql = `(SELECT count(DISTINCT (c.from_user, c.created_at)) FROM cheers c
+    WHERE c.to_user = me.id AND c.seen_at IS NULL AND EXISTS (SELECT 1 FROM friendships f WHERE f.status = 'accepted'
+      AND ((f.user_id = me.id AND f.friend_id = c.from_user) OR (f.user_id = c.from_user AND f.friend_id = me.id))))::int`;
 
 /** What Trackers' Profile tab counts, as a page of Trackers renders. */
-export async function friendRequests(userId: string): Promise<number> {
-  const { rows } = await query<{ requests: number }>(
-    `SELECT ${friendRequestsSql} AS requests FROM users me WHERE me.id = $1`,
+export async function fromFriends(userId: string): Promise<FromFriends> {
+  const { rows } = await query<FromFriends>(
+    `SELECT ${friendRequestsSql} AS requests, ${unseenCheersSql} AS cheers FROM users me WHERE me.id = $1`,
     [userId],
   );
-  return rows[0]?.requests ?? 0;
+  return rows[0] ?? { requests: 0, cheers: 0 };
 }
 
 export async function homeBadges(userId: string): Promise<HomeBadges> {
@@ -59,7 +64,7 @@ export async function homeBadges(userId: string): Promise<HomeBadges> {
        me.space_id IS NOT NULL AS "hasGroup",
        ${unseenChangesSql} AS changes,
        ${tasksDueIn("ANY (SELECT space_id FROM space_members WHERE user_id = me.id)")} AS tasks,
-       ${friendRequestsSql} AS social,
+       ${friendRequestsSql} + ${unseenCheersSql} AS social,
        (SELECT count(*) FROM recommendations r
            WHERE r.to_user = me.id AND r.seen_at IS NULL
              AND EXISTS (SELECT 1 FROM friendships f WHERE f.status = 'accepted'

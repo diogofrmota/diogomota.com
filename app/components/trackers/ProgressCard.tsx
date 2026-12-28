@@ -95,7 +95,11 @@ export function ProgressCard({
           aria-label={action.label}
           aria-haspopup={action.opens ? "dialog" : undefined}
           onClick={(event) => {
-            if (!action.opens) successPulse(event.currentTarget.firstElementChild);
+            if (!action.opens) {
+              successPulse(event.currentTarget.firstElementChild);
+              // Felt too, where the phone can: a short one, as a key's.
+              navigator.vibrate?.(10);
+            }
             action.onClick(event.currentTarget.getBoundingClientRect());
           }}
         >

@@ -3,9 +3,10 @@
 import { Fragment, useState } from "react";
 import Link from "next/link";
 import { Avatar } from "@/components/common/Avatar";
+import { CheerIcon } from "@/components/common/icons";
 import ui from "@/components/common/ui.module.css";
 import { groupSentence, runSentence } from "@/lib/activity-text";
-import { groupActivity, type ActivityItem } from "@/lib/activity-types";
+import { groupActivity, type ActivityItem, type SocialItem } from "@/lib/activity-types";
 import { coverUrl } from "@/lib/book-types";
 import { memberName } from "@/lib/names";
 import { titleKey, tmdbImageUrl, type TitleSummary } from "@/lib/show-types";
@@ -154,10 +155,36 @@ function sentence(run: readonly ActivityItem[], names: React.ReactNode, several:
           {item.data.note && <span className={styles.note}>&ldquo;{item.data.note}&rdquo;</span>}
         </>
       );
+    case "cheered":
+    case "book-cheered":
+      return <>cheered you for finishing {names}</>;
     default:
       return run.length > 1 ? runSentence(run) : groupSentence(item);
   }
 }
+
+/** Cheers a friend for what a line says they finished, or takes it back; only they see it. */
+function Cheer({ run, what, onCheer }: { run: readonly SocialItem[]; what: string; onCheer: OnCheer }) {
+  const on = run.every((item) => item.cheered);
+  return (
+    <button
+      type="button"
+      className={styles.cheer}
+      aria-pressed={on}
+      aria-label={`Cheer ${memberName(run[0].person)} for finishing ${what}`}
+      title={on ? "Cheered" : "Cheer"}
+      onClick={() =>
+        onCheer(
+          run.map(({ id }) => id),
+          !on,
+        )
+      }
+    >
+      <CheerIcon />
+    </button>
+  );
+}
+type OnCheer = (ids: string[], on: boolean) => void;
 
 /**
  * An activity feed (lib/activity.ts): what the group's members, or the user's
@@ -173,8 +200,10 @@ export function ActivityFeed({
   limit,
   social,
   where,
+  onCheer,
+  fresh,
 }: {
-  items: ActivityItem[];
+  items: SocialItem[];
   empty: string;
   onOpenTitle?: (title: TitleSummary) => void;
   onOpenBook?: OpenBook;
@@ -183,6 +212,10 @@ export function ActivityFeed({
   social?: "/shows" | "/books";
   /** The group a line is about, said after it, for someone in several. */
   where?: (item: ActivityItem) => string | null;
+  /** Trackers: what a friend finished can be cheered. */
+  onCheer?: OnCheer;
+  /** The ids of what is new since the last visit: those lines are marked. */
+  fresh?: ReadonlySet<string>;
 }) {
   const [all, setAll] = useState(false);
   if (!items.length) return <p className={styles.empty}>{empty}</p>;
@@ -195,8 +228,10 @@ export function ActivityFeed({
           const item = run[0];
           const subjects = subjectsOf(run, onOpenTitle, onOpenBook, social && `${social}/profile/${item.person.id}`);
           const covers = subjects.flatMap(({ cover }) => cover ?? []).slice(0, 2);
+          const isNew = run.some(({ id }) => fresh?.has(id));
+          const cheerable = onCheer && run.every(({ cheered }) => typeof cheered === "boolean");
           return (
-            <li key={item.id} style={{ "--i": index } as React.CSSProperties}>
+            <li key={item.id} style={{ "--i": index } as React.CSSProperties} data-new={isNew || undefined}>
               <Avatar
                 username={item.person.username}
                 name={item.person.name}
@@ -212,10 +247,13 @@ export function ActivityFeed({
                   <strong>{memberName(item.person)}</strong>
                 )}{" "}
                 {sentence(run, <Subjects subjects={subjects} />, subjects.length > 1)}
+                {item.yours && ", which you recommended"}
                 <time dateTime={item.createdAt} className={styles.when}>
+                  {isNew && <strong>New · </strong>}
                   {[timeAgo(item.createdAt), where?.(item)].filter(Boolean).join(" · ")}
                 </time>
               </p>
+              {cheerable && <Cheer run={run} what={subjects.map(({ name }) => name).join(" and ")} onCheer={onCheer} />}
               {covers.length > 0 && (
                 <span className={styles.covers} aria-hidden="true">
                   {covers.map((src) => (

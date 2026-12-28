@@ -5,6 +5,7 @@ import { Spinner } from "@/components/common/Spinner";
 import { Alert } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { MenuHeader, placement } from "@/components/shows/QuickActions";
+import { BookTiles } from "@/components/social/TitleSocial";
 import controlStyles from "@/components/trackers/Controls.module.css";
 import dialogStyles from "@/components/trackers/Dialog.module.css";
 import { useAppView } from "@/hooks/useAppView";
@@ -27,6 +28,9 @@ export function BookActions({ id }: { id: string }) {
   const book = byId(id);
   const [anchor] = useState(() => actionsAnchor(id));
   const [style] = useState(() => placement(anchor));
+  // Finished here: how it was, where that was said.
+  const [was] = useState(book?.shelf);
+  const justFinished = !!was && was !== "finished" && book?.shelf === "finished";
   return (
     <Dialog
       className={`${dialogStyles.dialog} ${dialogStyles.menuDialog} ${style ? dialogStyles.anchored : ""}`}
@@ -58,6 +62,12 @@ export function BookActions({ id }: { id: string }) {
               <ShelfPicker shelf={book.shelf} onChange={(shelf) => change(book, { shelf })} />
               <MovedNotice book={book} />
               {book.shelf === "currently-reading" && <ProgressForm book={book} />}
+              {justFinished && (
+                <div className={controlStyles.howWasIt} role="group" aria-label="How was it?">
+                  <p>How was it?</p>
+                  <BookTiles book={book} catalog={undefined} />
+                </div>
+              )}
             </>
           ) : books ? (
             <p className={ui.muted}>This book isn&rsquo;t on your shelves anymore.</p>

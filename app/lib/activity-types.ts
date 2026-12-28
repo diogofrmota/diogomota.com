@@ -50,6 +50,9 @@ export type ActivityData = {
   completed: Record<string, never>;
   favourite: Record<string, never>;
   recommended: { note?: string };
+  // A cheer for something finished: only whoever finished it sees it (lib/cheers.ts).
+  cheered: Record<string, never>;
+  "book-cheered": { title: string; catalogId?: string; coverId?: number };
 };
 export type ActivityKind = keyof ActivityData;
 
@@ -65,6 +68,16 @@ export type ActivityItem = {
     title: TitleSummary | null;
   };
 }[ActivityKind];
+
+/** A line of someone's own feed in Trackers: what their friends did, and did for them. */
+export type SocialItem = ActivityItem & {
+  /** Since they last looked. */
+  isNew?: boolean;
+  /** Of something a friend finished: whether they cheered it. Missing for what can't be. */
+  cheered?: boolean | null;
+  /** They recommended it to that friend, before. */
+  yours?: boolean;
+};
 
 /**
  * What a line of a group's feed is about, while it is there to open: an event (`day`:
@@ -103,10 +116,14 @@ const trackerKinds = new Set<ActivityItem["kind"]>([
   "book-planned",
   "book-reading",
   "book-finished",
+  "cheered",
+  "book-cheered",
 ]);
 
 /** Items further apart than this aren't one run, even one after another. */
 const runSpan = 60 * 60_000;
+/** What they recommended to whoever it is about is a line of its own, which says so. */
+const yours = (item: SocialItem) => !!item.yours;
 
 /**
  * The feed's lines: an item, or a run of items of one kind by one person one
@@ -117,7 +134,10 @@ export function groupActivity<Item extends ActivityItem>(items: Item[]): Item[][
   const lines: Item[][] = [];
   for (const item of items) {
     const run = trackerKinds.has(item.kind)
-      ? lines.findLast((line) => line[0].kind === item.kind && line[0].person.id === item.person.id)
+      ? lines.findLast(
+          (line) =>
+            line[0].kind === item.kind && line[0].person.id === item.person.id && yours(line[0]) === yours(item),
+        )
       : lines.at(-1);
     const last = run?.at(-1);
     if (

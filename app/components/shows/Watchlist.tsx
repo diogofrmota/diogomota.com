@@ -14,15 +14,19 @@ import {
   type LibraryStatus,
   type MediaType,
 } from "@/lib/show-types";
+import { goalKindOf } from "@/lib/tracker-progress";
 import { useShowsType } from "./shows-data";
 import { ChangeError, useLibrary } from "./library";
 import { statusIcons } from "./AddToLibrary";
 import { EpisodeAlerts } from "./EpisodeAlerts";
+import { HowWasIt } from "./HowWasIt";
 import { isWaiting, LibraryCard, WatchingCard } from "./LibraryGrid";
 import { Onboarding } from "./Onboarding";
 import { LoadError } from "./TitleGrid";
+import { useAsked } from "@/components/trackers/asked";
 import { useKeptSort, useSteadyOrder } from "@/components/trackers/library-order";
 import { EmptyNote, LoadFailed, Welcome } from "@/components/trackers/Empty";
+import { HabitStrip } from "@/components/trackers/HabitStrip";
 import { LibrarySection, LibrarySkeleton } from "@/components/trackers/LibrarySection";
 import { LibraryTools } from "@/components/trackers/LibraryTools";
 import viewStyles from "@/components/trackers/View.module.css";
@@ -54,8 +58,20 @@ function Empty({ status, type }: { status: LibraryStatus; type: MediaType }) {
 }
 
 // Watching is a wide card each, with where the user is and the next step; the
-// rest are posters. The section's heading says the status, so its cards don't.
-function Section({ status, type, items }: { status: LibraryStatus; type: MediaType; items: readonly LibraryItem[] }) {
+// rest are posters. The section's heading says the status, so its cards don't. What was
+// just finished in it (`asked`) still has its place in Watching, where it is asked how it was.
+function Section({
+  status,
+  type,
+  items,
+  asked = [],
+}: {
+  status: LibraryStatus;
+  type: MediaType;
+  items: readonly LibraryItem[];
+  asked?: readonly string[];
+}) {
+  const { openPanel } = useAppView();
   const heading = statusNames[status];
   const kind = type === "tv" ? "TV shows" : "movies";
   const wide = status === "watching";
@@ -65,9 +81,23 @@ function Section({ status, type, items }: { status: LibraryStatus; type: MediaTy
       label={`${heading} ${kind}`}
       items={items}
       keyOf={titleKey}
-      renderItem={(item) => (wide ? <WatchingCard item={item} /> : <LibraryCard item={item} />)}
+      renderItem={(item) =>
+        asked.includes(titleKey(item)) ? (
+          <HowWasIt item={item} />
+        ) : wide ? (
+          <WatchingCard item={item} />
+        ) : (
+          <LibraryCard item={item} />
+        )
+      }
+      count={items.filter((item) => !asked.includes(titleKey(item))).length}
       empty={<Empty status={status} type={type} />}
       wide={wide}
+      action={
+        status === "planned" && items.length > 1
+          ? { label: "Pick for me", onClick: () => openPanel("pick") }
+          : undefined
+      }
     />
   );
 }
@@ -105,8 +135,9 @@ function sortTitles(items: readonly LibraryItem[], sort: Exclude<Sort, "changed"
 // Completed, and then more came out: said at the top, not left among the finished ones. Those
 // are apart by whether more can come; plain "completed" while that isn't known, and for movies.
 const sectionOf = (item: LibraryItem) => (newEpisodes(item) ? "new" : (completedKind(item) ?? item.library.status));
-/** A title in its section, for its place there (useSteadyOrder). */
-const placeOf = (item: LibraryItem) => `${sectionOf(item)}/${titleKey(item)}`;
+/** A title in its section, for its place there (useSteadyOrder): one just finished keeps its own while it is asked about. */
+const placeOf = (item: LibraryItem, asked: readonly string[]) =>
+  `${asked.includes(titleKey(item)) ? "watching" : sectionOf(item)}/${titleKey(item)}`;
 
 /** The shows with an episode to watch, then those waiting for one to air, each as they came. */
 const readyFirst = (items: readonly LibraryItem[]) => [
@@ -136,7 +167,17 @@ function EmptyLibrary({ type, onSetUp }: { type: MediaType; onSetUp: () => void 
 }
 
 /** What of the library there is to show, by section. */
-function Sections({ type, found, searched }: { type: MediaType; found: readonly LibraryItem[]; searched: boolean }) {
+function Sections({
+  type,
+  found,
+  searched,
+  asked,
+}: {
+  type: MediaType;
+  found: readonly LibraryItem[];
+  searched: boolean;
+  asked: readonly string[];
+}) {
   const withNew = found.filter((item) => sectionOf(item) === "new");
   return (
     <>
@@ -152,7 +193,10 @@ function Sections({ type, found, searched }: { type: MediaType; found: readonly 
         />
       )}
       {sectionOrder.map((status) => {
-        const items = found.filter((item) => sectionOf(item) === status);
+        const watching = status === "watching";
+        const items = found.filter(
+          (item) => sectionOf(item) === status || (watching && asked.includes(titleKey(item))),
+        );
         if (status === "completed") {
           const kinds = completedKinds
             .map((section) => ({ ...section, items: found.filter((item) => sectionOf(item) === section.kind) }))
@@ -179,7 +223,7 @@ function Sections({ type, found, searched }: { type: MediaType; found: readonly 
         // A movie is usually watched in one go: Movies has no Watching
         // section unless one is being watched (the status is still there).
         if (type === "movie" && status === "watching" && !items.length) return null;
-        return <Section key={status} status={status} type={type} items={items} />;
+        return <Section key={status} status={status} type={type} items={items} asked={watching ? asked : undefined} />;
       })}
     </>
   );
@@ -239,7 +283,12 @@ export function Watchlist({ userId }: { userId: string }) {
   }, []);
   const ofType = items?.filter((item) => item.type === type) ?? null;
   const matching = ofType?.filter((item) => matchesSearch(search, item.title)) ?? null;
-  const { ordered, hold } = useSteadyOrder(matching && readyFirst(matching), placeOf, `${sort}/${search}`);
+  const asked = useAsked(guide === false);
+  const { ordered, hold } = useSteadyOrder(
+    matching && readyFirst(matching),
+    (item) => placeOf(item, asked),
+    `${sort}/${search}`,
+  );
   const found = sort === "changed" ? ordered : matching && sortTitles(matching, sort);
   return (
     <div className={viewStyles.view} {...hold}>
@@ -260,6 +309,7 @@ export function Watchlist({ userId }: { userId: string }) {
         <EmptyLibrary type={type} onSetUp={() => setGuide(true)} />
       ) : (
         <>
+          <HabitStrip kind={goalKindOf(type)} />
           <LibraryTools
             label={`Search your ${kind}`}
             search={typed}
@@ -276,7 +326,7 @@ export function Watchlist({ userId }: { userId: string }) {
           {!found ? (
             <LibrarySkeleton label={`Loading your ${kind}…`} wide={type === "tv"} />
           ) : (
-            <Sections type={type} found={found} searched={!!search} />
+            <Sections type={type} found={found} searched={!!search} asked={asked} />
           )}
           {type === "tv" && !search && ofType?.some((item) => item.library.status === "watching") && <EpisodeAlerts />}
         </>

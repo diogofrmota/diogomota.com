@@ -9,7 +9,7 @@ import cardStyles from "@/components/trackers/Cards.module.css";
 import controlStyles from "@/components/trackers/Controls.module.css";
 import dialogStyles from "@/components/trackers/Dialog.module.css";
 import titlePageStyles from "@/components/trackers/TitlePage.module.css";
-import { HideRow, RemoveRow, Rows } from "@/components/trackers/EditRow";
+import { FinishedToday, HideRow, RemoveRow, Rows } from "@/components/trackers/EditRow";
 import {
   ActionSkeleton,
   focusAtTop,
@@ -122,6 +122,8 @@ export function BookDialog({
   const descriptionId = useId();
   const { byId, byCatalogId, change, setForFriends, remove, undo } = useShelves();
   const [removed, setRemoved] = useState<Book | null>(null);
+  // Not there when this opened, or removed since: finished as it was added, its day isn't known.
+  const [had] = useState(() => !!(bookId || byCatalogId(catalogId)));
   const undoButton = useRef<HTMLButtonElement>(null);
   const firstAdd = useRef<HTMLButtonElement>(null);
   // Closed with the pointer or focus on the notice, its Undo would wait forever (as in Shows).
@@ -201,6 +203,12 @@ export function BookDialog({
                 <ShelfPicker shelf={book.shelf} onChange={(shelf) => change(book, { shelf })} />
                 <MovedNotice book={book} />
                 <YourCopy book={book} />
+                {(!had || removed) && book.shelf === "finished" && (
+                  <FinishedToday
+                    date={book.finishedOn ?? null}
+                    onChange={(finishedOn) => change(book, { finishedOn })}
+                  />
+                )}
               </>
             ) : !workId ? (
               // A book of one's own (not Open Library's) has no Add to your shelves to say it in.

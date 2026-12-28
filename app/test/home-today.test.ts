@@ -33,6 +33,11 @@ it("has the next episodes that are out, three at most, and nothing to wait for t
     ["Show 4", { season: 1, episode: 2 }],
   ]);
   expect(waiting).toBeNull();
+  // Ticking one saves where the user is then; its Undo, where they were.
+  expect(items[0].tick).toEqual({
+    fields: { currentSeason: 1, currentEpisode: 2 },
+    back: { currentSeason: 1, currentEpisode: 1, undo: true },
+  });
 });
 
 it("with nothing out, says the first to air", () => {

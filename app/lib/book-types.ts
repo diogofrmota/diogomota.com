@@ -34,9 +34,12 @@ export type BookInput = {
   /** The day it was finished (YYYY-MM-DD, in Lisbon), on Finished; null when that isn't known. */
   finishedOn: string | null;
 };
-/** One as it is sent: a page or a change kept from before the last two were there has neither (lib/books.ts, asSent). */
+/**
+ * One as it is sent: a page or a change kept from before the last two were there has neither (lib/books.ts,
+ * asSent). `readOn`: the day it was changed, which a change kept offline is sent some days after.
+ */
 export type SentBook = Omit<BookInput, "percentRead" | "finishedOn"> &
-  Partial<Pick<BookInput, "percentRead" | "finishedOn">>;
+  Partial<Pick<BookInput, "percentRead" | "finishedOn">> & { readOn?: string };
 export type Book = BookInput & {
   id: string;
   createdAt: string;

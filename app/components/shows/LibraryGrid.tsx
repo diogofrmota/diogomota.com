@@ -2,13 +2,13 @@
 import { useEffect, useRef, type MouseEvent, type PointerEvent } from "react";
 import { CheckIcon, ClockIcon, HeartIcon, MoreIcon, PlayIcon } from "@/components/common/icons";
 import {
-  airedEpisodes,
   airsShort,
   airsWhen,
   completedKind,
-  episodesWatched,
+  formatAbout,
   formatEpisode,
   formatRuntime,
+  leftToWatch,
   newEpisodes,
   nextToAir,
   progressOf,
@@ -248,17 +248,19 @@ function waitText(airDate: string | null) {
 }
 
 /**
- * "5 episodes left" of those that have aired; for a completed show with new ones (its facts say how many),
- * where it was left. Nothing without the show's seasons, or for a movie.
+ * "2 left in season 2 · about 1h 30m" of those that have aired, so the next finish line is in sight;
+ * for a completed show with new ones (its facts say how many), where it was left. Nothing without
+ * the show's seasons, or for a movie.
  */
 function leftText(item: LibraryItem) {
   const watched = newEpisodes(item)?.watched;
   if (watched) return `Watched up to ${formatEpisode(watched)}`;
-  const aired = item.type === "tv" ? airedEpisodes(item) : 0;
-  if (!aired) return undefined;
-  const left = Math.max(0, aired - episodesWatched(item));
+  if (item.type !== "tv" || !item.episodesPerSeason?.length) return undefined;
+  const left = leftToWatch(item);
   if (!left) return "Up to date";
-  return `${left} episode${left === 1 ? "" : "s"} left`;
+  const { episodes, season, minutes } = left;
+  const what = season ? `${episodes} left in season ${season}` : `${episodes} episode${episodes === 1 ? "" : "s"} left`;
+  return minutes ? `${what} · about ${formatAbout(minutes)}` : what;
 }
 
 /** A title being watched, or completed with new episodes since: how far, how much is left, and the next step. */

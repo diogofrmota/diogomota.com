@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { EyeOffIcon, TrashIcon } from "@/components/common/icons";
-import { Button } from "@/components/common/ui";
+import { Button, Notice } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { dateLabel, localParts } from "@/lib/calendar";
+import controlStyles from "./Controls.module.css";
 import titlePageStyles from "./TitlePage.module.css";
 import styles from "./EditRow.module.css";
 
@@ -133,6 +134,28 @@ export function EditRow({
         </form>
       )}
     </div>
+  );
+}
+
+/**
+ * Something just added as finished: the day isn't made up, but one tap says it was today, so it
+ * counts for the streak and the goals. Another day is set in its Finish date.
+ */
+export function FinishedToday({ date, onChange }: { date: string | null; onChange: (date: string) => void }) {
+  const [asked, setAsked] = useState(!date);
+  if (!asked) return null;
+  return date ? (
+    <Notice>It counts for today.</Notice>
+  ) : (
+    <p className={controlStyles.removedNotice}>
+      Did you finish it today?
+      <Button variant="quiet" onClick={() => onChange(localParts(new Date()).date)}>
+        Yes, today
+      </Button>
+      <Button variant="quiet" onClick={() => setAsked(false)}>
+        No
+      </Button>
+    </p>
   );
 }
 

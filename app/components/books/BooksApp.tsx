@@ -8,8 +8,10 @@ import { SectionTabs } from "@/components/common/SectionTabs";
 import { FriendProfile } from "@/components/social/FriendProfile";
 import { Profile } from "@/components/social/Profile";
 import { ProfilePanels } from "@/components/social/ProfilePanels";
-import { useRequestCount } from "@/components/social/useFriends";
+import { useFromFriends } from "@/components/social/useFriends";
+import { HabitPanels } from "@/components/trackers/HabitPanels";
 import type { AppViewState } from "@/lib/app-views";
+import type { FromFriends } from "@/lib/social-types";
 import type { Theme } from "@/lib/themes";
 import { setupBooks, ShelvesProvider } from "./books-data";
 import { Discover } from "./Discover";
@@ -24,15 +26,15 @@ export function BooksApp({
   user,
   theme,
   initial,
-  friendRequests = 0,
+  fromFriends,
   version,
   profileId,
 }: {
   user: { id: string; username: string; name: string | null; avatarUrl: string | null };
   theme: Theme;
   initial: AppViewState;
-  /** The friend requests waiting as the page rendered, counted on Profile's tab. */
-  friendRequests?: number;
+  /** What was waiting from friends as the page rendered, counted on Profile's tab. */
+  fromFriends?: FromFriends;
   version: string;
   /** A friend's profile (/books/profile/id), in the app's frame. */
   profileId?: string;
@@ -58,7 +60,7 @@ export function BooksApp({
   return (
     <QueryProvider app="books" userId={user.id} version={version} setup={setupBooks} theme={theme}>
       <ShelvesProvider>
-        <MyBooks user={user} theme={theme} initial={initial} friendRequests={friendRequests} version={version} />
+        <MyBooks user={user} theme={theme} initial={initial} fromFriends={fromFriends} version={version} />
       </ShelvesProvider>
     </QueryProvider>
   );
@@ -69,16 +71,16 @@ function MyBooks({
   user,
   theme,
   initial,
-  friendRequests,
+  fromFriends,
   version,
 }: {
   user: { id: string; username: string; name: string | null; avatarUrl: string | null };
   theme: Theme;
   initial: AppViewState;
-  friendRequests: number;
+  fromFriends?: FromFriends;
   version: string;
 }) {
-  const requests = useRequestCount(friendRequests);
+  const waiting = useFromFriends(fromFriends);
   const tabs = useMemo(
     () => [
       { id: "library", label: "Library", icon: <LibraryIcon />, view: <Library /> },
@@ -88,10 +90,10 @@ function MyBooks({
         label: "Profile",
         icon: <UserIcon />,
         view: <Profile app="books" own username={user.username} />,
-        ...requests,
+        ...waiting,
       },
     ],
-    [user.username, requests],
+    [user.username, waiting],
   );
   return (
     <AppShell
@@ -107,6 +109,7 @@ function MyBooks({
       tabs={tabs}
     >
       <BooksPanels />
+      <HabitPanels />
       <ProfilePanels of={["shows"]} userId={user.id} version={version} theme={theme} />
     </AppShell>
   );

@@ -1,7 +1,7 @@
 import "server-only";
 import type { PoolClient } from "pg";
 import { aboutOf, type Keyed } from "./activity-about";
-import type { ActivityData, ActivityItem, ActivityKind, GroupItem } from "./activity-types";
+import type { ActivityData, ActivityItem, ActivityKind, GroupItem, SocialItem } from "./activity-types";
 import { getPool } from "./db";
 import { avatarUrlSql } from "./users";
 
@@ -84,9 +84,10 @@ export async function forgetActivity(
   ]);
 }
 
-/** Deletes what is older than keepFor, and the declined requests that can be sent again: every hour, with the logins that ended (lib/expired-logins.ts). */
+/** Deletes what is older than keepFor, cheers for it too, and the declined requests that can be sent again: every hour, with the logins that ended (lib/expired-logins.ts). */
 export async function deleteOldActivity(): Promise<void> {
   await getPool().query(`DELETE FROM activity WHERE created_at < now() - interval '${keepFor}'`);
+  await getPool().query(`DELETE FROM cheers WHERE created_at < now() - interval '${keepFor}'`);
   await getPool().query(`DELETE FROM declined_requests WHERE declined_at < now() - interval '${declinedFor}'`);
 }
 
@@ -135,18 +136,24 @@ export async function groupActivity(db: PoolClient, groupId: string, userId: str
 
 /**
  * What the user's accepted friends watch and read, and what they recommended to
- * the user (nobody else sees that), newest first; never Planner's. Enough of it
- * that someone adding a whole shelf, which is one line (groupActivity), doesn't
- * leave the others out.
+ * the user and cheered them for (nobody else sees those), newest first; never Planner's. Each
+ * says whether it is since the user last looked, whether they cheered it, and whether they
+ * had recommended it. Enough of it that someone adding a whole shelf, which is one line
+ * (groupActivity), doesn't leave the others out.
  */
-export async function socialActivity(userId: string, limit = 200): Promise<ActivityItem[]> {
-  const { rows } = await getPool().query<ActivityRow>(
+export async function socialActivity(userId: string, limit = 200): Promise<SocialItem[]> {
+  const { rows } = await getPool().query<ActivityRow & Pick<SocialItem, "isNew" | "cheered" | "yours">>(
     `WITH friends AS (
        SELECT friend_id AS id FROM friendships WHERE user_id = $1 AND status = 'accepted'
        UNION ALL SELECT user_id FROM friendships WHERE friend_id = $1 AND status = 'accepted'
      ), a AS (
        (SELECT a.id, a.kind, a.data || jsonb_strip_nulls(jsonb_build_object('catalogId', b.catalog_id, 'coverId', b.cover_id)) AS data,
-          a.created_at, a.user_id, a.show_id FROM activity a
+          a.created_at, a.user_id, a.show_id,
+          CASE WHEN a.kind IN ('completed', 'book-finished') THEN EXISTS (SELECT 1 FROM cheers c
+            WHERE c.from_user = $1 AND c.to_user = a.user_id AND (c.show_id = a.show_id OR c.book_id = a.book_id)) END AS cheered,
+          EXISTS (SELECT 1 FROM recommendations r WHERE r.from_user = $1 AND r.to_user = a.user_id
+            AND r.created_at < a.created_at AND (r.show_id = a.show_id OR r.catalog_id = b.catalog_id)) AS yours
+        FROM activity a
           LEFT JOIN user_shows us ON us.user_id = a.user_id AND us.show_id = a.show_id
           LEFT JOIN books b ON b.id = a.book_id AND b.user_id = a.user_id
         WHERE a.user_id IN (SELECT id FROM friends) AND a.space_id IS NULL
@@ -159,12 +166,21 @@ export async function socialActivity(userId: string, limit = 200): Promise<Activ
        (SELECT r.id, CASE WHEN r.show_id IS NULL THEN 'book-recommended' ELSE 'recommended' END,
           jsonb_strip_nulls(jsonb_build_object('note', r.note, 'title', r.book_title, 'catalogId', r.catalog_id,
             'coverId', r.book_cover_id)),
-          r.created_at, r.from_user, r.show_id FROM recommendations r
+          r.created_at, r.from_user, r.show_id, NULL, false FROM recommendations r
         WHERE r.to_user = $1 AND r.from_user IN (SELECT id FROM friends)
           AND r.created_at > now() - interval '${keepFor}'
         ORDER BY r.created_at DESC, r.id LIMIT $2)
+       UNION ALL
+       (SELECT c.id, CASE WHEN c.show_id IS NULL THEN 'book-cheered' ELSE 'cheered' END,
+          jsonb_strip_nulls(jsonb_build_object('title', b.title, 'catalogId', b.catalog_id, 'coverId', b.cover_id)),
+          c.created_at, c.from_user, c.show_id, NULL, false FROM cheers c LEFT JOIN books b ON b.id = c.book_id
+        WHERE c.to_user = $1 AND c.from_user IN (SELECT id FROM friends)
+          AND c.created_at > now() - interval '${keepFor}'
+        ORDER BY c.created_at DESC, c.id LIMIT $2)
      )
-     SELECT ${itemColumns} FROM a JOIN users u ON u.id = a.user_id LEFT JOIN shows s ON s.id = a.show_id
+     SELECT ${itemColumns}, a.cheered, a.yours,
+       date_trunc('milliseconds', a.created_at) > (SELECT social_seen_at FROM users WHERE id = $1) AS "isNew"
+     FROM a JOIN users u ON u.id = a.user_id LEFT JOIN shows s ON s.id = a.show_id
      ORDER BY a.created_at DESC, a.id LIMIT $2`,
     [userId, limit],
   );

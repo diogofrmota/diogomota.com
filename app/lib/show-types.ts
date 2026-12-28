@@ -220,7 +220,8 @@ export const hasEpisode = (episodesPerSeason: readonly number[], { season, episo
   episode >= 1 &&
   episode <= episodesPerSeason[season - 1];
 
-const isBefore = (a: Episode, b: Episode) => a.season < b.season || (a.season === b.season && a.episode < b.episode);
+export const isBefore = (a: Episode, b: Episode) =>
+  a.season < b.season || (a.season === b.season && a.episode < b.episode);
 
 /** Today in Lisbon, as air dates and finish dates are kept. */
 export const today = () => localParts(new Date()).date;
@@ -418,6 +419,39 @@ export function episodesWatched(item: Pick<StatsItem, "episodesPerSeason" | "lib
 }
 
 /**
+ * What is left to watch of a show, of what has aired: the rest of the season it is in, and
+ * about how long that takes (null: TMDB doesn't say). `season` is null for a show of only one.
+ * Null once nothing is, or without its seasons.
+ */
+export function leftToWatch(
+  item: Pick<LibraryItem, "type" | "episodesPerSeason" | "episodeRuntime" | "upcoming" | "library">,
+  day = today(),
+): { episodes: number; season: number | null; minutes: number | null } | null {
+  const seasons = item.episodesPerSeason ?? [];
+  const next = item.type === "tv" ? upNext(item, progressOf(item.library), day) : null;
+  if (!next?.ready) return null;
+  const { season, episode } = next.episode;
+  const seasonEnd = episodesUpTo(seasons, { season, episode: seasons[season - 1] });
+  const episodes = Math.min(airedEpisodes(item, day), seasonEnd) - episodesUpTo(seasons, { season, episode }) + 1;
+  if (episodes <= 0) return null;
+  return {
+    episodes,
+    season: seasons.filter((count) => count > 0).length > 1 ? season : null,
+    minutes: item.episodeRuntime ? episodes * item.episodeRuntime : null,
+  };
+}
+
+/** How many episodes it is from `from` (null: none watched) to `to`; negative when that is back. */
+export const episodesBetween = (seasons: readonly number[], from: Episode | null, to: Episode) =>
+  episodesUpTo(seasons, to) - (from ? episodesUpTo(seasons, from) : 0);
+
+/** About how long, rounded as one would say it: "45m", "1h 30m", "14h". */
+export function formatAbout(minutes: number): string {
+  const to = minutes < 60 ? 5 : minutes < 300 ? 10 : 60;
+  return formatRuntime(Math.max(to, Math.round(minutes / to) * to));
+}
+
+/**
  * How much of a title in the library has been watched, 0 to 1: all of a
  * completed one without new episodes, the share of a TV show's episodes watched while watching it or once stopped
  * (0 without its seasons), none of a movie being watched or a planned title.
@@ -437,18 +471,33 @@ export type LibraryStats = {
   minutesWatched: number;
 };
 
+type EpisodeLengths = Pick<TitleLengths, "episodeRuntime" | "episodeRuntimes">;
+
 /**
- * The minutes of a show's first `count` episodes: each its own, where TMDB has it.
- * Without, the show's usual length: the middle one of those it has, or else
+ * A show's usual length: the middle one of its episodes', where TMDB has them, or else
  * TMDB's typical one (which can be a double-length finale's, so it comes last).
  */
-export function minutesOf(show: Pick<TitleLengths, "episodeRuntime" | "episodeRuntimes">, count: number): number {
+function usualMinutes(show: EpisodeLengths): number {
+  const known = (show.episodeRuntimes ?? [])
+    .flat()
+    .filter((minutes) => minutes !== null)
+    .sort((a, b) => a - b);
+  return known[Math.floor((known.length - 1) / 2)] ?? show.episodeRuntime ?? 0;
+}
+
+/** The minutes of a show's first `count` episodes: each its own, where TMDB has it, or the usual. */
+export function minutesOf(show: EpisodeLengths, count: number): number {
   const runtimes = (show.episodeRuntimes ?? []).flat();
-  const known = runtimes.filter((minutes) => minutes !== null).sort((a, b) => a - b);
-  const usual = known[Math.floor((known.length - 1) / 2)] ?? show.episodeRuntime ?? 0;
+  const usual = usualMinutes(show);
   let total = 0;
   for (let i = 0; i < count; i++) total += runtimes[i] ?? usual;
   return total;
+}
+
+/** The minutes of some of a show's episodes, likewise. */
+export function minutesOfEpisodes(show: EpisodeLengths, episodes: readonly Episode[]): number {
+  const usual = usualMinutes(show);
+  return sum(episodes.map(({ season, episode }) => show.episodeRuntimes?.[season - 1]?.[episode - 1] ?? usual));
 }
 
 /** A library's stats. Titles TMDB gives no runtime count as 0 minutes. */
@@ -480,26 +529,31 @@ export const formatHours = (minutes: number) =>
  * (For You): a title in several lists, or near the top of one, comes first; then
  * the better rated. Left out: the titles in `leftOut` (TMDB ids: in the library,
  * or in the sections just under it) and those with fewer than `minVotes` votes.
+ * `because` says why each list is there ("Because you liked Dark"): each title has
+ * that of the list it was the highest in, as its note.
  */
 export function mergeRecommendations(
   lists: readonly (readonly { title: TitleSummary; votes: number }[])[],
   leftOut: ReadonlySet<number>,
   minVotes: number,
   size: number,
+  because: readonly string[] = [],
 ): TitleSummary[] {
-  const scores = new Map<number, { title: TitleSummary; score: number }>();
-  for (const list of lists) {
+  const scores = new Map<number, { title: TitleSummary; score: number; most: number; note?: string }>();
+  lists.forEach((list, i) => {
     list.forEach(({ title, votes }, rank) => {
       if (leftOut.has(title.tmdbId) || votes < minVotes) return;
-      const entry = scores.get(title.tmdbId) ?? { title, score: 0 };
-      entry.score += 1 - rank / (list.length + 1);
+      const entry = scores.get(title.tmdbId) ?? { title, score: 0, most: 0 };
+      const share = 1 - rank / (list.length + 1);
+      entry.score += share;
+      if (share > entry.most) Object.assign(entry, { most: share, note: because[i] });
       scores.set(title.tmdbId, entry);
     });
-  }
+  });
   return [...scores.values()]
     .sort(
       (a, b) => b.score - a.score || (b.title.rating ?? 0) - (a.title.rating ?? 0) || a.title.tmdbId - b.title.tmdbId,
     )
     .slice(0, size)
-    .map(({ title }) => title);
+    .map(({ title, note }) => (note ? { ...title, note } : title));
 }

@@ -14,14 +14,16 @@ import { sendPush } from "./push";
 import { groupLabel } from "./group-types";
 import { listGroups } from "./groups";
 import { refreshAlerted } from "./shows";
+import { sendSocialAlerts, sendStreaks } from "./social-alerts";
 import { testHooksEnabled } from "./test-hooks";
 
 // What the devices that asked for notifications are sent (lib/push.ts), looked for
 // every minute: each user's events coming up, as long before as they chose; in the
 // morning, their tasks due that day and the new episodes of their shows
-// (lib/episode-alerts.ts); what they asked Fitness for (lib/fitness-reminders.ts);
-// and what the others in their groups changed, once they have stopped for a
-// moment, so nine tasks added are one notification.
+// (lib/episode-alerts.ts); what they asked Fitness for (lib/fitness-reminders.ts); in the
+// evening, that a streak in Trackers would end, and what friends do for them
+// (lib/social-alerts.ts); and what the others in their groups changed, once they have
+// stopped for a moment, so nine tasks added are one notification.
 
 const minute = 60_000;
 /** A reminder missed by longer than this (the server was down) isn't sent. */
@@ -173,6 +175,7 @@ export async function sendReminders(now = new Date()): Promise<void> {
   for (const { userId, message, ttl } of await dueReminders(from, now)) await sendPush(userId, message, { ttl });
   await sendEpisodes(from, now);
   await sendFitness(from, now);
+  await sendStreaks(from, now);
 }
 
 /** What opens to show a change. */
@@ -240,6 +243,7 @@ export function startReminders() {
   const look = () => {
     sendReminders().catch((error) => console.error("Sending the reminders failed", error));
     sendChanges().catch((error) => console.error("Telling what the others changed failed", error));
+    sendSocialAlerts().catch((error) => console.error("Telling what friends did failed", error));
   };
   globalForReminders.reminders = setInterval(look, minute);
   globalForReminders.reminders.unref();

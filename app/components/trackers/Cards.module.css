@@ -127,13 +127,14 @@
 }
 /* Why it is in the list: "From Ana" in Recommended by Friends. */
 .cardNote {
-  display: block;
+  /* Three lines: why it is there is of no use cut short. */
+  display: -webkit-box;
   margin-top: 0.1rem;
   overflow: hidden;
   color: var(--muted);
   font-size: var(--text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 .cardError {
   display: block;

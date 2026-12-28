@@ -104,7 +104,7 @@ it("a block ends the friendship and hides each from the other, who gets the answ
   expect(await socialActivity(ana.id)).not.toHaveLength(0);
   expect((await blockPerson(rita.id, { username: ana.username })).blocked).toMatchObject([{ id: ana.id }]);
 
-  expect(await readFriends(ana.id)).toEqual({ friends: [], incoming: [], outgoing: [], blocked: [] });
+  expect(await readFriends(ana.id)).toEqual({ friends: [], incoming: [], outgoing: [], blocked: [], cheers: 0 });
   expect(await personAt(ana.id, rita.username)).toBeNull();
   expect(await socialActivity(ana.id)).toEqual([]);
   expect(await recommendedTitles(ana.id, "movie")).toEqual([]);

@@ -571,6 +571,15 @@ export function MedalIcon() {
   );
 }
 
+/** A party popper: a cheer (Trackers). */
+export function CheerIcon() {
+  return (
+    <Icon>
+      <path d="M6.5 11 3.500 20.500 13 17.500M6.500 11c1-1 3.200 0 4.900 1.700s2.600 3.900 1.600 4.800M13 9.500c.2-1.500 1-2.300 2.300-2.300 1.200 0 1.800-.8 1.700-2 0-1 .6-1.600 1.500-1.700M11 3.500c.9 1.200.8 2.400-.2 3.500M20.500 13c-1.400-.8-2.600-.6-3.500.5M15 3.500h.01M20.500 8.500h.01M18.500 18.500h.01" />
+    </Icon>
+  );
+}
+
 /** A cloud with a line through it: no connection. */
 export function OfflineIcon() {
   return (

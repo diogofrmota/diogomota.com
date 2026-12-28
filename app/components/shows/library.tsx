@@ -1,12 +1,18 @@
 "use client";
-import { useMutation, useQuery, type QueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useMemo, useRef } from "react";
 import { defineChanges, setupChanges, unlessGone, useChanges } from "@/components/common/changes";
 import { Alert } from "@/components/common/ui";
 import type { useUndo } from "@/components/common/Undo";
+import { askAbout, stopAsking } from "@/components/trackers/asked";
+import { celebrate } from "@/components/trackers/moments";
+import { journalNow, keepLog, logOf, setupJournal, type Log } from "@/components/trackers/journal";
 import {
   changeEntry,
+  completedKind,
   formatEpisode,
+  isBefore,
+  libraryStats,
   progressChange,
   progressOf,
   titleKey,
@@ -18,6 +24,7 @@ import {
   type TitleDetail,
   type TitleSummary,
 } from "@/lib/show-types";
+import { addToDays, milestonesOf, takenBack, titleDays, type Milestone, type TrackedDay } from "@/lib/tracker-progress";
 import { forgetShowsData, showsKey, showsRequest } from "./shows-data";
 
 type TitleRef = Pick<TitleSummary, "type" | "tmdbId">;
@@ -33,8 +40,10 @@ const libraryKey = showsKey("/library");
 const queue = { queryKey: libraryKey, scope: "shows-library", waitFor: ["shows"] };
 
 // A change to an entry of the library (components/common/changes.ts). It must do
-// nothing when the title is gone, and be safe to repeat.
-type Change = { kind: "change"; title: TitleRef; fields: LibraryChange } | { kind: "remove"; title: TitleRef };
+// nothing when the title is gone, and be safe to repeat. `log`: what it does to the days
+// the streak and the goals are made from (components/trackers/journal.ts); not sent.
+type Change =
+  { kind: "change"; title: TitleRef; fields: LibraryChange; log?: Log } | { kind: "remove"; title: TitleRef };
 type Add = { title: TitleRef; status: LibraryStatus };
 
 // Changed titles go first, as the server lists them (latest change first).
@@ -48,6 +57,10 @@ function applyChange(items: LibraryItem[], change: Change): LibraryItem[] {
 // Discover's For You is made from the library: once it changes, it loads again when next shown.
 const forgetForYou = (client: QueryClient) => forgetShowsData(client, (path) => path.endsWith("/for-you"));
 
+/** Whether it changes what was watched, or when: not a thumb, say. */
+const movesDays = (change: Change) =>
+  change.kind === "remove" || ["status", "currentSeason", "finishedOn"].some((field) => field in change.fields);
+
 const libraryChanges = defineChanges<LibraryItem[], Change>({
   ...queue,
   changeKey: ["shows", "library-change"],
@@ -56,7 +69,10 @@ const libraryChanges = defineChanges<LibraryItem[], Change>({
     change.kind === "change"
       ? showsRequest(entryPath(title), { method: "PATCH", body: change.fields, queued: true })
       : showsRequest(entryPath(title), { method: "DELETE", queued: true }).catch(unlessGone),
-  onSaved: forgetForYou,
+  onSaved: (client, change) => {
+    forgetForYou(client);
+    if (movesDays(change)) keepLog(client, change.kind === "change" ? change.log : undefined, queue.waitFor);
+  },
 });
 
 // Not shown until the server answers: it has the title's details, from TMDB.
@@ -98,6 +114,23 @@ const libraryAdds = defineChanges<LibraryItem[], Add>({
 export function setupShows(client: QueryClient) {
   setupChanges(client, libraryAdds);
   setupChanges(client, libraryChanges);
+  setupJournal(client);
+}
+
+/** What a change finished: a TV show, or a season of it with an episode just watched. Not a movie: there is one most evenings. */
+function finishedBy(was: LibraryItem, is: LibraryItem, change: LibraryChange): Milestone[] {
+  if (is.type !== "tv") return [];
+  if (is.library.status === "completed")
+    return was.library.status === "completed"
+      ? []
+      : [{ kind: "finished", what: "show", title: is.title, forGood: completedKind(is) === "ended" }];
+  const [before, now] = [progressOf(was.library), progressOf(is.library)];
+  return change.watchedOn &&
+    now &&
+    (!before || isBefore(before, now)) &&
+    now.episode === is.episodesPerSeason?.[now.season - 1]
+    ? [{ kind: "season", season: now.season, title: is.title }]
+    : [];
 }
 
 /** What the tick on the card of a TV show being watched does: its next episode, which completes it when it is the last, or (none left) the show itself. */
@@ -170,6 +203,7 @@ export function useLibrary(): Library {
 // when the page is shown again, for changes made on another device; it is kept
 // in this browser for offline use.
 export function LibraryProvider({ children }: { children: React.ReactNode }) {
+  const client = useQueryClient();
   const query = useQuery({
     queryKey: libraryKey,
     queryFn: ({ signal }) => showsRequest<LibraryItem[]>("/library", { signal }),
@@ -179,13 +213,38 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   const { mutateAsync: addTitle } = useMutation<unknown, Error, Add>({ mutationKey: libraryAdds.changeKey });
 
   const tapped = useRef({ key: "", at: 0, leaves: false });
+  // What the last change of each title did to the days, for its Undo to take back.
+  const lastDays = useRef(new Map<string, TrackedDay[]>());
 
   const library = useMemo<Library>(() => {
     const changeTitle = (title: TitleRef, fields: LibraryChange) => {
-      const was = latest.current?.find((item) => same(item, title))?.library.status;
+      const find = () => latest.current?.find((item) => same(item, title));
+      const item = find();
+      const was = item?.library.status;
       // The day it was done, sent with it: kept offline, it can be days before the server has it.
       const finished = fields.status === "completed" && was !== "completed" && { finishedOn: today() };
-      change({ kind: "change", title: refOf(title), fields: { ...finished, ...fields } });
+      const made = { ...finished, ...fields };
+      const key = titleKey(title);
+      const days = fields.undo ? takenBack(lastDays.current.get(key) ?? []) : item ? titleDays(item, made) : [];
+      if (days.length && !fields.undo) lastDays.current.set(key, days);
+      else lastDays.current.delete(key);
+
+      const counts = () => {
+        const { moviesCompleted, tvCompleted, episodesWatched } = libraryStats(latest.current ?? []);
+        return { movies: moviesCompleted, shows: tvCompleted, episodes: episodesWatched };
+      };
+      const [journal, before] = [journalNow(client), counts()];
+      change({ kind: "change", title: refOf(title), fields: made, log: logOf(days) });
+      const changed = find();
+      if (changed?.library.status !== "completed") stopAsking(key);
+      if (!item || !changed || fields.undo) return;
+      const { status, thumb, isFavourite } = changed.library;
+      if (was === "watching" && status === "completed" && !thumb && !isFavourite) askAbout(key);
+      const after = journal && { ...journal, days: addToDays(journal.days, days), counts: counts() };
+      celebrate([
+        ...(after ? milestonesOf({ ...journal, counts: before }, after, today()) : []),
+        ...finishedBy(item, changed, made),
+      ]);
     };
     const once: Library["once"] = (title, run, leaves = true) => {
       const key = titleKey(title);
@@ -268,6 +327,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     change,
     undo,
     addTitle,
+    client,
   ]);
 
   return <LibraryContext value={library}>{children}</LibraryContext>;

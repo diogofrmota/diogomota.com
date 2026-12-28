@@ -2,6 +2,7 @@ import "server-only";
 import { DatabaseError, type PoolClient } from "pg";
 import { declinedFor } from "./activity";
 import { usernameError, usernameHint } from "./account-rules";
+import { fromFriends } from "./badges";
 import { query, transaction } from "./db";
 import { friendRequestLimit, personLookupLimit } from "./rate-limit";
 import { usernameOf, type FriendsState, type Person, type PersonMatch } from "./social-types";
@@ -29,18 +30,22 @@ function personId(value: string, notFound: string): string {
   return value.toLowerCase();
 }
 
-/** The user's friends, the requests they received and the ones they sent, and who they blocked, each by username. */
+/** The user's friends, the requests they received and the ones they sent, and who they blocked, each by username; and the cheers they haven't seen. */
 export async function readFriends(userId: string): Promise<FriendsState> {
-  const { rows } = await query<Person & { place: keyof FriendsState }>(
-    `SELECT u.id, u.username, ${avatarUrlSql("u")} AS "avatarUrl", u.name, p.place FROM (
-       SELECT CASE WHEN f.user_id = $1 THEN f.friend_id ELSE f.user_id END AS id,
-         CASE WHEN f.status = 'accepted' THEN 'friends' WHEN f.user_id = $1 THEN 'outgoing' ELSE 'incoming' END AS place
-       FROM friendships f WHERE $1 IN (f.user_id, f.friend_id)
-       UNION ALL SELECT blocked_id, 'blocked' FROM user_blocks WHERE user_id = $1
-     ) p JOIN users u ON u.id = p.id ORDER BY u.username`,
-    [userId],
-  );
-  const state: FriendsState = { friends: [], incoming: [], outgoing: [], blocked: [] };
+  type Place = Exclude<keyof FriendsState, "cheers">;
+  const [{ rows }, { cheers }] = await Promise.all([
+    query<Person & { place: Place }>(
+      `SELECT u.id, u.username, ${avatarUrlSql("u")} AS "avatarUrl", u.name, p.place FROM (
+         SELECT CASE WHEN f.user_id = $1 THEN f.friend_id ELSE f.user_id END AS id,
+           CASE WHEN f.status = 'accepted' THEN 'friends' WHEN f.user_id = $1 THEN 'outgoing' ELSE 'incoming' END AS place
+         FROM friendships f WHERE $1 IN (f.user_id, f.friend_id)
+         UNION ALL SELECT blocked_id, 'blocked' FROM user_blocks WHERE user_id = $1
+       ) p JOIN users u ON u.id = p.id ORDER BY u.username`,
+      [userId],
+    ),
+    fromFriends(userId),
+  ]);
+  const state: FriendsState = { friends: [], incoming: [], outgoing: [], blocked: [], cheers };
   for (const { place, ...person } of rows) state[place].push(person);
   return state;
 }
@@ -116,7 +121,8 @@ export async function sendFriendRequest(userId: string, body: Record<string, unk
         );
       const { rowCount } = await db.query(
         other.relation === "incoming"
-          ? "UPDATE friendships SET status = 'accepted' WHERE user_id = $2 AND friend_id = $1"
+          ? // Whoever asked is told so (lib/social-alerts.ts).
+            "UPDATE friendships SET status = 'accepted', told_at = NULL WHERE user_id = $2 AND friend_id = $1"
           : "INSERT INTO friendships (user_id, friend_id) VALUES ($1, $2)",
         [userId, other.id],
       );
@@ -142,7 +148,7 @@ const requestGone = "This friend request isn't there anymore.";
 /** Accepts the friend request `otherId` sent the user. */
 export async function acceptFriendRequest(userId: string, otherId: string): Promise<FriendsState> {
   const { rowCount } = await query(
-    "UPDATE friendships SET status = 'accepted' WHERE user_id = $2 AND friend_id = $1 AND status = 'pending'",
+    "UPDATE friendships SET status = 'accepted', told_at = NULL WHERE user_id = $2 AND friend_id = $1 AND status = 'pending'",
     [userId, personId(otherId, requestGone)],
   );
   if (!rowCount) throw new HttpError(requestGone, 404);
@@ -203,10 +209,11 @@ export async function blockPerson(userId: string, body: Record<string, unknown>)
     ]);
     await db.query(`DELETE FROM friendships f WHERE ${pair}`, [userId, other.id]);
     // So that being friends again one day doesn't bring the old ones back.
-    await db.query(
-      "DELETE FROM recommendations WHERE (from_user = $1 AND to_user = $2) OR (from_user = $2 AND to_user = $1)",
-      [userId, other.id],
-    );
+    for (const table of ["recommendations", "cheers"])
+      await db.query(
+        `DELETE FROM ${table} WHERE (from_user = $1 AND to_user = $2) OR (from_user = $2 AND to_user = $1)`,
+        [userId, other.id],
+      );
   });
   return readFriends(userId);
 }

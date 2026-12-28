@@ -513,12 +513,26 @@ export async function updateLibraryEntry(
   return entry;
 }
 
-/** Removes a title from the user's library, with its progress. */
+/**
+ * Removes a title from the user's library, with its progress. The days before today it was
+ * watched on still count towards a streak (tracker_days).
+ */
 export async function removeFromLibrary(userId: string, type: MediaType, id: number): Promise<null> {
   const { rowCount } = await query(
-    `DELETE FROM user_shows us USING shows s
-     WHERE s.id = us.show_id AND us.user_id = $1 AND s.type = $2 AND s.tmdb_id = $3`,
-    [userId, type, id],
+    `WITH gone AS (
+       SELECT us.id, us.status, us.finished_on, us.current_season, us.current_episode
+       FROM user_shows us JOIN shows s ON s.id = us.show_id
+       WHERE us.user_id = $1 AND s.type = $2 AND s.tmdb_id = $3 FOR UPDATE OF us),
+     kept AS (
+       INSERT INTO tracker_days (user_id, day)
+       SELECT $1, day FROM (
+         SELECT w.watched_on AS day FROM episode_watches w JOIN gone ON gone.id = w.user_show_id
+         WHERE (w.season, w.episode) <= (coalesce(gone.current_season, 0), coalesce(gone.current_episode, 0))
+         UNION SELECT finished_on FROM gone WHERE status = 'completed') days
+       WHERE day < $4::date
+       ON CONFLICT DO NOTHING)
+     DELETE FROM user_shows us USING gone WHERE us.id = gone.id`,
+    [userId, type, id, today()],
   );
   if (!rowCount) throw new HttpError("This title isn't in your library.", 404);
   return null;
@@ -621,12 +635,20 @@ const forYouSeeds = 5;
  * best (favourites, then those with a thumbs up, then completed and watching
  * ones, the latest first; never one with a thumbs down), merged: a title recommended for several of them, or near the
  * top of a list, comes first. Left out: titles already in the library, with
- * too few votes, or in Trending and Popular, which are just under it.
+ * too few votes, or in Trending and Popular, which are just under it. Each says
+ * which of the user's titles it is there for.
  * Nothing without titles of this type in the library.
  */
 async function forYou(userId: string, type: MediaType): Promise<TitleSummary[]> {
-  const { rows } = await query<{ tmdbId: number; seed: boolean }>(
-    `SELECT s.tmdb_id AS "tmdbId", row_number() OVER (
+  const { rows } = await query<{
+    tmdbId: number;
+    title: string;
+    status: LibraryStatus;
+    liked: boolean;
+    seed: boolean;
+  }>(
+    `SELECT s.tmdb_id AS "tmdbId", s.title, us.status,
+       us.is_favourite OR us.thumb IS NOT DISTINCT FROM 1 AS liked, row_number() OVER (
          ORDER BY us.thumb IS NOT DISTINCT FROM -1 OR us.status = 'stopped', us.is_favourite DESC, us.thumb IS NOT DISTINCT FROM 1 DESC,
            CASE us.status WHEN 'completed' THEN 0 WHEN 'watching' THEN 1 ELSE 2 END, us.updated_at DESC, us.id
        ) <= ${forYouSeeds} AND us.thumb IS DISTINCT FROM -1 AND us.status <> 'stopped' AS seed
@@ -645,9 +667,20 @@ async function forYou(userId: string, type: MediaType): Promise<TitleSummary[]> 
   if (failed && lists.every((list) => list.status === "rejected")) throw failed.reason;
 
   const leftOut = new Set([...rows.map((row) => row.tmdbId), ...shown.flat().map((title) => title.tmdbId)]);
-  const fulfilled = lists.flatMap((list) => (list.status === "fulfilled" ? [list.value] : []));
-  return mergeRecommendations(fulfilled, leftOut, minVotes[type], sectionSize);
+  return mergeRecommendations(
+    lists.map((list) => (list.status === "fulfilled" ? list.value : [])),
+    leftOut,
+    minVotes[type],
+    sectionSize,
+    seeds.map(({ title, status, liked }) => `${liked ? "Because you liked" : becauseOf[status]} ${title}`),
+  );
 }
+const becauseOf: Record<LibraryStatus, string> = {
+  completed: "Because you watched",
+  watching: "Because you’re watching",
+  planned: "Because you want to watch",
+  stopped: "Because you watched",
+};
 
 /** A Discover section of TV shows or movies (lib/show-types.ts, discoverSections). */
 export function discoverSection(userId: string, type: MediaType, section: string): Promise<TitleSummary[]> {
@@ -694,6 +727,38 @@ export async function bothPlanned(userId: string, friendId: string): Promise<Tit
     [userId, friendId],
   );
   return rows;
+}
+
+/**
+ * What a friend loved (a favourite, or a thumb up; nothing they hide), their favourites
+ * first: the titles the user doesn't have, and the ones they love too.
+ */
+export async function lovedTitles(
+  userId: string,
+  friendId: string,
+): Promise<{ theyLoved: TitleSummary[]; bothLoved: TitleSummary[] }> {
+  const { rows } = await query<TitleSummary & { isNew: boolean }>(
+    `SELECT s.type, s.tmdb_id AS "tmdbId", s.title, s.year, s.poster_url AS "posterPath",
+       s.vote_average::float8 AS rating, mine.id IS NULL AS "isNew"
+     FROM user_shows theirs JOIN shows s ON s.id = theirs.show_id
+       LEFT JOIN user_shows mine ON mine.user_id = $1 AND mine.show_id = s.id
+     WHERE theirs.user_id = $2 AND NOT theirs.hidden AND (theirs.is_favourite OR theirs.thumb = 1)
+       AND (mine.id IS NULL OR mine.is_favourite OR mine.thumb = 1)
+     ORDER BY theirs.is_favourite DESC, theirs.updated_at DESC, s.id LIMIT 80`,
+    [userId, friendId],
+  );
+  const of = (isNew: boolean) =>
+    rows
+      .filter((row) => row.isNew === isNew)
+      .map(({ type, tmdbId, title, year, posterPath, rating }): TitleSummary => ({
+        type,
+        tmdbId,
+        title,
+        year,
+        posterPath,
+        rating,
+      }));
+  return { theyLoved: of(true), bothLoved: of(false) };
 }
 
 /**

@@ -3,9 +3,11 @@ import { useEffect, useId, useRef, useState } from "react";
 import { CheckIcon } from "@/components/common/icons";
 import ui from "@/components/common/ui.module.css";
 import {
+  episodesBetween,
   newEpisodes,
   nextToAir,
   progressOf,
+  today,
   upNext,
   type Episode,
   type LibraryItem,
@@ -19,6 +21,8 @@ import styles from "./Seasons.module.css";
 /** More seasons than this, and only the ones around where the user is show, until asked for all. */
 const mostShown = 8;
 const shownAround = 5;
+/** The most episodes a tap further on takes as watched today. */
+const anEvening = 4;
 
 const upTo = (a: Episode, b: Episode) => a.season < b.season || (a.season === b.season && a.episode <= b.episode);
 
@@ -48,7 +52,9 @@ function EpisodeChips({
   const { set: setProgress, undoable } = useEpisodeProgress(item);
   const set = (episode: Episode | null) => {
     onSet();
-    setProgress(episode);
+    // A few on from the last one: watched today. Further is catching up on what was seen long ago.
+    const further = episode ? episodesBetween(seasons, progress, episode) : 0;
+    setProgress(episode, further > 0 && further <= anEvening ? today() : undefined);
   };
   const chips = useRef<HTMLDivElement>(null);
   const toAir = nextToAir(item)?.episode;

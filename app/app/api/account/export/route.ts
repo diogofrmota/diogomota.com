@@ -15,9 +15,10 @@ import { zipStream, type ZipFile } from "@/lib/zip";
 
 // GET /api/account/export: everything the site keeps about you, as a zip file
 // (Account, Data / Privacy page): data.json, with your account and the devices
-// logged in, your Shows library, friends, blocked people and recommendations, what you did (the
+// logged in, your Shows library, the days it counts for your streak, your goals, friends, blocked people,
+// recommendations and cheers, what you did (the
 // activity feeds), your groups' calendars, tasks and recipes, which you share with
-// their people (and any recipes you kept outside a group), your books, and your fitness log
+// their people (and any recipes you kept outside a group), your books with what you read each day, and your fitness log
 // (routines, workouts, runs, races, supplements, the days logged with their steps,
 // and the goals: the day's, the week's, each lift's and the body weight's); your
 // profile picture; and the recipes' photos, each named in its recipe. Not what
@@ -60,13 +61,18 @@ export async function GET() {
     fitness,
     books,
     devices,
+    goals,
+    readingDays,
+    otherDays,
+    cheers,
   ] = await Promise.all([
     query(
       `SELECT username, name, email, email_verified AS "emailVerified", theme_preference AS theme,
          created_at AS "createdAt", avatar_updated_at AS "pictureSetAt",
          health_consent_at AS "healthDataAllowedAt", event_reminder_minutes AS "remindMinutesBefore",
          notify_tasks AS "notifiedOfTasks", notify_changes AS "notifiedOfChanges",
-         notify_episodes AS "notifiedOfEpisodes"
+         notify_episodes AS "notifiedOfEpisodes", notify_friends AS "notifiedOfFriends",
+         notify_streak AS "notifiedOfStreak"
        FROM users WHERE id = $1`,
       [userId],
     ),
@@ -147,6 +153,21 @@ export async function GET() {
        FROM sessions WHERE user_id = $1 ORDER BY created_at DESC`,
       [userId],
     ),
+    query(`SELECT year, movies, shows, books FROM tracker_goals WHERE user_id = $1 ORDER BY year`, [userId]),
+    query(
+      `SELECT d.book_id AS "bookId", b.title, d.read_on::text AS "readOn", d.pages, d.percent
+       FROM reading_days d JOIN books b ON b.id = d.book_id WHERE b.user_id = $1 ORDER BY d.read_on DESC, b.title`,
+      [userId],
+    ),
+    query(`SELECT day::text AS day FROM tracker_days WHERE user_id = $1 ORDER BY day DESC`, [userId]),
+    query(
+      `SELECT CASE WHEN c.from_user = $1 THEN 'sent' ELSE 'received' END AS direction, u.username AS "with",
+         coalesce(s.title, b.title) AS title, c.created_at AS "at"
+       FROM cheers c LEFT JOIN shows s ON s.id = c.show_id LEFT JOIN books b ON b.id = c.book_id
+         JOIN users u ON u.id = CASE WHEN c.from_user = $1 THEN c.to_user ELSE c.from_user END
+       WHERE $1 IN (c.from_user, c.to_user) ORDER BY c.created_at DESC`,
+      [userId],
+    ),
   ]);
 
   const data = {
@@ -154,7 +175,18 @@ export async function GET() {
     account: account.rows[0],
     devicesLoggedIn: devices.rows,
     shows: { library: library.rows, friends: friends.rows, recommendations: recommendations.rows },
-    social: { friends: friends.rows, blocked: blocked.rows, declinedRequests: declined.rows },
+    social: {
+      friends: friends.rows,
+      blocked: blocked.rows,
+      declinedRequests: declined.rows,
+      cheers: cheers.rows,
+    },
+    trackers: {
+      goals: goals.rows,
+      pagesReadByDay: readingDays.rows,
+      // Kept when what they were of was removed: that something was watched or read, not what.
+      otherDaysWatchedOrRead: otherDays.rows.map(({ day }) => day),
+    },
     planner: { groups },
     recipes: {
       recipes: recipes.map(({ photos, ...recipe }) => ({

@@ -23,6 +23,7 @@ import { ChangeError, useLibrary } from "./library";
 import { CompletedNote, NewEpisodesOffer, NextEpisode, StatusPicker } from "./LibraryControls";
 import { UndoProgress, useEpisodeProgress } from "./progress";
 import { LoadError, Poster } from "./TitleGrid";
+import { TitleTiles } from "@/components/social/TitleSocial";
 import controlStyles from "@/components/trackers/Controls.module.css";
 import dialogStyles from "@/components/trackers/Dialog.module.css";
 
@@ -178,6 +179,9 @@ export function QuickActions({ title }: { title: { type: MediaType; tmdbId: numb
   const item = library.find(title);
   const [anchor] = useState(() => anchors.get(titleKey(title)));
   const [style] = useState(() => placement(anchor));
+  // Finished here: how it was, where that was said.
+  const [was] = useState(item?.library.status);
+  const justFinished = !!was && was !== "completed" && item?.library.status === "completed";
   // A menu: as quick as a dropdown, and out of where it was opened (the ⋯, or the point of a right click).
   return (
     <Dialog
@@ -214,6 +218,12 @@ export function QuickActions({ title }: { title: { type: MediaType; tmdbId: numb
               />
               <NewEpisodesOffer item={item} />
               <CompletedNote item={item} />
+              {justFinished && (
+                <div className={controlStyles.howWasIt} role="group" aria-label="How was it?">
+                  <p>How was it?</p>
+                  <TitleTiles title={item} item={item} />
+                </div>
+              )}
               {isWatchedByEpisode(item) && <Episodes item={item} />}
             </>
           ) : library.items ? (

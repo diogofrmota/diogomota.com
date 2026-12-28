@@ -32,7 +32,7 @@ test("only accepted friends can read a library through the API, and every friend
     from.request.post(`/api/social/friends${path}`, { data, headers });
   const remove = (from: Page, id: string) => from.request.delete(`/api/social/friends/${id}`);
   const person = (who: { id: string; user: TestUser }) => named(who.id, who.user);
-  const noOne = { friends: [], incoming: [], outgoing: [], blocked: [] };
+  const noOne = { friends: [], incoming: [], outgoing: [], blocked: [], cheers: 0 };
   const noBooks = { stats: { wantToRead: 0, currentlyReading: 0, finished: 0, pagesRead: 0 }, items: [] };
 
   // Nobody's library before a request is accepted, and never a stranger's or
@@ -83,8 +83,10 @@ test("only accepted friends can read a library through the API, and every friend
     ...named(meId, me),
     shows: { stats: { tvCompleted: 0, moviesCompleted: 0, episodesWatched: 0, minutesWatched: 0 }, items: [] },
     books: noBooks,
-    // What both have Planned: nothing here.
+    // What both have Planned, what they loved that isn't here, and what both did: nothing here.
     bothPlanned: [],
+    theyLoved: { titles: [], books: [] },
+    bothLoved: { titles: [], books: [] },
   });
   expect((await profileOf(stranger.page, friend.id)).status()).toBe(404);
   expect((await profileOf(stranger.page, meId)).status()).toBe(404);

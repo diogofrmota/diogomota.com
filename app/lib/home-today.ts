@@ -9,13 +9,17 @@ import { groupLabel } from "./group-types";
 import { readGroupsInTransaction } from "./groups";
 import {
   newEpisodes,
+  progressChange,
   progressOf,
   titleKey,
   upNext,
   type Episode,
+  type LibraryChange,
   type LibraryItem,
   type TitleSummary,
 } from "./show-types";
+import { streakLine, streakOf } from "./tracker-progress";
+import { readDays } from "./trackers";
 
 // Today, on home (components/site/HomeToday): what is on, what is due, what to
 // watch next and the days in a row in Fitness, a few of each, with links to them; and the events they pinned, to count down to. Of every group the user is in, as
@@ -37,7 +41,12 @@ export type TodayEvent = InGroup & {
   when: string;
 };
 export type TodayTask = InGroup & { dueDate: string; list: string };
-export type TodayEpisode = Pick<TitleSummary, "title"> & { key: string; episode: Episode };
+export type TodayEpisode = Pick<TitleSummary, "title"> & {
+  key: string;
+  episode: Episode;
+  /** Of a show being watched: what ticking the episode off there changes, and what its Undo puts back. */
+  tick?: { fields: LibraryChange; back: LibraryChange };
+};
 
 /** An event the user pinned: home counts the days until it (components/site/Countdowns.tsx). */
 export type Countdown = InGroup & Pick<CalendarEvent, "startsAt" | "endsAt" | "allDay">;
@@ -51,6 +60,8 @@ export type HomeToday = {
     items: TodayEpisode[];
     /** With nothing ready to watch: the first one to air, and the day it does. */
     waiting: (TodayEpisode & { airDate: string }) | null;
+    /** The days in a row with something watched or read, and whether today is one; null without any. */
+    streak: { days: number; today: boolean; line: string } | null;
   } | null;
   fitness: FitnessToday | null;
   /** The pinned events that aren't over, the soonest first. */
@@ -157,8 +168,18 @@ async function readPlanner(userId: string, now: Date) {
 
 type WatchedShow = Pick<LibraryItem, "type" | "tmdbId" | "title" | "episodesPerSeason" | "upcoming" | "library">;
 
+/** Its next episode watched, as the tick on its card in the Library does (components/shows/library.tsx). */
+function tickOf(show: WatchedShow, episode: Episode): TodayEpisode["tick"] {
+  const fields = progressChange(show, episode);
+  const { status, currentSeason, currentEpisode } = show.library;
+  return { fields, back: { ...(fields.status && { status }), currentSeason, currentEpisode, undo: true } };
+}
+
 /** What to watch next of these shows, in their order: only what has aired, or, with nothing ready, the first to air. */
-export function episodesToWatch(shows: readonly WatchedShow[], day: string): NonNullable<HomeToday["shows"]> {
+export function episodesToWatch(
+  shows: readonly WatchedShow[],
+  day: string,
+): Omit<NonNullable<HomeToday["shows"]>, "streak"> {
   const items: TodayEpisode[] = [];
   let waiting: (TodayEpisode & { airDate: string }) | null = null;
   for (const show of shows) {
@@ -170,7 +191,7 @@ export function episodesToWatch(shows: readonly WatchedShow[], day: string): Non
       continue;
     }
     const next = upNext(show, progressOf(show.library), day);
-    if (next?.ready) items.push({ ...named, episode: next.episode });
+    if (next?.ready) items.push({ ...named, episode: next.episode, tick: tickOf(show, next.episode) });
     else if (next?.airDate && (!waiting || next.airDate < waiting.airDate))
       waiting = { ...named, episode: next.episode, airDate: next.airDate };
   }
@@ -190,7 +211,12 @@ async function readShows(userId: string, day: string): Promise<HomeToday["shows"
      ORDER BY us.updated_at DESC, us.id LIMIT 100`,
     [userId],
   );
-  return rows.length ? episodesToWatch(rows, day) : null;
+  if (!rows.length) return null;
+  const streak = streakOf(await readDays(userId), day);
+  return {
+    ...episodesToWatch(rows, day),
+    streak: streak.days ? { days: streak.days, today: streak.today, line: streakLine(streak) } : null,
+  };
 }
 
 /** Home's Today, or null when it can't be read: home is the way to the apps, so it opens without it. */

@@ -1,0 +1,254 @@
+/* Looking back on a month or a year (RecapSheet.tsx). */
+
+.dialogBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+}
+.nav {
+  display: grid;
+  gap: var(--space-2);
+}
+.when {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.when h3 {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+.when button {
+  display: grid;
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+.when button:disabled {
+  color: var(--muted);
+  opacity: 0.45;
+  cursor: default;
+}
+@media (hover: hover) {
+  .when button:not(:disabled):hover {
+    background: var(--hover);
+  }
+}
+.when svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+
+.headline {
+  display: grid;
+  max-width: none;
+  margin: 0;
+  color: var(--muted);
+  text-align: center;
+}
+.headline strong {
+  color: var(--text);
+  font-size: 2.75rem;
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+  line-height: 1.1;
+}
+.nothing {
+  margin: 0;
+  padding: var(--space-8) 0;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* A year: a column a month. The highest says its number; the others as they are pointed at. */
+.months {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  height: 10rem;
+}
+.month.month {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  justify-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+.month.month:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.month {
+  position: relative;
+}
+.bar {
+  align-self: end;
+  grid-row: 1;
+  width: min(1.5rem, 100% - 2px);
+  height: calc((100% - 1.25rem) * var(--share));
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  background: var(--accent);
+}
+.month:disabled .bar {
+  background: var(--border);
+}
+.value {
+  position: absolute;
+  bottom: calc(1.25rem + (100% - 2.75rem) * var(--share) + 0.25rem);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  opacity: 0;
+}
+.month:is([data-most], :focus-visible) .value {
+  opacity: 1;
+}
+.letter {
+  grid-row: 2;
+  height: 1rem;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1rem;
+}
+@media (hover: hover) {
+  .month:not(:disabled):hover .value {
+    opacity: 1;
+  }
+  .month:not(:disabled):hover .bar {
+    background: color-mix(in oklch, var(--accent) 80%, var(--text));
+  }
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+.tiles > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-xl);
+  background: var(--hover);
+}
+.tiles dt {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.tiles dd {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+}
+
+.most {
+  display: grid;
+  gap: var(--space-1);
+}
+.most p {
+  margin: 0;
+}
+
+.group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.group h3 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+.group h3 span {
+  margin-left: var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+.covers {
+  display: flex;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-1) 0 var(--space-2);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  list-style: none;
+  scrollbar-width: none;
+}
+.covers li {
+  display: grid;
+  flex: none;
+  align-content: start;
+  gap: var(--space-1);
+  width: 6rem;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  line-height: 1.3;
+}
+.covers li > span:last-child {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.frame {
+  position: relative;
+}
+.liked {
+  position: absolute;
+  right: var(--space-1);
+  bottom: var(--space-1);
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--accent);
+}
+.liked svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+@media (hover: hover) {
+  .covers {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+}
+
+.share {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  text-align: center;
+}
+.share button {
+  width: 100%;
+}
+.share p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.share p:empty {
+  display: none;
+}

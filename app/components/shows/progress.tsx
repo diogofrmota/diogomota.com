@@ -4,7 +4,15 @@ import { Button } from "@/components/common/ui";
 import type { Undoable, useUndo } from "@/components/common/Undo";
 import ui from "@/components/common/ui.module.css";
 import controlStyles from "@/components/trackers/Controls.module.css";
-import { formatEpisode, progressChange, titleKey, type Episode, type LibraryItem } from "@/lib/show-types";
+import {
+  episodesBetween,
+  formatEpisode,
+  progressChange,
+  progressOf,
+  titleKey,
+  type Episode,
+  type LibraryItem,
+} from "@/lib/show-types";
 import { useLibrary } from "./library";
 
 /** Which title each Undo made here is about, so only its page offers it. */
@@ -20,16 +28,17 @@ export function useEpisodeProgress(item: LibraryItem) {
   const { change, undo } = useLibrary();
   const { pending } = undo;
   return {
-    /** `watchedOn` only for Mark watched: the rest can be catching up on what was seen long ago. */
+    /** `watchedOn` for Mark watched and a few episodes on: the rest can be catching up on what was seen long ago. */
     set(episode: Episode | null, watchedOn?: string) {
       const { status, currentSeason, currentEpisode } = item.library;
+      const next = !!episode && episodesBetween(item.episodesPerSeason ?? [], progressOf(item.library), episode) === 1;
       const fields = progressChange(item, episode);
       change(item, { ...fields, ...(watchedOn && { watchedOn }) });
       const done: Undoable = {
         label: episode
           ? fields.status === "completed"
             ? `Completed “${item.title}”`
-            : `Watched ${watchedOn ? "" : "up to "}${formatEpisode(episode)} of “${item.title}”`
+            : `Watched ${watchedOn && next ? "" : "up to "}${formatEpisode(episode)} of “${item.title}”`
           : `“${item.title}” not started`,
         // Done already: nothing is left for when the Undo goes.
         commit: () => {},

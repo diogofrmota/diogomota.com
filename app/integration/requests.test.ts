@@ -4,7 +4,7 @@ import { assertTestIsolation } from "../e2e/isolation";
 
 const session = vi.hoisted(() => ({ id: "" }));
 vi.mock("@/auth", () => ({ getSession: async () => ({ user: { id: session.id } }) }));
-import { friendRequests, homeBadges } from "../lib/badges";
+import { fromFriends, homeBadges } from "../lib/badges";
 import { getPool } from "../lib/db";
 import { acceptFriendRequest, removeFriend, sendFriendRequest } from "../lib/friends";
 import { apiRoute } from "../lib/http";
@@ -31,10 +31,10 @@ it("friend requests are counted until they are answered, and recommendations onl
   const me = await person();
   const friend = await person();
   await sendFriendRequest(friend.id, { username: me.username });
-  expect(await friendRequests(me.id)).toBe(1);
-  expect(await friendRequests(friend.id)).toBe(0);
+  expect(await fromFriends(me.id)).toEqual({ requests: 1, cheers: 0 });
+  expect(await fromFriends(friend.id)).toEqual({ requests: 0, cheers: 0 });
   await acceptFriendRequest(me.id, friend.id);
-  expect(await friendRequests(me.id)).toBe(0);
+  expect(await fromFriends(me.id)).toEqual({ requests: 0, cheers: 0 });
 
   const { rows } = await getPool().query(
     "INSERT INTO shows (type, tmdb_id, title) VALUES ('tv', $1, 'Recommended') RETURNING id",

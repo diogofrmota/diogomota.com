@@ -2,7 +2,7 @@
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import { ApiError } from "@/lib/api-request";
-import type { FriendsState } from "@/lib/social-types";
+import type { FriendsState, FromFriends } from "@/lib/social-types";
 import { socialRequest } from "./social-data";
 
 // The user's friends and friend requests, one answer for every part of the page
@@ -30,13 +30,19 @@ export function useFriends() {
 }
 
 /**
- * The friend requests waiting for an answer, as Profile's tab counts them: as
- * many as the page was rendered with, until they have loaded here.
+ * What waits for the user on Profile, as its tab counts it: friend requests to answer, and
+ * cheers they haven't seen. As many as the page was rendered with, until they have loaded here.
  */
-export function useRequestCount(rendered: number): { count: number; counts: string } {
+export function useFromFriends(rendered: FromFriends = { requests: 0, cheers: 0 }): { count: number; counts: string } {
   const { data, isFetchedAfterMount } = useQuery(friendsQuery);
-  const count = data && isFetchedAfterMount ? data.incoming.length : rendered;
-  return useMemo(() => ({ count, counts: count === 1 ? "friend request" : "friend requests" }), [count]);
+  const loaded = data && isFetchedAfterMount;
+  const requests = loaded ? data.incoming.length : rendered.requests;
+  const cheers = loaded ? (data.cheers ?? 0) : rendered.cheers;
+  return useMemo(() => {
+    const count = requests + cheers;
+    const what = requests && cheers ? "things from friends" : cheers ? "cheer" : "friend request";
+    return { count, counts: count === 1 || (requests && cheers) ? what : `${what}s` };
+  }, [requests, cheers]);
 }
 
 // Changes go one at a time, in the order they were made.

@@ -5,11 +5,13 @@ import { SectionTabs } from "@/components/common/SectionTabs";
 import type { AppViewState } from "@/lib/app-views";
 import type { Named } from "@/lib/names";
 import type { MediaType } from "@/lib/show-types";
+import type { FromFriends } from "@/lib/social-types";
 import type { Theme } from "@/lib/themes";
 import { FriendProfile } from "@/components/social/FriendProfile";
 import { Profile } from "@/components/social/Profile";
 import { ProfilePanels } from "@/components/social/ProfilePanels";
-import { useRequestCount } from "@/components/social/useFriends";
+import { useFromFriends } from "@/components/social/useFriends";
+import { HabitPanels } from "@/components/trackers/HabitPanels";
 import { Discover } from "./Discover";
 import { ShowsPanels } from "./Panels";
 import { showsPath, ShowsTypeContext } from "./shows-data";
@@ -24,7 +26,7 @@ export function ShowsApp({
   user,
   theme,
   initial,
-  friendRequests = 0,
+  fromFriends,
   version,
   profileId,
 }: {
@@ -33,8 +35,8 @@ export function ShowsApp({
   user: Named & { id: string; avatarUrl: string | null };
   theme: Theme;
   initial: AppViewState;
-  /** The friend requests waiting as the page rendered, counted on Profile's tab. */
-  friendRequests?: number;
+  /** What was waiting from friends as the page rendered, counted on Profile's tab. */
+  fromFriends?: FromFriends;
   version: string;
   /** A friend's profile (/shows/profile/id), in the app's frame. */
   profileId?: string;
@@ -58,14 +60,7 @@ export function ShowsApp({
       />
     );
   return (
-    <MyShows
-      type={type}
-      user={user}
-      theme={theme}
-      initial={initial}
-      friendRequests={friendRequests}
-      version={version}
-    />
+    <MyShows type={type} user={user} theme={theme} initial={initial} fromFriends={fromFriends} version={version} />
   );
 }
 
@@ -75,17 +70,17 @@ function MyShows({
   user,
   theme,
   initial,
-  friendRequests,
+  fromFriends,
   version,
 }: {
   type: MediaType;
   user: Named & { id: string; avatarUrl: string | null };
   theme: Theme;
   initial: AppViewState;
-  friendRequests: number;
+  fromFriends?: FromFriends;
   version: string;
 }) {
-  const requests = useRequestCount(friendRequests);
+  const waiting = useFromFriends(fromFriends);
   const basePath = showsPath(type);
   return (
     <ShowsTypeContext value={type}>
@@ -107,11 +102,12 @@ function MyShows({
             label: "Profile",
             icon: <UserIcon />,
             view: <Profile app="shows" own username={user.username} />,
-            ...requests,
+            ...waiting,
           },
         ]}
       >
         <ShowsPanels />
+        <HabitPanels />
         <ProfilePanels of={["books"]} userId={user.id} version={version} theme={theme} />
       </AppShell>
     </ShowsTypeContext>

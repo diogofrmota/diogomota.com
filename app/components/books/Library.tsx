@@ -6,6 +6,7 @@ import ui from "@/components/common/ui.module.css";
 import { useLongPress } from "@/components/shows/LibraryGrid";
 import { useKeptSort, useSteadyOrder } from "@/components/trackers/library-order";
 import { EmptyNote, LoadFailed, Welcome } from "@/components/trackers/Empty";
+import { HabitStrip } from "@/components/trackers/HabitStrip";
 import { LibrarySection, LibrarySkeleton } from "@/components/trackers/LibrarySection";
 import { LibraryTools } from "@/components/trackers/LibraryTools";
 import { ProgressCard } from "@/components/trackers/ProgressCard";
@@ -148,6 +149,7 @@ function NothingFound({ search }: { search: string }) {
  * The order stands still while it is being used. Searched, only the shelves with a match.
  */
 export function Library() {
+  const { openPanel } = useAppView();
   const { books, loadError, reload } = useShelves();
   const openForm = useOpenBookForm();
   const [typed, setTyped] = useState("");
@@ -167,6 +169,7 @@ export function Library() {
       ) : (
         (!loadError || books) && (
           <>
+            <HabitStrip kind="books" />
             <LibraryTools
               label="Search your books"
               search={typed}
@@ -195,6 +198,11 @@ export function Library() {
                     renderItem={(book) => (reading ? <ReadingCard book={book} /> : <BookCard book={book} />)}
                     empty={<Empty shelf={shelf} />}
                     wide={reading}
+                    action={
+                      shelf === "want-to-read" && onShelf.length > 1
+                        ? { label: "Pick for me", onClick: () => openPanel("pick") }
+                        : undefined
+                    }
                   />
                 );
               })

@@ -9,7 +9,7 @@ import type { SocialProfile } from "@/lib/social-types";
 import { Profile } from "./Profile";
 import { ProfilePanels } from "./ProfilePanels";
 import { useSocialData, type SocialApp } from "./social-data";
-import { useRequestCount } from "./useFriends";
+import { useFromFriends } from "./useFriends";
 
 type FriendProfileProps = {
   app: SocialApp;
@@ -55,7 +55,7 @@ function ProfileFrame({ app, name, title, tabs, user, theme, initial, version, p
   // The same answer as Profile shows: for the panel of a book of theirs.
   const { data: profile } = useSocialData<SocialProfile>(`/profiles/${profileId}`);
   const router = useRouter();
-  const requests = useRequestCount(0);
+  const waiting = useFromFriends();
   const own = profileId === user.id;
   return (
     <AppFrame
@@ -67,7 +67,7 @@ function ProfileFrame({ app, name, title, tabs, user, theme, initial, version, p
       back={{ label: "Back", href: `/${app}/profile`, history: true }}
       nav={{
         label: name,
-        tabs: tabs.map((tab) => (tab.id === "profile" ? { ...tab, ...requests } : tab)),
+        tabs: tabs.map((tab) => (tab.id === "profile" ? { ...tab, ...waiting } : tab)),
         current: own ? "profile" : "",
         onSelect: (id) => router.push(id === tabs[0].id ? `/${app}` : `/${app}/${id}`),
       }}

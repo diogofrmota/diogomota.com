@@ -1,35 +1,95 @@
 "use client";
+import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { ActivityFeed } from "@/components/common/ActivityFeed";
 import { LibraryIcon } from "@/components/common/icons";
-import { Button } from "@/components/common/ui";
+import { Alert, Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { useOpenBook } from "@/components/books/books-data";
 import { useOpenTitle } from "@/components/shows/shows-data";
+import { Achievements } from "@/components/trackers/Achievements";
 import cardStyles from "@/components/trackers/Cards.module.css";
 import { useAppView } from "@/hooks/useAppView";
-import type { ActivityItem } from "@/lib/activity-types";
+import type { SocialItem } from "@/lib/activity-types";
 import { titleKey, type FriendItem, type TitleSummary } from "@/lib/show-types";
-import type { SharedBook, SocialProfile } from "@/lib/social-types";
+import type { Loved, SharedBook, SocialProfile } from "@/lib/social-types";
 import { LoadError } from "../shows/TitleGrid";
 import { BlockFriend, FriendRequests, Friends } from "./Friends";
 import { coversOf, ProfileHeader, ProfileStats } from "./ProfileHeader";
 import { BookCard, mixed, Shelf, ShowCard } from "./Shelves";
-import { useSocialData, type SocialApp } from "./social-data";
+import { socialRequest, useSocialData, type SocialApp } from "./social-data";
 import { useFriends } from "./useFriends";
 import styles from "./Social.module.css";
+
+const activityPath = "/activity";
+
+/** Cheers a friend for what they finished: at once on screen, and back as it was if it couldn't be. */
+function useCheer() {
+  const client = useQueryClient();
+  const [error, setError] = useState("");
+  async function cheer(ids: string[], on: boolean) {
+    const show = (cheered: boolean) =>
+      client.setQueryData<SocialItem[]>(["social", activityPath], (items) =>
+        items?.map((item) => (ids.includes(item.id) ? { ...item, cheered } : item)),
+      );
+    setError("");
+    if (on) navigator.vibrate?.(10);
+    await client.cancelQueries({ queryKey: ["social", activityPath] });
+    show(on);
+    try {
+      await socialRequest("/cheers", { method: "POST", body: { ids, on } });
+    } catch (error) {
+      show(!on);
+      setError((error as Error).message);
+    }
+  }
+  return { cheer: (ids: string[], on: boolean) => void cheer(ids, on), error, dismiss: () => setError("") };
+}
+
+/**
+ * What is new in the feed since the last visit: marked for as long as this one lasts, though
+ * once the feed is in view the server is told it was seen, and Profile's tab stops counting it.
+ */
+function useFresh(items: readonly SocialItem[] | undefined) {
+  const client = useQueryClient();
+  const place = useRef<HTMLElement>(null);
+  const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
+  const more = items?.filter(({ id, isNew }) => isNew && !fresh.has(id)) ?? [];
+  if (more.length) setFresh(new Set([...fresh, ...more.map(({ id }) => id)]));
+  const until = items?.some(({ isNew }) => isNew) ? items[0].createdAt : null;
+  useEffect(() => {
+    const at = place.current;
+    if (!until || !at) return;
+    const inView = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      inView.disconnect();
+      // Not told: it is new the next time too.
+      socialRequest("/seen", { method: "POST", body: { until } }).then(
+        () => client.invalidateQueries({ queryKey: ["social", "/friends"] }),
+        () => {},
+      );
+    });
+    inView.observe(at);
+    return () => inView.disconnect();
+  }, [until, client]);
+  return { place, fresh };
+}
 
 /** What friends did lately, in Trackers: what they watched and what they read. Not without a friend to do it. */
 function FriendsActivity({ app }: { app: SocialApp }) {
   const openTitle = useOpenTitle();
   const openBook = useOpenBook();
   const { state } = useFriends();
-  const { data, error, loading, offline, retry } = useSocialData<ActivityItem[]>("/activity");
+  const { data, error, loading, offline, retry } = useSocialData<SocialItem[]>(activityPath);
+  const { cheer, error: notCheered, dismiss } = useCheer();
+  const { place, fresh } = useFresh(data);
   if (!state?.friends.length) return null;
   return (
-    <section className={styles.activity} aria-labelledby="activity-heading">
+    <section ref={place} className={styles.activity} aria-labelledby="activity-heading">
       <h2 id="activity-heading">Friends&rsquo; activity</h2>
+      {notCheered && <Alert onDismiss={dismiss}>{notCheered}</Alert>}
       {error ? (
         <LoadError message={error.message} onRetry={retry} />
       ) : offline ? (
@@ -52,6 +112,8 @@ function FriendsActivity({ app }: { app: SocialApp }) {
           empty="Nothing yet. What your friends watch and read shows here."
           social={`/${app}`}
           limit={6}
+          onCheer={cheer}
+          fresh={fresh}
           onOpenTitle={openTitle}
           onOpenBook={({ catalogId, title, coverId }) =>
             openBook({ catalogId, title, author: "", coverId, totalPages: null })
@@ -147,6 +209,10 @@ function Shelves({ profile, own }: { profile: SocialProfile; own: boolean }) {
     titles.filter((item) => item.library.status === status);
   const onShelf = (shelf: SharedBook["shelf"]) => books.filter((book) => book.shelf === shelf);
   const now = [withStatus("watching"), onShelf("currently-reading")] as const;
+  const loved = ({ titles, books }: Loved = { titles: [], books: [] }) => ({
+    count: titles.length + books.length,
+    children: mixed(titleCards(titles), bookCards(books)),
+  });
   const favourites = titles.filter((item) => item.library.isFavourite);
   const next = [withStatus("planned"), onShelf("want-to-read")] as const;
   const finished = [withStatus("completed"), onShelf("finished")] as const;
@@ -159,6 +225,8 @@ function Shelves({ profile, own }: { profile: SocialProfile; own: boolean }) {
       <Shelf heading="Watching & reading" count={now[0].length + now[1].length} large>
         {mixed(titleCards(now[0]), bookCards(now[1]))}
       </Shelf>
+      <Shelf heading="Loved, and new to you" {...loved(profile.theyLoved)} />
+      <Shelf heading="You both loved" {...loved(profile.bothLoved)} />
       <Shelf heading="Favourites" count={favourites.length}>
         {titleCards(favourites)}
       </Shelf>
@@ -180,7 +248,7 @@ function Shelves({ profile, own }: { profile: SocialProfile; own: boolean }) {
  * same in each, and a friend's at /shows/profile/:id or /books/profile/:id):
  * who it is and the numbers of all of it (movies, TV shows and books), then, on
  * your own, the friend requests waiting for you; (on a friend's) what you both
- * want to watch, what they're on now, their favourites, what's next, what
+ * want to watch, what they’re on now, what they loved, their favourites, what's next, what
  * they've finished and what was stopped (a friend's only when they gave it a
  * thumb or made it a favourite: lib/social.ts), movies, TV shows and books
  * together, each a row of covers. Any of them opens its panel over the profile
@@ -211,7 +279,7 @@ export function Profile({
   // covers, so all of it is shown once they are here too: nothing moves down as they come. Or once they
   // failed to load, for good: Friends asks for them again as it is shown, and would be taken away for that.
   const friends = useFriends();
-  useSocialData<ActivityItem[]>("/activity", own);
+  useSocialData<SocialItem[]>(activityPath, own);
 
   if (error)
     return (
@@ -257,6 +325,8 @@ export function Profile({
       <div className={own ? `${styles.columns} ${styles.withFriends}` : styles.columns}>
         {own && <FriendRequests />}
         <div className={styles.shelves}>
+          {/* Its sheets are the app's own (HabitPanels), which a friend's page doesn't have. */}
+          {own && !personId && !empty && <Achievements shows={profile.shows} books={profile.books} />}
           {empty ? <Nothing own={own} /> : <Shelves profile={profile} own={own} />}
           {own && (
             <p className={styles.import}>

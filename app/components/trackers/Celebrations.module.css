@@ -1,0 +1,173 @@
+/* What was just reached (Celebrations.tsx): a card at the top of the screen, in the top
+   layer (a popover), so an open panel doesn't cover it; as Fitness's. The one place in
+   the apps that overshoots as it comes (--ease-celebrate) and throws a few pieces of
+   paper; with reduced motion it is only there, and then not. */
+
+.card {
+  position: fixed;
+  z-index: 60;
+  inset: calc(env(safe-area-inset-top) + var(--space-3)) 0 auto;
+  display: grid;
+  gap: var(--space-2);
+  width: fit-content;
+  max-width: min(100% - 2 * var(--space-3), 27rem);
+  height: auto;
+  margin: 0 auto;
+  padding: var(--space-3) var(--space-6) var(--space-3) var(--space-3);
+  overflow: visible;
+  border: 1px solid color-mix(in oklch, var(--accent) 35%, var(--surface));
+  border-radius: var(--card-radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-md);
+  pointer-events: none;
+  animation: come 420ms var(--ease-celebrate) backwards;
+  transition:
+    opacity calc(var(--duration) * 0.8) var(--ease-out),
+    translate calc(var(--duration) * 0.8) var(--ease-out);
+}
+.card[data-leaving] {
+  opacity: 0;
+  translate: 0 -0.75rem;
+}
+@keyframes come {
+  from {
+    opacity: 0;
+    translate: 0 -2.5rem;
+    scale: 0.9;
+  }
+}
+
+.line {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  max-width: none;
+  margin: 0;
+}
+.icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.icon > svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.line[data-first] .icon {
+  width: 3.75rem;
+  height: 3.75rem;
+  margin-block: 0.375rem;
+  background: var(--accent);
+  color: var(--bg);
+  animation: land 480ms 90ms var(--ease-celebrate) backwards;
+}
+.line[data-first] .icon > svg {
+  width: 2rem;
+  height: 2rem;
+}
+/* Green is for what is done, and for the streak, as in the Library and in Fitness. */
+.line:is([data-kind="streak"], [data-kind="goal"]) .icon {
+  background: color-mix(in oklch, var(--success) 18%, var(--surface));
+  color: var(--success);
+}
+.line:is([data-kind="streak"], [data-kind="goal"])[data-first] .icon {
+  background: var(--success);
+  color: var(--bg);
+}
+@keyframes land {
+  from {
+    opacity: 0;
+    scale: 0.4;
+    rotate: -18deg;
+  }
+}
+
+.text {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+  line-height: var(--leading-snug);
+}
+.text strong {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+}
+.line[data-first] strong {
+  font-size: var(--text-lg);
+  letter-spacing: var(--tracking-tight);
+  text-wrap: balance;
+}
+.text > span {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}
+
+/* The paper: thrown from behind the icon, out and up, then down as it fades. */
+.piece {
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  left: 50%;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin: -0.25rem;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0;
+  animation: throw 1300ms calc(120ms + var(--wait)) both;
+}
+.piece:nth-child(3n) {
+  border-radius: 50%;
+  background: var(--success);
+}
+.piece:nth-child(3n + 1) {
+  background: #f5a524;
+}
+.piece:nth-child(4n) {
+  width: 0.25rem;
+  height: 0.75rem;
+}
+@keyframes throw {
+  from {
+    opacity: 1;
+    translate: 0 0;
+    scale: 0.4;
+    animation-timing-function: var(--ease-out);
+  }
+
+  45% {
+    opacity: 1;
+    translate: var(--x) var(--y);
+    rotate: calc(var(--turn) * 0.5);
+    scale: 1;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.8, 0.5);
+  }
+
+  to {
+    opacity: 0;
+    translate: calc(var(--x) * 1.15) calc(var(--y) + 9rem);
+    rotate: var(--turn);
+    scale: 0.8;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .line[data-first] .icon {
+    animation: none;
+    transition: none;
+  }
+  .piece {
+    display: none;
+  }
+}

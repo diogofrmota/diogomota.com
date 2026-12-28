@@ -171,15 +171,27 @@ const parts = [
     views: ["Shows: every view"],
   },
   {
+    name: "Trackers' streak, goals and recaps",
+    files: [
+      /^app\/api\/trackers\//,
+      /^app\/api\/social\/cheers\//,
+      /^components\/trackers\//,
+      /^components\/common\/share-picture\./,
+      /^lib\/(trackers|tracker-progress|cheers|social-alerts)\./,
+    ],
+    specs: ["trackers"],
+    views: [],
+  },
+  {
     name: "friends and profiles",
     files: [
       /^app\/api\/social\//,
       /^app\/friends\//,
       /^components\/social\//,
       /^hooks\/useDebounced\./,
-      /^lib\/(social|social-types|friends|recommendations|title-files|title-import|unzip|activity|activity-types)\./,
+      /^lib\/(social|social-types|friends|cheers|social-alerts|recommendations|title-files|title-import|unzip|activity|activity-types)\./,
     ],
-    specs: ["profiles", "shows-profile", "shows-features"],
+    specs: ["profiles", "shows-profile", "shows-features", "trackers"],
     views: [],
   },
   {

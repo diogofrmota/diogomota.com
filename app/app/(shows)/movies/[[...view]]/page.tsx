@@ -4,7 +4,7 @@ import { requireUser } from "@/auth";
 import { ShowsApp } from "@/components/shows/ShowsApp";
 import { appViewport } from "@/lib/apps";
 import { showsViews, viewFromParams } from "@/lib/app-views";
-import { friendRequests } from "@/lib/badges";
+import { fromFriends } from "@/lib/badges";
 import { findUserById } from "@/lib/users";
 
 // Trackers' Movies: the Shows app for movies. proxy.ts keeps logged-out users out.
@@ -19,7 +19,7 @@ export default async function MoviesPage({ params, searchParams }: PageProps<"/m
   const initial = viewFromParams(showsViews, view, p);
   if (!initial) notFound();
   const { id } = await requireUser(view ? `/movies/${view.join("/")}` : "/movies");
-  const [user, requests] = await Promise.all([findUserById(id), friendRequests(id)]);
+  const [user, waiting] = await Promise.all([findUserById(id), fromFriends(id)]);
   if (!user) notFound();
 
   const { username, name, avatarUrl } = user;
@@ -29,7 +29,7 @@ export default async function MoviesPage({ params, searchParams }: PageProps<"/m
       user={{ id, username, name, avatarUrl }}
       theme={user.themePreference}
       initial={initial}
-      friendRequests={requests}
+      fromFriends={waiting}
       version={process.env.APP_VERSION ?? "dev"}
     />
   );

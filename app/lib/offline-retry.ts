@@ -15,7 +15,8 @@ import { ApiError, sendAs } from "./api-request";
  *   event is pinned to home or it isn't (lib/event-pins.ts);
  * - Shows: the title is there (409) or gone (404) already, or gets the same values;
  * - Recipes, Fitness and Books: a create is answered with what is there, a delete
- *   of what's gone counts as done, and the rest set values.
+ *   of what's gone counts as done, and the rest set values;
+ * - Trackers' goals for a year: set (lib/trackers.ts).
  * Every kind of change is here (test/changes.test.ts): one that isn't would fail,
  * and be undone, without a connection.
  */
@@ -28,6 +29,7 @@ export const safeToRepeat: readonly MutationKey[] = [
   ["recipes", "change"],
   ["fitness", "change"],
   ["books", "change"],
+  ["trackers", "goals"],
 ];
 
 /**

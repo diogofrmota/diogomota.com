@@ -399,3 +399,15 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
 }
+
+/* Quick actions, once it was finished in them: its tiles, under the question. */
+.howWasIt {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+.howWasIt > p {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+}

@@ -23,7 +23,7 @@ import { TmdbAttribution } from "./TmdbAttribution";
 import { LoadError, Poster, SkeletonGrid, TitleRow } from "./TitleGrid";
 import { WhereToWatch } from "./WhereToWatch";
 import { FriendsWithTitle, TitleSaid, TitleTiles } from "@/components/social/TitleSocial";
-import { FinishDate, HideRow, RemoveRow, Rows } from "@/components/trackers/EditRow";
+import { FinishDate, FinishedToday, HideRow, RemoveRow, Rows } from "@/components/trackers/EditRow";
 import cardStyles from "@/components/trackers/Cards.module.css";
 import controlStyles from "@/components/trackers/Controls.module.css";
 import dialogStyles from "@/components/trackers/Dialog.module.css";
@@ -322,6 +322,12 @@ export function TitleDialog({ title, onClose }: { title: Pick<TitleSummary, "typ
     <>
       <StatusControls item={item} celebrate={justAdded} />
       <LibraryProgress item={item} seasons={seasons} />
+      {justAdded && item.library.status === "completed" && (
+        <FinishedToday
+          date={item.library.finishedOn ?? null}
+          onChange={(finishedOn) => library.change(item, { finishedOn })}
+        />
+      )}
     </>
   ) : library.items === null && library.loadError ? (
     // Nothing loads: said once, under this, with one Retry for both.

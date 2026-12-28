@@ -7,7 +7,10 @@ import {
   changeEntry,
   completedKind,
   episodeAt,
+  episodesBetween,
+  formatAbout,
   hasEpisode,
+  leftToWatch,
   libraryStats,
   mergeRecommendations,
   minutesOf,
@@ -651,5 +654,46 @@ describe("the Shows library", () => {
     expect(merged.map((t) => t.tmdbId)).toEqual([3, 1, 2, 5]);
     // Too few votes: out.
     expect(mergeRecommendations([[{ title: title(9), votes: 10 }]], new Set(), 50, 10)).toEqual([]);
+    // Each says the title of the user's it is there for: the one whose list has it highest.
+    const because = ["Because you liked Dark", "Because you watched Lost"];
+    const said = mergeRecommendations([listed(1, 2, 3, 4), listed(3, 5)], new Set([4]), 50, 10, because);
+    expect(said.map((t) => t.note)).toEqual([because[1], because[0], because[0], because[1]]);
+  });
+
+  test("what is left of the season being watched, of what is out, and about how long it is", () => {
+    const on = "2026-12-23";
+    const show = (episode: number, fields: Partial<LibraryItem> = {}) => ({
+      type: "tv" as const,
+      episodesPerSeason: [10, 8],
+      episodeRuntime: 45,
+      library: { status: "watching", currentSeason: 1, currentEpisode: episode } as LibraryItem["library"],
+      ...fields,
+    });
+    expect(leftToWatch(show(7), on)).toEqual({ episodes: 3, season: 1, minutes: 135 });
+    // At a season's end, it is of the next one.
+    expect(leftToWatch(show(10), on)).toEqual({ episodes: 8, season: 2, minutes: 360 });
+    // One season only: not which; no usual length: not how long.
+    expect(leftToWatch(show(7, { episodesPerSeason: [10], episodeRuntime: null }), on)).toEqual({
+      episodes: 3,
+      season: null,
+      minutes: null,
+    });
+    // Not what hasn't aired; and nothing left, or a movie, has none.
+    const airing = [{ season: 1, episode: 9, airDate: "2026-12-30" }];
+    expect(leftToWatch(show(7, { episodesPerSeason: [10], upcoming: airing }), on)).toMatchObject({ episodes: 1 });
+    expect(leftToWatch(show(8, { episodesPerSeason: [10], upcoming: airing }), on)).toBeNull();
+    expect(leftToWatch(show(10, { episodesPerSeason: [10] }), on)).toBeNull();
+    expect(leftToWatch({ ...show(1), type: "movie" }, on)).toBeNull();
+  });
+
+  test("how far one episode is from another, over seasons and back", () => {
+    const seasons = [10, 8];
+    expect(episodesBetween(seasons, null, { season: 1, episode: 2 })).toBe(2);
+    expect(episodesBetween(seasons, { season: 1, episode: 9 }, { season: 2, episode: 1 })).toBe(2);
+    expect(episodesBetween(seasons, { season: 2, episode: 1 }, { season: 1, episode: 10 })).toBe(-1);
+  });
+
+  test("lengths are rounded as one would say them", () => {
+    expect([2, 43, 88, 136, 325].map(formatAbout)).toEqual(["5m", "45m", "1h 30m", "2h 20m", "5h"]);
   });
 });

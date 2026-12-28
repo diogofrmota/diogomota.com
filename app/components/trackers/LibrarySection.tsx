@@ -58,6 +58,8 @@ export function LibrarySection<Item>({
   renderItem,
   empty,
   wide = false,
+  count: total = items.length,
+  action,
 }: {
   heading: string;
   /** Names the list, e.g. "Watching TV shows". */
@@ -68,6 +70,10 @@ export function LibrarySection<Item>({
   /** What is said with nothing in it (EmptyNote). */
   empty: React.ReactNode;
   wide?: boolean;
+  /** How many the heading says, when not all `items` are of it. */
+  count?: number;
+  /** At the heading's end: Pick for me. */
+  action?: { label: string; onClick: () => void };
 }) {
   const id = useId();
   const [expanded, setExpanded] = useState(false);
@@ -94,10 +100,15 @@ export function LibrarySection<Item>({
     <section className={viewStyles.section} aria-labelledby={id}>
       <div className={viewStyles.sectionHeader}>
         <h2 id={id}>{heading}</h2>
-        {items.length > 0 && (
+        {total > 0 && (
           <span className={viewStyles.count} aria-hidden="true">
-            {items.length}
+            {total}
           </span>
+        )}
+        {action && (
+          <button type="button" className={viewStyles.sectionAction} aria-haspopup="dialog" onClick={action.onClick}>
+            {action.label}
+          </button>
         )}
       </div>
       {!shown.length ? (

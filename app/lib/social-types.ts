@@ -9,7 +9,11 @@ export type FriendsState = {
   outgoing: Person[];
   /** Who the user blocked. */
   blocked: Person[];
+  /** Friends' cheers they haven't seen. Missing from an answer from before there were any. */
+  cheers?: number;
 };
+/** What is waiting for the user from friends, or from who wants to be one: Profile's tab counts it. */
+export type FromFriends = { requests: number; cheers: number };
 export type PersonMatch = Person & { relation: "none" | "friend" | "incoming" | "outgoing" };
 /** A book as friends see it: without the day it was finished. */
 export type SharedBook = Omit<BookInput, "finishedOn"> & { id: string; thumb: Thumb; hidden?: boolean };
@@ -42,7 +46,12 @@ export type SocialProfile = Person & {
   shows: { stats: LibraryStats; items: FriendItem[] };
   books: { stats: BookStats; items: SharedBook[] };
   bothPlanned: TitleSummary[];
+  /** A friend's only: what they loved that the user doesn't have, and what both did. */
+  theyLoved?: Loved;
+  bothLoved?: Loved;
 };
+/** Titles and books someone loved: their favourites, and what got their thumbs up. */
+export type Loved = { titles: TitleSummary[]; books: SharedBook[] };
 
 export function bookStats(items: readonly Pick<BookInput, "shelf" | "pagesRead">[]): BookStats {
   const stats: BookStats = { wantToRead: 0, currentlyReading: 0, finished: 0, pagesRead: 0 };

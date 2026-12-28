@@ -75,10 +75,10 @@ export default async function PrivacyPage() {
           with its events.
         </li>
         <li>
-          <strong>Notifications:</strong> when to remind you and what to tell you about (Planner, Fitness, and new
-          episodes of the TV shows you watch or finished, with how many you were told of), the last time you looked,
-          and, if you turn them on on a device, the address its browser gives for sending them there. It goes when you
-          turn them off or log out.
+          <strong>Notifications:</strong> when to remind you and what to tell you about (Planner, Fitness, new episodes
+          of the TV shows you watch or finished, with how many you were told of, what friends send you, and a streak
+          about to end), the last time you looked, and, if you turn them on on a device, the address its browser gives
+          for sending them there. It goes when you turn them off or log out.
         </li>
         <li>
           <strong>Trackers, movies and TV shows:</strong> your library (what you watch, plan, finished and stopped, and
@@ -89,9 +89,16 @@ export default async function PrivacyPage() {
           device: only its titles, their years, your progress and dates are sent.
         </li>
         <li>
-          <strong>Trackers, books:</strong> your books, the shelf each is on, how far you are, when you finished it,
-          your thumb, and which you hide from friends. Your accepted friends can see them on your profile, without the
-          ones you hide or stopped (unless it has your thumb); only you see when you finished.
+          <strong>Trackers, books:</strong> your books, the shelf each is on, how far you are, when you finished it, the
+          pages you read each day, your thumb, and which you hide from friends. Your accepted friends can see them on
+          your profile, without the ones you hide or stopped (unless it has your thumb); only you see when you finished
+          and what you read each day.
+        </li>
+        <li>
+          <strong>Trackers, your streak and goals:</strong> the days you watched or read something (also when you later
+          remove what it was, without saying what), and your goals for the year. The streak, the badges and the looks
+          back at a month or a year are worked out from these. Only you see them; a picture you share of one is made on
+          your device, with only its numbers.
         </li>
         <li>
           <strong>Fitness:</strong> your gym routines, workouts (exercises, sets, reps and weights), runs, and races
@@ -111,7 +118,9 @@ export default async function PrivacyPage() {
         <li>
           <strong>Friends:</strong> your friends and requests, and who you blocked, which they aren&rsquo;t told. A
           request that was declined is remembered for 30 days, so it isn&rsquo;t sent again meanwhile. Your profiles in
-          Trackers share statistics, plans and progress with accepted friends only.
+          Trackers share statistics, plans and progress with accepted friends only. When you cheer a friend for
+          something they finished, only they see it; when a friend watches or finishes something you recommended to
+          them, you can be told, unless they hide it.
         </li>
         <li>
           <strong>Activity:</strong> what you did lately (an event added, moved or deleted, a show or book finished),

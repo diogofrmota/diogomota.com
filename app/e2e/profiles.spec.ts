@@ -211,6 +211,8 @@ test("Trackers' profile shares planned shows, shelves, stats and progress only w
     // Each shelf's heading, then how many it has.
     await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText([
       /^Watching & reading\s*2$/,
+      // What they loved that isn't in one's own library.
+      /^Loved, and new to you\s*1$/,
       /^Favourites\s*1$/,
       /^Up next\s*2$/,
       /^Finished\s*3$/,

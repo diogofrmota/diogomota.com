@@ -5,9 +5,10 @@ import { apiRoute, HttpError, type ApiContext } from "./http";
 import { showsRequestLimit } from "./rate-limit";
 import { isUuid } from "./schemas";
 import { avatarUrlSql } from "./users";
-import { bothPlanned, friendsCte, sharedLibrary } from "./shows";
+import { bothPlanned, friendsCte, lovedTitles, sharedLibrary } from "./shows";
 import { listBooks } from "./books";
-import { bookStats, type FriendWithBook, type Person, type SocialProfile } from "./social-types";
+import type { Book } from "./book-types";
+import { bookStats, type FriendWithBook, type Person, type SharedBook, type SocialProfile } from "./social-types";
 
 export function socialRoute<Schema extends z.ZodType = z.ZodType<Record<string, never>>>(
   options: { body?: Schema; status?: number },
@@ -31,6 +32,41 @@ export async function socialPerson(viewerId: string, targetId: string): Promise<
   return person;
 }
 
+/** A book as a friend sees it, without when it was finished. */
+const sharedBook = (book: Book): SharedBook => ({
+  id: book.id,
+  catalogId: book.catalogId,
+  title: book.title,
+  author: book.author,
+  coverId: book.coverId,
+  totalPages: book.totalPages,
+  pagesRead: book.pagesRead,
+  percentRead: book.percentRead,
+  shelf: book.shelf,
+  thumb: book.thumb ?? null,
+  ...(book.hidden && { hidden: true }),
+});
+
+/**
+ * What a friend loved that the user doesn't have, and what both loved: titles, and books of
+ * Open Library's, as only those are the same book to both.
+ */
+async function loved(userId: string, friendId: string, theirs: readonly Book[]) {
+  const [titles, books] = await Promise.all([lovedTitles(userId, friendId), listBooks(userId)]);
+  const mine = new Map(books.flatMap((book) => (book.catalogId ? [[book.catalogId, book]] : [])));
+  const liked = theirs.filter((book) => book.catalogId && book.thumb === 1);
+  return {
+    theyLoved: {
+      titles: titles.theyLoved,
+      books: liked.filter((book) => !mine.has(book.catalogId!)).map(sharedBook),
+    },
+    bothLoved: {
+      titles: titles.bothLoved,
+      books: liked.filter((book) => mine.get(book.catalogId!)?.thumb === 1).map(sharedBook),
+    },
+  };
+}
+
 /** A profile: a friend's without what they hide, which the user's own has, marked. */
 export async function readSocialProfile(viewerId: string, targetId = viewerId): Promise<SocialProfile> {
   const person = await socialPerson(viewerId, targetId);
@@ -47,37 +83,10 @@ export async function readSocialProfile(viewerId: string, targetId = viewerId): 
     books: {
       stats: bookStats(books),
       // As with titles: not what was given up on, unless it's said to be liked or not (lib/shows.ts, sharedLibrary).
-      items: books
-        .filter((book) => own || book.shelf !== "stopped" || book.thumb)
-        .map(
-          ({
-            id,
-            catalogId,
-            title,
-            author,
-            coverId,
-            totalPages,
-            pagesRead,
-            percentRead,
-            shelf,
-            thumb = null,
-            hidden,
-          }) => ({
-            id,
-            catalogId,
-            title,
-            author,
-            coverId,
-            totalPages,
-            pagesRead,
-            percentRead,
-            shelf,
-            thumb,
-            ...(hidden && { hidden }),
-          }),
-        ),
+      items: books.filter((book) => own || book.shelf !== "stopped" || book.thumb).map(sharedBook),
     },
     bothPlanned: planned,
+    ...(!own && (await loved(viewerId, person.id, books))),
   };
 }
 

@@ -5,8 +5,10 @@ import type { Undoable } from "@/components/common/Undo";
 import { UndoProgress } from "@/components/shows/progress";
 import controlStyles from "@/components/trackers/Controls.module.css";
 import { EditRow, FinishDate } from "@/components/trackers/EditRow";
+import { useJournal } from "@/components/trackers/journal";
 import titlePageStyles from "@/components/trackers/TitlePage.module.css";
 import { isByPercent, maxPages, pagesText, progressPercent, shareRead, shelfLabels, type Book } from "@/lib/book-types";
+import { paceLine, readingPace } from "@/lib/tracker-progress";
 import { movedId, useShelves } from "./books-data";
 import styles from "./BookProgress.module.css";
 
@@ -243,6 +245,13 @@ export function FinishedOn({ book }: { book: Book }) {
   return <FinishDate date={book.finishedOn ?? null} onChange={(finishedOn) => change(book, { finishedOn })} />;
 }
 
+/** How fast it goes, and when that finishes it; nothing until there is enough to go by. */
+function Pace({ book }: { book: Book }) {
+  const { journal, today } = useJournal();
+  const pace = journal && readingPace(book, journal.reading[book.id] ?? [], today);
+  return pace && <p className={controlStyles.progressNote}>{paceLine(book, pace, today)}</p>;
+}
+
 /** In a book's panel, for one being read or stopped: how far it is (a bar, and the pages in words), and setting it. */
 export function YourCopy({ book }: { book: Book }) {
   const id = useId();
@@ -280,6 +289,7 @@ export function YourCopy({ book }: { book: Book }) {
             </p>
           )
         )}
+        {reading && <Pace book={book} />}
         {reading && <ProgressForm book={book} />}
       </div>
     </section>

@@ -1,9 +1,11 @@
 "use client";
-import { useQuery, type QueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useMemo, useRef } from "react";
 import { defineChanges, newId, setupChanges, unlessGone, useChanges } from "@/components/common/changes";
 import { Alert } from "@/components/common/ui";
 import type { useUndo } from "@/components/common/Undo";
+import { celebrate } from "@/components/trackers/moments";
+import { journalNow, keepLog, logOf, setupJournal, type Log } from "@/components/trackers/journal";
 import { useAppView } from "@/hooks/useAppView";
 import { apiRequest } from "@/lib/api-request";
 import type { BookList } from "@/lib/book-discovery";
@@ -20,6 +22,8 @@ import {
   type SentBook,
   type Shelf,
 } from "@/lib/book-types";
+import { bookStats } from "@/lib/social-types";
+import { addToDays, bookDays, milestonesOf } from "@/lib/tracker-progress";
 
 // Books' data, as Shows' library (components/shows/library.tsx) is Shows': the
 // user's books, kept in this browser for offline use, changed at once on screen
@@ -50,15 +54,19 @@ const inputOf = (book: SentBook): BookInput => ({
   finishedOn: book.finishedOn ?? null,
 });
 
-const today = () => localParts(new Date()).date;
+/** The day of a moment, in Lisbon. */
+const dayOf = (at: string) => localParts(new Date(at)).date;
+const today = () => dayOf(new Date().toISOString());
 
 /** The user's thumb on a book, and whether it is hidden from friends. */
 type ForFriends = Partial<Pick<Book, "thumb" | "hidden">>;
 
 // A change to the shelves. An update has the whole book, so the last one made is the one kept.
+// `log`: what it does to the days the streak and the goals are made from
+// (components/trackers/journal.ts); not sent.
 type Change =
-  | { kind: "create"; book: Book }
-  | { kind: "update"; id: string; fields: BookInput; at: string }
+  | { kind: "create"; book: Book; log?: Log }
+  | { kind: "update"; id: string; fields: BookInput; at: string; log?: Log }
   // What friends see of it: not in an update, which has the book as an older copy of this page knew it.
   | { kind: "friends"; id: string; fields: ForFriends }
   | { kind: "delete"; id: string };
@@ -90,7 +98,12 @@ const bookChanges = defineChanges<Book[], Change>({
         return booksRequest<Book>("/api/books", { method: "POST", body, queued: true });
       }
       case "update":
-        return booksRequest<Book>(`/api/books/${change.id}`, { method: "PATCH", body: change.fields, queued: true });
+        return booksRequest<Book>(`/api/books/${change.id}`, {
+          method: "PATCH",
+          // Kept offline, its pages were still read the day it was made.
+          body: { ...change.fields, readOn: dayOf(change.at) },
+          queued: true,
+        });
       case "friends":
         return booksRequest<Book>(`/api/books/${change.id}/friends`, {
           method: "PATCH",
@@ -104,10 +117,17 @@ const bookChanges = defineChanges<Book[], Change>({
   keep: (books, change, answer) =>
     change.kind === "delete" ? books.filter((book) => book.id !== change.id) : withBook(books, answer as Book),
   undone: ({ kind }) => (kind === "create" ? "It wasn’t added." : "Your change was undone."),
+  // Not a thumb: that is nothing read.
+  onSaved: (client, change) => {
+    if (change.kind !== "friends") keepLog(client, "log" in change ? change.log : undefined, booksKey);
+  },
 });
 
 /** QueryProvider's setup. */
-export const setupBooks = (client: QueryClient) => setupChanges(client, bookChanges);
+export function setupBooks(client: QueryClient) {
+  setupChanges(client, bookChanges);
+  setupJournal(client);
+}
 
 /** Last changed first: what is being read now leads its shelf. */
 const byUpdated = (a: Book, b: Book) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id);
@@ -144,6 +164,7 @@ type Shelves = {
 const ShelvesContext = createContext<Shelves | null>(null);
 
 export function ShelvesProvider({ children }: { children: React.ReactNode }) {
+  const client = useQueryClient();
   const query = useQuery({
     queryKey: booksKey,
     queryFn: ({ signal }) => booksRequest<Book[]>("/api/books", { signal }),
@@ -162,6 +183,18 @@ export function ShelvesProvider({ children }: { children: React.ReactNode }) {
   const beforeFinished = useRef(new Map<string, Pick<BookInput, "pagesRead" | "percentRead">>());
   const books = useMemo(() => shown?.filter((book) => !hidden.has(book.id)).sort(byUpdated) ?? null, [shown, hidden]);
 
+  /** Sets a book to these, with what that does to the days. */
+  function update(id: string, before: BookInput, fields: BookInput) {
+    const at = new Date().toISOString();
+    const days = bookDays(before, fields, dayOf(at));
+    make({ kind: "update", id, fields, at, log: logOf(days) });
+    return days;
+  }
+  const counts = () => {
+    const { finished, pagesRead } = bookStats(latest.current ?? []);
+    return { books: finished, pages: pagesRead };
+  };
+
   function change({ id }: Book, changes: Partial<BookInput>) {
     // As it is now: a second tap before the next render builds on the first.
     const book = latest.current?.find((entry) => entry.id === id);
@@ -174,7 +207,15 @@ export function ShelvesProvider({ children }: { children: React.ReactNode }) {
     if (changes.finishedOn === undefined) fields.finishedOn = finishDate(before, fields.shelf, today());
     if (fields.shelf === "finished" && before.shelf !== "finished")
       beforeFinished.current.set(id, { pagesRead: before.pagesRead, percentRead: before.percentRead });
-    make({ kind: "update", id, fields, at: new Date().toISOString() });
+    const [journal, had] = [journalNow(client), counts()];
+    const days = update(id, before, fields);
+    const now = journal && { ...journal, days: addToDays(journal.days, days), counts: counts() };
+    celebrate([
+      ...(now ? milestonesOf({ ...journal, counts: had }, now, today()) : []),
+      ...(fields.shelf === "finished" && before.shelf !== "finished"
+        ? [{ kind: "finished", what: "book", title: book.title } as const]
+        : []),
+    ]);
 
     const { shelf, pagesRead, percentRead, finishedOn } = before;
     const lost = (percentRead ?? 0) !== (fields.percentRead ?? 0) || pagesRead !== fields.pagesRead || !!finishedOn;
@@ -186,9 +227,7 @@ export function ShelvesProvider({ children }: { children: React.ReactNode }) {
       commit: () => {},
       onUndo: () => {
         const now = latest.current?.find((entry) => entry.id === id);
-        if (!now) return;
-        const back = { ...inputOf(now), shelf, pagesRead, percentRead, finishedOn };
-        make({ kind: "update", id, fields: back, at: new Date().toISOString() });
+        if (now) update(id, inputOf(now), { ...inputOf(now), shelf, pagesRead, percentRead, finishedOn });
       },
     });
   }
@@ -202,10 +241,9 @@ export function ShelvesProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     const now = new Date().toISOString();
-    make({
-      kind: "create",
-      book: { ...normalizeProgress(inputOf(input)), id: newId(), createdAt: now, updatedAt: now },
-    });
+    const book = { ...normalizeProgress(inputOf(input)), id: newId(), createdAt: now, updatedAt: now };
+    const finished = book.shelf === "finished" && book.finishedOn;
+    make({ kind: "create", book, log: logOf(finished ? [{ date: finished, books: 1 }] : []) });
   }
 
   function remove(book: Book) {

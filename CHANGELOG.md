@@ -4,6 +4,25 @@ What changed for the people who use the site, newest first, under the version it
 
 **When you add to this file:** write under `## Unreleased`. In the commit you are about to push, put the version in its place: `## vX.Y.Z — YYYY-MM-DD`. It is the newest tag (`git fetch --tags`, then `git tag --sort=-v:refname | head -n 1`) with one more at the end, or `app/package.json`'s own version if you just raised that. A deploy that fails doesn't use its number up, so the heading stays right for the next try.
 
+## v2.0.51 — 2026-12-28
+
+**Trackers: more reasons to come back**
+
+- **A streak** of the days you watch or read something, over every library. One day a week without anything doesn’t end it. Tap it for the last four weeks and, if you want one, a reminder at 20:00 when it would end that night.
+- **Goals for the year**: how many movies, TV shows and books you want to finish, and whether you’re on track.
+- **Tick off the next episode from home**, with Undo, and see your streak there.
+- **Cards say how close you are**: “3 left in season 2 · about 2h 20m”.
+- **Books keep the pages you read each day**, and say when you’ll finish at your pace.
+- **Finishing something is celebrated**: a season, a show, a book, a goal, a badge or a round number of days. Then you’re asked how it was, right where its card was.
+- **Badges** in your profile, each with how many more until the next one.
+- **Look back on a month or a year**, and share it as a picture. It has only numbers, not titles.
+- **Cheer a friend** for what they finished, and see when they finish what you recommended. What is new since your last visit is marked.
+- **Hear about it**: a notification when a friend asks to be your friend, recommends you something, finishes what you recommended or cheers you. If you already get notifications, you’ll get these too; turn them off, or on, in Notifications.
+- **Pick for me** chooses one of the titles you planned, for the time you have.
+- **A friend’s profile shows what they loved that you don’t have**, and what you both loved.
+- **For You says why each title is there.**
+- Your streak, goals, badges and recaps are only yours: friends never see them.
+
 ## v2.0.50 — 2026-12-28
 
 **Fitness: easier to keep up, and more to look forward to**

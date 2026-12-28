@@ -8,6 +8,7 @@ import { isUuid } from "./schemas";
 import { finishDate, normalizeProgress, progressPercent, type Book, type BookInput, type SentBook } from "./book-types";
 import { localParts } from "./calendar";
 import type { Thumb } from "./show-types";
+import { logReading } from "./trackers";
 
 const columns = `id, catalog_id AS "catalogId", title, author, cover_id AS "coverId",
   total_pages AS "totalPages", pages_read AS "pagesRead",
@@ -109,13 +110,26 @@ export async function saveBook(userId: string, input: SentBook, id: string): Pro
       valuesOf(userId, id, asSent(input, previous.rows[0])),
     );
     if (previous.rows[0].shelf !== rows[0].shelf) await recordShelf(db, userId, rows[0]);
+    await logReading(db, previous.rows[0], rows[0], input.readOn);
     return rows[0];
   }).catch(refuseDuplicate);
 }
 
+/** Deletes a book. The days before today it was read on still count towards a streak (tracker_days). */
 export async function deleteBook(userId: string, id: string) {
   if (!isUuid(id)) throw new HttpError("Book not found.", 404);
-  const result = await query("DELETE FROM books WHERE user_id=$1 AND id=$2 RETURNING id", [userId, id]);
+  const result = await query(
+    `WITH kept AS (
+       INSERT INTO tracker_days (user_id, day)
+       SELECT $1, day FROM (
+         SELECT d.read_on AS day FROM reading_days d JOIN books b ON b.id = d.book_id
+         WHERE b.user_id = $1 AND b.id = $2 AND (d.pages > 0 OR d.percent > 0)
+         UNION SELECT finished_on FROM books WHERE user_id = $1 AND id = $2 AND shelf = 'finished') days
+       WHERE day < $3::date
+       ON CONFLICT DO NOTHING)
+     DELETE FROM books WHERE user_id = $1 AND id = $2 RETURNING id`,
+    [userId, id, localParts(new Date()).date],
+  );
   if (!result.rowCount) throw new HttpError("Book not found.", 404);
 }
 

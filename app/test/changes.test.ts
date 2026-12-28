@@ -113,6 +113,7 @@ test("every app's changes are among those that wait rather than fail, under the 
     "shared/task-change",
     "shows/library-add",
     "shows/library-change",
+    "trackers/goals",
   ]);
 });
 

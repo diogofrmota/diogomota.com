@@ -274,6 +274,16 @@ function Settings({ saved, device }: { saved: NotificationSettings; device: Push
           checked={settings.episodes}
           onChange={(episodes) => void change({ episodes })}
         />
+        <SettingRow
+          title="Friend requests, recommendations and cheers"
+          checked={settings.friends}
+          onChange={(friends) => void change({ friends })}
+        />
+        <SettingRow
+          title="A streak in Trackers about to end, at 20:00"
+          checked={settings.streak}
+          onChange={(streak) => void change({ streak })}
+        />
         <DeviceRow device={device} />
       </SettingRows>
       {error && <Notice error>{error}</Notice>}

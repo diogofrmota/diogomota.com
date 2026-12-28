@@ -14,6 +14,7 @@ import { reminderChoices } from "./notification-types";
 import { groupNameMax } from "./group-types";
 import { importBatch, recommendNoteMax } from "./social-types";
 import { checklistMax, checklistTitleMax, everyMax, repeats } from "./task-types";
+import { goalMax } from "./tracker-progress";
 
 const uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -111,8 +112,10 @@ export const notificationSettings = z.object({
     .nullable(),
   tasks: z.boolean(),
   changes: z.boolean(),
-  /** Not sent by a page from before it was there: it stays as it is. */
+  /** Not sent by a page from before they were there: they stay as they are. */
   episodes: z.boolean().optional(),
+  friends: z.boolean().optional(),
+  streak: z.boolean().optional(),
 });
 export const seenInput = z.object({
   until: z.string({ error: "Invalid date." }).refine(isInstant, { error: "Invalid date." }),
@@ -469,6 +472,8 @@ export const bookInput = z
     percentRead: z.number().int().min(0).max(100).nullable().optional(),
     shelf: z.enum(shelves).default("want-to-read"),
     finishedOn: z.string().refine(isDate, { error: "Enter a valid finish date, or none." }).nullable().optional(),
+    // The day it was changed, which is when its pages were read (lib/trackers.ts): today without it.
+    readOn: z.string().refine(isDate, { error: "Choose a day." }).optional(),
   })
   .superRefine((book, ctx) => {
     if (book.totalPages !== null && book.pagesRead > book.totalPages)
@@ -476,6 +481,28 @@ export const bookInput = z
   }) satisfies z.ZodType<SentBook>;
 /** A new one: with the id it was given in the browser, so one sent twice is there once. */
 export const bookCreate = bookInput.and(z.object({ id: uuid.optional() }));
+
+// --- Trackers: goals, recaps and cheers -----------------------------------------
+
+const goal = wholeNumber(1, goalMax, `Enter a goal from 1 to ${goalMax}, or none.`).nullable().optional();
+/** A change to a year's goals: any of them; null for no goal. Which years, lib/trackers.ts says. */
+export const trackerGoals = z.object({
+  year: wholeNumber(2000, 2999, "Choose a year."),
+  movies: goal,
+  shows: goal,
+  books: goal,
+});
+
+/** The year or the month to look back on: "2026" or "2026-12". */
+export const recapPeriod = z
+  .string({ error: "Choose a year or a month." })
+  .regex(/^2\d{3}(-(0[1-9]|1[0-2]))?$/, { error: "Choose a year or a month." });
+
+/** Cheering a friend for what they finished, by the lines of the activity that say so; or taking it back. */
+export const cheerInput = z.object({
+  ids: z.array(uuid, { error: "Choose what to cheer." }).min(1).max(200),
+  on: z.boolean({ error: "Cheer it or not." }),
+});
 
 // --- Recipes -----------------------------------------------------------------
 
