@@ -17,9 +17,9 @@ import {
   type TrackedDay,
 } from "@/lib/tracker-progress";
 import cardStyles from "./Cards.module.css";
-import { Ring } from "./habit-parts";
+import { Ring } from "@/components/common/habit-parts";
 import { useJournal, useSetGoals } from "./journal";
-import styles from "./HabitStrip.module.css";
+import styles from "@/components/common/HabitStrip.module.css";
 
 const letters = "MTWTFSS";
 
@@ -33,6 +33,7 @@ function StreakButton({ streak, days, today }: { streak: Streak; days: readonly 
       className={`${styles.item} ${styles.streak}`}
       data-on={streak.today || undefined}
       data-ends={streak.endsToday || undefined}
+      data-none={!streak.days || undefined}
       aria-haspopup="dialog"
       onClick={() => openPanel("streak")}
     >

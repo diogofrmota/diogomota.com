@@ -104,7 +104,7 @@ const Hero = memo(function Hero({
   const last = next && lastOf(next, workouts);
   return (
     <section className={styles.hero} data-metric="lifting" aria-labelledby={id}>
-      <div className={styles.next}>
+      <div className={`${styles.next} ${shared.hot}`}>
         {unfinished ? (
           <div className={styles.nextText}>
             <p className={styles.eyebrow}>In progress</p>

@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { CheckIcon, FlameIcon } from "@/components/common/icons";
+import { CheckIcon } from "@/components/common/icons";
+import { throwConfetti } from "@/components/common/confetti";
 import { successPulse } from "@/components/common/motion";
 import { useOnline } from "@/components/common/States";
 import { Button, Notice } from "@/components/common/ui";
@@ -11,7 +11,7 @@ import { apiRequest } from "@/lib/api-request";
 import type { HomeToday, TodayEpisode } from "@/lib/home-today";
 import { airsWhen, formatEpisode, type LibraryChange } from "@/lib/show-types";
 import styles from "./HomeToday.module.css";
-import { Card, Row } from "./TodayCard";
+import { Card, Row, StreakLink } from "./TodayCard";
 
 const showHref = (show: TodayEpisode) => `/shows?${new URLSearchParams({ p: `title:${show.key}` })}`;
 /** As long as the apps' Undo. */
@@ -84,20 +84,7 @@ export function WatchNext({
           ? `${waiting.title} ${formatEpisode(waiting.episode)} airs ${airsWhen(waiting.airDate, now)}.`
           : "You’re up to date."
       }
-      aside={
-        streak &&
-        !past && (
-          <Link
-            href="/shows?p=streak"
-            className={styles.streak}
-            data-on={streak.today || undefined}
-            aria-label={`${streak.days}-day streak. ${streak.line}`}
-          >
-            <FlameIcon />
-            {streak.days}-day streak
-          </Link>
-        )
-      }
+      aside={streak && !past && <StreakLink href="/shows?p=streak" streak={streak} />}
     >
       {[
         ...items.map((show, at) => {
@@ -122,7 +109,9 @@ export function WatchNext({
                   </Button>
                 }
               >
-                <span role="status">Watched {episode}</span>
+                <span role="status">
+                  {tick.fields.status === "completed" ? `Show finished, with ${episode}` : `Watched ${episode}`}
+                </span>
               </Row>
             );
           return (
@@ -140,6 +129,8 @@ export function WatchNext({
                     onClick={(event) => {
                       successPulse(event.currentTarget.firstElementChild);
                       navigator.vibrate?.(10);
+                      // Its last episode: the show is finished, as it is said in Trackers.
+                      if (tick.fields.status === "completed") throwConfetti("stars");
                       void change(show, { ...tick.fields, watchedOn: now }, { show, at });
                     }}
                   >

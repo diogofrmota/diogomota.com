@@ -116,6 +116,7 @@ export const notificationSettings = z.object({
   episodes: z.boolean().optional(),
   friends: z.boolean().optional(),
   streak: z.boolean().optional(),
+  evening: z.boolean().optional(),
 });
 export const seenInput = z.object({
   until: z.string({ error: "Invalid date." }).refine(isInstant, { error: "Invalid date." }),

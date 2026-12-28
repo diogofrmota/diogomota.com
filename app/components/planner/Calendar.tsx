@@ -10,6 +10,7 @@ import {
   useSyncExternalStore,
   type PointerEvent,
 } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { holdKeyboard } from "@/components/common/hold-keyboard";
 import { reducedMotion, useSettled } from "@/components/common/motion";
 import { AddButton } from "@/components/common/parts";
@@ -41,7 +42,8 @@ import type { EventDraft } from "./event-form";
 import { EventDialog } from "./EventDialog";
 import { dayOf } from "./EventParts";
 import { InvitePrompt } from "./InvitePrompt";
-import { hiddenBy, untickChanges, type SavedEvent } from "./planner-data";
+import { hiddenBy, untickChanges, type SavedEvent, type TaskChange } from "./planner-data";
+import { celebrateTicks } from "./progress";
 import { QuickEvent } from "./QuickEvent";
 import { shownGroup } from "./shown-group";
 import { TaskPeek } from "./TaskPeek";
@@ -192,6 +194,7 @@ function CalendarView({ group, userId, used }: { group: Group; userId: string; u
   const { days, weekStart, weekDays, query, loaded, missing, changes, moving, events, byDay, tasks, shown } = data;
   const { undo, refused } = changes;
   const { change: changeTask, latest: latestLists, undo: tickUndo } = data.taskLists;
+  const client = useQueryClient();
   const followed = useFollowed(true);
   // A phone's picked day: the one tapped, else the day the month is shown by (today, or its first).
   const pickedDay = picked && days.includes(picked) ? picked : date;
@@ -395,7 +398,9 @@ function CalendarView({ group, userId, used }: { group: Group; userId: string; u
     const event = tasks.find((each) => each.task?.id === id) ?? null;
     setTicked(event);
     const group = shownGroup();
-    changeTask({ kind: "updateTask", id, fields: tickedOff(task), today: now, group });
+    const change: TaskChange = { kind: "updateTask", id, fields: tickedOff(task), today: now, group };
+    celebrateTicks(client, { lists: before, changes: [change], userId, today: now });
+    changeTask(change);
     tickUndo.schedule({
       id: event?.id,
       label: `Ticked off “${task.title}”`,

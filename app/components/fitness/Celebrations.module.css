@@ -45,8 +45,8 @@
     scale: 0.9;
   }
 }
-/* Green is for what is done: the day's goals, and the day that counts. */
-.banner:is([data-kind="day"], [data-kind="streak"]) {
+/* Green is for what is done: the day's goals. */
+.banner[data-kind="day"] {
   border-color: color-mix(in oklch, var(--success) 45%, var(--surface));
 }
 
@@ -71,18 +71,19 @@
   width: 3.75rem;
   height: 3.75rem;
   border-radius: 50%;
-  background: var(--metric);
-  color: var(--bg);
+  background: var(--energy);
+  color: #ffffff;
 }
 .icon[data-done] {
   background: var(--success);
+  color: var(--bg);
 }
 .icon svg {
   width: 2rem;
   height: 2rem;
 }
 .level {
-  color: var(--metric);
+  color: var(--vivid);
   font-family: var(--rounded);
   font-size: var(--text-2xl);
   font-variant-numeric: tabular-nums;

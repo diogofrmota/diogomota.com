@@ -5,7 +5,10 @@
 
 import { isByPercent, type BookInput } from "./book-types";
 import { dateLabel, datePlus } from "./calendar";
+import { markReached, mondayOf, nextMark, runDays, runOf, type StreakDay } from "./day-streak";
 import { changeEntry, isBefore, progressOf, type LibraryChange, type LibraryItem, type MediaType } from "./show-types";
+
+export { mondayOf, nextMark, type StreakDay };
 
 /** The things finished that a goal can be for. */
 export const goalKinds = ["movies", "shows", "books"] as const;
@@ -79,20 +82,11 @@ export function titleDays(item: LibraryItem, change: LibraryChange): TrackedDay[
   ];
 }
 
-/** The Monday of a day's week. */
-export const mondayOf = (date: string) => datePlus(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7));
-
 /** "12 days", "1 day", "1,240 pages". */
 export const count = (number: number, one: string, many = `${one}s`) =>
   `${number.toLocaleString("en-GB")} ${number === 1 ? one : many}`;
 
 // --- The streak ------------------------------------------------------------------
-
-/**
- * How a day went for the streak: `done`, it counts; `off`, a day without anything that the
- * streak goes on over; `missed`, one it doesn't; `today`, not over and nothing yet; `ahead`.
- */
-export type StreakDay = { date: string; state: "done" | "off" | "missed" | "today" | "ahead" };
 
 export type Streak = {
   /** The days that count, one after another but for a day off in each week. */
@@ -115,64 +109,19 @@ export type Streak = {
  * Today is never one without: it isn't over.
  */
 export function streakOf(days: readonly TrackedDay[], today: string): Streak {
-  const dates = days
-    .filter((day) => dayCounts(day) && day.date <= today)
-    .map((day) => day.date)
-    .sort();
-  // The days of the streak so far, and the last day off in it.
-  let run: string[] = [];
-  let off = "";
-  let best = 0;
-  /** The days without anything from the run's last to `until`. The second in a week: it goes on only from the first. */
-  const without = (until: string) => {
-    const last = run.at(-1);
-    if (!last) return;
-    // Three in a row always have two in one week.
-    if (datePlus(last, 3) < until) {
-      run = [];
-      off = "";
-      return;
-    }
-    for (let day = datePlus(last, 1); day < until; day = datePlus(day, 1)) {
-      if (off && mondayOf(off) === mondayOf(day)) run = run.filter((date) => date > off);
-      off = day;
-    }
-  };
-  for (const date of dates) {
-    without(date);
-    run.push(date);
-    best = Math.max(best, run.length);
-  }
-  without(today);
-
-  const countsToday = run.at(-1) === today;
-  const dayOff = run.length && off > run[0] && off >= mondayOf(today) ? off : null;
-  return {
-    days: run.length,
-    since: run[0] ?? null,
-    best,
-    today: countsToday,
-    dayOff,
-    endsToday: !!dayOff && !countsToday,
-  };
+  const { daysOff, ...run } = runOf(countedDates(days), today, 1);
+  return { ...run, dayOff: daysOff[0] ?? null };
 }
+const countedDates = (days: readonly TrackedDay[]) => days.filter(dayCounts).map((day) => day.date);
 
 /** Some days from one on, each with how it went for the streak as it is on `today`. */
-export function streakDays(
+export const streakDays = (
   days: readonly TrackedDay[],
   { since }: Streak,
   today: string,
   from: string,
   length: number,
-): StreakDay[] {
-  const done = new Set(days.filter(dayCounts).map((day) => day.date));
-  return Array.from({ length }, (_, i) => {
-    const date = datePlus(from, i);
-    if (done.has(date) && date <= today) return { date, state: "done" };
-    if (date >= today) return { date, state: date === today ? "today" : "ahead" };
-    return { date, state: since && date > since ? "off" : "missed" };
-  });
-}
+): StreakDay[] => runDays(countedDates(days), since, today, from, length);
 
 /** What was watched and read on a day, in words: "2 episodes, 1 movie and 34 pages". */
 export function dayText(day: TrackedDay): string {
@@ -196,14 +145,6 @@ export function streakLine({ days, best, today, endsToday }: Streak): string {
   if (today) return days === best && days > 2 ? "Today counts. It’s your best one yet." : "Today counts.";
   if (endsToday) return "Watch or read something today to keep it.";
   return "Nothing yet today. One day off a week doesn’t end it.";
-}
-
-/** The lengths of a streak worth celebrating. */
-export const streakMarks = [3, 7, 14, 30, 60, 100, 200, 365, 500, 730, 1000] as const;
-/** The next one, and how many more days it takes; null past the last. */
-export function nextMark(days: number): { mark: number; left: number } | null {
-  const mark = streakMarks.find((mark) => mark > days);
-  return mark ? { mark, left: mark - days } : null;
 }
 
 // --- Goals for the year -----------------------------------------------------------
@@ -439,13 +380,18 @@ export type Journal = {
 };
 export const emptyJournal: Journal = { days: [], goals: {}, reading: {}, tips: 0 };
 
+export type FinishedKind = "movie" | "show" | "book";
+
 /** Something worth a moment. The kinds are in the order of what is said first. */
 export type Milestone =
   | { kind: "goal"; of: GoalKind; target: number; year: string }
   | { kind: "streak"; days: number }
   | { kind: "badge"; family: BadgeFamily; level: number }
-  /** A TV show or a book finished; `forGood`: a show that has ended. */
-  | { kind: "finished"; what: "show" | "book"; title: string; forGood?: boolean }
+  /**
+   * A movie, a TV show or a book finished; `forGood`: a show that has ended. `nth`: which one
+   * of the year it is, out of the goal's `target` if there is one.
+   */
+  | { kind: "finished"; what: FinishedKind; title: string; forGood?: boolean; nth?: number; target?: number }
   | { kind: "season"; season: number; title: string };
 
 const order: readonly Milestone["kind"][] = ["goal", "streak", "badge", "finished", "season"];
@@ -462,7 +408,7 @@ export function milestonesOf(before: Standing, after: Standing, today: string): 
     if (target && had[kind] < target && has[kind] >= target) reached.push({ kind: "goal", of: kind, target, year });
   }
   const [was, is] = [streakOf(before.days, today), streakOf(after.days, today)];
-  const mark = streakMarks.findLast((days) => was.days < days && is.days >= days);
+  const mark = markReached(was.days, is.days);
   if (mark) reached.push({ kind: "streak", days: mark });
   for (const family of badgeNames) {
     // The streak's own is said as a streak.
@@ -474,12 +420,47 @@ export function milestonesOf(before: Standing, after: Standing, today: string): 
   return reached;
 }
 
+/** Which of the year's it is, just finished on a day of it; nothing when it wasn't, or before the days have loaded. */
+export function nthOf(
+  what: FinishedKind,
+  finishedOn: string | null | undefined,
+  after: Pick<Standing, "days" | "goals"> | null,
+  today: string,
+): { nth?: number; target?: number } {
+  const year = today.slice(0, 4);
+  if (!after || !finishedOn?.startsWith(`${year}-`)) return {};
+  const nth = finishedIn(after.days, year)[`${what}s`];
+  const target = after.goals[year]?.[`${what}s`];
+  return nth ? { nth, ...(target && { target }) } : {};
+}
+
+/** "1st", "12th", "23rd". */
+export function ordinal(number: number): string {
+  const endings: Partial<Record<Intl.LDMLPluralRule, string>> = { one: "st", two: "nd", few: "rd" };
+  const rule = new Intl.PluralRules("en-GB", { type: "ordinal" }).select(number);
+  return `${number.toLocaleString("en-GB")}${endings[rule] ?? "th"}`;
+}
+
+/** Where finishing it takes the year: "12 of your 24 movies for 2026", or "Your 12th movie this year". */
+function yearLine({ what, nth, target }: Extract<Milestone, { kind: "finished" }>): string | undefined {
+  if (!nth) return undefined;
+  const [one, many] = nounOf[`${what}s`];
+  if (target && nth < target) return `${nth} of the ${count(target, one, many)} of your goal`;
+  return `Your ${nth === 1 ? "first" : ordinal(nth)} ${one} this year`;
+}
+
 /** In the order they are said, the biggest first. */
 export const byImportance = (milestones: readonly Milestone[]) =>
   [...milestones].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
 
-/** A milestone in words: what it is, and a line to go with it. */
-export function milestoneText(milestone: Milestone): { title: string; line: string } {
+const finishedTitles: Record<FinishedKind, string> = {
+  movie: "Movie finished",
+  show: "Show finished",
+  book: "Book finished",
+};
+
+/** A milestone in words: what it is, a line to go with it, and sometimes one `more`. */
+export function milestoneText(milestone: Milestone): { title: string; line: string; more?: string } {
   switch (milestone.kind) {
     case "goal":
       return {
@@ -492,8 +473,9 @@ export function milestoneText(milestone: Milestone): { title: string; line: stri
       return { title: "New badge", line: badgeLabel(milestone.family, milestone.level) };
     case "finished":
       return {
-        title: milestone.what === "book" ? "Book finished" : milestone.forGood ? "Finished for good" : "Show finished",
+        title: milestone.forGood ? "Finished for good" : finishedTitles[milestone.what],
         line: milestone.title,
+        more: yearLine(milestone),
       };
     case "season":
       return { title: `Season ${milestone.season} finished`, line: milestone.title };

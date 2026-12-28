@@ -16,3 +16,5 @@
 - **It has no trap in it.** No leaderboard, no lost streak to buy back, no notification that blames, no list that never ends. A streak that ends says how to start one.
 
 **Costs:** four tables and a few columns more, of which `reading_days` grows with use (a row for each day a book is read). The strip takes a row over every library. Days from before this release have no pages, so a reader's streak starts with it.
+
+**Update, 2026-12-28:** a movie completed is celebrated too, and what is finished throws confetti ([0048](0048-celebrations-and-planners-day.md)).

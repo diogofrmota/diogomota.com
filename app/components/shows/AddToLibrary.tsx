@@ -43,8 +43,8 @@ type TitleStatus = {
   choose: (status: LibraryStatus) => Promise<boolean>;
 };
 
-/** A title's place in the library, and adding it with a status from a card. */
-export function useTitleStatus(title: TitleSummary, { toggle = false } = {}): TitleStatus {
+/** A title's place in the library, and adding it with a status from a card. `quiet`: without celebrating one Completed. */
+export function useTitleStatus(title: TitleSummary, { toggle = false, quiet = false } = {}): TitleStatus {
   const library = useLibrary();
   const item = library.find(title);
   const [busy, setBusy] = useState(false);
@@ -52,13 +52,13 @@ export function useTitleStatus(title: TitleSummary, { toggle = false } = {}): Ti
   async function choose(status: LibraryStatus) {
     setError("");
     if (item) {
-      if (item.library.status !== status) library.change(item, { status });
+      if (item.library.status !== status) library.change(item, { status }, { quiet });
       else if (toggle) library.remove(item);
       return false;
     }
     setBusy(true);
     try {
-      await library.add(title, status);
+      await library.add(title, status, { quiet });
       return true;
     } catch (err) {
       setError((err as Error).message);

@@ -177,9 +177,10 @@ const parts = [
       /^app\/api\/social\/cheers\//,
       /^components\/trackers\//,
       /^components\/common\/share-picture\./,
-      /^lib\/(trackers|tracker-progress|cheers|social-alerts)\./,
+      /^components\/common\/(confetti|moments|Celebrations|habit-parts|Habits|HabitStrip|EveningReminder)\./,
+      /^lib\/(trackers|tracker-progress|day-streak|cheers|social-alerts)\./,
     ],
-    specs: ["trackers"],
+    specs: ["trackers", "celebrations"],
     views: [],
   },
   {
@@ -205,6 +206,17 @@ const parts = [
     ],
     specs: ["calendar", "tasks", "groups", "planner-features", "recipes"],
     views: ["Planner: Calendar, Tasks and the group's settings"],
+  },
+  {
+    name: "Planner's streak and plan",
+    files: [
+      /^app\/api\/planner\/progress\//,
+      /^components\/planner\//,
+      /^components\/common\/(confetti|moments|Celebrations|habit-parts|Habits|HabitStrip|EveningReminder)\./,
+      /^lib\/(planner-progress|planner-evening|task-ticks|day-streak|tasks|task-types)\./,
+    ],
+    specs: ["planner-habits"],
+    views: [],
   },
   {
     name: "Recipes",

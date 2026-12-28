@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { throwConfetti } from "@/components/common/confetti";
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon, TasksIcon } from "@/components/common/icons";
 import { Sheet } from "@/components/common/Sheet";
 import { Loading, SkeletonRows } from "@/components/common/States";
@@ -84,6 +85,7 @@ function Cooking({ recipe, deleted }: { recipe: Recipe; deleted: boolean }) {
     movedAt.current = now;
     if (by > 0 && isLast) {
       const putBack = stopCooking(userId, recipe);
+      throwConfetti();
       undo.schedule({
         id: cookUndoId(id),
         label: `Finished “${recipe.title}”`,

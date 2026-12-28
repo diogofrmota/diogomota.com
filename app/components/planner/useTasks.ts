@@ -1,5 +1,5 @@
 "use client";
-import { useIsMutating, useMutationState, useQuery, type QueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutationState, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { newId, useChanges, useShown } from "@/components/common/changes";
 import { focusAfterDelete, focusAfterUndo } from "@/components/common/refocus";
@@ -11,6 +11,7 @@ import { memberName } from "@/lib/names";
 import type { Group } from "@/lib/group-types";
 import { clashes, dueTasks, nextDue, type Task, type TaskFields, type TaskList } from "@/lib/task-types";
 import { clearAtOnce, plannerKeys, plannerRequest, taskChanges, untickChanges, type TaskChange } from "./planner-data";
+import { celebrateTicks } from "./progress";
 import { shownGroup } from "./shown-group";
 import { dueText } from "./task-dates";
 import { showNow, whenStill, whenUp } from "@/components/common/still";
@@ -125,6 +126,7 @@ export function useTasksDue(userId: string, rendered: number): number {
 // others changing something (and whenever the browser tab is back in view), so what
 // they tick off in the shop shows up.
 export function useTasks(userId: string) {
+  const client = useQueryClient();
   const busy = useIsMutating({ mutationKey: taskChanges.changeKey }) > 0;
   const query = useQuery({
     ...tasksQuery,
@@ -172,13 +174,14 @@ export function useTasks(userId: string) {
       passFocusOn(tasks.map((task) => task.id));
       const day = today();
       const tickedAt = new Date().toISOString();
-      for (const task of tasks)
-        change({
-          kind: "updateTask",
-          id: task.id,
-          fields: { isComplete: true, tickedAt, ...(task.repeat && { expectedDueDate: task.dueDate }) },
-          today: day,
-        });
+      const changes = tasks.map((task) => ({
+        kind: "updateTask" as const,
+        id: task.id,
+        fields: { isComplete: true, tickedAt, ...(task.repeat && { expectedDueDate: task.dueDate }) },
+        today: day,
+      }));
+      if (offerUndo) celebrateTicks(client, { lists: before, changes, userId, today: day });
+      changes.forEach(change);
       if (!offerUndo) return;
       schedule({
         label: tickedLabel(tasks, day),
@@ -189,7 +192,7 @@ export function useTasks(userId: string) {
         },
       });
     },
-    [change, schedule, latestRef],
+    [change, schedule, latestRef, client, userId],
   );
   // The wait, from the last tick (or untick): then the rows leave, and are completed once they have,
   // neither while a finger is on the page: the row under it would move, and what it presses be another.
@@ -484,6 +487,15 @@ export function useTasks(userId: string) {
           `Moved ${tasks.length} ${tasks.length === 1 ? "task" : "tasks"} to today`,
           tasks.map((task) => ({ task, ...toDay(task, day) })),
         );
+      },
+      /** The day planned (PlanSheet): what was picked is due on it, what was put off the day after. One Undo for all of it. */
+      planDay(label: string, day: string, picked: readonly Task[], later: readonly Task[]) {
+        const moves = [
+          ...picked.filter((task) => task.dueDate !== day).map((task) => ({ task, ...toDay(task, day) })),
+          ...later.map((task) => ({ task, ...toDay(task, datePlus(day, 1)) })),
+        ];
+        if (moves.length) changeTasks(label, moves);
+        else near.tell(label);
       },
       give(task: Task, to: Group["members"][number]) {
         changeTasks(`Gave “${task.title}” to ${memberName(to)}`, [

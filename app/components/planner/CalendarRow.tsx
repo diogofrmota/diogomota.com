@@ -1,5 +1,6 @@
 "use client";
 import { memo, type ReactNode } from "react";
+import { sparkle } from "@/components/common/confetti";
 import { CheckIcon } from "@/components/common/icons";
 import { SrOnly } from "@/components/common/ui";
 import { dateLabel, dayOfEvent, followedCalendar, inAllDayRow, type CalendarEvent } from "@/lib/calendar";
@@ -106,7 +107,10 @@ export const TaskRow = memo(function TaskRow({
           aria-label={`Tick off ${event.title}`}
           disabled={done}
           data-done={done || undefined}
-          onClick={() => onTick(task.id)}
+          onClick={(e) => {
+            sparkle(e.currentTarget);
+            onTick(task.id);
+          }}
         >
           <CheckIcon />
         </button>

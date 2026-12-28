@@ -30,6 +30,8 @@ import {
 import type { BenficaImport } from "@/lib/football-types";
 import { keepDraft, readDraft, type FormDraft } from "@/lib/form-draft";
 import type { Group } from "@/lib/group-types";
+import { withTaskChange, type PlannerProgress } from "@/lib/planner-progress";
+import { reloadAfter } from "@/lib/refetch-after-changes";
 import { isShown, shownGroup } from "./shown-group";
 import { applyTaskFields, moveBefore, repeatDayOf, type Task, type TaskFields, type TaskList } from "@/lib/task-types";
 
@@ -77,6 +79,8 @@ export const plannerKeys = {
   imports: ["shared", "imports", "benfica"] as const,
   /** The calendars the group follows by link, and the holidays. */
   followed: ["shared", "imports", "calendars"] as const,
+  /** How many tasks the user ticked off each day (progress.ts). */
+  progress: ["shared", "progress"] as const,
 };
 
 export const groupQuery = {
@@ -333,6 +337,13 @@ export const taskChanges = defineChanges<TaskList[], TaskChange>({
   // Another group's, made offline before this one was opened: nothing of it shows here.
   isShown,
   reloadAfter: [403, 404, 409],
+  onSaved: (client, change) => {
+    if (change.kind !== "updateTask") return;
+    // One loading may be from before this change: it would take the tick back on screen.
+    void client.cancelQueries({ queryKey: plannerKeys.progress });
+    client.setQueryData<PlannerProgress>(plannerKeys.progress, (now) => now && withTaskChange(now, change));
+    reloadAfter(client, plannerKeys.progress, taskChanges.changeKey);
+  },
   onRefused: (_client, change) => {
     if (change.kind !== "updateTask" || !change.draft) return;
     const { userId, fields, base } = change.draft;

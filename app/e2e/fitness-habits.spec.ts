@@ -89,6 +89,22 @@ test("the days in a row: a rest day keeps them, today is celebrated once, a hard
   await expect(steps).toContainText("10,000 of 10,000");
 });
 
+test("the week's challenge, from what the weeks before came to; Choose cards takes it away", async ({ page }) => {
+  await openFitness(page);
+  const challenge = page.getByRole("region").filter({ hasText: "This week’s challenge" });
+  // As many steps each day of the three weeks before: this one asks for a little more, whichever it is of.
+  for (let n = 21; n >= 1; n--) await logDay(page.request, daysAgo(n), { steps: 8000 });
+  await page.reload();
+  await expect(challenge).toBeVisible();
+  await expect(challenge).toContainText(/last day|days left|Done/);
+  await page.getByRole("button", { name: "Choose cards" }).click();
+  const cards = page.getByRole("dialog", { name: "Cards on Today" });
+  await cards.getByRole("checkbox", { name: "The week’s challenge" }).uncheck();
+  await cards.getByRole("button", { name: "Done" }).click();
+  await expect(cards).toBeHidden();
+  await expect(page.getByText("This week’s challenge")).toHaveCount(0);
+});
+
 test("a workout: the weight to try, its records and what was more than last time; the day counts", async ({ page }) => {
   await openFitness(page, "/fitness/workouts");
   const routine = await post(page.request, "/routines", {

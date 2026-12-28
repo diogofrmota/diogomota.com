@@ -1,24 +1,15 @@
 "use client";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { FlagIcon, FlameIcon, MedalIcon, TargetIcon, TrophyIcon } from "@/components/common/icons";
-import { usePresence } from "@/components/common/motion";
-import ui from "@/components/common/ui.module.css";
 import { exitMs, motion } from "@/lib/motion";
-import { milestoneText, type Milestone } from "@/lib/tracker-progress";
-import { momentOver, nextMoment, onMoments, type Moment } from "./moments";
 import styles from "./Celebrations.module.css";
-
-const icons: Record<Milestone["kind"], () => React.ReactNode> = {
-  goal: TargetIcon,
-  streak: FlameIcon,
-  badge: MedalIcon,
-  finished: TrophyIcon,
-  season: FlagIcon,
-};
+import { throwConfetti } from "./confetti";
+import { momentOver, nextMoment, onMoments, type Moment } from "./moments";
+import { usePresence } from "./motion";
+import ui from "./ui.module.css";
 
 /** How long one is there: enough to read it, and a little more for each line under the first. */
-const shownMs = ({ milestones }: Moment) => 5000 + 1000 * (milestones.length - 1);
+const shownMs = ({ lines }: Moment) => 5000 + 1000 * (lines.length - 1);
 const pieces = 26;
 
 // One place says them, though both of Trackers' apps' panels can be on a page.
@@ -34,8 +25,8 @@ function subscribe(listener: () => void) {
 }
 
 /**
- * What was just reached (moments.ts), over everything for a few seconds: a season, a
- * show or a book finished, a goal, a mark of the streak, a badge. Nothing in it to press,
+ * What was just reached (moments.ts), over everything for a few seconds: a movie, a season,
+ * a show or a book finished, a goal, a mark of a streak, the day's tasks all done. Nothing in it to press,
  * and it takes no taps: what is under it can be used all the same.
  */
 export function Celebrations() {
@@ -68,7 +59,7 @@ function Said({ moment }: { moment: Moment }) {
   const [place] = useState(() => [...document.querySelectorAll<HTMLElement>("dialog[open]")].at(-1) ?? null);
   const [text, setText] = useState("");
   useEffect(() => {
-    const lines = moment.milestones.map(milestoneText).map(({ title, line }) => `${title}: ${line}.`);
+    const lines = moment.lines.map(({ title, line, more }) => `${title}: ${line}.${more ? ` ${more}.` : ""}`);
     const timer = setTimeout(() => setText(lines.join(" ")), 100);
     return () => clearTimeout(timer);
   }, [moment]);
@@ -83,6 +74,8 @@ function Said({ moment }: { moment: Moment }) {
 function Card({ moment, leaving }: { moment: Moment; leaving: boolean }) {
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    // Before the card, which is then over it: what was reached can be read through it all.
+    if (moment.confetti) throwConfetti(moment.confetti);
     // Over an open panel too, where the browser has a top layer to put it in.
     try {
       card.current?.showPopover();
@@ -113,24 +106,20 @@ function Card({ moment, leaving }: { moment: Moment; leaving: boolean }) {
       data-testid="celebration"
       aria-hidden="true"
     >
-      {moment.milestones.map((milestone, i) => {
-        const Icon = icons[milestone.kind];
-        const { title, line } = milestoneText(milestone);
-        return (
-          <p key={i} className={styles.line} data-kind={milestone.kind} data-first={!i || undefined}>
-            <span className={styles.icon}>
-              {!i &&
-                burst.map((style, piece) => (
-                  <span key={piece} className={styles.piece} style={style as React.CSSProperties} />
-                ))}
-              <Icon />
-            </span>
-            <span className={styles.text}>
-              <strong>{title}</strong> <span>{line}</span>
-            </span>
-          </p>
-        );
-      })}
+      {moment.lines.map(({ icon: Icon, title, line, more, done }, i) => (
+        <p key={i} className={styles.line} data-done={done || undefined} data-first={!i || undefined}>
+          <span className={styles.icon}>
+            {!i &&
+              burst.map((style, piece) => (
+                <span key={piece} className={styles.piece} style={style as React.CSSProperties} />
+              ))}
+            <Icon />
+          </span>
+          <span className={styles.text}>
+            <strong>{title}</strong> <span>{line}</span> {more && <span className={styles.more}>{more}</span>}
+          </span>
+        </p>
+      ))}
     </div>
   );
 }

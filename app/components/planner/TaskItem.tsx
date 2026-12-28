@@ -1,5 +1,6 @@
 "use client";
 import { memo, type CSSProperties, type ReactNode } from "react";
+import { sparkle } from "@/components/common/confetti";
 import { DoneIcon, GripIcon, NoteIcon, RepeatIcon, TrashIcon } from "@/components/common/icons";
 import { InlineUndo } from "@/components/common/InlineUndo";
 import { stagger } from "@/components/common/motion";
@@ -68,7 +69,18 @@ export function TaskCheck({
       data-no-drag=""
       style={by && memberStyle(by.color)}
     >
-      <input type="checkbox" checked={checked} aria-label={label} onChange={(e) => onChange(e.target.checked)} />
+      <input
+        type="checkbox"
+        checked={checked}
+        aria-label={label}
+        onChange={(e) => {
+          if (e.target.checked) {
+            navigator.vibrate?.(10);
+            sparkle(e.target.nextElementSibling);
+          }
+          onChange(e.target.checked);
+        }}
+      />
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="m7 12.5 3.4 3.4L17 9.2" pathLength="1" />
       </svg>

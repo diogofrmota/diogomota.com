@@ -1,5 +1,7 @@
 "use client";
+import { useAppBadge } from "@/components/common/app-badge";
 import { AppShell } from "@/components/common/AppShell";
+import { Celebrations } from "@/components/common/Celebrations";
 import { CalendarIcon, TasksIcon } from "@/components/common/icons";
 import type { AppViewState } from "@/lib/app-views";
 import type { GroupSummary, Group } from "@/lib/group-types";
@@ -8,6 +10,7 @@ import { Calendar } from "./Calendar";
 import { JoinedHello } from "./JoinedHello";
 import { PlannerData } from "./PlannerData";
 import { PlannerLinks, PlannerTitle, plannerNav } from "./PlannerNav";
+import { useProgress } from "./progress";
 import { Tasks } from "./Tasks";
 import { useGroup } from "./useGroup";
 import { useTasksDue } from "./useTasks";
@@ -47,10 +50,15 @@ function PlannerView({
 }: Omit<PlannerAppProps, "version">) {
   const { group } = useGroup(initialGroup);
   const due = useTasksDue(user.id, tasksDue);
+  // Home counts those of all their groups.
+  useAppBadge(groups.length > 1 ? null : due);
+  // Loaded in Calendar too, where a task can be ticked off: what that reaches is said (Celebrations).
+  useProgress();
   const page = (
     <>
       {view(group)}
       <JoinedHello group={group} groups={groups} userId={user.id} />
+      <Celebrations />
     </>
   );
   return (

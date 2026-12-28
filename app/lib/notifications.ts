@@ -64,7 +64,8 @@ export async function seeChanges(userId: string, until: string): Promise<null> {
 export async function readNotificationSettings(userId: string): Promise<NotificationSettings> {
   const { rows } = await query<NotificationSettings>(
     `SELECT event_reminder_minutes AS "reminderMinutes", notify_tasks AS tasks, notify_changes AS changes,
-       notify_episodes AS episodes, notify_friends AS friends, notify_streak AS streak
+       notify_episodes AS episodes, notify_friends AS friends, notify_streak AS streak,
+       notify_evening AS evening
      FROM users WHERE id = $1`,
     [userId],
   );
@@ -73,7 +74,7 @@ export async function readNotificationSettings(userId: string): Promise<Notifica
 
 export async function saveNotificationSettings(
   userId: string,
-  { reminderMinutes, tasks, changes, episodes, friends, streak }: z.infer<typeof notificationSettings>,
+  { reminderMinutes, tasks, changes, episodes, friends, streak, evening }: z.infer<typeof notificationSettings>,
 ): Promise<NotificationSettings> {
   // Turned on again: what was done, or came out, meanwhile isn't sent.
   if (changes)
@@ -91,8 +92,8 @@ export async function saveNotificationSettings(
   await query(
     `UPDATE users SET event_reminder_minutes = $2, notify_tasks = $3, notify_changes = $4,
        notify_episodes = coalesce($5, notify_episodes), notify_friends = coalesce($6, notify_friends),
-       notify_streak = coalesce($7, notify_streak) WHERE id = $1`,
-    [userId, reminderMinutes, tasks, changes, episodes ?? null, friends ?? null, streak ?? null],
+       notify_streak = coalesce($7, notify_streak), notify_evening = coalesce($8, notify_evening) WHERE id = $1`,
+    [userId, reminderMinutes, tasks, changes, episodes ?? null, friends ?? null, streak ?? null, evening ?? null],
   );
   return readNotificationSettings(userId);
 }

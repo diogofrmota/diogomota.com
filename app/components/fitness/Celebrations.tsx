@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { throwConfetti } from "@/components/common/confetti";
 import { CheckIcon, DumbbellIcon, FlameIcon, TrophyIcon } from "@/components/common/icons";
 import { usePresence } from "@/components/common/motion";
 import ui from "@/components/common/ui.module.css";
@@ -122,11 +123,14 @@ function Picture({ moment }: { moment: Moment }) {
       <FlameIcon />
     );
   return (
-    <span className={own.icon} data-done={moment.kind === "day" || moment.kind === "streak" || undefined}>
+    <span className={own.icon} data-done={moment.kind === "day" || undefined}>
       {icon}
     </span>
   );
 }
+
+/** What confetti falls all over the screen for: not what comes most days (a record, the day counting). */
+const big: readonly MomentKind[] = ["medal", "level", "week", "challenge", "day"];
 
 const colors = ["steps", "water", "weight", "lifting", "running", "supplements"];
 
@@ -143,7 +147,7 @@ function Confetti() {
             key={i}
             style={
               {
-                "--color": `var(--${colors[i % colors.length]})`,
+                "--color": `var(--${colors[i % colors.length]}-vivid)`,
                 "--x": `${(Math.cos(angle) * far * 1.5).toFixed(2)}rem`,
                 "--y": `${(Math.sin(angle) * far - 2.5).toFixed(2)}rem`,
                 "--turn": `${(i % 2 ? 1 : -1) * (180 + ((i * 53) % 360))}deg`,
@@ -164,15 +168,18 @@ function Confetti() {
  */
 function Banner({ moment, leaving }: { moment: Moment; leaving: boolean }) {
   const place = useRef<HTMLDivElement>(null);
+  const { kind } = moment;
   useEffect(() => {
+    // Before the banner, which is then over it: what was reached can be read through it all.
+    if (big.includes(kind)) throwConfetti("sparks");
     try {
       place.current?.showPopover();
     } catch {
       // Without the top layer it is at its place on the page.
     }
-  }, []);
+  }, [kind]);
   // The two that come most days are quieter.
-  const quiet = moment.kind === "streak" || moment.kind === "record";
+  const quiet = kind === "streak" || kind === "record";
   return (
     <div ref={place} popover="manual" className={`${styles.view} ${own.place}`} aria-hidden="true">
       <div

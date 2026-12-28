@@ -139,6 +139,27 @@ describe("Fitness's colors, one for each thing kept", () => {
       }
   });
 
+  test("the vivid ones, for rings, bars and big numbers: 3:1 on the page and on a card", () => {
+    const found = [...fitness.matchAll(/--([\w-]+-vivid|flame):\s*light-dark\((#\w{6}),\s*(#\w{6})\);/g)].map(
+      ([, name, light, dark]) => ({ name, light, dark }),
+    );
+    expect(found.map(({ name }) => name).sort()).toEqual(
+      [...metrics.map((metric) => `${metric}-vivid`), "flame"].sort(),
+    );
+    for (const { name, light, dark } of found)
+      for (const place of ["--bg", "--surface"]) {
+        const on = (id: string) => fitnessColors(id)[place];
+        expect(contrast(light, on("minimal-neutrals")), `${name} on ${place}, Light`).toBeGreaterThanOrEqual(3);
+        expect(contrast(dark, on("graphite")), `${name} on ${place}, Dark`).toBeGreaterThanOrEqual(3);
+      }
+  });
+
+  test("white on the main buttons' gradient, from end to end", () => {
+    const ends = [...fitness.matchAll(/--energy-(?:from|to):\s*(#\w{6});/g)].map(([, color]) => color);
+    expect(ends).toHaveLength(2);
+    for (const color of ends) expect(contrast(color, "#ffffff"), color).toBeGreaterThanOrEqual(4.5);
+  });
+
   test.each(metrics)("%s: 4.5:1 as text, and under text on it, in Light and Dark", (metric) => {
     const [light, dark] = metricColors(metric);
     for (const [id, color] of [

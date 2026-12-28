@@ -161,7 +161,7 @@ export type Goals = {
 };
 
 /** Today's cards, which can each be hidden, in their order. */
-export const todayCards = ["training", "steps", "water", "weight", "supplements"] as const;
+export const todayCards = ["training", "steps", "water", "weight", "supplements", "challenge"] as const;
 export type TodayCard = (typeof todayCards)[number];
 export const cardLabels: Record<TodayCard, string> = {
   training: "Training",
@@ -169,6 +169,7 @@ export const cardLabels: Record<TodayCard, string> = {
   weight: "Body weight",
   supplements: "Supplements",
   water: "Water",
+  challenge: "The week’s challenge",
 };
 
 /** The cards with a goal for the day, in the order a day's goals are shown. */

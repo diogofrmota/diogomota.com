@@ -1,15 +1,16 @@
 // What Fitness celebrates (components/fitness/Celebrations.tsx): a milestone, a new
-// level, the week's workouts, every goal of the day, a personal record, and the day
-// counting for the streak. All that is so now is said here, each with a name of its
+// level, the week's challenge and its workouts, every goal of the day, a personal record,
+// and the day counting for the streak. All that is so now is said here, each with a name of its
 // own, so what is new since a moment ago is what wasn't there; nothing is stored.
 
+import { weekChallenge } from "./fitness-challenge";
 import { streakOf, weekGoals, weekStreak, type DayScore, type Streak } from "./fitness-goals";
 import { levelOf, pointsByDay } from "./fitness-levels";
 import { milestoneName, milestones, type MilestoneFamily, type MilestoneId } from "./fitness-stats";
 import { countOf, formatNumber, mondayOf, recordsIn, type FitnessData } from "./fitness-types";
 
 /** The rarest first: of several at once, the first one leads. */
-const kinds = ["medal", "level", "week", "day", "record", "streak"] as const;
+const kinds = ["medal", "level", "challenge", "week", "day", "record", "streak"] as const;
 export type MomentKind = (typeof kinds)[number];
 
 export type Moment = {
@@ -51,6 +52,15 @@ export function momentsOf(
       title: `Level ${level}`,
       text: `${countOf(size - into, "point")} to level ${level + 1}.`,
       level,
+    });
+
+  const challenge = data.settings.hiddenCards.includes("challenge") ? null : weekChallenge(data, scores, today);
+  if (challenge?.done)
+    found.push({
+      key: `challenge:${challenge.monday}`,
+      kind: "challenge",
+      title: "Challenge complete",
+      text: `${challenge.title}: done. A new one comes on Monday.`,
     });
 
   const week = weekGoals(data, today);

@@ -59,7 +59,8 @@ export default async function PrivacyPage() {
           task list is kept for a day, so Undo can put it back. Everyone in a group sees and changes what is in it, and
           nobody else. The servings you choose, the ingredients you tick off while cooking and what you typed in a task
           or an event and didn&rsquo;t save stay on your device, until you log out. Which events you pin, to count down
-          to them on home, only you see.
+          to them on home, only you see; nor does anyone else see your streak or how many tasks you ticked off each day,
+          which are kept when a task is deleted, without saying what it was.
         </li>
         <li>
           <strong>Planner&rsquo;s calendar link:</strong> if you subscribe to the calendar from another app, it uses a
@@ -76,9 +77,9 @@ export default async function PrivacyPage() {
         </li>
         <li>
           <strong>Notifications:</strong> when to remind you and what to tell you about (Planner, Fitness, new episodes
-          of the TV shows you watch or finished, with how many you were told of, what friends send you, and a streak
-          about to end), the last time you looked, and, if you turn them on on a device, the address its browser gives
-          for sending them there. It goes when you turn them off or log out.
+          of the TV shows you watch or finished, with how many you were told of, what friends send you, a streak about
+          to end, and how your day&rsquo;s tasks went), the last time you looked, and, if you turn them on on a device,
+          the address its browser gives for sending them there. It goes when you turn them off or log out.
         </li>
         <li>
           <strong>Trackers, movies and TV shows:</strong> your library (what you watch, plan, finished and stopped, and

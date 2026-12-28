@@ -153,14 +153,17 @@
 
 /* A screen's or a form's one main button: tall, round and filled (with .primary,
    ui.tsx). --tone is the color of what it is about, where there is one (Fitness's
-   metrics); the accent everywhere else. */
+   metrics); the accent everywhere else. --go-fill and --go-ink, in Fitness: what it is
+   filled with instead, a gradient too, and what is written on that. */
 .go.go.go {
+  --spinner-color: var(--go-ink, var(--bg));
+
   min-height: var(--button-main);
   padding-inline: var(--space-5);
   border-color: transparent;
   border-radius: var(--radius-full);
-  background: var(--tone, var(--accent));
-  color: var(--bg);
+  background: var(--go-fill, var(--tone, var(--accent)));
+  color: var(--go-ink, var(--bg));
 }
 
 /* A quieter one beside it: round, on a tint of the same color. */
@@ -244,14 +247,11 @@
       background: oklch(from var(--danger) calc(l - 0.05) c h);
       filter: none;
     }
-
-    .go.go.go:hover {
-      background: oklch(from var(--tone, var(--accent)) calc(l - 0.05) c h);
-    }
   }
 
+  /* A little darker whatever it is filled with, a gradient too. */
   .go.go.go:hover {
-    background: var(--tone, var(--accent));
+    background: linear-gradient(rgb(0 0 0 / 8%) 0 0), var(--go-fill, var(--tone, var(--accent)));
   }
 
   .soft.soft.soft:hover {

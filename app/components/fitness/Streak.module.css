@@ -1,5 +1,5 @@
 /* The streak's sheet (StreakDialog.tsx). The colors (--metric) and the numbers' font
-   are Fitness.module.css's. Green is what counted; a rest day has no color of its own. */
+   are Fitness.module.css's. What counted has the flame's color; a rest day has none of its own. */
 
 .top {
   display: grid;
@@ -22,8 +22,8 @@
   color: var(--muted);
 }
 .top[data-on] .count svg {
-  color: var(--success);
-  fill: color-mix(in oklch, var(--success) 25%, transparent);
+  color: var(--flame);
+  fill: color-mix(in oklch, var(--flame) 30%, transparent);
 }
 .count strong {
   font-size: 3.5rem;
@@ -63,8 +63,8 @@
   height: 1.125rem;
 }
 .day[data-state="counted"] {
-  background: color-mix(in oklch, var(--success) 18%, var(--surface));
-  color: var(--success);
+  background: color-mix(in oklch, var(--flame) 18%, var(--surface));
+  color: var(--accent);
 }
 .day[data-state="rested"] {
   background: var(--hover);

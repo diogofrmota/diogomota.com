@@ -4,6 +4,20 @@ What changed for the people who use the site, newest first, under the version it
 
 **When you add to this file:** write under `## Unreleased`. In the commit you are about to push, put the version in its place: `## vX.Y.Z — YYYY-MM-DD`. It is the newest tag (`git fetch --tags`, then `git tag --sort=-v:refname | head -n 1`) with one more at the end, or `app/package.json`'s own version if you just raised that. A deploy that fails doesn't use its number up, so the heading stays right for the next try.
 
+## v2.0.52 — 2026-12-28
+
+**Confetti, a day to plan, and a brighter Fitness**
+
+- **Confetti when you finish something**: popcorn for a movie, stars for a TV show, pages for a book. Movies are now celebrated too, and you’re told which one of the year it is: “Your 12th movie this year”. If your device is set to reduce motion, there is only the message.
+- **Plan my day**, in Tasks: pick what you’ll do from what is due, what is left over and what has no date, all in one go. In the evening it plans tomorrow. One Undo puts everything back.
+- **See your day fill up**: “3 of 5 done today”, over your tasks and as you tick them off. Finish the last one and it’s celebrated.
+- **A streak for getting things done.** One task a day is enough, and two days off a week, a weekend say, don’t end it. Tap it for your last four weeks, how this week compares and your best day. Only you see it.
+- **An evening message, if you want one**: at 20:00, what you did and what tomorrow has. It is off until you turn it on, by your streak in Tasks or in Notifications.
+- **Home shows your Planner streak** beside the tasks due, and the site’s icon has the number of tasks due, on devices that can show one.
+- **Fitness has new colors**: orange and hot pink where it was indigo, and brighter rings, bars and numbers, in Light and in Dark.
+- **A challenge each week in Fitness**, a little over what your own last weeks came to: steps, days that count, distance, water or full days. Don’t want it? Hide it in Choose cards.
+- **Small sparks** when you tick off a task or meet one of the day’s goals in Fitness, and confetti for medals, levels and full days there, and at the end of a recipe you cook.
+
 ## v2.0.51 — 2026-12-28
 
 **Trackers: more reasons to come back**

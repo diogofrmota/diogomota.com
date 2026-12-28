@@ -1,6 +1,6 @@
 "use client";
 import { useId, useRef } from "react";
-import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, FlameIcon, MoonIcon } from "@/components/common/icons";
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, FlameIcon, FlagIcon, MoonIcon } from "@/components/common/icons";
 import { RollingNumber } from "@/components/common/motion";
 import { Button, SrOnly } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
@@ -26,8 +26,9 @@ import {
   longDate,
   type FitnessData,
 } from "@/lib/fitness-types";
-import { levelIn, streakIn } from "./habits";
-import { Ring } from "./parts";
+import type { ChallengeKind } from "@/lib/fitness-challenge";
+import { challengeIn, levelIn, streakIn } from "./habits";
+import { GoalBar, Ring, type Metric } from "./parts";
 import styles from "./Fitness.module.css";
 import look from "./Today.module.css";
 
@@ -319,6 +320,43 @@ export function DayHero({ day, today, data }: { day: string; today: string; data
           </p>
           {isToday && <StreakAndLevel data={data} today={today} />}
         </div>
+      </div>
+    </section>
+  );
+}
+
+const challengeMetrics: Partial<Record<ChallengeKind, Metric>> = {
+  steps: "steps",
+  water: "water",
+  distance: "running",
+};
+
+/** The week's challenge (lib/fitness-challenge.ts): what it is, how far it has got, and how long there is. */
+export function WeekChallenge({ data, today }: { data: FitnessData; today: string }) {
+  const id = useId();
+  const challenge = challengeIn(data, today);
+  if (!challenge) return null;
+  const { kind, title, value, target, share, done, line } = challenge;
+  const left = 7 - weekOf(today).indexOf(today);
+  return (
+    <section
+      className={`${styles.card} ${look.challenge}`}
+      data-metric={challengeMetrics[kind] ?? "lifting"}
+      data-done={done || undefined}
+      aria-labelledby={id}
+    >
+      <Ring share={share} size={56} width={6}>
+        <span className={look.challengeIcon} aria-hidden="true">
+          {done ? <CheckIcon /> : <FlagIcon />}
+        </span>
+      </Ring>
+      <div className={look.challengeText}>
+        <p>This week&rsquo;s challenge</p>
+        <h3 id={id}>{title}</h3>
+        <GoalBar value={value} goal={target} />
+        <p>
+          {done ? "Done. A new one comes on Monday." : `${line} · ${left === 1 ? "last day" : `${left} days left`}`}
+        </p>
       </div>
     </section>
   );

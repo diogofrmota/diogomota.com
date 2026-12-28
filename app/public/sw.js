@@ -267,14 +267,17 @@ self.addEventListener("push", (event) => {
   } catch {
     // Not one of the site's: browsers want every one shown, so a plain one is.
   }
-  event.waitUntil(
-    self.registration.showNotification(message.title ?? "Planner", {
+  event.waitUntil((async () => {
+    await self.registration.showNotification(message.title ?? "Planner", {
       body: message.body ?? "Something changed.",
       tag: message.tag,
       icon: "/icons/icon-192.png",
       data: { url: message.url ?? "/planner/notifications" },
-    }),
-  );
+    });
+    // The number on the site's icon, where there can be one (components/common/app-badge.ts). Only
+    // once it is shown: a browser without icons to put one on can end the worker for asking.
+    if (message.badge) await self.navigator.setAppBadge?.(message.badge).catch(() => {});
+  })());
 });
 
 // A tap opens what it is about, on this site only: in a window of its own, so nothing being typed in another is lost.

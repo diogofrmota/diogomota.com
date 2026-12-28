@@ -18,7 +18,8 @@ import { zipStream, type ZipFile } from "@/lib/zip";
 // logged in, your Shows library, the days it counts for your streak, your goals, friends, blocked people,
 // recommendations and cheers, what you did (the
 // activity feeds), your groups' calendars, tasks and recipes, which you share with
-// their people (and any recipes you kept outside a group), your books with what you read each day, and your fitness log
+// their people (and any recipes you kept outside a group), how many tasks you ticked off
+// each day, your books with what you read each day, and your fitness log
 // (routines, workouts, runs, races, supplements, the days logged with their steps,
 // and the goals: the day's, the week's, each lift's and the body weight's); your
 // profile picture; and the recipes' photos, each named in its recipe. Not what
@@ -64,6 +65,7 @@ export async function GET() {
     goals,
     readingDays,
     otherDays,
+    ticked,
     cheers,
   ] = await Promise.all([
     query(
@@ -72,7 +74,7 @@ export async function GET() {
          health_consent_at AS "healthDataAllowedAt", event_reminder_minutes AS "remindMinutesBefore",
          notify_tasks AS "notifiedOfTasks", notify_changes AS "notifiedOfChanges",
          notify_episodes AS "notifiedOfEpisodes", notify_friends AS "notifiedOfFriends",
-         notify_streak AS "notifiedOfStreak"
+         notify_streak AS "notifiedOfStreak", notify_evening AS "notifiedInTheEvening"
        FROM users WHERE id = $1`,
       [userId],
     ),
@@ -161,6 +163,11 @@ export async function GET() {
     ),
     query(`SELECT day::text AS day FROM tracker_days WHERE user_id = $1 ORDER BY day DESC`, [userId]),
     query(
+      `SELECT done_on::text AS day, count(*)::int AS tasks FROM task_ticks WHERE user_id = $1
+       GROUP BY done_on ORDER BY done_on DESC`,
+      [userId],
+    ),
+    query(
       `SELECT CASE WHEN c.from_user = $1 THEN 'sent' ELSE 'received' END AS direction, u.username AS "with",
          coalesce(s.title, b.title) AS title, c.created_at AS "at"
        FROM cheers c LEFT JOIN shows s ON s.id = c.show_id LEFT JOIN books b ON b.id = c.book_id
@@ -187,7 +194,7 @@ export async function GET() {
       // Kept when what they were of was removed: that something was watched or read, not what.
       otherDaysWatchedOrRead: otherDays.rows.map(({ day }) => day),
     },
-    planner: { groups },
+    planner: { groups, tasksTickedOffByDay: ticked.rows },
     recipes: {
       recipes: recipes.map(({ photos, ...recipe }) => ({
         ...recipe,

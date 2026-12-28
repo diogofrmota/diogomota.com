@@ -10,6 +10,7 @@ import { sendEpisodes } from "./episode-alerts";
 import { sendFitness } from "./fitness-reminders";
 import { memberName } from "./names";
 import { morning, type PushMessage } from "./notification-types";
+import { sendEvenings } from "./planner-evening";
 import { sendPush } from "./push";
 import { groupLabel } from "./group-types";
 import { listGroups } from "./groups";
@@ -22,8 +23,9 @@ import { testHooksEnabled } from "./test-hooks";
 // morning, their tasks due that day and the new episodes of their shows
 // (lib/episode-alerts.ts); what they asked Fitness for (lib/fitness-reminders.ts); in the
 // evening, that a streak in Trackers would end, and what friends do for them
-// (lib/social-alerts.ts); and what the others in their groups changed, once they have
-// stopped for a moment, so nine tasks added are one notification.
+// (lib/social-alerts.ts), and how the day's tasks went (lib/planner-evening.ts); and
+// what the others in their groups changed, once they have stopped for a moment, so nine
+// tasks added are one notification.
 
 const minute = 60_000;
 /** A reminder missed by longer than this (the server was down) isn't sent. */
@@ -157,6 +159,7 @@ async function dueReminders(from: Date, to: Date): Promise<Message[]> {
         ].join("\n"),
         url: `/tasks?${new URLSearchParams({ group: due[0].groupId })}`,
         tag: "tasks-due",
+        badge: due.length,
       },
       ttl: 12 * 3600,
     })),
@@ -176,6 +179,7 @@ export async function sendReminders(now = new Date()): Promise<void> {
   await sendEpisodes(from, now);
   await sendFitness(from, now);
   await sendStreaks(from, now);
+  await sendEvenings(from, now);
 }
 
 /** What opens to show a change. */

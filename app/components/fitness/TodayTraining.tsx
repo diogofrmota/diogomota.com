@@ -32,7 +32,7 @@ function InProgress({ workout }: { workout: Workout }) {
   const id = useId();
   const { sets, done } = workoutSummary(workout);
   return (
-    <section className={`${styles.lead} ${look.lead}`} data-metric="lifting" aria-labelledby={id}>
+    <section className={`${styles.lead} ${look.lead} ${styles.hot}`} data-metric="lifting" aria-labelledby={id}>
       <div className={look.leadText}>
         <p className={`${styles.eyebrow} ${look.eyebrow}`}>
           <span>In progress</span>

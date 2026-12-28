@@ -24,7 +24,16 @@ import {
   type TitleDetail,
   type TitleSummary,
 } from "@/lib/show-types";
-import { addToDays, milestonesOf, takenBack, titleDays, type Milestone, type TrackedDay } from "@/lib/tracker-progress";
+import {
+  addToDays,
+  milestonesOf,
+  nthOf,
+  takenBack,
+  titleDays,
+  type FinishedKind,
+  type Milestone,
+  type TrackedDay,
+} from "@/lib/tracker-progress";
 import { forgetShowsData, showsKey, showsRequest } from "./shows-data";
 
 type TitleRef = Pick<TitleSummary, "type" | "tmdbId">;
@@ -117,13 +126,34 @@ export function setupShows(client: QueryClient) {
   setupJournal(client);
 }
 
-/** What a change finished: a TV show, or a season of it with an episode just watched. Not a movie: there is one most evenings. */
-function finishedBy(was: LibraryItem, is: LibraryItem, change: LibraryChange): Milestone[] {
+const whatIs = ({ type }: TitleRef): FinishedKind => (type === "movie" ? "movie" : "show");
+
+/**
+ * What a change finished: a movie, a TV show, or a season of it with an episode just watched.
+ * Said to have been finished today only after it was added (FinishedToday) counts as well.
+ */
+function finishedBy(
+  was: LibraryItem,
+  is: LibraryItem,
+  change: LibraryChange,
+  after: Parameters<typeof nthOf>[2],
+): Milestone[] {
+  const { status, finishedOn } = is.library;
+  if (status === "completed") {
+    const before = was.library;
+    if (before.status === "completed" && (before.finishedOn || finishedOn !== today())) return [];
+    const [what, forGood] = [whatIs(is), is.type === "tv" && completedKind(is) === "ended"];
+    return [
+      {
+        kind: "finished",
+        what,
+        title: is.title,
+        ...(forGood && { forGood }),
+        ...nthOf(what, finishedOn, after, today()),
+      },
+    ];
+  }
   if (is.type !== "tv") return [];
-  if (is.library.status === "completed")
-    return was.library.status === "completed"
-      ? []
-      : [{ kind: "finished", what: "show", title: is.title, forGood: completedKind(is) === "ended" }];
   const [before, now] = [progressOf(was.library), progressOf(is.library)];
   return change.watchedOn &&
     now &&
@@ -162,6 +192,9 @@ export function tickOf(item: LibraryItem): Tick | null {
 /** A second tap this soon after one is the same tap (Library's `once`). */
 const sameTapMs = 600;
 
+/** `quiet`: nothing is celebrated. The guide fills a library with what was seen long ago. */
+type How = { quiet?: boolean };
+
 export type Library = {
   /** The user's library, latest change first; null until it has loaded. */
   items: LibraryItem[] | null;
@@ -174,10 +207,10 @@ export type Library = {
   dismissError: () => void;
   reload: () => void;
   find: (title: TitleRef) => LibraryItem | undefined;
-  /** Adds a title; rejects with the error message if the server refuses. */
-  add: (title: TitleRef, status: LibraryStatus) => Promise<void>;
+  /** Adds a title; rejects with the error message if the server refuses. `quiet`: added as Completed, nothing is celebrated. */
+  add: (title: TitleRef & Pick<TitleSummary, "title">, status: LibraryStatus, how?: How) => Promise<void>;
   /** Changes a title. Moved to Completed, it was finished today, unless `fields` says when. */
-  change: (title: TitleRef, fields: LibraryChange) => void;
+  change: (title: TitleRef, fields: LibraryChange, how?: How) => void;
   /** The tick on its card (tickOf): done at once, with Undo for a few seconds. */
   tick: (title: TitleRef) => void;
   /**
@@ -217,7 +250,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   const lastDays = useRef(new Map<string, TrackedDay[]>());
 
   const library = useMemo<Library>(() => {
-    const changeTitle = (title: TitleRef, fields: LibraryChange) => {
+    const changeTitle = (title: TitleRef, fields: LibraryChange, { quiet }: How = {}) => {
       const find = () => latest.current?.find((item) => same(item, title));
       const item = find();
       const was = item?.library.status;
@@ -240,10 +273,11 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       if (!item || !changed || fields.undo) return;
       const { status, thumb, isFavourite } = changed.library;
       if (was === "watching" && status === "completed" && !thumb && !isFavourite) askAbout(key);
+      if (quiet) return;
       const after = journal && { ...journal, days: addToDays(journal.days, days), counts: counts() };
       celebrate([
         ...(after ? milestonesOf({ ...journal, counts: before }, after, today()) : []),
-        ...finishedBy(item, changed, made),
+        ...finishedBy(item, changed, made, after),
       ]);
     };
     const once: Library["once"] = (title, run, leaves = true) => {
@@ -264,21 +298,23 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       dismissError,
       reload,
       find: (title) => items?.find((item) => same(item, title)),
-      add: async (title, status) => {
+      add: async (title, status, how) => {
         const there = hidden.has(titleKey(title)) && latest.current?.find((item) => same(item, title));
         if (there) {
           // Just removed, its Undo still showing: it is still on the server, so it is put back.
           undo.undo();
-          if (there.library.status !== status) changeTitle(title, { status });
+          if (there.library.status !== status) changeTitle(title, { status }, how);
           return;
         }
         await addTitle({ title: refOf(title), status });
         dismissError();
+        if (status === "completed" && !how?.quiet)
+          celebrate([{ kind: "finished", what: whatIs(title), title: title.title }], { added: true });
       },
-      change: (title, fields) => {
+      change: (title, fields, how) => {
         // Changed since a tick: its Undo would take this back too.
         if (undo.pending && !undo.pending.id) undo.commit();
-        changeTitle(title, fields);
+        changeTitle(title, fields, how);
       },
       tick: (title) => {
         const item = latest.current?.find((i) => same(i, title));

@@ -7,7 +7,7 @@ import { HealthConsent, TodayFooter } from "./HealthConsent";
 import { ChangeError, LoadError } from "./parts";
 import { RecapOffer } from "./RecapDialog";
 import { BodyWeight, Steps, Supplements, Water } from "./TodayCards";
-import { DayHero, DayPicker } from "./TodayHero";
+import { DayHero, DayPicker, WeekChallenge } from "./TodayHero";
 import { Leads, Training } from "./TodayTraining";
 import styles from "./Fitness.module.css";
 import look from "./Today.module.css";
@@ -60,7 +60,7 @@ function TodaySkeleton() {
  * Today: a day of the log (today to start with, or one before it). What is going
  * on comes first (Leads: a workout in progress, a race waiting for its result; and
  * RecapOffer: last week, or the year, to look back on), then the day's goals at a
- * glance (TodayHero), its training, and a card for each
+ * glance and the week's challenge (TodayHero), its training, and a card for each
  * habit. A card turns green once it is done for the day; body weight and
  * supplements then fold to a line, and are there once the user allowed them to be
  * kept (HealthConsent).
@@ -85,6 +85,7 @@ export function TodayView() {
           {day === today && <Leads data={data} />}
           {day === today && <RecapOffer data={data} />}
           <DayHero day={day} today={today} data={data} />
+          {day === today && shows("challenge") && <WeekChallenge data={data} today={today} />}
           {shows("training") && <Training day={day} data={data} />}
           <Habits day={day} data={data} shows={shows} />
           {!data.healthConsent && (shows("weight") || shows("supplements")) && <HealthConsent data={data} />}

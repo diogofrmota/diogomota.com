@@ -70,6 +70,8 @@ test("a tick starts the streak, which its sheet explains; a goal for the year is
   await page.reload();
   await tick("S2 E8").click();
   await expect(page.getByTestId("celebration")).toContainText("Harbor Lights");
+  // No confetti with reduced motion, as here (celebrations.spec.ts has it).
+  await expect(page.getByTestId("confetti")).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: "Harbor Lights." })).toHaveCount(1);
   await expect(page.getByRole("main").getByRole("button", { name: /1 of 1/ })).toBeVisible();
   const asked = page.getByRole("group", { name: "How was Harbor Lights?" });

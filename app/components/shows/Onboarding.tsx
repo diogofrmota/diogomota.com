@@ -23,7 +23,7 @@ const kindOf = (type: MediaType, count = 2) =>
 // (StatusChooser); its status again takes it out. Once added, the poster is
 // outlined, the + at its corner is a tick, and its status is under it.
 function PickCard({ title, index, withType }: { title: TitleSummary; index: number; withType: boolean }) {
-  const status = useTitleStatus(title, { toggle: true });
+  const status = useTitleStatus(title, { toggle: true, quiet: true });
   const [choosing, setChoosing] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const { item, busy } = status;

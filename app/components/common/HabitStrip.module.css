@@ -1,4 +1,5 @@
-/* Over a library (HabitStrip.tsx): the streak and the goal, two buttons on one low
+/* Over a library (components/trackers/HabitStrip.tsx), the streak and the goal, and over
+   the tasks (components/planner/DayStrip.tsx), the streak and the day: two buttons on one low
    row. On a phone each says its number alone, the streak with a dot for each day of
    the week; with more room, a line more, and the days have their letters. */
 
@@ -24,8 +25,13 @@
   min-width: 0;
   min-height: 3.25rem;
   padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border);
   border-radius: var(--radius-xl);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
   text-align: left;
+  cursor: pointer;
 }
 .item > svg {
   flex: none;
@@ -59,6 +65,9 @@
   font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
 }
+.streak strong {
+  white-space: nowrap;
+}
 .text > span {
   color: var(--muted);
   font-size: var(--text-sm);
@@ -69,7 +78,7 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.1875rem;
   margin-left: auto;
 }
 .week > span {
@@ -122,6 +131,9 @@
     gap: var(--space-3);
     padding: var(--space-2) var(--space-4);
   }
+  .week {
+    gap: 0.25rem;
+  }
   .goal.goal {
     flex: 0 0 auto;
     min-width: 15rem;
@@ -137,6 +149,17 @@
   }
   .week > span::before {
     content: attr(data-letter);
+  }
+}
+@media (hover: hover) {
+  .item.item:hover {
+    background: var(--hover);
+  }
+}
+/* No streak yet, on a phone: the way to start one has the room. */
+@container (max-width: 43.99rem) {
+  .streak[data-none] .week {
+    display: none;
   }
 }
 /* Text set so large that both don't fit side by side. */

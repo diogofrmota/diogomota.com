@@ -1,84 +1,25 @@
 "use client";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { EveningReminder } from "@/components/common/EveningReminder";
 import { ChartIcon, FlagIcon, FlameIcon, MoonIcon, TargetIcon } from "@/components/common/icons";
+import styles from "@/components/common/Habits.module.css";
+import { DayGrid, Fact, Meter } from "@/components/common/habit-parts";
 import { SettingRow, SettingRows } from "@/components/common/parts";
 import { Sheet } from "@/components/common/Sheet";
 import { FailedState, Loading, Skeleton } from "@/components/common/States";
-import { Button, Notice } from "@/components/common/ui";
 import { useAppView } from "@/hooks/useAppView";
-import { deviceNotes, usePushDevice } from "@/hooks/usePushDevice";
-import { apiRequest } from "@/lib/api-request";
 import { dateLabel, datePlus } from "@/lib/calendar";
-import { evening, type Notifications, type NotificationSettings } from "@/lib/notification-types";
-import { count, mondayOf, nextMark, periodName, streakDays, streakLine, type Streak } from "@/lib/tracker-progress";
-import { DayGrid, Fact, Meter } from "./habit-parts";
+import { evening } from "@/lib/notification-types";
+import {
+  count,
+  dayText,
+  mondayOf,
+  nextMark,
+  periodName,
+  streakDays,
+  streakLine,
+  type Streak,
+} from "@/lib/tracker-progress";
 import { useJournal } from "./journal";
-import styles from "./Habits.module.css";
-
-const settingsKey = ["notification-settings"] as const;
-type Told = Pick<Notifications, "settings" | "publicKey">;
-const settingsRequest = <T,>(options: { method?: string; body?: object; signal?: AbortSignal }) =>
-  apiRequest<T>("/api/planner/notifications", { ...options, fallback: "Couldn't reach the server. Try again." });
-
-/**
- * The evening's reminder, off until it is asked for: only when the streak would end with
- * the day (lib/social-alerts.ts). Turned on, this device is asked for notifications too,
- * as nothing would show on it without them.
- */
-function EveningReminder() {
-  const client = useQueryClient();
-  const { data, isError } = useQuery({
-    queryKey: settingsKey,
-    queryFn: async ({ signal }): Promise<Told> => {
-      const { settings, publicKey } = await settingsRequest<Notifications>({ signal });
-      return { settings, publicKey };
-    },
-    staleTime: 60_000,
-    retry: false,
-  });
-  const device = usePushDevice(data?.publicKey);
-  const [error, setError] = useState("");
-  const row = {
-    icon: <MoonIcon />,
-    title: "Evening reminder",
-    note: `At ${evening}, only when your streak would end that night.`,
-  };
-  // Its place while it loads, so nothing under it moves; without what it is now, it can't be changed.
-  if (!data) return isError ? null : <SettingRow {...row} checked={false} disabled />;
-  const { settings } = data;
-  const show = (settings: NotificationSettings) => client.setQueryData<Told>(settingsKey, { ...data, settings });
-  async function set(streak: boolean) {
-    // Before anything else: a browser wants to be asked in the press itself.
-    if (streak && device.state === "off") device.turnOn();
-    setError("");
-    show({ ...settings, streak });
-    try {
-      await settingsRequest({ method: "PATCH", body: { ...settings, streak } });
-    } catch (error) {
-      show(settings);
-      setError((error as Error).message);
-    }
-  }
-  const missing = settings.streak && device.state !== null && device.state !== "on" ? device.state : null;
-  return (
-    <>
-      <SettingRow {...row} checked={settings.streak} onChange={(streak) => void set(streak)} />
-      {(missing || error || device.error) && (
-        <div className={styles.deviceRow}>
-          {missing === "off" ? (
-            <Button variant="soft" busy={device.busy} onClick={device.turnOn}>
-              Turn on notifications on this device
-            </Button>
-          ) : (
-            missing && <p>{deviceNotes[missing]}</p>
-          )}
-          {(error || device.error) && <Notice error>{error || device.error}</Notice>}
-        </div>
-      )}
-    </>
-  );
-}
 
 /** What this week's day off is worth, in a word. */
 const dayOffText = ({ dayOff }: Streak) =>
@@ -119,6 +60,7 @@ export function StreakSheet({ onClose }: { onClose: () => void }) {
           </div>
           <DayGrid
             label={`The last ${weeksShown} weeks`}
+            counts="with something watched or read"
             shown={streakDays(
               journal.days,
               streak,
@@ -126,7 +68,7 @@ export function StreakSheet({ onClose }: { onClose: () => void }) {
               datePlus(mondayOf(today), -7 * (weeksShown - 1)),
               7 * weeksShown,
             )}
-            days={journal.days}
+            textOf={(date) => dayText(journal.days.find((day) => day.date === date)!)}
             today={today}
           />
           <div className={styles.facts}>
@@ -142,7 +84,7 @@ export function StreakSheet({ onClose }: { onClose: () => void }) {
             )}
           </div>
           <SettingRows>
-            <EveningReminder />
+            <EveningReminder of="streak" note={`At ${evening}, only when your streak would end that night.`} />
             <SettingRow
               icon={<TargetIcon />}
               title={`Goals for ${today.slice(0, 4)}`}

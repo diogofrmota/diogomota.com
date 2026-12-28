@@ -309,7 +309,7 @@ export function CardHeader({
   return (
     <div className={styles.cardHeader}>
       {icon && (
-        <span className={styles.cardIcon} aria-hidden="true">
+        <span className={styles.cardIcon} data-card-icon="" aria-hidden="true">
           {icon}
         </span>
       )}

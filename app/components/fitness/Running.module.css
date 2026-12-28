@@ -327,7 +327,7 @@
   aspect-ratio: 1;
 }
 .ringValue {
-  color: var(--metric);
+  color: var(--vivid);
   font-family: var(--rounded);
   font-size: var(--text-2xl);
   font-variant-numeric: tabular-nums;

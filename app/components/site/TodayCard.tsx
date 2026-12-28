@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ChevronRightIcon } from "@/components/common/icons";
+import { ChevronRightIcon, FlameIcon } from "@/components/common/icons";
 import { LinkPending } from "@/components/common/LinkPending";
 import ui from "@/components/common/ui.module.css";
+import type { HomeStreak } from "@/lib/home-today";
 import styles from "./HomeToday.module.css";
 import { PlannerLink } from "./PlannerLink";
 
@@ -77,5 +78,20 @@ export function Card({
         </Link>
       )}
     </section>
+  );
+}
+
+/** At a card's heading: the days in a row in its app, on to all of them. */
+export function StreakLink({ href, streak }: { href: string; streak: HomeStreak }) {
+  return (
+    <Link
+      href={href}
+      className={styles.streak}
+      data-on={streak.today || undefined}
+      aria-label={`${streak.days}-day streak. ${streak.line}`}
+    >
+      <FlameIcon />
+      {streak.days}-day streak
+    </Link>
   );
 }

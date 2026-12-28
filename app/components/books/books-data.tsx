@@ -23,7 +23,7 @@ import {
   type Shelf,
 } from "@/lib/book-types";
 import { bookStats } from "@/lib/social-types";
-import { addToDays, bookDays, milestonesOf } from "@/lib/tracker-progress";
+import { addToDays, bookDays, milestonesOf, nthOf, type Milestone } from "@/lib/tracker-progress";
 
 // Books' data, as Shows' library (components/shows/library.tsx) is Shows': the
 // user's books, kept in this browser for offline use, changed at once on screen
@@ -195,6 +195,14 @@ export function ShelvesProvider({ children }: { children: React.ReactNode }) {
     return { books: finished, pages: pagesRead };
   };
 
+  /** A book just finished, and which one of the year it is. */
+  const finishedNow = ({ title, finishedOn }: BookInput, after: Parameters<typeof nthOf>[2]): Milestone => ({
+    kind: "finished",
+    what: "book",
+    title,
+    ...nthOf("book", finishedOn, after, today()),
+  });
+
   function change({ id }: Book, changes: Partial<BookInput>) {
     // As it is now: a second tap before the next render builds on the first.
     const book = latest.current?.find((entry) => entry.id === id);
@@ -207,14 +215,16 @@ export function ShelvesProvider({ children }: { children: React.ReactNode }) {
     if (changes.finishedOn === undefined) fields.finishedOn = finishDate(before, fields.shelf, today());
     if (fields.shelf === "finished" && before.shelf !== "finished")
       beforeFinished.current.set(id, { pagesRead: before.pagesRead, percentRead: before.percentRead });
+    // Said to have been finished today only after it was added (FinishedToday) counts as well.
+    const justFinished =
+      fields.shelf === "finished" &&
+      (before.shelf !== "finished" || (!before.finishedOn && fields.finishedOn === today()));
     const [journal, had] = [journalNow(client), counts()];
     const days = update(id, before, fields);
     const now = journal && { ...journal, days: addToDays(journal.days, days), counts: counts() };
     celebrate([
       ...(now ? milestonesOf({ ...journal, counts: had }, now, today()) : []),
-      ...(fields.shelf === "finished" && before.shelf !== "finished"
-        ? [{ kind: "finished", what: "book", title: book.title } as const]
-        : []),
+      ...(justFinished ? [finishedNow(fields, now)] : []),
     ]);
 
     const { shelf, pagesRead, percentRead, finishedOn } = before;
@@ -243,7 +253,18 @@ export function ShelvesProvider({ children }: { children: React.ReactNode }) {
     const now = new Date().toISOString();
     const book = { ...normalizeProgress(inputOf(input)), id: newId(), createdAt: now, updatedAt: now };
     const finished = book.shelf === "finished" && book.finishedOn;
-    make({ kind: "create", book, log: logOf(finished ? [{ date: finished, books: 1 }] : []) });
+    const days = finished ? [{ date: finished, books: 1 }] : [];
+    const [journal, had] = [journalNow(client), counts()];
+    make({ kind: "create", book, log: logOf(days) });
+    if (book.shelf !== "finished") return;
+    const after = journal && { ...journal, days: addToDays(journal.days, days), counts: counts() };
+    celebrate(
+      [
+        ...(after && finished ? milestonesOf({ ...journal, counts: had }, after, today()) : []),
+        finishedNow(book, after),
+      ],
+      { added: true },
+    );
   }
 
   function remove(book: Book) {

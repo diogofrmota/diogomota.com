@@ -8,6 +8,7 @@ import { query } from "./db";
 import { HttpError } from "./http";
 import { isUuid, type listInput, type taskCreate, taskPatch, uuid } from "./schemas";
 import type { Group } from "./group-types";
+import { addTick, takeTickBack } from "./task-ticks";
 import {
   applyChecklist,
   applyTaskFields,
@@ -435,6 +436,7 @@ export async function updateTask(
   if (fields.assigneeIds !== undefined || fields.assigneeId !== undefined) await saveAssignees(db, id, assigneeIds);
   const ticked = fields.isComplete && !current.isComplete;
   if (ticked) {
+    await addTick(db, userId, id, at);
     await recordActivity(db, {
       userId,
       groupId: group.id,
@@ -447,6 +449,7 @@ export async function updateTask(
   // Put back by Undo, which alone says the day it repeats on: a repeating one ticked off has its date again.
   // (One moved on its own, by a swipe, has movedFrom.)
   const unticked = reopened || (!!current.repeat && fields.repeatDay !== undefined && !current.movedFrom);
+  if (unticked) await takeTickBack(db, userId, id, now);
   const forgotten = unticked && (await forgetTick(db, group, userId, id));
   if (!ticked && !(forgotten && current.repeat)) {
     const due = task.dueDate !== current.dueDate;

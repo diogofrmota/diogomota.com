@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Cover } from "@/components/books/BookParts";
 import { ChevronLeftIcon, ChevronRightIcon, HeartIcon, ShareIcon } from "@/components/common/icons";
+import { DayGrid } from "@/components/common/habit-parts";
 import { Segments } from "@/components/common/parts";
 import { numbersPicture, sharePicture, type PictureStat } from "@/components/common/share-picture";
 import { Sheet } from "@/components/common/Sheet";
@@ -13,6 +14,7 @@ import { dateLabel } from "@/lib/calendar";
 import { formatHours, titleKey } from "@/lib/show-types";
 import {
   count,
+  dayText,
   lastDayOf,
   mondayOf,
   periodName,
@@ -22,7 +24,6 @@ import {
   type Recap,
   type Streak,
 } from "@/lib/tracker-progress";
-import { DayGrid } from "./habit-parts";
 import { useJournal, useRecap } from "./journal";
 import styles from "./Recap.module.css";
 
@@ -60,8 +61,9 @@ function MonthDays({ recap, streak, today }: { recap: Recap; streak: Streak; tod
   return (
     <DayGrid
       label={periodName(recap.period)}
+      counts="with something watched or read"
       shown={[...Array<null>(before).fill(null), ...days]}
-      days={recap.days}
+      textOf={(date) => dayText(recap.days.find((day) => day.date === date)!)}
       today={today}
     />
   );

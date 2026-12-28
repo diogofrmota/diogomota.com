@@ -280,6 +280,11 @@ function Settings({ saved, device }: { saved: NotificationSettings; device: Push
           onChange={(friends) => void change({ friends })}
         />
         <SettingRow
+          title="How your tasks went, and what tomorrow has, at 20:00"
+          checked={settings.evening}
+          onChange={(evening) => void change({ evening })}
+        />
+        <SettingRow
           title="A streak in Trackers about to end, at 20:00"
           checked={settings.streak}
           onChange={(streak) => void change({ streak })}

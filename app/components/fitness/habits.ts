@@ -1,4 +1,5 @@
 import { scoreDays, streakOf } from "@/lib/fitness-goals";
+import { weekChallenge } from "@/lib/fitness-challenge";
 import { levelOf, pointsByDay } from "@/lib/fitness-levels";
 import { momentsOf } from "@/lib/fitness-moments";
 import { milestones } from "@/lib/fitness-stats";
@@ -20,6 +21,9 @@ export const pointsIn = (data: FitnessData, today: string) =>
 
 export const levelIn = (data: FitnessData, today: string) =>
   remember(data, `level:${today}`, () => levelOf(pointsIn(data, today)));
+
+export const challengeIn = (data: FitnessData, today: string) =>
+  remember(data, `challenge:${today}`, () => weekChallenge(data, scoresOf(data, today), today));
 
 export const milestonesIn = (data: FitnessData, today: string) =>
   remember(data, `milestones:${today}`, () => milestones(data, scoresOf(data, today), today));

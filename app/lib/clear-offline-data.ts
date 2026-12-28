@@ -51,6 +51,9 @@ export async function clearOfflineData(forget: string | null = null) {
       (await caches.keys()).filter((key) => key.startsWith("diogomota-")).map((key) => caches.delete(key)),
     );
   localStorage.removeItem(usedKey);
+  // The number of tasks due, off the site's icon (components/common/app-badge.ts). Here and not in the
+  // worker, which a browser without such icons can end for it, before it has cleared anything.
+  await navigator.clearAppBadge?.().catch(() => {});
 }
 
 /**

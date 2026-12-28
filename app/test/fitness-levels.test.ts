@@ -193,7 +193,7 @@ describe("what there is to celebrate", () => {
   test("several at once are said as one: the rarest leads, the others are named", () => {
     const some = moments({ days: daysTo(3, full), workouts: [workout(today)] });
     const said = together(some.filter(({ key }) => !key.startsWith("medal:")))!;
-    expect(said).toMatchObject({ kind: "level", text: "Every goal met · 3-day streak" });
+    expect(said).toMatchObject({ kind: "level", text: "Challenge complete · Every goal met · 3-day streak" });
     // Three days in a row is a medal of its own, and says so.
     const medal = together(some.filter(({ key }) => /streak/.test(key)))!;
     expect(medal).toMatchObject({ title: "3 days in a row", text: "A new milestone. Next: 7 days in a row." });

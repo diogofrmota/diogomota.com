@@ -76,7 +76,7 @@ export function FoldedCard({
     <section className={`${styles.card} ${styles.folded}`} data-done aria-labelledby={id}>
       <h3 className={styles.foldedHeading}>
         <button ref={toggle} type="button" className={styles.foldedButton} aria-expanded={false} onClick={onOpen}>
-          <span className={styles.cardIcon} aria-hidden="true">
+          <span className={styles.cardIcon} data-card-icon="" aria-hidden="true">
             {icon}
           </span>
           <span id={id} className={styles.foldedTitle}>

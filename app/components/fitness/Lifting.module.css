@@ -57,7 +57,7 @@
 }
 .ringNumber {
   font-family: var(--rounded);
-  color: var(--metric);
+  color: var(--vivid);
   font-size: var(--text-3xl);
   font-variant-numeric: tabular-nums;
   font-weight: var(--weight-bold);
@@ -266,7 +266,7 @@
 }
 .goalAmount strong,
 .goalAmount [data-alone] {
-  color: var(--metric);
+  color: var(--vivid);
   font-family: var(--rounded);
   font-size: var(--text-3xl);
   font-weight: var(--weight-bold);

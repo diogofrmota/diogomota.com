@@ -84,23 +84,23 @@
 }
 
 /* Fitness has colors of its own on the same two themes (AppFrame's `look`): light
-   gray with white cards, or black with dark gray ones, and indigo for what is
-   pressed. Green is only for what is done, and red for what is wrong or deletes. Whether it is light or dark is still the theme's color-scheme. After the
-   themes, whose rules are as specific. The same pairs pass (test/themes.test.ts);
-   --bg is in lib/themes.ts too. */
+   gray with white cards, or black with dark gray ones, and a fiery orange for what is
+   pressed. Green is only for what is done, and red for what is wrong or deletes. Whether
+   it is light or dark is still the theme's color-scheme. After the themes, whose rules
+   are as specific. The same pairs pass (test/themes.test.ts); --bg is in lib/themes.ts too. */
 .theme[data-look="fitness"],
 :global(html):has(.theme[data-look="fitness"]) {
   --bg: light-dark(#f2f2f7, #000000);
   --surface: light-dark(#ffffff, #1c1c1e);
-  --hover: light-dark(#e5e5ea, #2c2c2e);
+  --hover: light-dark(#ebebf0, #2c2c2e);
   --text: light-dark(#000000, #ffffff);
   --muted: light-dark(#5c5c63, #a1a1a8);
   --border: light-dark(#d1d1d6, #38383a);
   --control-border: light-dark(#7a7a80, #8e8e93);
-  --accent: light-dark(#5644f6, #8a90ff);
-  --accent-soft: light-dark(#e2e6fe, #282b55);
-  --danger: light-dark(#cb001b, #ff8278);
-  --success: light-dark(#037434, #40d872);
+  --accent: light-dark(#ba4200, #ff7426);
+  --accent-soft: light-dark(#ffeae0, #3d1d0c);
+  --danger: light-dark(#d10049, #ff6482);
+  --success: light-dark(#067a2f, #2fe574);
 }
 
 :global(html):has(.theme[data-theme]) {

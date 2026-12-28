@@ -236,12 +236,12 @@
 /* Fuller as more goals were met; a start is small as well as pale. */
 .day,
 .level {
-  --fill: var(--metric);
+  --fill: var(--vivid);
   fill: var(--fill);
 }
 .day[data-level="2"],
 .level[data-level="2"] {
-  --fill: color-mix(in oklch, var(--metric) 62%, var(--surface));
+  --fill: color-mix(in oklch, var(--vivid) 62%, var(--surface));
 }
 .calendarFoot {
   margin: 0;
@@ -294,7 +294,7 @@
   background: color-mix(in srgb, var(--text) 7%, var(--surface));
 }
 .level[data-level="1"] {
-  background: linear-gradient(var(--metric), var(--metric)) center / 60% 60% no-repeat
+  background: linear-gradient(var(--vivid), var(--vivid)) center / 60% 60% no-repeat
     color-mix(in srgb, var(--text) 7%, var(--surface));
 }
 
@@ -474,7 +474,7 @@
   height: 100%;
 }
 .medalEdge {
-  fill: var(--metric);
+  fill: var(--vivid);
 }
 .medalRing {
   fill: none;
@@ -674,7 +674,7 @@
 .keyMark {
   flex: none;
   width: 1rem;
-  border-top: 2px solid var(--metric);
+  border-top: 2px solid var(--vivid);
 }
 .keyMark[data-mark="goal"] {
   border-top: 2px dashed var(--text);
@@ -684,7 +684,7 @@
   height: 0.375rem;
   border: 0;
   border-radius: var(--radius-full);
-  background: var(--metric);
+  background: var(--vivid);
   opacity: 0.75;
 }
 .keyMark[data-mark="met"],
@@ -693,14 +693,14 @@
   box-sizing: border-box;
   width: 0.625rem;
   height: 0.875rem;
-  border: 1.5px solid var(--metric);
+  border: 1.5px solid var(--vivid);
   border-radius: 3px 3px 0 0;
 }
 .keyMark[data-mark="met"] {
-  background: var(--metric);
+  background: var(--vivid);
 }
 .keyMark[data-mark="short"] {
-  background: color-mix(in oklch, var(--metric) 30%, var(--surface));
+  background: color-mix(in oklch, var(--vivid) 30%, var(--surface));
 }
 .keyMark[data-mark="partial"] {
   border-style: dashed;
@@ -724,7 +724,7 @@
   stroke-dasharray: 5 4;
 }
 .point {
-  fill: var(--metric);
+  fill: var(--vivid);
   fill-opacity: 0.75;
 }
 .race {
@@ -735,7 +735,7 @@
 /* Across a long time without anything. */
 .gapLine {
   fill: none;
-  stroke: var(--metric);
+  stroke: var(--vivid);
   stroke-width: 1.5;
   stroke-dasharray: 1 5;
   stroke-linecap: round;
@@ -755,17 +755,17 @@
 }
 /* Filled where the goal was met (or there is none), an outline short of it, a dashed one not over yet. */
 .column {
-  fill: var(--metric);
+  fill: var(--vivid);
   pointer-events: none;
 }
 .column[data-state="short"] {
-  fill: color-mix(in oklch, var(--metric) 30%, var(--surface));
-  stroke: var(--metric);
+  fill: color-mix(in oklch, var(--vivid) 30%, var(--surface));
+  stroke: var(--vivid);
   stroke-width: 1;
 }
 .column[data-state="partial"] {
   fill: var(--surface);
-  stroke: var(--metric);
+  stroke: var(--vivid);
   stroke-width: 1.5;
   stroke-dasharray: 3 2;
 }
@@ -836,7 +836,7 @@
   min-width: 3px;
   height: 0.625rem;
   border-radius: 0 4px 4px 0;
-  background: var(--metric);
+  background: var(--vivid);
 }
 .muscleSets {
   font-variant-numeric: tabular-nums;

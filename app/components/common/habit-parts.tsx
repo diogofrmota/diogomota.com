@@ -2,11 +2,11 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { CheckIcon, FlameIcon, MoonIcon } from "@/components/common/icons";
 import { dateLabel } from "@/lib/calendar";
-import { count, dayText, type StreakDay, type TrackedDay } from "@/lib/tracker-progress";
+import type { StreakDay } from "@/lib/day-streak";
 import styles from "./Habits.module.css";
 
-// What the streak, the goals, the badges and the recaps are drawn with (HabitStrip,
-// StreakSheet, GoalsSheet, Achievements, RecapSheet).
+// What the streaks, the goals, the badges and the recaps are drawn with, in Trackers
+// (components/trackers) and in Planner (components/planner/HabitStrip.tsx, StreakSheet.tsx).
 
 /** How far along something is, 0 to 1: a ring that fills from the top, with a tick in it once full (not with `plain`: around something else). Decorative: its numbers are beside it. */
 export function Ring({ share, plain = false }: { share: number; plain?: boolean }) {
@@ -45,18 +45,22 @@ const longDay = (date: string) => dateLabel(date, { weekday: "long", day: "numer
 /**
  * Some weeks, a row each from Monday (null: a day that isn't in what is shown): a flame on
  * each day that counts and a moon on a day off. A day that counts can be pressed, and what
- * was watched and read on it is said under them: the last one's to begin with.
+ * was done on it is said under them: the last one's to begin with.
  */
 export function DayGrid({
   label,
+  counts,
   shown,
-  days,
+  textOf,
   today,
 }: {
   /** What days they are: "The last 4 weeks". */
   label: string;
+  /** What a day that counts has, after how many there are: "with something watched or read". */
+  counts: string;
   shown: readonly (StreakDay | null)[];
-  days: readonly TrackedDay[];
+  /** What was done on a day that counts: "2 episodes, 1 movie". */
+  textOf: (date: string) => string;
   today: string;
 }) {
   const id = useId();
@@ -64,7 +68,6 @@ export function DayGrid({
   const [picked, setPicked] = useState<string | null>(null);
   const done = shown.flatMap((day) => (day?.state === "done" ? [day.date] : []));
   const on = picked && done.includes(picked) ? picked : (done.at(-1) ?? null);
-  const dayOn = days.find((day) => day.date === on);
   // The arrows go from one to the next: Tab goes past all of them.
   function move(event: KeyboardEvent) {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
@@ -80,7 +83,7 @@ export function DayGrid({
         ref={grid}
         className={styles.days}
         role="group"
-        aria-label={`${label}: ${count(done.length, "day")} with something watched or read`}
+        aria-label={`${label}: ${done.length} ${done.length === 1 ? "day" : "days"} ${counts}`}
       >
         {weekdayLetters.map((letter, i) => (
           <span key={i} className={styles.weekday} aria-hidden="true">
@@ -118,10 +121,10 @@ export function DayGrid({
           ),
         )}
       </div>
-      {dayOn && (
+      {on && (
         <p id={id} className={styles.dayText} aria-live="polite">
-          <strong>{dayOn.date === today ? "Today" : longDay(dayOn.date)}</strong>
-          <span>{dayText(dayOn)}</span>
+          <strong>{on === today ? "Today" : longDay(on)}</strong>
+          <span>{textOf(on)}</span>
         </p>
       )}
     </div>

@@ -74,11 +74,11 @@
   height: 2rem;
 }
 /* Green is for what is done, and for the streak, as in the Library and in Fitness. */
-.line:is([data-kind="streak"], [data-kind="goal"]) .icon {
+.line[data-done] .icon {
   background: color-mix(in oklch, var(--success) 18%, var(--surface));
   color: var(--success);
 }
-.line:is([data-kind="streak"], [data-kind="goal"])[data-first] .icon {
+.line[data-done][data-first] .icon {
   background: var(--success);
   color: var(--bg);
 }
@@ -110,6 +110,11 @@
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
   text-wrap: pretty;
+}
+
+.text > .more {
+  color: var(--text);
+  font-weight: var(--weight-semibold);
 }
 
 /* The paper: thrown from behind the icon, out and up, then down as it fades. */

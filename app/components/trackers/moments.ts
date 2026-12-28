@@ -1,38 +1,67 @@
 "use client";
-import { byImportance, type Milestone } from "@/lib/tracker-progress";
+import type { Pieces } from "@/components/common/confetti";
+import { FlagIcon, FlameIcon, MedalIcon, TargetIcon, TrophyIcon } from "@/components/common/icons";
+import { sayMoment } from "@/components/common/moments";
+import { byImportance, milestoneText, type FinishedKind, type GoalKind, type Milestone } from "@/lib/tracker-progress";
 
-// What a tick or a page just reached, waiting to be said (Celebrations.tsx). Here and not
-// in a provider's state: Shows' and Books' data can both be on the page (a profile), and
-// it is said once, whichever it came from.
+// What a tick or a page just reached in Trackers, said over everything (components/common/Celebrations.tsx).
 
-/** What is said together: all that one change reached, the biggest first. */
-export type Moment = { id: number; milestones: readonly Milestone[] };
+const icons: Record<Milestone["kind"], () => React.ReactNode> = {
+  goal: TargetIcon,
+  streak: FlameIcon,
+  badge: MedalIcon,
+  finished: TrophyIcon,
+  season: FlagIcon,
+};
+
+/** What the confetti has in it. */
+const pieces: Record<FinishedKind | GoalKind, Pieces> = {
+  movie: "popcorn",
+  movies: "popcorn",
+  show: "stars",
+  shows: "stars",
+  book: "pages",
+  books: "pages",
+};
+
+/**
+ * Confetti all over the screen, for something finished or a goal reached; the rest (a
+ * season, a badge, a mark of the streak) only throws a few pieces from the card.
+ */
+function confettiOf(milestones: readonly Milestone[]): Pieces | null {
+  for (const milestone of milestones) {
+    if (milestone.kind === "finished") return pieces[milestone.what];
+    if (milestone.kind === "goal") return pieces[milestone.of];
+  }
+  return null;
+}
 
 /** Each is said once while the page is open: ticked, undone and ticked again isn't reached twice. */
 const said = new Set<string>();
-/** The most said of one change. */
-const most = 3;
-let waiting: readonly Moment[] = [];
-let ids = 0;
-const listeners = new Set<() => void>();
-const set = (moments: readonly Moment[]) => {
-  waiting = moments;
-  for (const listener of listeners) listener();
-};
+/** What makes it the same one: of something finished, its title, whichever of the year's it now is. */
+const nameOf = (milestone: Milestone) =>
+  milestone.kind === "finished" ? `finished:${milestone.what}:${milestone.title}` : JSON.stringify(milestone);
 
-export function celebrate(milestones: readonly Milestone[]) {
-  const fresh = byImportance(milestones).filter((milestone) => !said.has(JSON.stringify(milestone)));
+/** Added as finished already, one after another, only the first is said: that is filling a library, not an evening. */
+const addingMs = 60_000;
+let lastAdded = -Infinity;
+
+/** `added`: what was finished is new here, added as finished already. */
+export function celebrate(milestones: readonly Milestone[], { added = false } = {}) {
+  let fresh = byImportance(milestones).filter((milestone) => !said.has(nameOf(milestone)));
+  if (added && fresh.some(({ kind }) => kind === "finished")) {
+    const now = performance.now();
+    if (now - lastAdded < addingMs) fresh = fresh.filter(({ kind }) => kind !== "finished");
+    lastAdded = now;
+  }
   if (!fresh.length) return;
-  for (const milestone of fresh) said.add(JSON.stringify(milestone));
-  navigator.vibrate?.([12, 60, 24]);
-  set([...waiting, { id: ++ids, milestones: fresh.slice(0, most) }]);
-}
-
-/** The next to be said, if any. */
-export const nextMoment = () => waiting[0] ?? null;
-/** It has been said. */
-export const momentOver = (id: number) => set(waiting.filter((moment) => moment.id !== id));
-export function onMoments(listener: () => void) {
-  listeners.add(listener);
-  return () => void listeners.delete(listener);
+  for (const milestone of fresh) said.add(nameOf(milestone));
+  sayMoment(
+    fresh.map((milestone) => ({
+      icon: icons[milestone.kind],
+      done: milestone.kind === "streak" || milestone.kind === "goal",
+      ...milestoneText(milestone),
+    })),
+    confettiOf(fresh),
+  );
 }

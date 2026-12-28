@@ -17,6 +17,8 @@ import {
   milestoneText,
   mondayOf,
   nextMark,
+  nthOf,
+  ordinal,
   paceLine,
   periodName,
   periodPlus,
@@ -323,6 +325,36 @@ test("a change that reaches a goal, a streak worth it or a badge says so, once",
     title: "Finished for good",
     line: "Dark",
   });
+});
+
+test("something finished says which one of the year it is, or how far that takes its goal", () => {
+  const day = on(16);
+  const days: TrackedDay[] = [
+    { date: "2025-12-30", movies: 5 },
+    { date: on(3), movies: 11 },
+    { date: day, movies: 1 },
+  ];
+  const goals = { "2026": { movies: 24, shows: null, books: null } };
+  const said = (after: Parameters<typeof nthOf>[2], finishedOn: string | null = day) =>
+    milestoneText({ kind: "finished", what: "movie", title: "Dune", ...nthOf("movie", finishedOn, after, day) });
+  expect(said({ days, goals: {} })).toEqual({
+    title: "Movie finished",
+    line: "Dune",
+    more: "Your 12th movie this year",
+  });
+  expect(said({ days, goals }).more).toBe("12 of the 24 movies of your goal");
+  // Reached, or past it: the goal has been said.
+  expect(said({ days: addToDays(days, [{ date: day, movies: 12 }]), goals }).more).toBe("Your 24th movie this year");
+  expect(said({ days: [{ date: day, movies: 1 }], goals: {} }).more).toBe("Your first movie this year");
+  // Seen some other time, another year, or the days not loaded: only its title.
+  expect([said({ days, goals }, null).more, said({ days, goals }, "2025-12-30").more, said(null).more]).toEqual([
+    undefined,
+    undefined,
+    undefined,
+  ]);
+  expect([1, 2, 3, 4, 11, 12, 21, 22, 103].map(ordinal)).toEqual(
+    ["1st", "2nd", "3rd", "4th", "11th", "12th", "21st", "22nd", "103rd"], //
+  );
 });
 
 test("a recap's period: its name, its days and what it comes to", () => {

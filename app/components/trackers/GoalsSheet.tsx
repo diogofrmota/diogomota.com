@@ -20,9 +20,9 @@ import {
   type Journal,
   type YearGoals,
 } from "@/lib/tracker-progress";
-import { Meter } from "./habit-parts";
+import { Meter } from "@/components/common/habit-parts";
 import { useJournal, useSetGoals } from "./journal";
-import styles from "./Habits.module.css";
+import styles from "@/components/common/Habits.module.css";
 
 /** A goal as it is typed: null for none, NaN for what isn't one. */
 function goalFrom(text: string): number | null {

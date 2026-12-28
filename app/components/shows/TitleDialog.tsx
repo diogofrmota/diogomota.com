@@ -274,7 +274,7 @@ export function TitleDialog({ title, onClose }: { title: Pick<TitleSummary, "typ
     setRemoved(null);
     setJustAdded(true);
     try {
-      await library.add(title, status);
+      await library.add({ ...title, title: shown?.title ?? "It" }, status);
     } catch (err) {
       setJustAdded(false);
       setAddError((err as Error).message);

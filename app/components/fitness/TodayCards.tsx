@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { DropIcon, MinusIcon, PillIcon, PlusIcon, ScaleIcon, StepsIcon } from "@/components/common/icons";
+import { sparkle } from "@/components/common/confetti";
 import { successPulse } from "@/components/common/motion";
 import { Button, SrOnly } from "@/components/common/ui";
 import { useAppView } from "@/hooks/useAppView";
@@ -30,9 +31,13 @@ import look from "./Today.module.css";
 /** Steps added with a tap: a short walk, a longer one. */
 const stepAmounts = [1000, 2500] as const;
 
-/** A goal just met: its card pulses once, folded or not by then (`id` is its heading's). */
+/** A goal just met: its card pulses once, folded or not by then (`id` is its heading's), and a few sparks fly out of its icon. */
 function celebrate(id: string) {
-  requestAnimationFrame(() => successPulse(document.getElementById(id)?.closest("section")));
+  requestAnimationFrame(() => {
+    const card = document.getElementById(id)?.closest("section");
+    successPulse(card);
+    sparkle(card?.querySelector("[data-card-icon]"));
+  });
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);

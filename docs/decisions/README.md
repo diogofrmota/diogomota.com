@@ -51,3 +51,4 @@ One short record per decision that shapes the site: what was chosen, why, and wh
 | [0045](0045-the-first-minutes.md)                     | The first minutes: no tours, and one screen at most                                      | 2026-12-27 |
 | [0046](0046-trackers-are-made-to-be-kept-up.md)       | Trackers is made to be kept up                                                           | 2026-12-27 |
 | [0047](0047-fitness-is-kept-up.md)                    | Fitness is made to be kept up                                                            | 2026-12-28 |
+| [0048](0048-celebrations-and-planners-day.md)         | Celebrations everywhere, and Planner's day                                               | 2026-12-28 |

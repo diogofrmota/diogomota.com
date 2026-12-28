@@ -27,7 +27,7 @@ import {
   type BadgeFamily,
 } from "@/lib/tracker-progress";
 import cardStyles from "./Cards.module.css";
-import { Meter, Ring } from "./habit-parts";
+import { Meter, Ring } from "@/components/common/habit-parts";
 import { useJournal } from "./journal";
 import styles from "./Achievements.module.css";
 

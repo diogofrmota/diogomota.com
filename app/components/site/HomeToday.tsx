@@ -1,12 +1,13 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useAppBadge } from "@/components/common/app-badge";
 import { useToday } from "@/components/planner/useToday";
 import { dateLabel } from "@/lib/calendar";
 import type { FitnessToday } from "@/lib/fitness-home";
 import type { HomeToday as Today } from "@/lib/home-today";
 import styles from "./HomeToday.module.css";
-import { Card, Row } from "./TodayCard";
+import { Card, Row, StreakLink } from "./TodayCard";
 import { WatchNext } from "./WatchNext";
 
 /** The days in a row, and whether today is one; on a day they train, until they do, the routine that is next. */
@@ -39,8 +40,9 @@ function fitnessRows({ streak, counts, needed, training }: FitnessToday, past: b
 export function HomeToday({ today }: { today: Today }) {
   const now = useToday();
   const { day, events, tasks, shows, fitness } = today;
-  if (!events && !tasks && !shows && !fitness) return null;
   const past = day !== now;
+  useAppBadge(past ? null : tasks ? tasks.items.length + tasks.more : 0);
+  if (!events && !tasks && !shows && !fitness) return null;
   const short = (date: string) => dateLabel(date, { day: "numeric", month: "short" });
   return (
     <section className={styles.today} aria-labelledby="home-today">
@@ -63,7 +65,12 @@ export function HomeToday({ today }: { today: Today }) {
           </Card>
         )}
         {tasks && (
-          <Card name="Tasks due" empty="Nothing due." more={{ count: tasks.more, href: "/tasks", where: "Tasks" }}>
+          <Card
+            name="Tasks due"
+            empty="Nothing due."
+            more={{ count: tasks.more, href: "/tasks", where: "Tasks" }}
+            aside={!past && tasks.streak && <StreakLink href="/tasks?p=streak" streak={tasks.streak} />}
+          >
             {tasks.items.map((task) => (
               <Row key={task.id} href={task.href} otherGroup={task.otherGroup} title={task.title}>
                 {task.dueDate < day ? (

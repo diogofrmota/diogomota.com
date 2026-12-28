@@ -10,17 +10,34 @@
    --metric. As text and on fills each passes 4.5:1 on --bg, --surface and
    --hover, in both themes, and no two are close in hue, nor to the green of
    what is done or the red of what is wrong (test/themes.test.ts). Lifting's is
-   the accent. Nothing has an outline or a shadow: a card is its shape on the page. */
+   the accent. --vivid is the same thing's color at its brightest, for what is only looked
+   at (a ring, a bar) or is big enough to be read at 3:1 (a card's number). --energy, the
+   accent into hot pink, is for the one thing to press on a screen: white on it passes 4.5:1.
+   Nothing has an outline or a shadow: a card is its shape on the page. */
 .view,
 .dialog {
-  --steps: light-dark(#c3026c, #fe79ac);
-  --water: light-dark(#0065b3, #79bbfe);
-  --supplements: light-dark(#a11acd, #dc8cff);
-  --weight: light-dark(#995101, #ffad4f);
-  --lifting: light-dark(#5644f6, #8a90ff);
-  --running: light-dark(#017070, #00e0e0);
+  --steps: light-dark(#c7008b, #ff5cc0);
+  --water: light-dark(#0769c5, #4aa3ff);
+  --supplements: light-dark(#9608f0, #bd7bff);
+  --weight: light-dark(#8f5c00, #ffb52e);
+  --lifting: light-dark(#ba4200, #ff7426);
+  --running: light-dark(#0b7277, #1fe4ee);
+  --steps-vivid: light-dark(#fb0fae, #ff5cc0);
+  --water-vivid: light-dark(#0786fa, #4aa3ff);
+  --supplements-vivid: light-dark(#a51cff, #bd7bff);
+  --weight-vivid: light-dark(#bb7a00, #ffb52e);
+  --lifting-vivid: light-dark(#f25200, #ff7426);
+  --running-vivid: light-dark(#07979d, #1fe4ee);
+  /* The streak's flame, where it is lit. */
+  --flame: light-dark(#f25200, #ff7426);
+  --energy-from: #d83a00;
+  --energy-to: #d6005c;
+  --energy: linear-gradient(105deg, var(--energy-from), var(--energy-to));
   --metric: var(--accent);
-  --metric-soft: color-mix(in oklch, var(--metric) 14%, var(--surface));
+  --vivid: var(--lifting-vivid);
+  --go-fill: var(--energy);
+  --go-ink: #ffffff;
+  --metric-soft: color-mix(in oklch, var(--vivid) 14%, var(--surface));
   /* What the apps' common parts take their color from (components/common/parts.module.css). */
   --tone: var(--metric);
   --tone-soft: var(--metric-soft);
@@ -31,33 +48,46 @@
 .view [data-metric="steps"],
 .dialog [data-metric="steps"] {
   --metric: var(--steps);
+  --vivid: var(--steps-vivid);
 }
 .view [data-metric="water"],
 .dialog [data-metric="water"] {
   --metric: var(--water);
+  --vivid: var(--water-vivid);
 }
 .view [data-metric="supplements"],
 .dialog [data-metric="supplements"] {
   --metric: var(--supplements);
+  --vivid: var(--supplements-vivid);
 }
 .view [data-metric="weight"],
 .dialog [data-metric="weight"] {
   --metric: var(--weight);
+  --vivid: var(--weight-vivid);
 }
 .view [data-metric="lifting"],
 .dialog [data-metric="lifting"] {
   --metric: var(--lifting);
+  --vivid: var(--lifting-vivid);
 }
 .view [data-metric="running"],
 .dialog [data-metric="running"] {
   --metric: var(--running);
+  --vivid: var(--running-vivid);
 }
 /* Worked out again where --metric changes: a variable keeps the value of where it was set. */
 .view [data-metric],
 .dialog [data-metric] {
-  --metric-soft: color-mix(in oklch, var(--metric) 14%, var(--surface));
+  --metric-soft: color-mix(in oklch, var(--vivid) 14%, var(--surface));
   --tone: var(--metric);
   --tone-soft: var(--metric-soft);
+  --go-fill: var(--tone);
+  --go-ink: var(--bg);
+}
+.view [data-metric="lifting"],
+.dialog [data-metric="lifting"] {
+  --go-fill: var(--energy);
+  --go-ink: #ffffff;
 }
 
 .view {
@@ -262,7 +292,7 @@
 }
 .big {
   font-family: var(--rounded);
-  color: var(--metric);
+  color: var(--vivid);
   font-size: 2.75rem;
   font-variant-numeric: tabular-nums;
   font-weight: var(--weight-bold);
@@ -285,7 +315,7 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--metric);
+  background: var(--vivid);
   transition:
     inline-size var(--duration-move) var(--ease-in-out),
     background-color var(--duration) var(--ease-out);
@@ -307,7 +337,7 @@
 }
 .ringFill {
   fill: none;
-  stroke: var(--metric);
+  stroke: var(--vivid);
   stroke-linecap: round;
   transition: stroke-dashoffset 600ms var(--ease-out);
 }
@@ -395,6 +425,23 @@
 }
 .lead .soft.soft.soft.soft {
   background: var(--surface);
+}
+/* The one thing to do next: all of it in the energy's colors, its button white on them. */
+.hot.hot {
+  --text: #ffffff;
+  --muted: #ffffff;
+  --metric: #ffffff;
+  --vivid: #ffffff;
+  --go-fill: #ffffff;
+  --go-ink: #ba4200;
+  --hover: rgb(255 255 255 / 35%);
+
+  background: var(--energy);
+  color: #ffffff;
+}
+.hot .soft.soft.soft.soft {
+  background: rgb(0 0 0 / 20%);
+  color: #ffffff;
 }
 .eyebrow {
   margin: 0;

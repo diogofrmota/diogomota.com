@@ -1,6 +1,6 @@
 "use client";
 import { UndoToast } from "@/components/common/Undo";
-import { Celebrations } from "@/components/trackers/Celebrations";
+import { Celebrations } from "@/components/common/Celebrations";
 import { useAppView } from "@/hooks/useAppView";
 import { parseTitleKey } from "@/lib/show-types";
 import { useLibrary } from "./library";
