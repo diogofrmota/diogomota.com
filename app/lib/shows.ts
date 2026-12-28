@@ -181,16 +181,16 @@ export const friendsCte = `friends AS (
 )`;
 
 /**
- * The user's friends who have a title, as a friend's profile shows them (a
- * planned title only when it is a favourite or has their thumb), the latest
- * change first. Not those who hide it from friends.
+ * The user's friends who have a title and don't hide it, as their profile shows
+ * it (sharedLibrary): a planned one too, but not one given up on, unless it is a
+ * favourite or has their thumb. The latest change first.
  */
 async function friendsWithTitle(userId: string, showId: string): Promise<FriendWithTitle[]> {
   const { rows } = await query<FriendWithTitle>(
     `WITH ${friendsCte}
      SELECT u.id, u.username, u.name, ${avatarUrlSql("u")} AS "avatarUrl", us.status, us.thumb
      FROM friends f JOIN users u ON u.id = f.id JOIN user_shows us ON us.user_id = u.id AND us.show_id = $2
-     WHERE (us.status IN ('watching', 'completed') OR us.is_favourite OR us.thumb IS NOT NULL) AND NOT us.hidden
+     WHERE NOT us.hidden AND (us.status <> 'stopped' OR us.is_favourite OR us.thumb IS NOT NULL)
      ORDER BY us.updated_at DESC, u.id`,
     [userId, showId],
   );

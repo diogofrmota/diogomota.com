@@ -4,6 +4,10 @@ What changed for the people who use the site, newest first, under the version it
 
 **When you add to this file:** write under `## Unreleased`. In the commit you are about to push, put the version in its place: `## vX.Y.Z — YYYY-MM-DD`. It is the newest tag (`git fetch --tags`, then `git tag --sort=-v:refname | head -n 1`) with one more at the end, or `app/package.json`'s own version if you just raised that. A deploy that fails doesn't use its number up, so the heading stays right for the next try.
 
+## v2.0.49 — 2026-12-28
+
+- **A movie’s or TV show’s page also names the friends who want to watch it**, as their profile already did.
+
 ## v2.0.47 — 2026-12-27
 
 - **Fixed**: in Fitness, logging your weight or ticking the last supplement could lose your place when using a keyboard or a screen reader, on a slow device.

@@ -259,7 +259,10 @@ test("a Letterboxd file is looked up, chosen from and added once, leaving what i
   await expect(page.getByRole("button", { name: "Nothing chosen" })).toBeDisabled();
 });
 
-test("a friend's profile has what you both want to watch", async ({ page, browser }) => {
+test("a friend's profile has what you both want to watch, and its page says that they do", async ({
+  page,
+  browser,
+}) => {
   const me = await openShows(page);
   const ana = await otherPerson(browser);
   try {
@@ -274,6 +277,9 @@ test("a friend's profile has what you both want to watch", async ({ page, browse
     const together = page.getByRole("region", { name: "You both want to watch" });
     await expect(together.getByRole("link", { name: "Harbor Lights" })).toBeVisible();
     await expect(together.getByRole("link", { name: "The Quiet Orchard" })).toHaveCount(0);
+    await page.goto(`/shows/discover?p=title:tv:${harbor.tmdbId}`);
+    const friends = page.getByRole("dialog", { name: "Harbor Lights" }).getByRole("region", { name: "Friends" });
+    await expect(friends.getByRole("listitem")).toContainText(`(@${ana.user.username})Wants to watch it`);
   } finally {
     await ana.context.close();
   }

@@ -160,6 +160,25 @@ it("a hidden title or book is nowhere friends look, and thumbs are", async () =>
   expect(own.books.items).toMatchObject([{ hidden: true }]);
 });
 
+it("a title's page names the friends whose profile has it: planned too, not given up on unless they say what they think", async () => {
+  await befriend(ana, rita);
+  const [type, tmdbId] = ["tv", 880_050] as const;
+  const named = async () => {
+    const statuses = (await readTitle(ana.id, type, tmdbId)).friends.map(({ status }) => status);
+    const { shows } = await readSocialProfile(ana.id, rita.id);
+    expect(shows.items.map(({ library }) => library.status)).toEqual(statuses);
+    return statuses;
+  };
+  await addToLibrary(rita.id, { type, tmdbId, status: "planned" });
+  expect(await named()).toEqual(["planned"]);
+  await updateLibraryEntry(rita.id, type, tmdbId, { status: "stopped" });
+  expect(await named()).toEqual([]);
+  await updateLibraryEntry(rita.id, type, tmdbId, { thumb: -1 });
+  expect(await named()).toEqual(["stopped"]);
+  await updateLibraryEntry(rita.id, type, tmdbId, { hidden: true });
+  expect(await named()).toEqual([]);
+});
+
 it("a recommendation is seen by the friend it was sent to and nobody else", async () => {
   const bruno = await person();
   await befriend(ana, rita);
