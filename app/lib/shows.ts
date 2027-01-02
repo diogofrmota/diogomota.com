@@ -8,6 +8,7 @@ import { apiRoute, HttpError, type ApiContext } from "./http";
 import { showsRequestLimit } from "./rate-limit";
 import type { libraryAdd, libraryPatch } from "./schemas";
 import { calendarZone } from "./calendar";
+import { movesTitle } from "./library-tools";
 import { recommendedTitles } from "./recommendations";
 import { avatarUrlSql } from "./users";
 import {
@@ -398,7 +399,8 @@ async function libraryRow(userId: string, type: MediaType, id: number) {
 /**
  * Changes the user's entry for a title: any of status, isFavourite, thumb, hidden, and the progress of a TV show (currentSeason and currentEpisode
  * together: an episode it has, or both null), with the days they were finished and watched. One statement, after
- * reading the show's episodes when they matter (its progress, or completing it).
+ * reading the show's episodes when they matter (its progress, or completing it). updated_at, which the library is in
+ * the order of, is only set by what moves it there (lib/library-tools.ts, movesTitle).
  */
 export async function updateLibraryEntry(
   userId: string,
@@ -489,13 +491,18 @@ export async function updateLibraryEntry(
     }
   }
   if (!columns.length) throw new HttpError("Nothing to change.");
+  columns.push(
+    movesTitle("watching", body)
+      ? "updated_at = now()"
+      : "updated_at = CASE WHEN old.status = 'watching' THEN us.updated_at ELSE now() END",
+  );
 
   const { rows } = await query<LibraryEntry & { showId: string; was: LibraryStatus; wasFavourite: boolean }>(
     `WITH old AS (
        SELECT us.id, us.show_id, us.status, us.is_favourite, us.current_season, us.current_episode
        FROM user_shows us JOIN shows s ON s.id = us.show_id
        WHERE us.user_id = $1 AND s.type = $2 AND s.tmdb_id = $3 FOR UPDATE OF us)${episodes}
-     UPDATE user_shows us SET ${columns.join(", ")}, updated_at = now() FROM old WHERE us.id = old.id
+     UPDATE user_shows us SET ${columns.join(", ")} FROM old WHERE us.id = old.id
      RETURNING ${usEntryColumns}, old.show_id AS "showId", old.status AS was, old.is_favourite AS "wasFavourite"`,
     values,
   );

@@ -53,3 +53,4 @@ One short record per decision that shapes the site: what was chosen, why, and wh
 | [0047](0047-fitness-is-kept-up.md)                          | Fitness is made to be kept up                                                            | 2026-12-28 |
 | [0048](0048-celebrations-and-planners-day.md)               | Celebrations everywhere, and Planner's day                                               | 2026-12-28 |
 | [0049](0049-fewer-streaks-and-fitness-by-what-is-logged.md) | Fewer streaks, and Fitness by what is logged                                             | 2027-01-02 |
+| [0050](0050-plain-forms-and-libraries.md)                   | Plain forms, and libraries by the last change                                            | 2027-01-02 |

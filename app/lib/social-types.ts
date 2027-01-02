@@ -45,6 +45,11 @@ export type BookStats = { wantToRead: number; currentlyReading: number; finished
 export type SocialProfile = Person & {
   shows: { stats: LibraryStats; items: FriendItem[] };
   books: { stats: BookStats; items: SharedBook[] };
+  /**
+   * The keys of what they're watching and reading (titleKey, a book's id), the latest change
+   * first: only the order, as when it was is nobody else's business.
+   */
+  inProgress: string[];
   bothPlanned: TitleSummary[];
   /** A friend's only: what they loved that the user doesn't have, and what both did. */
   theyLoved?: Loved;

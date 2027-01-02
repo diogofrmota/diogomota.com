@@ -9,7 +9,6 @@ import {
   titleFromSearch,
   type Shelf,
 } from "@/lib/book-types";
-import { byText, matchesSearch } from "@/lib/library-tools";
 import { bookInput } from "@/lib/schemas";
 
 describe("reading progress", () => {
@@ -69,19 +68,6 @@ describe("reading progress", () => {
     expect(finishDate({ shelf: "finished", finishedOn: "2026-01-02" }, "finished", today)).toBe("2026-01-02");
     expect(finishDate({ shelf: "finished", finishedOn: "2026-01-02" }, "stopped", today)).toBeNull();
     expect(normalizeProgress({ ...book, finishedOn: today }).finishedOn).toBeNull();
-  });
-  test("a library is searched by every word, without accents or case, and sorted as people do", () => {
-    expect(matchesSearch("couto terra", "Terra Sonâmbula", "Mia Couto")).toBe(true);
-    expect(matchesSearch("SONAMBULA", "Terra Sonâmbula")).toBe(true);
-    expect(matchesSearch("terra dune", "Terra Sonâmbula", "Mia Couto")).toBe(false);
-    expect(matchesSearch("", "Dune")).toBe(true);
-    expect(["Zorba", "élan", "Volume 10", "Volume 2", "Emma"].sort(byText)).toEqual([
-      "élan",
-      "Emma",
-      "Volume 2",
-      "Volume 10",
-      "Zorba",
-    ]);
   });
   test("Add a book yourself starts with the title searched for, not an ISBN", () => {
     expect(titleFromSearch("Terra Sonâmbula")).toBe("Terra Sonâmbula");

@@ -7,13 +7,12 @@ import { BookActions } from "./BookActions";
 import { BookDialog } from "./BookDialog";
 import { BookForm } from "./BookForm";
 import { useShelves } from "./books-data";
-import { PickBook } from "./PickBook";
 
 const catalogIdPattern = /^OL\d+W$/;
 
 /**
  * Books' panels, as Shows': the top one shows. Their ids: "book:<id>",
- * "work:OL…W", "actions:<id>" (not "actions:tv:1396", which is Shows'), "new" and "pick".
+ * "work:OL…W", "actions:<id>" (not "actions:tv:1396", which is Shows') and "new".
  */
 export function BooksPanels() {
   const { panels, closePanel } = useAppView();
@@ -27,7 +26,6 @@ export function BooksPanels() {
       {kind === "work" && catalogIdPattern.test(id) && <BookDialog key={top} catalogId={id} onClose={closePanel} />}
       {kind === "actions" && !parseTitleKey(id) && <BookActions key={top} id={id} />}
       {kind === "new" && <BookForm key={top} />}
-      {kind === "pick" && <PickBook />}
       <UndoToast undo={undo} />
       <Celebrations />
     </>

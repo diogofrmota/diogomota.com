@@ -24,6 +24,7 @@ import {
   type TitleDetail,
   type TitleSummary,
 } from "@/lib/show-types";
+import { movesTitle } from "@/lib/library-tools";
 import {
   addToDays,
   milestonesOf,
@@ -55,12 +56,15 @@ type Change =
   { kind: "change"; title: TitleRef; fields: LibraryChange; log?: Log } | { kind: "remove"; title: TitleRef };
 type Add = { title: TitleRef; status: LibraryStatus };
 
-// Changed titles go first, as the server lists them (latest change first).
+// Changed titles go first, as the server lists them (latest change first), but for what moves none (movesTitle).
 function applyChange(items: LibraryItem[], change: Change): LibraryItem[] {
   const item = items.find((i) => same(i, change.title));
   if (!item) return items;
   if (change.kind === "remove") return items.filter((i) => i !== item);
-  return [{ ...item, library: changeEntry(item, change.fields) }, ...items.filter((i) => i !== item)];
+  const changed = { ...item, library: changeEntry(item, change.fields) };
+  return movesTitle(item.library.status, change.fields)
+    ? [changed, ...items.filter((i) => i !== item)]
+    : items.map((i) => (i === item ? changed : i));
 }
 
 // Discover's For You is made from the library: once it changes, it loads again when next shown.

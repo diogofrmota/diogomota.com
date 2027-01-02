@@ -168,7 +168,7 @@ const debounceMs = 300;
 /**
  * Discover's search field, typed into where it is: while it has text, its
  * results take the place of Discover's lists (SearchResults); cleared (the ×,
- * or Escape), the lists are back. The Library's too (LibraryTools).
+ * or Escape), the lists are back.
  */
 export function SearchField({
   label,

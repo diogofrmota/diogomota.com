@@ -78,7 +78,7 @@
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
 }
-/* Down to the poster's foot, on a phone: the room kept over it is the ×'s. */
+/* Down to the poster's foot, on a phone: the room kept over it is the ×'s and the trash's. */
 .titleHead {
   grid-area: head;
   display: flex;
@@ -259,8 +259,8 @@
     margin-top: 1.25rem;
   }
 }
-/* The × is beside the page: it starts at the top. */
-@container (min-width: 75rem) {
+/* The × and the trash are beside the page: it starts at the top. */
+@container (min-width: 81rem) {
   .titlePage {
     margin-top: 0;
   }

@@ -1,10 +1,10 @@
 "use client";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { LibraryIcon, PlayIcon, SearchIcon } from "@/components/common/icons";
+import { LibraryIcon, PlayIcon } from "@/components/common/icons";
 import { Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { useAppView } from "@/hooks/useAppView";
-import { byText, matchesSearch } from "@/lib/library-tools";
+import { byText, sortedLibrary } from "@/lib/library-tools";
 import {
   completedKind,
   newEpisodes,
@@ -19,7 +19,7 @@ import { ChangeError, useLibrary } from "./library";
 import { statusIcons } from "./AddToLibrary";
 import { EpisodeAlerts } from "./EpisodeAlerts";
 import { HowWasIt } from "./HowWasIt";
-import { isWaiting, LibraryCard, WatchingCard } from "./LibraryGrid";
+import { LibraryCard, WatchingCard } from "./LibraryGrid";
 import { Onboarding } from "./Onboarding";
 import { LoadError } from "./TitleGrid";
 import { useAsked } from "@/components/trackers/asked";
@@ -69,7 +69,6 @@ function Section({
   items: readonly LibraryItem[];
   asked?: readonly string[];
 }) {
-  const { openPanel } = useAppView();
   const heading = statusNames[status];
   const kind = type === "tv" ? "TV shows" : "movies";
   const wide = status === "watching";
@@ -91,11 +90,6 @@ function Section({
       count={items.filter((item) => !asked.includes(titleKey(item))).length}
       empty={<Empty status={status} type={type} />}
       wide={wide}
-      action={
-        status === "planned" && items.length > 1
-          ? { label: "Pick for me", onClick: () => openPanel("pick") }
-          : undefined
-      }
     />
   );
 }
@@ -133,15 +127,12 @@ function sortTitles(items: readonly LibraryItem[], sort: Exclude<Sort, "changed"
 // Completed, and then more came out: said at the top, not left among the finished ones. Those
 // are apart by whether more can come; plain "completed" while that isn't known, and for movies.
 const sectionOf = (item: LibraryItem) => (newEpisodes(item) ? "new" : (completedKind(item) ?? item.library.status));
-/** A title in its section, for its place there (useSteadyOrder): one just finished keeps its own while it is asked about. */
+/** Whether its place is in Watching: one just finished keeps its own there while it is asked about. */
+const inWatching = (item: LibraryItem, asked: readonly string[]) =>
+  sectionOf(item) === "watching" || asked.includes(titleKey(item));
+/** A title in its section, for its place there (useSteadyOrder). */
 const placeOf = (item: LibraryItem, asked: readonly string[]) =>
-  `${asked.includes(titleKey(item)) ? "watching" : sectionOf(item)}/${titleKey(item)}`;
-
-/** The shows with an episode to watch, then those waiting for one to air, each as they came. */
-const readyFirst = (items: readonly LibraryItem[]) => [
-  ...items.filter((item) => !isWaiting(item)),
-  ...items.filter(isWaiting),
-];
+  `${inWatching(item, asked) ? "watching" : sectionOf(item)}/${titleKey(item)}`;
 
 // Nothing of this tab's kind: the guide was skipped or done, or the other tab's has some.
 function EmptyLibrary({ type, onSetUp }: { type: MediaType; onSetUp: () => void }) {
@@ -167,16 +158,14 @@ function EmptyLibrary({ type, onSetUp }: { type: MediaType; onSetUp: () => void 
 /** What of the library there is to show, by section. */
 function Sections({
   type,
-  found,
-  searched,
+  titles,
   asked,
 }: {
   type: MediaType;
-  found: readonly LibraryItem[];
-  searched: boolean;
+  titles: readonly LibraryItem[];
   asked: readonly string[];
 }) {
-  const withNew = found.filter((item) => sectionOf(item) === "new");
+  const withNew = titles.filter((item) => sectionOf(item) === "new");
   return (
     <>
       {withNew.length > 0 && (
@@ -192,12 +181,10 @@ function Sections({
       )}
       {sectionOrder.map((status) => {
         const watching = status === "watching";
-        const items = found.filter(
-          (item) => sectionOf(item) === status || (watching && asked.includes(titleKey(item))),
-        );
+        const items = titles.filter((item) => (watching ? inWatching(item, asked) : sectionOf(item) === status));
         if (status === "completed") {
           const kinds = completedKinds
-            .map((section) => ({ ...section, items: found.filter((item) => sectionOf(item) === section.kind) }))
+            .map((section) => ({ ...section, items: titles.filter((item) => sectionOf(item) === section.kind) }))
             .filter((section) => section.items.length > 0);
           if (kinds.length)
             return (
@@ -217,7 +204,7 @@ function Sections({
               </Fragment>
             );
         }
-        if (!items.length && (searched || status === "stopped")) return null;
+        if (!items.length && status === "stopped") return null;
         // A movie is usually watched in one go: Movies has no Watching
         // section unless one is being watched (the status is still there).
         if (type === "movie" && status === "watching" && !items.length) return null;
@@ -243,15 +230,14 @@ function endGuide(userId: string) {
 }
 
 /**
- * Library, the user's library: a search in it and how it is sorted, then the
+ * Library, the user's library: how it is sorted, then the
  * completed TV shows with new episodes since, if any, then Watching, Planned and
  * Completed (TV shows with more to come before those that ended; and Stopped, with
  * something in it), of the tab's TV shows or movies
- * (Watching, for movies, only with one being watched). In Watching, last changed
- * first, what can be watched now is before what waits for an episode; sorted
- * another way, it is only that way. The order stands still while it is being
- * used (useSteadyOrder). Searched, only the
- * sections with a match. A library that is empty when the app opens gets the guide
+ * (Watching, for movies, only with one being watched). Watching always has the
+ * last one changed first (an episode seen, or just put there), however the
+ * others are sorted. The order stands still while it is being
+ * used (useSteadyOrder). A library that is empty when the app opens gets the guide
  * (Onboarding) instead, once; after it, a tab with nothing of its kind says so (EmptyLibrary).
  */
 export function Watchlist({ userId }: { userId: string }) {
@@ -259,9 +245,7 @@ export function Watchlist({ userId }: { userId: string }) {
   // Movies or TV shows: Trackers' tab this is.
   const type = useShowsType();
   const kind = type === "tv" ? "TV shows" : "movies";
-  const [typed, setTyped] = useState("");
   const [sort, setSort] = useKeptSort<Sort>(type, sorts);
-  const search = typed.trim();
   // Whether the guide shows: decided once the library first loads (from the
   // server: one kept in this browser may be from before titles were added), then until
   // it is skipped or done, however many titles it adds; or until the user comes
@@ -280,14 +264,16 @@ export function Watchlist({ userId }: { userId: string }) {
     if (hasTitles.current) setGuide((shown) => shown && false);
   }, []);
   const ofType = items?.filter((item) => item.type === type) ?? null;
-  const matching = ofType?.filter((item) => matchesSearch(search, item.title)) ?? null;
   const asked = useAsked(guide === false);
-  const { ordered, hold } = useSteadyOrder(
-    matching && readyFirst(matching),
-    (item) => placeOf(item, asked),
-    `${sort}/${search}`,
-  );
-  const found = sort === "changed" ? ordered : matching && sortTitles(matching, sort);
+  const { ordered, hold } = useSteadyOrder(ofType, (item) => placeOf(item, asked), sort);
+  const titles =
+    ordered && sort !== "changed"
+      ? sortedLibrary(
+          ordered,
+          (item) => inWatching(item, asked),
+          (rest) => sortTitles(rest, sort),
+        )
+      : ordered;
   return (
     <div className={viewStyles.view} {...hold}>
       {/* The Library tab shows which view this is. */}
@@ -303,29 +289,17 @@ export function Watchlist({ userId }: { userId: string }) {
             setGuide(false);
           }}
         />
-      ) : ofType?.length === 0 && !typed ? (
+      ) : ofType?.length === 0 ? (
         <EmptyLibrary type={type} onSetUp={() => setGuide(true)} />
       ) : (
         <>
-          <LibraryTools
-            label={`Search your ${kind}`}
-            search={typed}
-            onSearch={setTyped}
-            sort={sort}
-            sorts={sorts}
-            onSort={setSort}
-          />
-          {search && found?.length === 0 && (
-            <EmptyNote icon={<SearchIcon />} role="status">
-              None of your {kind} match &ldquo;{search}&rdquo;. <DiscoverLink>Look in Discover</DiscoverLink>.
-            </EmptyNote>
-          )}
-          {!found ? (
+          <LibraryTools sort={sort} sorts={sorts} onSort={setSort} />
+          {!titles ? (
             <LibrarySkeleton label={`Loading your ${kind}…`} wide={type === "tv"} />
           ) : (
-            <Sections type={type} found={found} searched={!!search} asked={asked} />
+            <Sections type={type} titles={titles} asked={asked} />
           )}
-          {type === "tv" && !search && ofType?.some((item) => item.library.status === "watching") && <EpisodeAlerts />}
+          {type === "tv" && ofType?.some((item) => item.library.status === "watching") && <EpisodeAlerts />}
         </>
       )}
     </div>

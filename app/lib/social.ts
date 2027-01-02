@@ -67,13 +67,30 @@ async function loved(userId: string, friendId: string, theirs: readonly Book[]) 
   };
 }
 
+/** SocialProfile's inProgress, without what they hide on a friend's profile (`own` false). */
+async function inProgress(userId: string, own: boolean): Promise<string[]> {
+  const { rows } = await query<{ key: string }>(
+    `SELECT key FROM (
+       SELECT s.type || ':' || s.tmdb_id AS key, us.updated_at
+       FROM user_shows us JOIN shows s ON s.id = us.show_id
+       WHERE us.user_id = $1 AND us.status = 'watching' AND ($2 OR NOT us.hidden)
+       UNION ALL
+       SELECT id::text, updated_at FROM books
+       WHERE user_id = $1 AND shelf = 'currently-reading' AND ($2 OR NOT hidden)) changed
+     ORDER BY updated_at DESC, key`,
+    [userId, own],
+  );
+  return rows.map(({ key }) => key);
+}
+
 /** A profile: a friend's without what they hide, which the user's own has, marked. */
 export async function readSocialProfile(viewerId: string, targetId = viewerId): Promise<SocialProfile> {
   const person = await socialPerson(viewerId, targetId);
   const own = person.id === viewerId;
-  const [shows, all, planned] = await Promise.all([
+  const [shows, all, now, planned] = await Promise.all([
     sharedLibrary(person.id, own),
     listBooks(person.id),
+    inProgress(person.id, own),
     own ? Promise.resolve([]) : bothPlanned(viewerId, person.id),
   ]);
   const books = all.filter((book) => own || !book.hidden);
@@ -85,6 +102,7 @@ export async function readSocialProfile(viewerId: string, targetId = viewerId): 
       // As with titles: not what was given up on, unless it's said to be liked or not (lib/shows.ts, sharedLibrary).
       items: books.filter((book) => own || book.shelf !== "stopped" || book.thumb).map(sharedBook),
     },
+    inProgress: now,
     bothPlanned: planned,
     ...(!own && (await loved(viewerId, person.id, books))),
   };

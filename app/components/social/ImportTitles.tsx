@@ -11,13 +11,13 @@ import { csvFilesIn, titlesIn, type FileTitle } from "@/lib/title-files";
 import { FileProblem } from "@/lib/unzip";
 import styles from "./ImportTitles.module.css";
 
-/** A title of the file with what it is on TMDB. */
+/** A movie of the file with what it is on TMDB. */
 type Match = { from: FileTitle; found: FoundTitle };
-type Preview = { source: string; ready: Match[]; check: Match[]; there: number; missing: FileTitle[] };
+type Preview = { ready: Match[]; check: Match[]; there: number; missing: FileTitle[] };
 type Totals = { added: number; there: number; gone: number };
 
 const count = (n: number) => n.toLocaleString("en-GB");
-const titles = (n: number) => `${count(n)} ${n === 1 ? "title" : "titles"}`;
+const movies = (n: number) => `${count(n)} ${n === 1 ? "movie" : "movies"}`;
 const named = ({ title, year }: Pick<FileTitle, "title" | "year">) => (year ? `${title} (${year})` : title);
 const batches = <T,>(items: readonly T[]): T[][] =>
   Array.from({ length: Math.ceil(items.length / importBatch) }, (_, i) =>
@@ -51,25 +51,21 @@ async function sendBatch<T>(path: "lookup" | "save", body: object, signal: Abort
   }
 }
 
-/** What will be added of it: "Watching, season 2 episode 5". */
-function detailText({ status, season, episode, finishedOn, thumb }: FileTitle): string {
+/** What will be added of it: "Watched on 4 Mar 2021, liked". */
+function detailText({ status, finishedOn, thumb }: FileTitle): string {
   const where =
-    status === "completed"
-      ? finishedOn
+    status === "planned"
+      ? "Planned"
+      : finishedOn
         ? `Watched on ${new Date(`${finishedOn}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}`
-        : "Watched"
-      : status === "planned"
-        ? "Planned"
-        : season && episode
-          ? `Watched up to season ${season} episode ${episode}`
-          : "Watching";
+        : "Watched";
   return thumb === 1 ? `${where}, liked` : where;
 }
 
 /** The first of a long list, then the rest at once. */
 const rowsShown = 50;
 
-/** Titles to choose from, all of them ticked or none to start with. */
+/** Movies to choose from, all of them ticked or none to start with. */
 function Choices({
   heading,
   note,
@@ -107,10 +103,8 @@ function Choices({
               <span>
                 <strong>{named(found.title)}</strong>
                 {/* What the file called it, when that isn't surely this one. */}
-                {!found.sure || from.unsure ? <span>In your file: {named(from)}</span> : null}
-                <span>
-                  {found.title.type === "tv" ? "TV show" : "Movie"} · {detailText(from)}
-                </span>
+                {!found.sure && <span>In your file: {named(from)}</span>}
+                <span>{detailText(from)}</span>
               </span>
             </label>
           </li>
@@ -124,11 +118,11 @@ function Choices({
 }
 
 /**
- * Import from Letterboxd or TV Time (/shows/import): choose the file, which is
- * read here and never leaves the device; its titles are looked up on TMDB, a few
- * at a time; then what was found to choose from, with the doubtful ones apart and
- * not ticked, and what wasn't; and the ones chosen are added. What is in the
- * library already stays as it is, so the same file can be chosen again.
+ * Import from Letterboxd (/shows/import): choose the file, which is read here and
+ * never leaves the device; its movies are looked up on TMDB, a few at a time; then
+ * what was found to choose from, with the doubtful ones apart and not ticked, and
+ * what wasn't; and the ones chosen are added. What is in the library already stays
+ * as it is, so the same file can be chosen again.
  */
 export function ImportTitles() {
   const fileId = useId();
@@ -177,29 +171,29 @@ export function ImportTitles() {
   const look = () =>
     run(async (signal) => {
       setWork({ doing: "Reading the file", done: 0, of: 0 });
-      const { from: source, titles: all } = titlesIn(await csvFilesIn(files.current));
-      const result: Preview = { source, ready: [], check: [], there: 0, missing: [] };
+      const all = titlesIn(await csvFilesIn(files.current));
+      const result: Preview = { ready: [], check: [], there: 0, missing: [] };
       const seen = new Set<string>();
       let done = 0;
-      setWork({ doing: "Looking up your titles", done, of: all.length });
+      setWork({ doing: "Looking up your movies", done, of: all.length });
       for (const batch of batches(all)) {
         const found = await sendBatch<(FoundTitle | null)[]>(
           "lookup",
-          { titles: batch.map(({ type, title, year }) => ({ type, title, year })) },
+          { titles: batch.map(({ title, year }) => ({ type: "movie", title, year })) },
           signal,
         );
         batch.forEach((from, i) => {
           const match = found[i];
           if (!match) return result.missing.push(from);
-          // Two names in the file for one title: the first is the one.
+          // Two names in the file for one movie: the first is the one.
           const key = titleKey(match.title);
           if (seen.has(key)) return;
           seen.add(key);
           if (match.there) result.there++;
-          else (match.sure && !from.unsure ? result.ready : result.check).push({ from, found: match });
+          else (match.sure ? result.ready : result.check).push({ from, found: match });
         });
         done += batch.length;
-        setWork({ doing: "Looking up your titles", done, of: all.length });
+        setWork({ doing: "Looking up your movies", done, of: all.length });
       }
       setChosen(new Set(result.ready.map(({ found }) => titleKey(found.title))));
       setPreview(result);
@@ -210,7 +204,7 @@ export function ImportTitles() {
       const picked = [...preview!.ready, ...preview!.check].filter(({ found }) => chosen.has(titleKey(found.title)));
       const totals: Totals = { added: 0, there: 0, gone: 0 };
       let done = 0;
-      setWork({ doing: "Adding your titles", done, of: picked.length });
+      setWork({ doing: "Adding your movies", done, of: picked.length });
       for (const batch of batches(picked)) {
         const answer = await sendBatch<Totals>(
           "save",
@@ -219,19 +213,16 @@ export function ImportTitles() {
               type: found.title.type,
               tmdbId: found.title.tmdbId,
               status: from.status,
-              season: from.season,
-              episode: from.episode,
               finishedOn: from.finishedOn,
               addedOn: from.addedOn,
               thumb: from.thumb,
-              isFavourite: from.isFavourite,
             })),
           },
           signal,
         );
         for (const key of ["added", "there", "gone"] as const) totals[key] += answer[key];
         done += batch.length;
-        setWork({ doing: "Adding your titles", done, of: picked.length });
+        setWork({ doing: "Adding your movies", done, of: picked.length });
       }
       setSaved(totals);
     });
@@ -240,9 +231,9 @@ export function ImportTitles() {
     <div className={`${ui.view} ${ui.stack}`}>
       <header className={styles.top}>
         <h1 ref={heading} tabIndex={-1} className={`${ui.heading} ${styles.heading}`}>
-          {step === "done" ? "Your titles are here" : step === "preview" ? "Choose what to add" : "Import your titles"}
+          {step === "done" ? "Your movies are here" : step === "preview" ? "Choose what to add" : "Import your movies"}
         </h1>
-        {step === "choose" && <p className={ui.muted}>Bring your library from Letterboxd or TV Time in one go.</p>}
+        {step === "choose" && <p className={ui.muted}>Bring your movies from Letterboxd in one go.</p>}
       </header>
 
       {step === "choose" && (
@@ -273,37 +264,26 @@ export function ImportTitles() {
                 Choose a file
               </span>
               <p className={styles.private}>
-                It stays on your device: only names and years are sent, to find your titles. You choose what to add
+                It stays on your device: only names and years are sent, to find your movies. You choose what to add
                 next.
               </p>
             </div>
           )}
           {!work && (
-            <div className={styles.sources}>
-              <section className={ui.card} aria-labelledby={`${fileId}-letterboxd`}>
-                <h2 id={`${fileId}-letterboxd`} className={ui.cardHeading}>
-                  From Letterboxd
-                </h2>
-                <ol className={styles.how}>
-                  <li>On letterboxd.com, open Settings, then Data.</li>
-                  <li>Choose Export your data.</li>
-                  <li>Choose the zip file it gives you here.</li>
-                </ol>
-                <p className={styles.what}>
-                  Your watched films, watchlist, diary dates and likes come over. Star ratings don&rsquo;t: 4 stars or
-                  more is a thumbs up here.
-                </p>
-              </section>
-              <section className={ui.card} aria-labelledby={`${fileId}-tvtime`}>
-                <h2 id={`${fileId}-tvtime`} className={ui.cardHeading}>
-                  From TV Time
-                </h2>
-                <p className={styles.what}>
-                  TV Time closed in July 2026, so this needs the data file you saved from it before. Your shows, how far
-                  you are in each, and your movies come over.
-                </p>
-              </section>
-            </div>
+            <section className={ui.card} aria-labelledby={`${fileId}-how`}>
+              <h2 id={`${fileId}-how`} className={ui.cardHeading}>
+                Get the file from Letterboxd
+              </h2>
+              <ol className={styles.how}>
+                <li>On letterboxd.com, open Settings, then Data.</li>
+                <li>Choose Export your data.</li>
+                <li>Choose the zip file it gives you here.</li>
+              </ol>
+              <p className={styles.what}>
+                Your watched films, watchlist, diary dates and likes come over. Star ratings don&rsquo;t: 4 stars or
+                more is a thumbs up here.
+              </p>
+            </section>
           )}
         </>
       )}
@@ -311,8 +291,7 @@ export function ImportTitles() {
       {step === "preview" && preview && !work && (
         <>
           <p className={ui.muted}>
-            From {preview.source}.{" "}
-            {preview.there > 0 && `${titles(preview.there)} already in your library, left as they are. `}
+            {preview.there > 0 && `${movies(preview.there)} already in your library, left as they are. `}
             Your friends&rsquo; activity says nothing of what you add here.
           </p>
           <Choices
@@ -335,7 +314,7 @@ export function ImportTitles() {
               <p className={ui.muted}>TMDB has nothing by these names. You can search for them in Discover.</p>
               <ul className={styles.missing}>
                 {preview.missing.map((title) => (
-                  <li key={`${title.type}|${title.title}|${title.year}`}>{named(title)}</li>
+                  <li key={`${title.title}|${title.year}`}>{named(title)}</li>
                 ))}
               </ul>
             </details>
@@ -363,7 +342,7 @@ export function ImportTitles() {
       {step === "preview" && preview && !work && (
         <div className={styles.actions}>
           <Button variant="primary" disabled={!chosen.size} onClick={() => void save()}>
-            {chosen.size ? `Add ${titles(chosen.size)}` : "Nothing chosen"}
+            {chosen.size ? `Add ${movies(chosen.size)}` : "Nothing chosen"}
           </Button>
           <Button
             onClick={() => {
@@ -382,16 +361,13 @@ export function ImportTitles() {
             <CheckIcon />
           </span>
           <p role="status" className={styles.doing}>
-            Added {titles(saved.added)} to your library.
+            Added {movies(saved.added)} to your library.
           </p>
-          {saved.there > 0 && <p className={ui.muted}>{titles(saved.there)} already there, left as they are.</p>}
-          {saved.gone > 0 && <p className={ui.muted}>{titles(saved.gone)} no longer on TMDB, not added.</p>}
+          {saved.there > 0 && <p className={ui.muted}>{movies(saved.there)} already there, left as they are.</p>}
+          {saved.gone > 0 && <p className={ui.muted}>{movies(saved.gone)} no longer on TMDB, not added.</p>}
           <div className={ui.actions}>
             <Link href="/movies" className={`${ui.button} ${ui.primary}`}>
               Open Movies
-            </Link>
-            <Link href="/shows" className={ui.button}>
-              Open TV Shows
             </Link>
           </div>
         </div>

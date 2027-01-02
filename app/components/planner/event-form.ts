@@ -11,24 +11,12 @@ import {
   type EventRepeat,
 } from "@/lib/calendar";
 import { repeatOn, repeatProblem, repeatScopes, weekdayOf, type RepeatScope } from "@/lib/event-repeats";
+import type { FormDraft } from "@/lib/form-draft";
 import type { Group } from "@/lib/group-types";
 import { safeLink } from "@/lib/linkify";
 
 // The event form (EventForm.tsx) without its looks: what is in its fields, from
 // an event and back to one. They are plain data, so they can be kept as a draft.
-
-/** A new event as quick add read it: what the form starts from (More options). */
-export type EventDraft = {
-  title: string;
-  date: string;
-  endDate: string;
-  /** Without a time, it is all day. */
-  time?: string;
-  endTime?: string;
-  allDay: boolean;
-  who: string[];
-  repeat: EventRepeat | null;
-};
 
 /** What the form has in it. The dates and times are on the clock of `timeZone`. */
 export type FormFields = {
@@ -109,7 +97,7 @@ const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.sl
 const clock = (total: number) =>
   `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 /** So long after a time, that day: 23:59 at most. */
-export const later = (time: string, by: number) => clock(Math.min(minutes(time) + by, 23 * 60 + 59));
+const later = (time: string, by: number) => clock(Math.min(minutes(time) + by, 23 * 60 + 59));
 
 /** A new event's fields: an hour on `date`, at 09:00 or `time`, for the one adding it. */
 export function newFields(date: string, time: string | undefined, userId: string): FormFields {
@@ -130,21 +118,6 @@ export function newFields(date: string, time: string | undefined, userId: string
     link: "",
     notes: "",
     scope: "this",
-  };
-}
-
-/** The fields quick add read, over a new event's. */
-export function withDraft(fields: FormFields, draft: EventDraft): FormFields {
-  return {
-    ...fields,
-    title: draft.title,
-    allDay: draft.allDay,
-    startDate: draft.date,
-    endDate: draft.endDate,
-    startTime: draft.time ?? "09:00",
-    endTime: draft.endTime ?? "10:00",
-    who: draft.who,
-    repeat: draft.repeat,
   };
 }
 
@@ -203,6 +176,17 @@ export function startingAt(fields: FormFields, time: string): FormFields {
   if (fields.startDate !== fields.endDate) return { ...fields, startTime: time };
   const length = minutes(fields.endTime) - minutes(fields.startTime);
   return { ...fields, startTime: time, endTime: later(time, length > 0 ? length : 60) };
+}
+
+/**
+ * A new event typed and left, on the day (and at the time) the form is opened on now (`now`, its empty
+ * fields), unless its own were typed: as long as it was, so an end that was typed isn't before its start.
+ */
+export function draftOn({ fields, base }: FormDraft<FormFields>, now: FormFields): FormDraft<FormFields> {
+  let moved = fields;
+  if (fields.startDate === base.startDate) moved = movedTo(moved, now.startDate);
+  if (fields.startTime === base.startTime && now.startTime !== base.startTime) moved = startingAt(moved, now.startTime);
+  return { fields: moved, base: now };
 }
 
 /** The instants the start can be, and the end: none where the clocks skip it, two the night they go back. */

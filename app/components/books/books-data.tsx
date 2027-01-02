@@ -22,6 +22,7 @@ import {
   type SentBook,
   type Shelf,
 } from "@/lib/book-types";
+import { movesBook } from "@/lib/library-tools";
 import { bookStats } from "@/lib/social-types";
 import { addToDays, bookDays, milestonesOf, nthOf, type Milestone } from "@/lib/tracker-progress";
 
@@ -83,7 +84,9 @@ const bookChanges = defineChanges<Book[], Change>({
         return withBook(books, change.book);
       case "update":
         return books.map((book) =>
-          book.id === change.id ? { ...book, ...change.fields, updatedAt: change.at } : book,
+          book.id === change.id
+            ? { ...book, ...change.fields, updatedAt: movesBook(book, change.fields) ? change.at : book.updatedAt }
+            : book,
         );
       case "friends":
         return books.map((book) => (book.id === change.id ? { ...book, ...change.fields } : book));

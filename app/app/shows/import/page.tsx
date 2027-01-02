@@ -9,7 +9,7 @@ import { findUserById } from "@/lib/users";
 export const metadata: Metadata = { title: "Trackers: import", robots: { index: false, follow: false } };
 export const viewport = appViewport;
 
-// Bringing a library from Letterboxd or TV Time, from Profile (components/social/ImportTitles).
+// Bringing one's movies from Letterboxd, from Profile (components/social/ImportTitles).
 export default async function ImportPage() {
   const { id } = await requireUser("/shows/import");
   const user = await findUserById(id);

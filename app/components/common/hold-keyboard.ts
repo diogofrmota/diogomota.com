@@ -13,7 +13,7 @@ let held: { field: HTMLInputElement; from: HTMLElement | null; release: () => vo
  * is there and focused (a Dialog does that for its data-autofocus field). Goes by
  * itself once another field has the focus, or after `ms`. Nothing with a mouse.
  *
- *   onClick={() => { holdKeyboard(); openPanel("quick-event:…"); }}
+ *   onClick={() => { holdKeyboard(); openPanel("new-event:…"); }}
  */
 export function holdKeyboard(ms = 1500): void {
   if (window.matchMedia("(pointer: fine)").matches) return;

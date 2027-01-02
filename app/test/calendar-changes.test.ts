@@ -171,12 +171,15 @@ test("what was typed in a change that is refused is kept for its form; a second 
   // Made over the first, before that was refused.
   await refuse({ ...edit, draft: draft({ ...first, place: "Porto" }, first) });
   expect(readDraft("ana", "event", "a", isAny)).toEqual({ fields: { ...first, place: "Porto" }, base: start });
-  // A new event: back in quick add, unless another line is there by now.
+  // A new event: back in its form, unless another is there by now.
   const add = { kind: "addEvent", id: "new", event: fields("New", 4) } as const;
-  const none = { text: "", keep: [] };
-  await refuse({ ...add, draft: draft({ text: "one", keep: [] }, none, "new", "quick-event") });
-  await refuse({ ...add, draft: draft({ text: "two", keep: [] }, none, "new", "quick-event") });
-  expect(readDraft("ana", "quick-event", "new", isAny)?.fields.text).toBe("one");
+  const none = { title: "", notes: "" };
+  await refuse({ ...add, draft: draft({ ...none, title: "one" }, none, "new") });
+  await refuse({ ...add, draft: draft({ ...none, title: "two" }, none, "new") });
+  expect(readDraft("ana", "event", "new", isAny)?.fields.title).toBe("one");
+  // From an older release's form, which is gone: nothing is kept for it.
+  await refuse({ ...add, draft: draft({ text: "one", keep: [] }, { text: "", keep: [] }, "new", "quick-event") });
+  expect(readDraft("ana", "quick-event", "new", isAny)).toBeNull();
   // Moved without its form, there is nothing typed to keep.
   await refuse({ ...edit, id: "moved" });
   expect(readDraft("ana", "event", "moved", isAny)).toBeNull();

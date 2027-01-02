@@ -4,6 +4,18 @@ What changed for the people who use the site, newest first, under the version it
 
 **When you add to this file:** write under `## Unreleased`. In the commit you are about to push, put the version in its place: `## vX.Y.Z — YYYY-MM-DD`. It is the newest tag (`git fetch --tags`, then `git tag --sort=-v:refname | head -n 1`) with one more at the end, or `app/package.json`'s own version if you just raised that. A deploy that fails doesn't use its number up, so the heading stays right for the next try.
 
+## v2.0.54 — 2027-01-02
+
+**Adding things is plainer, and there is less in Trackers’ way**
+
+- **A new event opens its whole form**, with its title, when, who and the rest. The line to write it in words is gone, and so is the Link button. Events that came with a link keep it.
+- **Adding a task has four buttons**: the calendar, who it is for, how it repeats and its notes. More is gone. Typing “tomorrow” still works.
+- **Benfica’s games have a plain line** in the calendar, not a dotted one, and a football as their picture.
+- **Home shows Tasks due only when something is due**, and Fitness there no longer says what the day still needs.
+- **Trackers’ libraries have no search field and no Pick for me.** What you’re watching and reading is always by the last change: the last episode seen or pages read comes first, in your profile too.
+- **Remove is a bin in the top right corner** of a movie’s, TV show’s or book’s page, beside the ×.
+- **TV Time can no longer be imported**, as it closed. Letterboxd still can.
+
 ## v2.0.53 — 2027-01-02
 
 **Fitness has Diet, Workout and Stats, and there is less in the way elsewhere**

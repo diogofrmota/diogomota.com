@@ -59,7 +59,6 @@ export function LibrarySection<Item>({
   empty,
   wide = false,
   count: total = items.length,
-  action,
 }: {
   heading: string;
   /** Names the list, e.g. "Watching TV shows". */
@@ -72,8 +71,6 @@ export function LibrarySection<Item>({
   wide?: boolean;
   /** How many the heading says, when not all `items` are of it. */
   count?: number;
-  /** At the heading's end: Pick for me. */
-  action?: { label: string; onClick: () => void };
 }) {
   const id = useId();
   const [expanded, setExpanded] = useState(false);
@@ -104,11 +101,6 @@ export function LibrarySection<Item>({
           <span className={viewStyles.count} aria-hidden="true">
             {total}
           </span>
-        )}
-        {action && (
-          <button type="button" className={viewStyles.sectionAction} aria-haspopup="dialog" onClick={action.onClick}>
-            {action.label}
-          </button>
         )}
       </div>
       {!shown.length ? (

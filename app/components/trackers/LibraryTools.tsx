@@ -1,6 +1,5 @@
 "use client";
 import { useId } from "react";
-import { SearchField } from "@/components/shows/Discover";
 import styles from "./LibraryTools.module.css";
 
 /** Lines getting shorter, in the apps' icon style (components/common/icons.tsx): an order. */
@@ -22,39 +21,29 @@ function SortIcon() {
 }
 
 /**
- * Over a library: a field that searches in it as it is typed, how its sections
- * are sorted, and what else is done from there (`action`). See lib/library-tools.ts.
- * One row: on a phone the last two are icons, and an order other than the
- * first (the usual one) is said beside its icon.
+ * Over a library: how its sections are sorted (not what is in progress:
+ * lib/library-tools.ts, sortedLibrary), and what else is done from there (`action`).
+ * An order other than the first (the usual one) is in the accent.
  */
 export function LibraryTools<Sort extends string>({
-  label,
-  search,
-  onSearch,
   sort,
   sorts,
   onSort,
   action,
 }: {
-  /** What is searched: "Search your books". */
-  label: string;
-  search: string;
-  onSearch: (search: string) => void;
   sort: Sort;
   sorts: readonly { id: Sort; label: string }[];
   onSort: (sort: Sort) => void;
-  action?: { label: string; icon: React.ReactNode; onClick: () => void };
+  /** `rest`: the end of its label, which a phone has no room to show. */
+  action?: { label: string; rest: string; icon: React.ReactNode; onClick: () => void };
 }) {
   const id = useId();
   return (
     <div className={styles.tools}>
-      <SearchField label={label} placeholder={label} value={search} onChange={onSearch} />
       <span className={styles.sort} data-changed={sort !== sorts[0].id || undefined}>
         <SortIcon />
         <label htmlFor={id}>Sort by</label>
-        <span className={styles.value} aria-hidden="true">
-          {sorts.find((option) => option.id === sort)?.label}
-        </span>
+        <span aria-hidden="true">{sorts.find((option) => option.id === sort)?.label}</span>
         <select id={id} value={sort} onChange={(event) => onSort(event.target.value as Sort)}>
           {sorts.map((option) => (
             <option key={option.id} value={option.id}>
@@ -66,7 +55,9 @@ export function LibraryTools<Sort extends string>({
       {action && (
         <button type="button" className={styles.action} onClick={action.onClick}>
           {action.icon}
-          <span className={styles.actionLabel}>{action.label}</span>
+          <span>
+            {action.label} <span className={styles.rest}>{action.rest}</span>
+          </span>
         </button>
       )}
     </div>

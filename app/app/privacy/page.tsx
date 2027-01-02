@@ -86,8 +86,8 @@ export default async function PrivacyPage() {
           your progress), the days you finished something or watched an episode, your thumbs up and down, what you hide
           from friends, and what you recommend with its note. Only friends you accepted see your library and thumbs on
           your profile, without what you hide, what you stopped (unless it is a favourite or has your thumb) and those
-          days. Only the friends you send a recommendation to see it. A file from Letterboxd or TV Time is read on your
-          device: only its titles, their years, your progress and dates are sent.
+          days. Only the friends you send a recommendation to see it. A file from Letterboxd is read on your device:
+          only its movies&rsquo; names and years, their dates, and which you watched or liked are sent.
         </li>
         <li>
           <strong>Trackers, books:</strong> your books, the shelf each is on, how far you are, when you finished it, the

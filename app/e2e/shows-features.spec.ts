@@ -74,7 +74,7 @@ test("a library title's mobile popup fits its controls with wider font metrics",
   expect(await panel.evaluate(({ firstElementChild: body }) => body!.scrollWidth - body!.clientWidth)).toBe(0);
 });
 
-test("a title fills the screen, with Favourite by its progress and Remove last, and More like this after the seasons", async ({
+test("a title fills the screen, with Favourite by its progress, and More like this after the seasons", async ({
   page,
 }) => {
   await openShows(page);
@@ -103,15 +103,11 @@ test("a title fills the screen, with Favourite by its progress and Remove last, 
     await expect(panel.getByRole("button", { name: "Recommend to a friend" })).toHaveCount(0);
     await expect(similar).toHaveCSS("scrollbar-width", "thin");
     await expect(panel.getByRole("button", { name: /^Scroll (left|right)$/ })).toHaveCount(0);
-    // Favourite is right under the progress, in a row of its own kind; Remove, seldom wanted, is well away
-    // from it: further down on a phone, in the column beside it on a wide screen.
+    // Favourite is right under the progress, in a row of its own kind.
     const favourite = (await panel.getByRole("button", { name: "Favourite" }).boundingBox())!;
-    const remove = (await panel.getByRole("button", { name: "Remove from library" }).boundingBox())!;
     const recommend = (await panel.getByRole("button", { name: "Recommend", exact: true }).boundingBox())!;
     expect(Math.abs(favourite.y - recommend.y)).toBeLessThanOrEqual(1);
     expect(Math.abs(favourite.width - recommend.width)).toBeLessThanOrEqual(1);
-    if (width < 1000) expect(remove.y).toBeGreaterThan(favourite.y + favourite.height);
-    else expect(remove.x).toBeGreaterThan(recommend.x + recommend.width);
     // Pulled past its top, no bare panel shows: it doesn't bounce, and where a browser bounces
     // anyway, the poster's blur reaches above the top. TMDB's notice right under More like this,
     // with no line between them.
@@ -225,9 +221,60 @@ test("a thumb is shown to friends, and a title hidden from them isn't", async ({
     await expect(section(ana.page, "Friends’ activity")).toContainText("Nothing yet.");
     // On your own profile it stays, marked.
     await page.goto("/shows/profile");
-    await expect(section(page, "Watching & reading")).toContainText("Hidden from friends");
+    await expect(section(page, "Watching & Reading")).toContainText("Hidden from friends");
   } finally {
     await ana.context.close();
+  }
+});
+
+test("a title's page has × at its top right corner and, in the library, the trash at the corner with × on its left", async ({
+  page,
+}) => {
+  await openShows(page);
+  await add(page, harbor, "watching");
+  for (const width of [390, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(`/shows?p=title:tv:${harbor.tmdbId}`);
+    const panel = page.getByRole("dialog", { name: "Harbor Lights" });
+    const close = panel.getByRole("button", { name: "Close", exact: true });
+    const remove = panel.getByRole("button", { name: "Remove from library" });
+    await expect(panel.getByRole("list", { name: "More like this", exact: true })).toBeVisible();
+    // Measured once it has grown in: the two side by side, as high, and how far from the corner the last one ends.
+    const corner = async () => {
+      const [x, trash] = [(await close.boundingBox())!, (await remove.boundingBox())!];
+      const inset = Math.round(width - trash.x - trash.width);
+      return {
+        apart: Math.round(trash.x - x.x),
+        lower: Math.round(trash.y - x.y),
+        atCorner: inset <= 36 && trash.y < 20,
+      };
+    };
+    await expect.poll(corner).toEqual({ apart: 44, lower: 0, atCorner: true });
+    // There however far the page is scrolled.
+    await panel.evaluate(({ firstElementChild: body }) => body!.scrollTo({ top: body!.scrollHeight }));
+    await expect.poll(corner).toEqual({ apart: 44, lower: 0, atCorner: true });
+    // Removed: × stays where it was, so a second tap at the corner doesn't close the page before its Undo is seen.
+    const at = (await remove.boundingBox())!;
+    const before = (await close.boundingBox())!.x;
+    await page.mouse.dblclick(at.x + at.width / 2, at.y + at.height / 2);
+    const removed = panel.getByRole("status").filter({ hasText: "Removed from your library." });
+    await expect(removed).toBeVisible();
+    await expect(remove).toHaveCount(0);
+    expect((await close.boundingBox())!.x).toBe(before);
+    await removed.getByRole("button", { name: "Undo" }).click();
+    await expect(remove).toBeVisible();
+
+    // One that isn't in the library: only ×, at the corner.
+    await page.goto(`/shows/discover?p=title:tv:${orchard.tmdbId}`);
+    const other = page.getByRole("dialog", { name: "The Quiet Orchard" });
+    await expect(other.getByRole("group", { name: "Add to Library" })).toBeVisible();
+    await expect(other.getByRole("button", { name: /^Remove/ })).toHaveCount(0);
+    await expect
+      .poll(async () => {
+        const x = (await other.getByRole("button", { name: "Close", exact: true }).boundingBox())!;
+        return width - x.x - x.width <= 36 && x.y < 20;
+      })
+      .toBe(true);
   }
 });
 
@@ -245,17 +292,17 @@ test("a Letterboxd file is looked up, chosen from and added once, leaving what i
   };
   const choose = page.getByLabel("Choose the zip file, or the CSV files in it");
   await choose.setInputFiles({ name: "notes.csv", mimeType: "text/csv", buffer: Buffer.from("a,b\n1,2\n") });
-  await expect(page.getByRole("main").getByRole("alert")).toContainText("No movies or TV shows found in it.");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("No movies found in it.");
   await choose.setInputFiles(file);
   await expect(page.getByRole("region", { name: "Found (1)" })).toContainText("Paper Moons (1994)");
   await page.getByText("Not found (1)").click();
   await expect(page.getByText("Zzyzx Nowhere (1901)")).toBeVisible();
-  await page.getByRole("button", { name: "Add 1 title" }).click();
-  await expect(page.getByText("Added 1 title to your library.")).toBeVisible();
+  await page.getByRole("button", { name: "Add 1 movie" }).click();
+  await expect(page.getByText("Added 1 movie to your library.")).toBeVisible();
 
   await page.goto("/shows/import");
   await choose.setInputFiles(file);
-  await expect(page.getByText("1 title already in your library, left as they are.")).toBeVisible();
+  await expect(page.getByText("1 movie already in your library, left as they are.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Nothing chosen" })).toBeDisabled();
 });
 
@@ -450,6 +497,49 @@ test("a tick leaves its show where it is: the next tap in the same place is for 
   await expect(cards).toHaveText([/^Harbor Lights/, /^The Quiet Orchard/]);
 });
 
+test("progress from a show's page or its quick actions puts it first in Watching once they close; a favourite doesn't", async ({
+  page,
+}) => {
+  await openShows(page);
+  // Weekly Signal waits for its next episode (lib/tmdb-mock.ts): in its place by its last change, as any other.
+  const signal: Title = { type: "tv", tmdbId: mockBase + 1302 };
+  for (const title of [harbor, orchard, signal]) await add(page, title, "watching");
+  await page.request.patch(`/api/shows/library/tv/${signal.tmdbId}`, { data: { currentSeason: 2, currentEpisode: 5 } });
+  await page.reload();
+  const cards = grid(section(page, "Watching"), "Watching TV shows").getByRole("listitem");
+  await expect(cards).toHaveText([/^Weekly Signal/, /^The Quiet Orchard/, /^Harbor Lights/]);
+
+  // From its page.
+  await card(section(page, "Watching"), "Harbor Lights").click();
+  const panel = page.getByRole("dialog", { name: "Harbor Lights" });
+  await panel.getByRole("button", { name: "Mark S1 E1 watched" }).click();
+  await expect(panel.getByRole("button", { name: "Mark S1 E2 watched" })).toBeVisible();
+  await panel.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(panel).toBeHidden();
+  await expect(cards).toHaveText([/^Harbor Lights/, /^Weekly Signal/, /^The Quiet Orchard/]);
+
+  // From its quick actions, which a right click opens, and after them a favourite.
+  await card(section(page, "Watching"), "The Quiet Orchard").click({ button: "right" });
+  const menu = page.getByRole("dialog", { name: "The Quiet Orchard" });
+  await menu.getByRole("button", { name: "Mark S1 E1 watched" }).click();
+  await expect(menu.getByRole("button", { name: "Mark S1 E2 watched" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(cards).toHaveText([/^The Quiet Orchard/, /^Harbor Lights/, /^Weekly Signal/]);
+  await card(section(page, "Watching"), "Weekly Signal").click();
+  const waiting = page.getByRole("dialog", { name: "Weekly Signal" });
+  const saved = page.waitForResponse((r) => r.url().includes("/library/tv/") && r.request().method() === "PATCH");
+  await waiting.getByRole("button", { name: "Favourite" }).click();
+  expect((await saved).ok()).toBe(true);
+  await waiting.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(waiting).toBeHidden();
+  const order = [/^The Quiet Orchard/, /^Harbor Lights/, /^Weekly Signal/];
+  await expect(cards).toHaveText(order);
+  // The server has them in the same order.
+  await page.reload();
+  await expect(cards).toHaveText(order);
+});
+
 test("a show on air says when its next episode is, rather than offering it", async ({ page }) => {
   await openShows(page);
   // Weekly Signal: season 2's sixth episode airs in three days (lib/tmdb-mock.ts).
@@ -504,9 +594,7 @@ test("completed shows with more seasons to come are apart from the ones that hav
   await checkView(page, "a completed show with more to come");
 });
 
-test("a stopped title has its own section, last, and a search and a sort find their way in the library", async ({
-  page,
-}) => {
+test("a stopped title has its own section, last, and a sort leaves Watching by its last change", async ({ page }) => {
   await openShows(page);
   await add(page, harbor, "watching");
   await add(page, orchard, "watching");
@@ -520,19 +608,19 @@ test("a stopped title has its own section, last, and a search and a sort find th
   await expect(card(grid(section(page, "Stopped"), "Stopped TV shows"), "Harbor Lights")).toBeVisible();
   await expect(main.getByRole("heading", { level: 2 })).toHaveText(["Watching", "Planned", "Completed", "Stopped"]);
 
-  // Searched, only the sections with a match.
-  const search = main.getByRole("searchbox", { name: "Search your TV shows" });
-  await search.fill("hârbor");
-  await expect(main.getByRole("heading", { level: 2 })).toHaveText(["Stopped"]);
-  await search.fill("nothing like it");
-  await expect(main.getByRole("status").filter({ hasText: "None of your TV shows match" })).toBeVisible();
-  await search.fill("");
+  // Nothing to search in it with, nor to be picked from it.
+  await expect(main.getByRole("searchbox")).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "Pick for me" })).toHaveCount(0);
   await add(page, { type: "tv", tmdbId: mockBase + 2 }, "watching");
+  for (const tmdbId of [mockBase + 401, mockBase + 1301]) await add(page, { type: "tv", tmdbId }, "planned");
   await page.reload();
   const watching = grid(section(page, "Watching"), "Watching TV shows").getByRole("listitem");
+  const planned = grid(section(page, "Planned"), "Planned TV shows").getByRole("listitem");
   await expect(watching).toHaveText([/Top Rated Series 2/, /The Quiet Orchard/]);
+  await expect(planned).toHaveText([/Starbound/, /Glass Meridian/]);
   await main.getByRole("combobox", { name: "Sort by" }).selectOption({ label: "Title" });
-  await expect(watching).toHaveText([/The Quiet Orchard/, /Top Rated Series 2/]);
+  await expect(planned).toHaveText([/Glass Meridian/, /Starbound/]);
+  await expect(watching).toHaveText([/Top Rated Series 2/, /The Quiet Orchard/]);
 });
 
 test("a title says where to watch it in Portugal", async ({ page }) => {

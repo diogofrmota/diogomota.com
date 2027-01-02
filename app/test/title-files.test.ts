@@ -1,5 +1,6 @@
 import { deflateRawSync } from "node:zlib";
 import { describe, expect, test } from "vitest";
+import { importSave } from "@/lib/schemas";
 import { friendLink, usernameOf } from "@/lib/social-types";
 import { csvFilesIn, csvRows, titlesIn } from "@/lib/title-files";
 import { FileProblem, readZip } from "@/lib/unzip";
@@ -61,7 +62,7 @@ const letterboxd = {
   "profile.csv": "Date Joined,Username\n2019-01-01,ana\n",
 };
 
-describe("a file from Letterboxd or TV Time", () => {
+describe("a file from Letterboxd", () => {
   test("CSV: quotes, commas and line breaks in them, a byte order mark, Windows line ends", () => {
     expect(csvRows('\uFEFFa,b\r\n"x, ""y""","1\n2"\r\n\r\nlast,')).toEqual([
       ["a", "b"],
@@ -70,9 +71,8 @@ describe("a file from Letterboxd or TV Time", () => {
     ]);
   });
 
-  test("Letterboxd's zip: watched, the last day in the diary, the watchlist, and 4 stars as a thumbs up", async () => {
-    const { from, titles } = titlesIn(await csvFilesIn([new File([zipOf(letterboxd)], "letterboxd-ana.zip")]));
-    expect(from).toBe("Letterboxd");
+  test("its zip: watched, the last day in the diary, the watchlist, and 4 stars as a thumbs up", async () => {
+    const titles = titlesIn(await csvFilesIn([new File([zipOf(letterboxd)], "letterboxd-ana.zip")]));
     expect(titles.map(({ title, status, finishedOn, thumb }) => [title, status, finishedOn, thumb])).toEqual([
       ["Paper Moons", "completed", "2023-06-01", null],
       ['Good, Bad "Ugly"', "completed", null, 1],
@@ -82,39 +82,18 @@ describe("a file from Letterboxd or TV Time", () => {
 
   test("one of its CSV files alone, and liked films", () => {
     const likes = { name: "likes/films.csv", text: letterboxd["watchlist.csv"] };
-    const { titles } = titlesIn([{ name: "watched.csv", text: letterboxd["watched.csv"] }, likes]);
+    const titles = titlesIn([{ name: "watched.csv", text: letterboxd["watched.csv"] }, likes]);
     // A like of one that isn't in the other files adds nothing.
     expect(titles.map(({ thumb }) => thumb)).toEqual([null, null]);
-    const both = titlesIn([{ name: "watched.csv", text: letterboxd["watchlist.csv"] }, likes]).titles;
+    const both = titlesIn([{ name: "watched.csv", text: letterboxd["watchlist.csv"] }, likes]);
     expect(both).toMatchObject([{ title: "Harbor Lights", status: "completed", thumb: 1 }]);
   });
 
-  test("TV Time: the furthest episode, movies watched or planned, and shows followed but not started", () => {
-    const v2 = `series_name,season_number,episode_number,created_at,most_recent_ep_watched,is_followed
-Northern Line,1,3,2024-01-03 20:00:00,,
-Northern Line,2,1,2024-02-01 20:00:00,,
-Northern Line,1,10,2024-01-20 20:00:00,,
-Northern Line,0,4,2024-05-01 20:00:00,,
-The Office (US),,,2020-01-01 10:00:00,map[ep_id:9 ep_no:5 s_no:3],true
-Doctor Who (2005),,,2020-01-01 10:00:00,,true
-Dropped,,,2020-01-01 10:00:00,,false
-`;
-    const movies = `movie_name,type,release_date,created_at
-Paper Moons,watch,1994-01-01 00:00:00,2022-05-06 21:00:00
-Harbor Lights,towatch,0000-00-00,2022-05-07 21:00:00
-`;
-    const { from, titles } = titlesIn([
-      { name: "tracking-prod-records-v2.csv", text: v2 },
-      { name: "tracking-prod-records.csv", text: movies },
-    ]);
-    expect(from).toBe("TV Time");
-    expect(titles).toMatchObject([
-      { title: "Northern Line", status: "watching", season: 2, episode: 1 },
-      { title: "The Office", unsure: true, status: "watching", season: 3, episode: 5 },
-      { title: "Doctor Who", year: 2005, status: "planned" },
-      { type: "movie", title: "Paper Moons", year: 1994, status: "completed", finishedOn: "2022-05-06" },
-      { type: "movie", title: "Harbor Lights", year: null, status: "planned", finishedOn: null },
-    ]);
+  test("a page from before TV Time went still adds its movies, and no TV show as one", () => {
+    const movie = { type: "movie", tmdbId: 7, status: "completed", season: null, episode: null, isFavourite: false };
+    const taken = { type: "movie", tmdbId: 7, status: "completed", finishedOn: null, addedOn: null, thumb: null };
+    expect(importSave.parse({ titles: [movie] })).toEqual({ titles: [taken] });
+    expect(importSave.safeParse({ titles: [{ ...movie, type: "tv" }] }).success).toBe(false);
   });
 
   test("anything else is refused, saying so", async () => {

@@ -83,6 +83,7 @@ test("only accepted friends can read a library through the API, and every friend
     ...named(meId, me),
     shows: { stats: { tvCompleted: 0, moviesCompleted: 0, episodesWatched: 0, minutesWatched: 0 }, items: [] },
     books: noBooks,
+    inProgress: [],
     // What both have Planned, what they loved that isn't here, and what both did: nothing here.
     bothPlanned: [],
     theyLoved: { titles: [], books: [] },

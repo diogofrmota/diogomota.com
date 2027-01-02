@@ -618,13 +618,41 @@ test("home has today: what is on, what is due and the next episode, each a link 
   });
   expect(library.ok()).toBe(true);
   await page.reload();
-  // Tasks isn't used: no part for it.
-  await expect(today.getByRole("heading", { level: 3 })).toHaveText(["Events", "Watch next"]);
+  // Tasks isn't used: no part for it. Nor with nothing due yet.
+  const parts = today.getByRole("heading", { level: 3 });
+  await expect(parts).toHaveText(["Events", "Watch next"]);
   await expect(today.getByRole("region", { name: "Watch next" }).getByRole("link")).toContainText("Harbor Lights");
+  const list = (await (await page.request.post("/api/planner/tasks/lists", { data: { name: "Home" } })).json()).data;
+  const addTask = async (title: string, dueDate: string) => {
+    const added = await page.request.post(`/api/planner/tasks/lists/${list.id}/tasks`, { data: { title, dueDate } });
+    expect(added.ok(), title).toBe(true);
+    await page.reload();
+  };
+  await addTask("Later", datePlus(day, 1));
+  await expect(parts).toHaveText(["Events", "Watch next"]);
   await checkView(page, "home, with today");
+  await addTask("Rent", day);
+  await expect(parts).toHaveText(["Events", "Tasks due", "Watch next"]);
+  await expect(today.getByRole("region", { name: "Tasks due" }).getByRole("link")).toHaveText(["RentDue today · Home"]);
   await today.getByRole("link", { name: /Day trip/ }).click();
   await expect(page).toHaveURL(/\/calendar\?p=event/);
   await expect(page.getByRole("dialog")).toContainText("Day trip");
+});
+
+test("home says the days in a row in Fitness, and of today only that it counts, once it does", async ({ page }) => {
+  await signUp(page, newUser());
+  await expect(page).toHaveURL("/");
+  const day = localParts(new Date()).date;
+  const row = page.getByRole("main").getByRole("region", { name: "Fitness", exact: true }).getByRole("link");
+  const run = async (date: string) => {
+    const added = await page.request.post("/api/fitness/runs", { data: { date, distanceM: 5000, durationS: 1500 } });
+    expect(added.status(), await added.text()).toBe(201);
+    await page.reload();
+  };
+  await run(datePlus(day, -1));
+  await expect(row).toHaveText(["1-day streak"]);
+  await run(day);
+  await expect(row).toHaveText(["2-day streakToday counts."]);
 });
 
 test("an event pinned from its page counts down on home, under the apps, until it is unpinned", async ({ page }) => {

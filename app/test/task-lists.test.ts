@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { newTaskOf } from "@/components/planner/AddTaskForm";
 import { applyTaskChange, laterDraft, taskChanges, untickChanges } from "@/components/planner/planner-data";
+import type { RepeatValue } from "@/components/planner/RepeatField";
 import { dayText } from "@/components/planner/task-dates";
 import { stillToTick, tickedByOthers } from "@/components/planner/useTasks";
 import { parseQuickAdd } from "@/lib/quick-add";
@@ -216,8 +217,9 @@ describe("a new task, from its words and what is picked beside them", () => {
     { id: "them", name: "Rui Costa" },
   ];
   const memberIds = people.map(({ id }) => id);
-  const read = (text: string) => parseQuickAdd(text, { today, userId: "me", members: people, times: false });
-  const nothing = { dueDate: null, assigneeIds: null };
+  const read = (text: string) =>
+    parseQuickAdd(text, { today, userId: "me", members: people, times: false, repeats: "all" });
+  const nothing = { dueDate: null, assigneeIds: null, repeat: null, notes: "" };
 
   test("with nothing picked, as the words say", () => {
     expect(newTaskOf(read("Bins every week tomorrow @me"), nothing, "list", memberIds)).toEqual({
@@ -227,16 +229,44 @@ describe("a new task, from its words and what is picked beside them", () => {
       repeat: "weekly",
       repeatRule: null,
       assigneeIds: ["me"],
+      notes: "",
     });
   });
 
   test("what is picked goes over them: a day, people, and nobody", () => {
-    const picked = { dueDate: "2027-01-15", assigneeIds: ["them", "someone who left"] };
+    const picked = { ...nothing, dueDate: "2027-01-15", assigneeIds: ["them", "someone who left"] };
     expect(newTaskOf(read("Bins tomorrow @me"), picked, "list", memberIds)).toMatchObject({
       title: "Bins",
       dueDate: "2027-01-15",
       assigneeIds: ["them"],
     });
     expect(newTaskOf(read("Bins @me"), { ...nothing, assigneeIds: [] }, "list", memberIds).assigneeIds).toEqual([]);
+  });
+
+  test("so does how it repeats, or that it doesn’t, and the day the words start it on stays", () => {
+    const repeating = (repeat: RepeatValue) =>
+      newTaskOf(read("Bins every monday"), { ...nothing, repeat }, "list", memberIds);
+    const monday = { title: "Bins", dueDate: "2026-12-28" };
+    const fortnight = { every: 2, weekdays: [] };
+    expect(repeating({ repeat: "weekly", repeatRule: fortnight })).toMatchObject({
+      ...monday,
+      repeat: "weekly",
+      repeatRule: fortnight,
+    });
+    expect(repeating({ repeat: null, repeatRule: null })).toMatchObject({ ...monday, repeat: null, repeatRule: null });
+    // As it is kept: every Monday, due on one, is every week.
+    expect(repeating({ repeat: "weekly", repeatRule: { every: 1, weekdays: [1] } }).repeatRule).toBeNull();
+    // It needs no day, as on a task's page.
+    const daily = { repeat: "daily", repeatRule: null } as const;
+    expect(newTaskOf(read("Bins"), { ...nothing, repeat: daily }, "list", memberIds)).toMatchObject({
+      dueDate: null,
+      repeat: "daily",
+    });
+  });
+
+  test("notes go as written, without the spaces around them", () => {
+    const notes = (written: string) => newTaskOf(read("Bins"), { ...nothing, notes: written }, "list", memberIds).notes;
+    expect(notes("The green one\nand the blue\n")).toBe("The green one\nand the blue");
+    expect(notes(" \n")).toBe("");
   });
 });

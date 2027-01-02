@@ -54,7 +54,7 @@ export const EventRow = memo(function EventRow({
   return (
     <Row
       id={event.id}
-      className={`${styles.event} ${fresh ? styles.fresh : ""} ${followedCalendar(event) ? styles.followed : ""}`}
+      className={`${styles.event} ${fresh ? styles.fresh : ""}`}
       style={eventStyle(event, group)}
       title={event.title}
       name={eventName(event, group, null, note)}

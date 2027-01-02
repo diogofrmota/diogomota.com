@@ -79,7 +79,7 @@ export function Agenda({
           text={`${hiddenCount ? "Nothing showing" : "Nothing planned"} from ${
             date === now ? "today" : dateLabel(date, { day: "numeric", month: "long", year: "numeric" })
           } on.`}
-          hint={hiddenCount ? undefined : "Add something with +, as you would say it: “Dinner fri 8pm”."}
+          hint={hiddenCount ? undefined : "Add something with +."}
         />
         <HiddenNote count={hiddenCount} onShow={onShowHidden} />
       </div>

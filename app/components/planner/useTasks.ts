@@ -363,21 +363,19 @@ export function useTasks(userId: string) {
       moveList: (id: string, beforeId: string | null) => change({ kind: "moveList", id, beforeId }),
       /**
        * With what quick add read from the words or was picked, if anything: when it's due, how often, for
-       * whom; and, from its whole form, its notes and checklist, under an id it has already.
+       * whom, and its notes; one put back from its page has its checklist too.
        * `top`: before the others, where the field is; at the end, from a field at the foot.
        * Returns its id.
        */
       addTask(
         listId: string,
         title: string,
-        fields: Partial<
-          Pick<Task, "id" | "dueDate" | "repeat" | "repeatRule" | "assigneeIds" | "notes" | "checklist">
-        > = {},
+        fields: Partial<Pick<Task, "dueDate" | "repeat" | "repeatRule" | "assigneeIds" | "notes" | "checklist">> = {},
         top = true,
       ) {
         const assigneeIds = fields.assigneeIds ?? [];
         const task: Task = {
-          id: fields.id ?? newId(),
+          id: newId(),
           listId,
           title,
           notes: fields.notes ?? "",

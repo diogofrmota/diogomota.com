@@ -9,7 +9,7 @@ import cardStyles from "@/components/trackers/Cards.module.css";
 import controlStyles from "@/components/trackers/Controls.module.css";
 import dialogStyles from "@/components/trackers/Dialog.module.css";
 import titlePageStyles from "@/components/trackers/TitlePage.module.css";
-import { FinishedToday, HideRow, RemoveRow, Rows } from "@/components/trackers/EditRow";
+import { FinishedToday, HideRow, Rows } from "@/components/trackers/EditRow";
 import {
   ActionSkeleton,
   focusAtTop,
@@ -105,9 +105,9 @@ function NotFound({ onClose }: { onClose: () => void }) {
  * cover, and working as it does: the cover, the title, the author and its facts;
  * then what to do with it: Add to your shelves, or, for one on them, its shelf,
  * how far it is (BookProgress.tsx) and the tiles; the description from Open
- * Library; and last what can be set right about it, hiding it, and Remove.
- * Removed, the panel stays, saying so with Undo (as the app's Undo message does
- * once it's closed) over Add to your shelves.
+ * Library; and last what can be set right about it, and hiding it. Removed (the
+ * trash at the top), the panel stays, saying so with Undo (as the app's Undo
+ * message does once it's closed) over Add to your shelves.
  */
 export function BookDialog({
   bookId,
@@ -134,7 +134,7 @@ export function BookDialog({
   // Removed here, and not back: still shown, with Undo until its Undo has gone.
   const gone = removed && !book ? removed : null;
   const canUndo = !!gone && undo.pending?.id === gone.id;
-  // The focused Remove button is gone: on to adding it again (as in Shows), or to Undo, at the top.
+  // The focused trash is gone: on to adding it again (as in Shows), or to Undo, at the top.
   useEffect(() => {
     if (removed) focusAtTop(firstAdd.current ?? undoButton.current);
   }, [removed]);
@@ -171,7 +171,20 @@ export function BookDialog({
             <Cover book={shown} large className={styles.backdropCover} />
           </div>
         )}
-        <PanelBar headingId={headingId} title={shown?.title} onClose={onClose} />
+        <PanelBar
+          headingId={headingId}
+          title={shown?.title}
+          onClose={onClose}
+          remove={
+            book && {
+              label: "Remove from shelves",
+              run: () => {
+                remove(book);
+                setRemoved({ ...book });
+              },
+            }
+          }
+        />
         <div className={titlePageStyles.titlePage}>
           <div className={titlePageStyles.titlePoster}>
             {shown ? (
@@ -247,13 +260,6 @@ export function BookDialog({
                 {book.shelf === "finished" && <FinishedOn book={book} />}
                 <PageCount book={book} />
                 <HideRow hidden={!!book.hidden} onChange={(hidden) => setForFriends(book, { hidden })} />
-                <RemoveRow
-                  from="shelves"
-                  onRemove={() => {
-                    remove(book);
-                    setRemoved({ ...book });
-                  }}
-                />
               </Rows>
             )}
           </div>

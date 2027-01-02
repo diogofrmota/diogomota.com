@@ -1,6 +1,6 @@
 /* What is seldom done with a title or a book, at the end of its panel: a card of
-   lines (EditRow.tsx). A fact that can be set right, its field under it; a
-   switch; and Remove, last. */
+   lines (EditRow.tsx). A fact that can be set right, its field under it; and a
+   switch. */
 .rows {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -34,18 +34,14 @@
   background: none;
   text-align: start;
 }
-.rows > :first-child .rowButton,
-.rows > .rowButton:first-child {
-  border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0;
+/* Round where it is at the card's own corners: alone in it, both. */
+.rows > :first-child .rowButton {
+  border-start-start-radius: calc(var(--radius-lg) - 1px);
+  border-start-end-radius: calc(var(--radius-lg) - 1px);
 }
-.rows > .rowButton:last-child {
-  border-radius: 0 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px);
-}
-.rows > .rowButton:only-child {
-  border-radius: calc(var(--radius-lg) - 1px);
-}
-.rows > .rowButton.rowButton:not(:first-child) {
-  border-top: 1px solid var(--border);
+.rows > :last-child .rowButton:last-child {
+  border-end-start-radius: calc(var(--radius-lg) - 1px);
+  border-end-end-radius: calc(var(--radius-lg) - 1px);
 }
 .rowButton:focus-visible {
   outline-offset: -3px;
@@ -56,16 +52,9 @@
   height: 1.125rem;
   color: var(--muted);
 }
-.quietRow.quietRow {
-  color: var(--muted);
-}
 @media (hover: hover) {
   .rowButton.rowButton:hover {
     background: color-mix(in srgb, var(--text) 5%, transparent);
-  }
-  .quietRow.quietRow:hover,
-  .quietRow:hover svg {
-    color: var(--danger);
   }
 }
 /* On or off: the button around it says it (aria-pressed). */

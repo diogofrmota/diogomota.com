@@ -145,12 +145,6 @@ function libraryFacts(item: LibraryItem) {
   };
 }
 
-/** Whether a show being watched waits for an episode to air: nothing to do in it today. */
-export const isWaiting = (item: LibraryItem) => {
-  const next = item.type === "tv" && item.library.status === "watching" && upNext(item, progressOf(item.library));
-  return !!next && !next.ready;
-};
-
 /** A title's card opens its panel; a long press, a right click or ⋯ its quick actions. */
 function useCard(item: LibraryItem) {
   const openTitle = useOpenTitle();

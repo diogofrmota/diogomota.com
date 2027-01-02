@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { dateLabel, eventDates, localParts, type CalendarEvent } from "@/lib/calendar";
 import styles from "./EventDialog.module.css";
 
-// What an event's page, its form and quick add share.
+// What an event's page and its form share.
 
 /** "12 Nov (Wed)": the date first, its weekday after it; with the year when it isn't this one ("12 Nov 2027 (Fri)"). */
 export function shortDate(date: string) {

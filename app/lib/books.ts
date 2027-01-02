@@ -7,6 +7,7 @@ import { HttpError } from "./http";
 import { isUuid } from "./schemas";
 import { finishDate, normalizeProgress, progressPercent, type Book, type BookInput, type SentBook } from "./book-types";
 import { localParts } from "./calendar";
+import { movesBook } from "./library-tools";
 import type { Thumb } from "./show-types";
 import { logReading } from "./trackers";
 
@@ -103,11 +104,13 @@ export async function saveBook(userId: string, input: SentBook, id: string): Pro
       id,
     ]);
     if (!previous.rows[0]) throw new HttpError("Book not found.", 404);
+    const book = asSent(input, previous.rows[0]);
     const { rows } = await db.query<Book>(
       `UPDATE books SET catalog_id=$3, title=$4, author=$5, cover_id=$6,
-         total_pages=$7, pages_read=$8, percent_read=$9, shelf=$10, finished_on=$11, updated_at=now()
+         total_pages=$7, pages_read=$8, percent_read=$9, shelf=$10, finished_on=$11,
+         updated_at=CASE WHEN $12 THEN now() ELSE updated_at END
        WHERE user_id=$1 AND id=$2 RETURNING ${columns}`,
-      valuesOf(userId, id, asSent(input, previous.rows[0])),
+      [...valuesOf(userId, id, book), movesBook(previous.rows[0], book)],
     );
     if (previous.rows[0].shelf !== rows[0].shelf) await recordShelf(db, userId, rows[0]);
     await logReading(db, previous.rows[0], rows[0], input.readOn);

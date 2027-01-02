@@ -1,6 +1,5 @@
 "use client";
-import { useState } from "react";
-import { BookIcon, LibraryIcon, PencilIcon, PlusIcon, SearchIcon } from "@/components/common/icons";
+import { BookIcon, LibraryIcon, PencilIcon, PlusIcon } from "@/components/common/icons";
 import { Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { useLongPress } from "@/components/shows/LibraryGrid";
@@ -11,16 +10,8 @@ import { LibraryTools } from "@/components/trackers/LibraryTools";
 import { ProgressCard } from "@/components/trackers/ProgressCard";
 import viewStyles from "@/components/trackers/View.module.css";
 import { useAppView } from "@/hooks/useAppView";
-import {
-  isByPercent,
-  pagesText,
-  shareRead,
-  shelfLabels,
-  titleFromSearch,
-  type Book,
-  type Shelf,
-} from "@/lib/book-types";
-import { byText, matchesSearch } from "@/lib/library-tools";
+import { isByPercent, pagesText, shareRead, shelfLabels, type Book, type Shelf } from "@/lib/book-types";
+import { byText, sortedLibrary } from "@/lib/library-tools";
 import { BookCard, useOpenBookActions } from "./BookCards";
 import { Cover, shelfIcons } from "./BookParts";
 import { ChangeError, useOpenBook, useOpenBookForm, useShelves } from "./books-data";
@@ -128,35 +119,25 @@ function sortBooks(books: readonly Book[], sort: Exclude<Sort, "changed">): read
   );
 }
 
-/** Nothing on the shelves has what was searched for: on to Add a book yourself, with it as the title. */
-function NothingFound({ search }: { search: string }) {
-  const openForm = useOpenBookForm();
-  return (
-    <EmptyNote icon={<SearchIcon />} role="status">
-      Nothing on your shelves matches &ldquo;{search}&rdquo;. <DiscoverLink>Look in Discover</DiscoverLink> or{" "}
-      <button type="button" className={viewStyles.inlineLink} onClick={() => openForm(titleFromSearch(search))}>
-        add it yourself
-      </button>
-      .
-    </EmptyNote>
-  );
-}
-
 /**
- * Library: a search in it, how it is sorted and Add a book yourself, then
- * Currently Reading, Want to Read and Finished, and Stopped with a book on it.
- * The order stands still while it is being used. Searched, only the shelves with a match.
+ * Library: how it is sorted and Add a book yourself, then Currently Reading,
+ * Want to Read and Finished, and Stopped with a book on it. Currently Reading
+ * always has the last one changed first (pages read, or just put there), however
+ * the others are sorted. The order stands still while it is being used.
  */
 export function Library() {
-  const { openPanel } = useAppView();
   const { books, loadError, reload } = useShelves();
   const openForm = useOpenBookForm();
-  const [typed, setTyped] = useState("");
   const [sort, setSort] = useKeptSort<Sort>("books", sorts);
-  const search = typed.trim();
-  const matching = books?.filter((book) => matchesSearch(search, book.title, book.author)) ?? null;
-  const { ordered, hold } = useSteadyOrder(matching, placeOf, `${sort}/${search}`);
-  const found = sort === "changed" ? ordered : matching && sortBooks(matching, sort);
+  const { ordered, hold } = useSteadyOrder(books, placeOf, sort);
+  const shelved =
+    ordered && sort !== "changed"
+      ? sortedLibrary(
+          ordered,
+          (book) => book.shelf === "currently-reading",
+          (rest) => sortBooks(rest, sort),
+        )
+      : ordered;
   return (
     <div className={viewStyles.view} {...hold}>
       {/* The Library tab shows which view this is. */}
@@ -169,22 +150,17 @@ export function Library() {
         (!loadError || books) && (
           <>
             <LibraryTools
-              label="Search your books"
-              search={typed}
-              onSearch={setTyped}
               sort={sort}
               sorts={sorts}
               onSort={setSort}
-              action={{ label: "Add a book yourself", icon: <PlusIcon />, onClick: () => openForm() }}
+              action={{ label: "Add a book", rest: "yourself", icon: <PlusIcon />, onClick: () => openForm() }}
             />
-            {!found ? (
+            {!shelved ? (
               <LibrarySkeleton label="Loading your books…" wide />
-            ) : search && !found.length ? (
-              <NothingFound search={search} />
             ) : (
               shelfOrder.map((shelf) => {
-                const onShelf = found.filter((book) => book.shelf === shelf);
-                if (!onShelf.length && (search || shelf === "stopped")) return null;
+                const onShelf = shelved.filter((book) => book.shelf === shelf);
+                if (!onShelf.length && shelf === "stopped") return null;
                 const reading = shelf === "currently-reading";
                 return (
                   <LibrarySection
@@ -196,11 +172,6 @@ export function Library() {
                     renderItem={(book) => (reading ? <ReadingCard book={book} /> : <BookCard book={book} />)}
                     empty={<Empty shelf={shelf} />}
                     wide={reading}
-                    action={
-                      shelf === "want-to-read" && onShelf.length > 1
-                        ? { label: "Pick for me", onClick: () => openPanel("pick") }
-                        : undefined
-                    }
                   />
                 );
               })

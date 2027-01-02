@@ -1,10 +1,8 @@
 /* The field for a new task (AddTaskForm.tsx), and the one row under it, there while it is
-   used: the day and the people to pick, what was read from the words, and More at its end.
-   All but More scrolls sideways, so the tasks under it don't move as it fills. */
+   used: what there is to pick, by its symbols, and what was read from the words. It
+   scrolls sideways, so the tasks under it don't move as it fills. */
 
 .add {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
 }
 .field {
@@ -55,18 +53,19 @@
   cursor: pointer;
 }
 .beside {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-width: 0;
   margin-top: var(--space-1);
 }
 .row.row {
-  flex: 1;
   align-items: center;
 }
-/* The day: only the calendar's symbol, until there is one. */
-.date {
+/* The day, the people, how it repeats and notes: only their symbols, until there is one.
+   Close together, so on a narrow phone what was read from the words still shows after them. */
+.picks {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+}
+.pick {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -75,7 +74,7 @@
   border-radius: var(--radius-full);
   color: var(--text);
 }
-.date > button {
+.pick > button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -94,67 +93,41 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.date svg {
+.pick > button > svg {
+  flex: none;
   width: 1.25rem;
   height: 1.25rem;
 }
-.date[data-on] {
+.pick[data-on] {
+  /* Behind people's pictures (member.module.css). */
+  --on: var(--accent-soft);
+
   border-color: transparent;
   background: var(--accent-soft);
   color: var(--accent);
 }
-.date[data-on] > button:first-child {
+.pick[data-on] > button:first-child {
   padding-inline-start: var(--space-3);
 }
-.date[data-on] svg {
+.pick[data-on] > button:only-child {
+  padding-inline-end: var(--space-3);
+}
+.pick > button > svg:has(+ .shown),
+.pick > button:not(:first-child) > svg {
   width: 1rem;
   height: 1rem;
 }
-/* On a narrow phone the day alone, even one of another year ("28 Dec 2026"), so two people still fit by it. */
+/* "Every 2 weeks on Mon, Wed and Fri" doesn't push the rest out of the row. */
+.shown {
+  max-width: 9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* On a narrow phone the words alone, so more of the row shows. */
 @media (max-width: 24rem) {
-  .date[data-on] > button:first-child > svg {
+  .pick > button > svg:has(+ .shown) {
     display: none;
   }
-}
-/* The people, by their pictures: a ring and a tick on who it is for. */
-.people {
-  display: flex;
-  flex: none;
-}
-.people > button {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: var(--control-height);
-  height: var(--control-height);
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  cursor: pointer;
-}
-.people > button[aria-pressed="true"] > :first-child {
-  outline: 2px solid var(--member);
-  outline-offset: 2px;
-}
-.chosen {
-  position: absolute;
-  inset: auto 1px 1px auto;
-  display: none;
-  place-items: center;
-  width: 1rem;
-  height: 1rem;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--surface);
-}
-.people > button[aria-pressed="true"] > .chosen {
-  display: grid;
-}
-.chosen svg {
-  width: 0.75rem;
-  height: 0.75rem;
 }
 .read {
   display: flex;
@@ -222,13 +195,42 @@
   position: absolute;
   inset: calc((2.25rem - var(--control-height)) / 2) 0;
 }
+
+/* What one of them opens (PickSheet): a few choices, in a sheet no wider than they need. */
+.sheet {
+  width: min(24rem, calc(100% - 2rem));
+}
+.choices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+}
+.choices > .notes {
+  display: block;
+  field-sizing: content;
+  width: 100%;
+  min-height: 7rem;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-lg);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  /* 16px, so iOS doesn't zoom in on it. */
+  font-size: max(16px, var(--text-md));
+  line-height: var(--leading-normal);
+  resize: none;
+  overflow-wrap: break-word;
+}
 @media (hover: hover) {
   .submit.submit:hover {
     background: color-mix(in srgb, var(--accent) 88%, var(--text));
   }
   .offer.offer:hover,
-  .people > button:hover,
-  .date:not([data-on]):hover,
+  .pick:not([data-on]):hover,
   .offers > button:hover {
     background: var(--hover);
   }

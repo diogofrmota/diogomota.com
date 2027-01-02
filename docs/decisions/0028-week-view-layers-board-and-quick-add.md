@@ -63,3 +63,5 @@ The month is one Tab stop, with the arrow keys inside it, and N adds an event. R
 - **They have a place, a link and notes.** Notes had been taken away once.
 - **Tasks due are drawn on the calendar**, as a layer to hide like the others. They are never in the calendar link or a file, and a repeating task shows only on its next date.
 - **An open page asks whether something changed**, rather than loading everything again (`lib/planner-version.ts`).
+
+**Revised, 2027-01-02** ([0050](0050-plain-forms-and-libraries.md)): a new event opens its whole form, and words are read only for tasks. A followed calendar’s events have no dashes, and Benfica’s have a football for a picture.

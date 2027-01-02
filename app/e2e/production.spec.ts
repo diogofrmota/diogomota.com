@@ -121,9 +121,11 @@ test("offline, Calendar takes a new event and says it waits, once; home sends it
   await controlled(page, "/calendar");
   await context.setOffline(true);
   await page.getByRole("button", { name: "Add event", exact: true }).click();
-  const quick = page.getByRole("dialog", { name: "New event" });
-  await quick.getByLabel("The event, in your words").fill("Dentist");
-  await quick.getByRole("button", { name: "Add event", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "New Event" });
+  await form.getByLabel("Event title", { exact: true }).fill("Dentist");
+  // At no time: over by now, it would be folded in the agenda.
+  await form.getByRole("switch", { name: "All day" }).check();
+  await form.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const event = page.getByRole("button", { name: /^(\d\d:\d\d )?Dentist,/ });
   await expect(event).toBeVisible();

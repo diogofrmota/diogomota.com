@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, ty
 import { newId } from "@/components/common/changes";
 import { typesFirst } from "@/components/common/Dialog";
 import { useOnce } from "@/components/common/form-guards";
-import { ClockIcon, ExternalIcon, NoteIcon, PinIcon, RepeatIcon } from "@/components/common/icons";
+import { ClockIcon, NoteIcon, PinIcon, RepeatIcon } from "@/components/common/icons";
 import { DraftNote, FormFooter, Switch } from "@/components/common/parts";
 import { Alert, Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
@@ -26,6 +26,7 @@ import { movedTo as whereMoved } from "./calendar-open";
 import { DateField } from "./DateField";
 import {
   changedBoth,
+  draftOn,
   eventOf,
   fieldsOf,
   instantsOf,
@@ -62,7 +63,6 @@ const extras = [
   { part: "repeat", label: "Repeat", icon: <RepeatIcon /> },
   { part: "place", label: "Place", icon: <PinIcon /> },
   { part: "notes", label: "Notes", icon: <NoteIcon /> },
-  { part: "link", label: "Link", icon: <ExternalIcon /> },
   { part: "timeZone", label: "Time zone", icon: <ClockIcon /> },
 ] as const;
 type Extra = (typeof extras)[number]["part"];
@@ -90,10 +90,11 @@ function useGrowing(value: string) {
 
 /**
  * The event form: what, when (on the clock of its time zone) and for whom, then what
- * else it has: how it repeats, where, a link and notes. What is typed is kept in this
- * browser until it is saved or started over (lib/form-draft.ts), and stays in the form
- * whatever someone else does to the event meanwhile: moved, only what was changed here
- * is saved over it; deleted (`gone`), it can be saved as a new one.
+ * else it has: how it repeats, where, and notes. A link is there only in an event that
+ * came with one (imported): none is added here. What is typed is kept in this browser
+ * until it is saved or started over (lib/form-draft.ts), and stays in the form whatever
+ * someone else does to the event meanwhile: moved, only what was changed here is saved
+ * over it; deleted (`gone`), it can be saved as a new one.
  */
 export function EventForm({
   event,
@@ -118,7 +119,7 @@ export function EventForm({
   keptAs?: string;
   /** A new event's fields with nothing typed in them. */
   empty: FormFields;
-  /** What quick add read: over what was kept from before. */
+  /** What a new one starts from instead, and not from what was kept: what was typed in one deleted meanwhile. */
   start?: FormFields;
   group: Group;
   userId: string;
@@ -135,7 +136,7 @@ export function EventForm({
   const [draftId] = useState(keptAs ?? event?.id ?? "new");
   const [kept] = useState(() => {
     const draft = start ? null : readDraft(userId, "event", draftId, isFormFields);
-    const over = draft && overNow(draft, base);
+    const over = draft && overNow(event ? draft : draftOn(draft, base), base);
     return over && { ...over, both: event ? changedBoth(draft!, base) : [] };
   });
   const [fields, setFields] = useState<FormFields>(start ?? kept?.fields ?? base);
@@ -188,11 +189,11 @@ export function EventForm({
   });
   useEffect(() => takeBack(), [event]);
 
-  // Edit event shows the form in a sheet already open: its title takes the focus then (where typesFirst), as
+  // Shown in a sheet already open (Edit event, Start over), its title takes the focus then (where typesFirst), as
   // it does when a new event's sheet opens (Dialog, data-autofocus); else the sheet's heading.
   const title = useGrowing(fields.title);
   useEffect(() => {
-    if (!event) return;
+    if (document.activeElement === title.current) return;
     if (typesFirst()) title.current?.focus();
     else title.current?.closest("dialog")?.querySelector<HTMLElement>("h2")?.focus();
     // Once, as it shows.
@@ -226,10 +227,10 @@ export function EventForm({
     repeat: !!fields.repeat,
     place: !!fields.place,
     notes: !!fields.notes,
-    link: !!fields.link,
     timeZone: fields.timeZone !== calendarZone,
   };
   const [first] = useState(has);
+  const [hadLink] = useState(!!fields.link);
   const can = (part: Extra) => (part === "repeat" ? canRepeat : part !== "timeZone" || !fields.allDay);
   const shows = (part: Extra) => can(part) && (first[part] || has[part] || asked.includes(part));
   const form = useRef<HTMLFormElement>(null);
@@ -388,7 +389,8 @@ export function EventForm({
             </div>
           ))}
       <fieldset disabled={pending}>
-        {/* Not focused on a touch screen, where the keyboard would come up over the form before it's seen. */}
+        {/* Focused on a touch screen only when it is opened to type in (the +, holdKeyboard): else the keyboard
+            would come up over the form before it's seen. */}
         <textarea
           ref={title}
           className={styles.title}
@@ -534,8 +536,8 @@ export function EventForm({
             />
           </label>
         )}
-        {shows("link") && (
-          <label className={styles.field} data-extra="link">
+        {(hadLink || fields.link) && (
+          <label className={styles.field}>
             Link
             <input
               className={ui.input}

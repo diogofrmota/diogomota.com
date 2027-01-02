@@ -140,10 +140,7 @@ it("home says the days in a row as the app does, and the routine that is next on
 
   const [all, light] = [await readFitness(ana), await readFitnessDays(ana)];
   expect(streakOf(scoreDays(light, winter), winter)).toEqual(streakOf(scoreDays(all, winter), winter));
-  expect(await readFitnessToday(ana, winter)).toEqual({
-    ...{ streak: 4, counts: false, training: null },
-    needed: "2 goals, a workout or a run",
-  });
+  expect(await readFitnessToday(ana, winter)).toEqual({ streak: 4, counts: false, training: null });
 
   await updateSettings(ana, { trainDays: [1] });
   expect((await readFitnessToday(ana, winter))!.training).toEqual({

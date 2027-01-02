@@ -34,7 +34,7 @@ vi.mock("../lib/tmdb", async (original) => {
 
 import { socialActivity } from "../lib/activity";
 import { homeBadges } from "../lib/badges";
-import { createBook, setBookForFriends } from "../lib/books";
+import { createBook, listBooks, saveBook, setBookForFriends } from "../lib/books";
 import { getPool } from "../lib/db";
 import {
   acceptFriendRequest,
@@ -160,6 +160,48 @@ it("a hidden title or book is nowhere friends look, and thumbs are", async () =>
   expect(own.books.items).toMatchObject([{ hidden: true }]);
 });
 
+it("what someone is on now is by the last episode or pages, titles and books together, without what they hide", async () => {
+  await befriend(ana, rita);
+  const [first, second] = [880_060, 880_061];
+  for (const tmdbId of [first, second]) await addToLibrary(rita.id, { type: "tv", tmdbId, status: "watching" });
+  const book = {
+    catalogId: null,
+    title: "Walden",
+    author: "",
+    coverId: null,
+    totalPages: 200,
+    pagesRead: 10,
+    percentRead: null,
+    shelf: "currently-reading",
+    finishedOn: null,
+  } as const;
+  const { id } = await createBook(rita.id, book);
+  await addToLibrary(rita.id, { type: "tv", tmdbId: 880_062, status: "planned" });
+  const inProgress = async (viewer = ana) => (await readSocialProfile(viewer.id, rita.id)).inProgress;
+  expect(await inProgress()).toEqual([id, `tv:${second}`, `tv:${first}`]);
+
+  await updateLibraryEntry(rita.id, "tv", first, { currentSeason: 1, currentEpisode: 1 });
+  expect(await inProgress()).toEqual([`tv:${first}`, id, `tv:${second}`]);
+  expect((await readLibrary(rita.id)).map(({ tmdbId }) => tmdbId)).toEqual([first, 880_062, second]);
+  await saveBook(rita.id, { ...book, pagesRead: 20 }, id);
+  expect(await inProgress()).toEqual([id, `tv:${first}`, `tv:${second}`]);
+
+  // What they think of it, or its number of pages put right, isn't progress.
+  await updateLibraryEntry(rita.id, "tv", second, { isFavourite: true });
+  await updateLibraryEntry(rita.id, "tv", second, { thumb: 1 });
+  await updateLibraryEntry(rita.id, "tv", first, { currentSeason: 1, currentEpisode: 2 });
+  await saveBook(rita.id, { ...book, pagesRead: 20, totalPages: 300 }, id);
+  await setBookForFriends(rita.id, id, { thumb: 1 });
+  expect((await listBooks(rita.id))[0].totalPages).toBe(300);
+  expect(await inProgress()).toEqual([`tv:${first}`, id, `tv:${second}`]);
+
+  // Hidden: in their own order only, where it was.
+  await updateLibraryEntry(rita.id, "tv", second, { hidden: true });
+  await setBookForFriends(rita.id, id, { hidden: true });
+  expect(await inProgress()).toEqual([`tv:${first}`]);
+  expect(await inProgress(rita)).toEqual([`tv:${first}`, id, `tv:${second}`]);
+});
+
 it("a title's page names the friends whose profile has it: planned too, not given up on unless they say what they think", async () => {
   await befriend(ana, rita);
   const [type, tmdbId] = ["tv", 880_050] as const;
@@ -214,35 +256,18 @@ it("an import adds what isn't there, changes nothing that is, and says nothing t
   await befriend(ana, rita);
   await addToLibrary(rita.id, { type: "movie", tmdbId: 880_040, status: "planned" });
   const before = await socialActivity(ana.id);
-  const base = {
-    season: null,
-    episode: null,
-    finishedOn: null,
-    addedOn: "2021-03-01",
-    thumb: null,
-    isFavourite: false,
-  };
+  const base = { type: "movie" as const, finishedOn: null, addedOn: "2021-03-01", thumb: null };
   const titles = [
-    { ...base, type: "movie" as const, tmdbId: 880_040, status: "completed" as const },
-    {
-      ...base,
-      type: "movie" as const,
-      tmdbId: 880_041,
-      status: "completed" as const,
-      finishedOn: "2021-03-04",
-      thumb: 1 as const,
-    },
-    { ...base, type: "tv" as const, tmdbId: 880_042, status: "watching" as const, season: 2, episode: 3 },
-    // All there is of it: completed.
-    { ...base, type: "tv" as const, tmdbId: 880_043, status: "watching" as const, season: 2, episode: 8 },
+    { ...base, tmdbId: 880_040, status: "completed" as const },
+    { ...base, tmdbId: 880_041, status: "completed" as const, finishedOn: "2021-03-04", thumb: 1 as const },
+    { ...base, tmdbId: 880_042, status: "planned" as const },
   ];
-  expect(await saveImported(rita.id, { titles })).toEqual({ added: 3, there: 1, gone: 0 });
-  expect(await saveImported(rita.id, { titles })).toEqual({ added: 0, there: 4, gone: 0 });
+  expect(await saveImported(rita.id, { titles })).toEqual({ added: 2, there: 1, gone: 0 });
+  expect(await saveImported(rita.id, { titles })).toEqual({ added: 0, there: 3, gone: 0 });
   const library = new Map((await readLibrary(rita.id)).map((item) => [item.tmdbId, item.library]));
   expect(library.get(880_040)).toMatchObject({ status: "planned" });
   expect(library.get(880_041)).toMatchObject({ status: "completed", finishedOn: "2021-03-04", thumb: 1 });
-  expect(library.get(880_042)).toMatchObject({ status: "watching", currentSeason: 2, currentEpisode: 3 });
-  expect(library.get(880_043)).toMatchObject({ status: "completed" });
+  expect(library.get(880_042)).toMatchObject({ status: "planned", finishedOn: null, thumb: null });
   expect(await socialActivity(ana.id)).toEqual(before);
 
   await saveImported(rita.id, { titles: [{ ...titles[1], tmdbId: 880_001 }] });

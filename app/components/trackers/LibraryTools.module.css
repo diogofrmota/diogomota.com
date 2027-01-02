@@ -1,10 +1,8 @@
-/* Over a library, on one row at every width: its search field, then how it is
-   sorted and what else is done from there, as round buttons beside it on a
-   phone, with their words on a wider screen. With text so large that the field
-   would have no room for any, the buttons go under it. */
+/* Over a library, on one row at every width: how it is sorted, then what else is
+   done from there, as round buttons with their words. A phone leaves out the
+   words that say least. With text so large that they don't fit beside each
+   other, the second goes under the first. */
 .tools {
-  --tool: 3rem;
-
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -14,24 +12,6 @@
 .tools.tools + section {
   margin-top: var(--space-4);
 }
-.tools + p {
-  margin-top: var(--space-5);
-}
-.tools.tools > form {
-  flex: 1 1 9rem;
-  min-width: 0;
-  margin: 0;
-}
-.tools.tools form svg {
-  left: 0.875rem;
-}
-.tools.tools form input {
-  min-width: 0;
-  min-height: var(--tool);
-  padding: 0 var(--space-3) 0 calc(0.875rem + var(--icon-md) + var(--space-2));
-  box-shadow: none;
-  text-overflow: ellipsis;
-}
 
 /* Sort by and Add: the same round button. */
 .sort,
@@ -40,17 +20,16 @@
   display: flex;
   flex: none;
   align-items: center;
-  justify-content: center;
   gap: var(--space-2);
-  min-width: var(--tool);
-  height: var(--tool);
-  padding: 0;
+  height: var(--control-height);
+  padding: 0 var(--space-3);
   border: 1px solid var(--control-border);
   border-radius: var(--radius-full);
   background: var(--surface);
   color: var(--text);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
+  white-space: nowrap;
 }
 .sort svg,
 .action svg {
@@ -58,11 +37,18 @@
   width: var(--icon-md);
   height: var(--icon-md);
 }
-/* Sorted another way than it comes: said in the accent, and in words where they fit. */
+.sort label {
+  color: var(--muted);
+  font-weight: normal;
+}
+/* Sorted another way than it comes: said in the accent. */
 .sort[data-changed] {
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent);
+}
+.sort[data-changed] label {
+  color: inherit;
 }
 /* The menu itself is the browser's, over all of the button (its border too:
    44px to tap) and see-through. */
@@ -90,46 +76,22 @@
 }
 
 @media (max-width: 47.99rem) {
+  /* Still said by a screen reader. */
   .sort label,
-  .actionLabel,
-  .sort:not([data-changed]) .value {
+  .rest {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .sort[data-changed] {
-    padding-inline: var(--space-3);
-  }
-}
-/* No room for the order's name beside the field: the accent alone says it isn't the usual one. */
-@media (max-width: 23.5rem) {
-  .sort[data-changed] {
-    padding: 0;
-  }
-  .sort .value {
-    display: none;
   }
 }
 @media (min-width: 48rem) {
   .tools {
     gap: var(--space-3);
   }
-  .tools.tools > form {
-    max-width: 30rem;
-    margin-right: auto;
-  }
   .sort,
   .action.action {
     padding-inline: var(--space-4);
-  }
-  .sort label {
-    color: var(--muted);
-    font-weight: normal;
-  }
-  .sort[data-changed] label {
-    color: inherit;
   }
 }

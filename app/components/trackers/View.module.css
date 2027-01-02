@@ -146,18 +146,6 @@
   gap: 0.5rem;
   margin: 0 0 0.85rem;
 }
-/* At the heading's end; as tall as a finger without the row being taller for it. */
-.section .sectionAction.sectionAction {
-  min-height: var(--control-height);
-  margin: -0.75rem -0.5rem -0.75rem auto;
-  padding: 0 0.5rem;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  white-space: nowrap;
-}
 /* A heading's place while its section loads: its line's height, a bar in it. */
 .skeletonHeading {
   display: block;

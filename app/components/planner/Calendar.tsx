@@ -38,13 +38,11 @@ import { Layers, MiniMonth, monday, useFollowed } from "./CalendarSide";
 import { CalendarSearch } from "./CalendarSearch";
 import { CalendarToolbar } from "./CalendarToolbar";
 import { WeekGrid } from "./CalendarWeek";
-import type { EventDraft } from "./event-form";
 import { EventDialog } from "./EventDialog";
 import { dayOf } from "./EventParts";
 import { InvitePrompt } from "./InvitePrompt";
 import { hiddenBy, untickChanges, type SavedEvent, type TaskChange } from "./planner-data";
 import { celebrateTicks } from "./progress";
-import { QuickEvent } from "./QuickEvent";
 import { shownGroup } from "./shown-group";
 import { TaskPeek } from "./TaskPeek";
 import { useToday } from "./useToday";
@@ -96,11 +94,10 @@ const usePhone = () => useMedia("(max-width: 47.99rem)");
 // A computer's screen has room for the small month and the calendars beside the calendar.
 const useWide = () => useMedia("(min-width: 64rem)");
 
-// A new event's panel can include a date and time, including older saved links.
-function parseSlot(panel: string | undefined, kind: "new-event" | "quick-event") {
-  if (!panel?.startsWith(`${kind}:`)) return null;
-  const [date, time] = panel.slice(kind.length + 1).split("T");
-  return /^\d{4}-\d{2}-\d{2}$/.test(date) ? { date, time: /^\d{2}:\d{2}$/.test(time ?? "") ? time : undefined } : null;
+/** A new event's panel: its day, and its time if one was picked ("quick-event" in links from older releases). */
+function parseSlot(panel: string | undefined) {
+  const [, date, time] = /^(?:new|quick)-event:(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?/.exec(panel ?? "") ?? [];
+  return date ? { date, time } : null;
 }
 
 /** One function for good, running `run` as it was last rendered: the grids (memo) aren't drawn again for it. */
@@ -135,10 +132,8 @@ function inSight(id: string) {
 
 /** The panel with the form a change was typed in: a new event's, or the event's. */
 function formOf({ kind, event, draft }: SavedEvent) {
-  if (!draft) return null;
-  return kind === "updateEvent"
-    ? `event:${draft.id}`
-    : `${draft.form === "event" ? "new" : "quick"}-event:${dayOf(event)}`;
+  if (draft?.form !== "event") return null;
+  return kind === "updateEvent" ? `event:${draft.id}` : `new-event:${dayOf(event)}`;
 }
 
 const subscribeNever = () => () => {};
@@ -185,8 +180,6 @@ function CalendarView({ group, userId, used }: { group: Group; userId: string; u
   const [slide, setSlide] = useState<"forward" | "back" | "fade">("fade");
   const { panels, openPanel, closePanel, replacePanel } = useAppView();
   const panel = panels.at(-1);
-  // What quick add read, for the form its More options opens (the panel it is for).
-  const [draft, setDraft] = useState<(EventDraft & { panel: string }) | null>(null);
   // The panel that opens on its form, for what was typed there and refused.
   const [typed, setTyped] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -213,8 +206,7 @@ function CalendarView({ group, userId, used }: { group: Group; userId: string; u
         .find(({ task }) => task.id === taskId)
     : undefined;
   const [searched, setSearched] = useState("");
-  const newEvent = parseSlot(panel, "new-event");
-  const quick = parseSlot(panel, "quick-event");
+  const newEvent = parseSlot(panel);
 
   // Just added or moved: it says so once, where it is.
   const [fresh, setFresh] = useState<string | null>(null);
@@ -275,10 +267,8 @@ function CalendarView({ group, userId, used }: { group: Group; userId: string; u
           ? pickedDay !== now
           : date.slice(0, 7) !== now.slice(0, 7);
 
-  // A new event is written in quick add, on the day (and at the time) picked unless the words say another;
-  // the whole form is in its More options.
-  const slot = (day: string, time?: string) => `${day}${time ? `T${time}` : ""}`;
-  const addOn = useSteady((day: string, time?: string) => openPanel(`quick-event:${slot(day, time)}`));
+  // A new event's form, on the day (and at the time) picked.
+  const addOn = useSteady((day: string, time?: string) => openPanel(`new-event:${day}${time ? `T${time}` : ""}`));
   useAddKey(() => addOn(phoneMonth ? pickedDay : date));
   const openEvent = useSteady((event: CalendarEvent) => {
     setTyped(null);
@@ -307,7 +297,7 @@ function CalendarView({ group, userId, used }: { group: Group; userId: string; u
       undo.tell(label, inSight(id) ? undefined : { label: "Show", run: () => show(day, id) });
     }, 60);
   }
-  // A new or changed event (the form, quick add), once the server has it or it is kept here to be sent later
+  // A new or changed event from its form, once the server has it or it is kept here to be sent later
   // (rejects when it is refused). By then its form may have been left with Back: what is open now stays.
   async function save(change: SavedEvent, isOpen: () => boolean) {
     // First what waits for its Undo: it was done before this.
@@ -680,23 +670,6 @@ function CalendarView({ group, userId, used }: { group: Group; userId: string; u
           }}
         />
       )}
-      {quick && (
-        <QuickEvent
-          key={panel}
-          group={group}
-          userId={userId}
-          day={quick.date}
-          time={quick.time}
-          onClose={closePanel}
-          onSave={save}
-          onMore={(read) => {
-            // The form, in quick add's place: back from it goes where quick add's would have.
-            const next = `new-event:${read ? slot(read.date, read.time) : slot(quick.date, quick.time)}`;
-            setDraft(read && { ...read, panel: next });
-            replacePanel(next);
-          }}
-        />
-      )}
       {(selectedId || newEvent) && (
         <EventDialog
           key={panel}
@@ -708,7 +681,6 @@ function CalendarView({ group, userId, used }: { group: Group; userId: string; u
           next={opened.next}
           date={newEvent?.date ?? date}
           time={newEvent?.time}
-          draft={newEvent && draft && draft.panel === panel ? draft : undefined}
           group={group}
           userId={userId}
           onClose={() => {

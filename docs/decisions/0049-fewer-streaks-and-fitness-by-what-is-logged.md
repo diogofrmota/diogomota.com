@@ -17,3 +17,5 @@
 - `054_fitness_meals.sql` only adds ([0004](0004-expand-and-contract-migrations.md)).
 
 **Costs:** with All lists went the search of every list (the board's stays, on a computer), Move to today for all that is overdue, and the switch between everyone's tasks and one's own. Meals are typed in by hand, and the maintenance is an estimate that can be a few hundred kcal off.
+
+**Revised, 2027-01-02** ([0050](0050-plain-forms-and-libraries.md)): under the field for a new task are its date, people, repeat and notes, each a button; More is gone.

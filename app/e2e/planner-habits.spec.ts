@@ -44,8 +44,13 @@ test("ticked off to the last task of the day: celebrated, and no streak or plan 
   // With reduced motion, as here, it is only said.
   await expect(page.getByTestId("confetti")).toHaveCount(0);
 
+  // Nothing is due any more, and nothing else is used: home has no Today over nothing.
+  const ticks = async () => (await (await page.request.get("/api/planner/progress")).json()).data.ticks;
+  await expect.poll(ticks).toHaveLength(2);
   await page.goto("/");
-  await expect(page.getByRole("region", { name: "Tasks due" })).toBeVisible();
+  await expect(main(page).getByRole("link", { name: "Planner", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Tasks due" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Today", exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /streak/i })).toHaveCount(0);
 });
 

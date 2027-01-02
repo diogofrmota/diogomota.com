@@ -210,14 +210,14 @@ test("Trackers' profile shares planned shows, shelves, stats and progress only w
     await expect(stats).toHaveText(["1", "0", "2", "20", "15.2", "410"]);
     // Each shelf's heading, then how many it has.
     await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText([
-      /^Watching & reading\s*2$/,
+      /^Watching & Reading\s*2$/,
       // What they loved that isn't in one's own library.
       /^Loved, and new to you\s*1$/,
       /^Favourites\s*1$/,
       /^Up next\s*2$/,
       /^Finished\s*3$/,
     ]);
-    await expect(region("Watching & reading").getByRole("listitem")).toHaveText([
+    await expect(region("Watching & Reading").getByRole("listitem")).toHaveText([
       /Harbor Lights.*TV show · S1 E2/,
       /Reading now.*Book · 40 \/ 200 pages/,
     ]);
@@ -227,7 +227,7 @@ test("Trackers' profile shares planned shows, shelves, stats and progress only w
     await expect(region("Up next").getByRole("link", { name: /The Quiet Orchard/ })).toBeVisible();
     // Trackers' tabs aren't over it: it's all of them.
     await expect(page.getByRole("navigation", { name: "Trackers" })).toHaveCount(0);
-    await region("Watching & reading")
+    await region("Watching & Reading")
       .getByRole("link", { name: /Harbor Lights/ })
       .click();
     const panel = page.getByRole("dialog", { name: "Harbor Lights" });
@@ -255,7 +255,7 @@ test("Trackers' profile shares planned shows, shelves, stats and progress only w
     // From Books, the same profile.
     await page.goto(`/books/profile/${friend.id}`);
     await expect(page.getByRole("heading", { name: friend.user.name, level: 1 })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Watching & reading", exact: true })).toContainText("40 / 200 pages");
+    await expect(page.getByRole("region", { name: "Watching & Reading", exact: true })).toContainText("40 / 200 pages");
     await expect(page.getByRole("progressbar", { name: "Reading progress for Reading now" })).toHaveAttribute(
       "value",
       "20",
@@ -269,7 +269,7 @@ test("Trackers' profile shares planned shows, shelves, stats and progress only w
       false,
     );
     await page.goto(`/books/profile/${friend.id}`);
-    await expect(page.getByRole("region", { name: "Watching & reading", exact: true })).toContainText("Reading now");
+    await expect(page.getByRole("region", { name: "Watching & Reading", exact: true })).toContainText("Reading now");
     await friend.page.request.delete(`/api/social/friends/${me.id}`);
     const revoked = page.waitForResponse(
       (response) => response.url().endsWith(`/api/social/profiles/${friend.id}`) && response.status() === 404,
@@ -277,11 +277,45 @@ test("Trackers' profile shares planned shows, shelves, stats and progress only w
     await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
     await revoked;
     await expect(page.getByRole("main").getByRole("alert")).toContainText("Profile not found.");
-    await expect(page.getByRole("region", { name: "Watching & reading", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Watching & Reading", exact: true })).toHaveCount(0);
   } finally {
     await friend.context.close();
     await stranger.context.close();
   }
+});
+
+test("Watching & Reading has titles and books together by the last progress, also once a panel over your profile closes", async ({
+  page,
+}) => {
+  await openProfile(page, "shows");
+  for (const tmdbId of [mockBase + 101, mockBase + 1])
+    expect(
+      (await page.request.post("/api/shows/library", { data: { type: "tv", tmdbId, status: "watching" } })).status(),
+    ).toBe(201);
+  await book(page, "Reading now", "currently-reading", 40);
+  await page.reload();
+  const row = page.getByRole("region", { name: "Watching & Reading", exact: true }).getByRole("listitem");
+  await expect(row).toHaveText([/Reading now/, /The Quiet Orchard/, /Harbor Lights/]);
+  await expect(
+    page.getByRole("link", { name: "Bring your movies and shows from Letterboxd", exact: true }),
+  ).toBeVisible();
+
+  // A show's panel.
+  await row.getByRole("link", { name: /Harbor Lights/ }).click();
+  const show = page.getByRole("dialog", { name: "Harbor Lights" });
+  const watched = page.waitForResponse((r) => r.url().includes("/library/tv/") && r.request().method() === "PATCH");
+  await show.getByRole("button", { name: "Mark S1 E1 watched" }).click();
+  expect((await watched).ok()).toBe(true);
+  await show.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(row).toHaveText([/Harbor Lights.*S1 E1/, /Reading now/, /The Quiet Orchard/]);
+  // And a book's, which is Books' over Shows' profile.
+  await row.getByRole("link", { name: /Reading now/ }).click();
+  const reading = page.getByRole("dialog", { name: "Reading now" });
+  const read = page.waitForResponse((r) => r.url().includes("/api/books/") && r.request().method() === "PATCH");
+  await reading.getByRole("button", { name: "+10 pages" }).click();
+  expect((await read).ok()).toBe(true);
+  await reading.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(row).toHaveText([/Reading now.*50 \/ 200 pages/, /Harbor Lights/, /The Quiet Orchard/]);
 });
 
 test("Books activity follows shelf changes, stays private, exports, and cascades on deletion", async ({

@@ -10,16 +10,11 @@ import styles from "./HomeToday.module.css";
 import { Card, Row } from "./TodayCard";
 import { WatchNext } from "./WatchNext";
 
-/** The days in a row, and whether today is one; on a day they train, until they do, the routine that is next. */
-function fitnessRows({ streak, counts, needed, training }: FitnessToday, past: boolean): ReactNode[] {
-  const today = counts
-    ? "Today counts."
-    : streak
-      ? `${needed} makes it ${streak + 1}.`
-      : `${needed} today starts a streak.`;
+/** The days in a row, and that today is one once it is; on a day they train, until they do, the routine that is next. */
+function fitnessRows({ streak, counts, training }: FitnessToday, past: boolean): ReactNode[] {
   return [
     <Row key="streak" href="/fitness" title={streak ? `${streak}-day streak` : "Today in Fitness"}>
-      {!past && today}
+      {counts && !past && "Today counts."}
     </Row>,
     ...(training && !past
       ? [
@@ -34,15 +29,16 @@ function fitnessRows({ streak, counts, needed, training }: FitnessToday, past: b
 /**
  * Today, under the apps on /, logged in: the events still to come, the tasks due, the days
  * in a row in Fitness and the next episodes to watch (lib/home-today.ts), each a link to it; an episode can be ticked off there. Only the
- * parts the user uses; nothing at all for someone new. Opened offline on another
- * day, it says which day it is of.
+ * parts the user uses, and the tasks only with one due; without any part, nothing at all.
+ * Opened offline on another day, it says which day it is of.
  */
 export function HomeToday({ today }: { today: Today }) {
   const now = useToday();
   const { day, events, tasks, shows, fitness } = today;
   const past = day !== now;
   useAppBadge(past ? null : tasks ? tasks.items.length + tasks.more : 0);
-  if (!events && !tasks && !shows && !fitness) return null;
+  const due = tasks?.items.length ? tasks : null;
+  if (!events && !due && !shows && !fitness) return null;
   const short = (date: string) => dateLabel(date, { day: "numeric", month: "short" });
   return (
     <section className={styles.today} aria-labelledby="home-today">
@@ -64,9 +60,9 @@ export function HomeToday({ today }: { today: Today }) {
             ))}
           </Card>
         )}
-        {tasks && (
-          <Card name="Tasks due" empty="Nothing due." more={{ count: tasks.more, href: "/tasks", where: "Tasks" }}>
-            {tasks.items.map((task) => (
+        {due && (
+          <Card name="Tasks due" more={{ count: due.more, href: "/tasks", where: "Tasks" }}>
+            {due.items.map((task) => (
               <Row key={task.id} href={task.href} otherGroup={task.otherGroup} title={task.title}>
                 {task.dueDate < day ? (
                   <span className={styles.overdue}>Overdue, {short(task.dueDate)}</span>
@@ -80,11 +76,7 @@ export function HomeToday({ today }: { today: Today }) {
             ))}
           </Card>
         )}
-        {fitness && (
-          <Card name="Fitness" empty="">
-            {fitnessRows(fitness, past)}
-          </Card>
-        )}
+        {fitness && <Card name="Fitness">{fitnessRows(fitness, past)}</Card>}
         {shows && <WatchNext shows={shows} now={now} past={past} />}
       </div>
     </section>

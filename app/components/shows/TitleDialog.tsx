@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
 import { Dialog } from "@/components/common/Dialog";
-import { CloseIcon } from "@/components/common/icons";
+import { CloseIcon, TrashIcon } from "@/components/common/icons";
 import { Alert, Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import {
@@ -23,7 +23,7 @@ import { TmdbAttribution } from "./TmdbAttribution";
 import { LoadError, Poster, SkeletonGrid, TitleRow } from "./TitleGrid";
 import { WhereToWatch } from "./WhereToWatch";
 import { FriendsWithTitle, TitleSaid, TitleTiles } from "@/components/social/TitleSocial";
-import { FinishDate, FinishedToday, HideRow, RemoveRow, Rows } from "@/components/trackers/EditRow";
+import { FinishDate, FinishedToday, HideRow, Rows } from "@/components/trackers/EditRow";
 import cardStyles from "@/components/trackers/Cards.module.css";
 import controlStyles from "@/components/trackers/Controls.module.css";
 import dialogStyles from "@/components/trackers/Dialog.module.css";
@@ -83,21 +83,31 @@ export function TitleHeading({ id, title, waiting }: { id: string; title: string
 }
 
 /**
- * The × at the top of a panel, there however far it is scrolled. Once the title
- * is about to go under it, it is in a slim bar with that title, so it covers
- * nothing; with room beside the page, it is there alone (Dialog.module.css).
+ * The × at the top of a panel and, at the very corner on its right, the trash
+ * (`remove`: what the panel is of is in the library), there however far it is
+ * scrolled. Once the title is about to go under them, they are in a slim bar with
+ * that title, so they cover nothing; with room beside the page, they are there
+ * alone (Dialog.module.css).
  */
 export function PanelBar({
   headingId,
   title,
   onClose,
+  remove,
 }: {
   headingId: string;
   title: string | undefined;
   onClose: () => void;
+  remove?: { label: string; run: () => void };
 }) {
   const bar = useRef<HTMLDivElement>(null);
   const [past, setPast] = useState(false);
+  // The × keeps its place once the trash has been beside it: a second tap on the trash, which has
+  // just gone, lands on nothing, not on the ×, and the page stays to offer its Undo.
+  const [paired, setPaired] = useState(!!remove);
+  if (remove && !paired) setPaired(true);
+  // Pressed on the ×, which made way for the trash under the finger (the library has just loaded): still the ×.
+  const pressedClose = useRef(false);
   useEffect(() => {
     const body = bar.current?.parentElement;
     const heading = document.getElementById(headingId);
@@ -112,12 +122,31 @@ export function PanelBar({
     return () => observer.disconnect();
   }, [headingId, title]);
   return (
-    <div ref={bar} className={dialogStyles.closeBar} data-past={past || undefined}>
+    <div ref={bar} className={dialogStyles.closeBar} data-past={past || undefined} data-paired={paired || undefined}>
       {/* Drawn, not text: the heading is what is read out. */}
       <span className={dialogStyles.barTitle} data-title={title} aria-hidden="true" />
-      <button type="button" className={dialogStyles.close} aria-label="Close" onClick={onClose}>
+      <button
+        type="button"
+        className={dialogStyles.close}
+        aria-label="Close"
+        onPointerDown={() => (pressedClose.current = true)}
+        onClick={onClose}
+      >
         <CloseIcon />
       </button>
+      {remove && (
+        <button
+          type="button"
+          className={`${dialogStyles.close} ${dialogStyles.remove}`}
+          aria-label={remove.label}
+          title={remove.label}
+          onPointerDown={() => (pressedClose.current = false)}
+          // From the keyboard (detail 0), no press came before it.
+          onClick={(event) => (event.detail && pressedClose.current ? onClose() : remove.run())}
+        >
+          <TrashIcon />
+        </button>
+      )}
     </div>
   );
 }
@@ -226,9 +255,10 @@ function MoreLikeThis({ title }: { title: Pick<TitleSummary, "type" | "tmdbId"> 
  * for one in the library, its status, its progress (a TV show being watched)
  * and the tiles (Favourite, a thumb, Recommend). Then the reading: the synopsis,
  * the seasons, where to watch it, the friends who have it; and last what is
- * seldom needed: its finish date, hiding it, Remove. It fills the screen, as a
- * page of its own. What the library knows of the title (its status, progress and
- * seasons) shows at once, offline too; the rest once it has loaded.
+ * seldom needed: its finish date and hiding it. Remove is the trash at the top
+ * (PanelBar). It fills the screen, as a page of its own. What the library knows
+ * of the title (its status, progress and seasons) shows at once, offline too; the
+ * rest once it has loaded.
  */
 export function TitleDialog({ title, onClose }: { title: Pick<TitleSummary, "type" | "tmdbId">; onClose: () => void }) {
   const headingId = useId();
@@ -255,7 +285,7 @@ export function TitleDialog({ title, onClose }: { title: Pick<TitleSummary, "typ
   // Just removed: said here, with the Undo until that has gone.
   const [removed, setRemoved] = useState<LibraryEntry | null>(null);
   const firstAdd = useRef<HTMLButtonElement>(null);
-  // The focused Remove button is gone: on to adding it again, at the top of the page.
+  // The focused trash is gone: on to adding it again, at the top of the page.
   useEffect(() => {
     if (removed) focusAtTop(firstAdd.current);
   }, [removed]);
@@ -352,7 +382,20 @@ export function TitleDialog({ title, onClose }: { title: Pick<TitleSummary, "typ
             <Poster title={shown} sizes={posterSizes} />
           </div>
         )}
-        <PanelBar headingId={headingId} title={shown?.title} onClose={onClose} />
+        <PanelBar
+          headingId={headingId}
+          title={shown?.title}
+          onClose={onClose}
+          remove={
+            item && {
+              label: "Remove from library",
+              run: () => {
+                library.remove(item);
+                setRemoved({ ...item.library });
+              },
+            }
+          }
+        />
         <div className={titlePageStyles.titlePage}>
           <div className={titlePageStyles.titlePoster}>
             {shown ? (
@@ -410,13 +453,6 @@ export function TitleDialog({ title, onClose }: { title: Pick<TitleSummary, "typ
                   />
                 )}
                 <HideRow hidden={!!item.library.hidden} onChange={(hidden) => library.change(item, { hidden })} />
-                <RemoveRow
-                  from="library"
-                  onRemove={() => {
-                    library.remove(item);
-                    setRemoved({ ...item.library });
-                  }}
-                />
               </Rows>
             )}
           </div>

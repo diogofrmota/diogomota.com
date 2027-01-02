@@ -12,10 +12,6 @@
   inset-block: var(--space-2);
   border-radius: var(--radius-full);
 }
-/* A followed calendar's: its bar in dashes, as its events are in the month. */
-.followed > :first-child::before {
-  background: repeating-linear-gradient(var(--member) 0 5px, transparent 5px 8px);
-}
 /* Just added, or just moved here: a wash of the accent that goes. */
 .fresh > :first-child {
   animation: fresh 2.4s var(--ease-out);

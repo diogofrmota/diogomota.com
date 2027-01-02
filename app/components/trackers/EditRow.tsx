@@ -1,8 +1,7 @@
 "use client";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { EyeOffIcon, TrashIcon } from "@/components/common/icons";
+import { EyeOffIcon } from "@/components/common/icons";
 import { Button, Notice } from "@/components/common/ui";
-import ui from "@/components/common/ui.module.css";
 import { dateLabel, localParts } from "@/lib/calendar";
 import controlStyles from "./Controls.module.css";
 import titlePageStyles from "./TitlePage.module.css";
@@ -10,7 +9,7 @@ import styles from "./EditRow.module.css";
 
 /**
  * The last of a title's or a book's panel, in a card: what can be set right
- * about it, whether friends see it, and Remove. `label` is its region's name.
+ * about it, and whether friends see it. `label` is its region's name.
  */
 export function Rows({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -41,18 +40,6 @@ export function HideRow({ hidden, onChange }: { hidden: boolean; onChange: (hidd
         </p>
       )}
     </div>
-  );
-}
-
-/** Remove, the last line and the quietest: done at once, with Undo where it was. */
-export function RemoveRow({ from, onRemove }: { from: string; onRemove: () => void }) {
-  return (
-    <button type="button" className={`${styles.rowButton} ${styles.quietRow}`} data-press="wide" onClick={onRemove}>
-      <TrashIcon />
-      <span>
-        Remove<span className={ui.srOnly}> from {from}</span>
-      </span>
-    </button>
   );
 }
 

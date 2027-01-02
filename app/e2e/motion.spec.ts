@@ -61,11 +61,10 @@ test.describe("with motion", () => {
     page,
   }) => {
     await groupCalendar(page);
-    // Not quick add's own Add event, once that is open.
-    const add = page.getByRole("button", { name: "Add event", exact: true }).and(page.locator("[aria-keyshortcuts]"));
+    const add = page.getByRole("button", { name: "Add event", exact: true });
     const widthBefore = await page.evaluate(() => document.documentElement.clientWidth);
     await add.click();
-    const dialog = page.getByRole("dialog", { name: "New event" });
+    const dialog = page.getByRole("dialog", { name: "New Event" });
     await expect(dialog).toBeVisible();
     await expect(dialog).toHaveCSS("animation-name", /popup-in/);
     // Its origin is the middle of the button that opened it (measured once it has grown in).
@@ -239,7 +238,7 @@ test("with reduced motion, nothing moves: no copy plays a popup's exit, and a th
   await groupCalendar(page);
   await watchLeavingCopies(page);
   await page.getByRole("button", { name: "Add event", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "New event" });
+  const dialog = page.getByRole("dialog", { name: "New Event" });
   await expect(dialog).toHaveCSS("animation-name", "none");
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();

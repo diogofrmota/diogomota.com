@@ -293,8 +293,8 @@ function sendTaskChange(change: TaskChange): Promise<unknown> {
         repeat: change.task.repeat ?? null,
         repeatRule: change.task.repeatRule ?? null,
         assigneeIds: change.task.assigneeIds,
-        // Only one put back from its page has some.
         ...(change.task.notes && { notes: change.task.notes }),
+        // Only one put back from its page has some.
         ...(change.task.checklist?.length && { checklist: change.task.checklist }),
         top: change.top ?? false,
       });
@@ -381,8 +381,11 @@ export function laterDraft(kept: FormDraft<object>, later: FormDraft<object>): F
 
 // --- Calendar ----------------------------------------------------------------
 
-/** A form's fields as they were sent, and what it is kept as (lib/form-draft.ts). */
-type TypedEvent = { userId: string; form: "event" | "quick-event"; id: string; fields: object; base: object };
+/**
+ * A form's fields as they were sent, and what it is kept as (lib/form-draft.ts). One queued by an older
+ * release can be of its "quick-event" form, which is gone: it is sent, and not kept if it is refused.
+ */
+type TypedEvent = { userId: string; form: "event"; id: string; fields: object; base: object };
 
 // A change to the calendar, as TaskChange is to the tasks.
 export type EventChange = { group?: string } &
@@ -615,7 +618,7 @@ export const eventChanges = defineChanges<CalendarEvent[], EventChange>({
     else if (change.kind === "deleteEvent") void client.invalidateQueries({ queryKey: plannerKeys.upcoming });
   },
   onRefused: (client, change) => {
-    if ("event" in change && change.draft) keepTyped(change.draft);
+    if ("event" in change && change.draft?.form === "event") keepTyped(change.draft);
     void client.invalidateQueries({
       queryKey: change.kind === "unfollow" ? ["shared", "imports"] : plannerKeys.event(change.id),
     });

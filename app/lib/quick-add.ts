@@ -18,7 +18,8 @@ export { foldText, type QuickAddKind, type QuickAddToken } from "./quick-add-wor
 // complete where it stands. What isn't surely one is left in the title, whole,
 // and what one pattern takes, the next can't. Times are on the 24-hour clock
 // unless something says otherwise ("at 8" is 08:00; "8pm" and "at 8 tonight"
-// are 20:00).
+// are 20:00). Tasks are added this way (AddTaskForm.tsx, with `times: false`);
+// events have a form, so nothing asks for the times and several days any more.
 //
 // quick-add-words.ts has the days' and months' names and how the line is
 // searched; -repeats, -dates, -times and -people a kind of phrase each.

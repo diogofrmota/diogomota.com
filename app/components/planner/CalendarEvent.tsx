@@ -32,12 +32,18 @@ export function eventStyle(event: CalendarEvent, group: Group): CSSProperties {
 /** Whether that is the colors of two people, half each (member.module.css, data-two). */
 const isTwo = (style: CSSProperties) => ("--member-2" in style ? "" : undefined);
 
-/** Who an event is for, as pictures; a followed calendar's by its icon. Decorative: its row's name says it. */
+/** Who an event is for, as pictures; a followed calendar's by its own: Benfica's a football. Decorative: its row's name says it. */
 export function EventPeople({ event, group, size }: { event: CalendarEvent; group: Group; size?: "md" | "lg" }) {
   const followed = followedCalendar(event);
   if (!followed) return <People who={peopleOf(event.assigneeIds, group, event.isGroup)} size={size} />;
   return (
-    <span className={styles.followed} data-size={size} style={memberStyle(followed.color)} title={followed.name}>
+    <span
+      className={styles.followed}
+      data-size={size}
+      data-kind={followed.kind}
+      style={memberStyle(followed.color)}
+      title={followed.name}
+    >
       {followed.kind === "benfica" ? <BallIcon /> : <CalendarIcon />}
     </span>
   );
@@ -117,7 +123,6 @@ export function EventButton({
   /** Just added or moved: it says so once. */
   fresh?: boolean;
 }) {
-  const followed = followedCalendar(event);
   const { task } = event;
   const starts = localParts(event.startsAt).time;
   // Among the week's hours: a short one is one line, without its times.
@@ -134,7 +139,6 @@ export function EventButton({
       data-two={isTwo(color)}
       data-row={event.id}
       data-span={span && span > 1 ? span : undefined}
-      data-followed={followed ? followed.id : undefined}
       data-short={short || undefined}
       data-task={task ? "" : undefined}
       data-movable={onDrag ? "" : undefined}

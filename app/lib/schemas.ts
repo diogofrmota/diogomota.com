@@ -419,12 +419,14 @@ export const recommendationsSeenInput = z.object({
 });
 
 const importDate = z.string().refine(isDate).nullable().default(null);
-/** Titles of an imported file, to look up on TMDB. */
+/** Letterboxd has movies only. */
+const importType = z.literal("movie");
+/** Movies of an imported file, to look up on TMDB. */
 export const importLookup = z.object({
   titles: z
     .array(
       z.object({
-        type: mediaTypeSchema,
+        type: importType,
         title: z.string().trim().min(1).max(300),
         year: z.number().int().min(1800).max(2200).nullable().default(null),
       }),
@@ -437,17 +439,13 @@ export const importSave = z.object({
   titles: z
     .array(
       z.object({
-        type: mediaTypeSchema,
+        type: importType,
         tmdbId,
-        status: z.enum(["planned", "watching", "completed"]),
-        /** The last episode watched, for a TV show. */
-        season: z.number().int().min(1).max(1000).nullable().default(null),
-        episode: z.number().int().min(1).max(10_000).nullable().default(null),
+        status: z.enum(["planned", "completed"]),
         /** The day it was finished, and the day it was added there. */
         finishedOn: importDate,
         addedOn: importDate,
         thumb: thumb.default(null),
-        isFavourite: z.boolean().default(false),
       }),
     )
     .min(1)

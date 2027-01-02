@@ -55,8 +55,8 @@ export function Card({
   more,
 }: {
   name: string;
-  /** Said with nothing in it. */
-  empty: string;
+  /** Said with nothing in it, by a card that shows then too. */
+  empty?: string;
   children: ReactNode[];
   more?: { count: number; href: string; where: string };
 }) {

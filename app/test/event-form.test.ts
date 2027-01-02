@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { agendaByDay } from "@/components/planner/CalendarAgenda";
 import {
   changedBoth,
+  draftOn,
   eventOf,
   fieldsOf,
   isFormFields,
@@ -12,6 +13,7 @@ import {
 import { movedTo as whereMoved } from "@/components/planner/calendar-open";
 import { taskEvents } from "@/components/planner/calendar-tasks";
 import { localInstants, type CalendarEvent } from "@/lib/calendar";
+import { overNow } from "@/lib/form-draft";
 import type { Group } from "@/lib/group-types";
 import type { Task } from "@/lib/task-types";
 
@@ -52,6 +54,27 @@ test("moving the start keeps the length, and the day a repeat is on", () => {
   const moved = movedTo({ ...empty, endDate: "2027-01-05", repeat: weekly }, "2027-01-12");
   expect(moved).toMatchObject({ startDate: "2027-01-12", endDate: "2027-01-13" });
   expect(moved.repeat!.weekdays).toEqual([2, 4]);
+});
+
+test("a new event left unsaved is on the day it is opened on now, as long as it was, unless its own was typed", () => {
+  const base = newFields("2027-01-04", "14:00", "ana");
+  const on = (typed: object, day = "2027-01-09", time?: string) => {
+    const now = newFields(day, time, "ana");
+    const draft = draftOn({ fields: { ...base, title: "Trip", ...typed }, base }, now);
+    return overNow(draft, now)?.fields;
+  };
+  expect(on({})).toEqual({ ...newFields("2027-01-09", undefined, "ana"), title: "Trip" });
+  // An end typed alone isn't left before the start.
+  expect(on({ endTime: "17:00" }, "2027-01-09", "20:00")).toMatchObject({ startTime: "20:00", endTime: "23:00" });
+  expect(on({ allDay: true, endDate: "2027-01-06" })).toMatchObject({ startDate: "2027-01-09", endDate: "2027-01-11" });
+  expect(on({ startDate: "2027-02-01", endDate: "2027-02-01", startTime: "10:00", endTime: "11:00" })).toMatchObject({
+    startDate: "2027-02-01",
+    endDate: "2027-02-01",
+    startTime: "10:00",
+    endTime: "11:00",
+  });
+  // The page loaded again: as it was typed, whatever it was.
+  expect(on({ endTime: "08:00" }, "2027-01-04", "14:00")).toMatchObject({ startTime: "14:00", endTime: "08:00" });
 });
 
 test("what can't be saved says why", () => {

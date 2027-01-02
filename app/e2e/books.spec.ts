@@ -109,10 +109,7 @@ test("Discover: lists, retry, a book put on a shelf from its cover, and its pane
   await expect(waiting).toBeHidden();
   // Removed, as a title in Shows: Add to your shelves at once, focused, saying so with Undo, which puts it back as it was.
   const again = page.getByRole("dialog", { name: "Dune" });
-  await again
-    .getByRole("region", { name: "Your shelves" })
-    .getByRole("button", { name: "Remove from shelves" })
-    .click();
+  await again.getByRole("button", { name: "Remove from shelves" }).click();
   const addAgain = again.getByRole("group", { name: "Add to your shelves" });
   await expect(addAgain.getByRole("status")).toContainText("Removed from your shelves.");
   await expect(addAgain.getByRole("button", { name: "Want to Read" })).toBeFocused();
@@ -188,14 +185,18 @@ test("a book added yourself: its pages from quick actions, finished, removed and
   await expect(card(finished, "A reading journey")).toBeVisible();
   await expect(reading).toContainText("You’re not reading anything yet");
 
-  // Its panel, as a title's in Shows: its shelf with Remove under it, and nothing to edit.
+  // Its panel, as a title's in Shows: × and the trash at the top, and nothing to edit.
   await card(finished, "A reading journey").click();
   const panel = page.getByRole("dialog", { name: "A reading journey" });
   await expect(panel).toContainText("200 pages");
   await expect(panel.getByRole("button", { name: "Edit details" })).toHaveCount(0);
-  await expect(
-    panel.getByRole("region", { name: "Your shelves" }).getByRole("button", { name: "Remove from shelves" }),
-  ).toBeVisible();
+  await expect
+    .poll(async () => {
+      const close = (await panel.getByRole("button", { name: "Close", exact: true }).boundingBox())!;
+      const trash = (await panel.getByRole("button", { name: "Remove from shelves" }).boundingBox())!;
+      return [trash.x - close.x, trash.y - close.y].map(Math.round);
+    })
+    .toEqual([44, 0]);
 
   // Remove from shelves: the panel says so, with Undo.
   await panel.getByRole("button", { name: "Remove from shelves" }).click();
@@ -379,7 +380,9 @@ test("a book's page: Undo after Want to Read, its page count, percentage, finish
   await expect(card(section(page, "Stopped"), "Terra Sonâmbula")).toBeVisible();
 });
 
-test("Library: searched, sorted, and always with Add a book yourself", async ({ page }) => {
+test("Library: sorted, with Currently Reading by the last pages read, and always with Add a book yourself", async ({
+  page,
+}) => {
   await openBooks(page);
   for (const [title, author] of [
     ["Emma", "Jane Austen"],
@@ -387,27 +390,38 @@ test("Library: searched, sorted, and always with Add a book yourself", async ({ 
     ["Terra Sonâmbula", "Mia Couto"],
   ])
     await page.request.post("/api/books", { data: { title, author } });
+  for (const title of ["Walden", "Dune"])
+    await page.request.post("/api/books", {
+      data: { title, author: "A. Reader", totalPages: 200, pagesRead: 10, shelf: "currently-reading" },
+    });
   await page.reload();
   const titles = section(page, "Want to Read").getByRole("listitem");
+  const reading = section(page, "Currently Reading").getByRole("listitem");
   await expect(titles).toHaveText([/^Terra/, /^Zorba/, /^Emma/]);
+  await expect(reading).toHaveText([/^Dune/, /^Walden/]);
+  // Nothing to search in it with, nor to be picked from it.
+  await expect(page.getByRole("main").getByRole("searchbox")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Pick for me" })).toHaveCount(0);
+
+  // More pages from its quick actions: first once they close.
+  await page.getByRole("button", { name: "Update your place in Walden" }).click();
+  const actions = page.getByRole("dialog", { name: "Walden" });
+  await actions.getByLabel("Pages read").fill("30");
+  await actions.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(actions).toContainText("30 of 200 pages");
+  await page.keyboard.press("Escape");
+  await expect(actions).toBeHidden();
+  await expect(reading).toHaveText([/^Walden/, /^Dune/]);
+
+  // Sorted, the others are; what is being read stays as it was.
   await page.getByLabel("Sort by").selectOption("Title");
   await expect(titles).toHaveText([/^Emma/, /^Terra/, /^Zorba/]);
   await page.getByLabel("Sort by").selectOption("Author");
   await expect(titles).toHaveText([/^Emma/, /^Terra/, /^Zorba/]);
+  await expect(reading).toHaveText([/^Walden/, /^Dune/]);
   await page.setViewportSize({ width: 320, height: 700 });
-  await checkView(page, "Books Library with its search");
+  await checkView(page, "Books Library on a narrow phone");
 
-  const search = page.getByRole("searchbox", { name: "Search your books" });
-  await search.fill("couto sonambula");
-  await expect(titles).toHaveText([/^Terra/]);
-  // Only the shelves with a match.
-  await expect(section(page, "Finished")).toHaveCount(0);
-  await search.fill("Middlemarch");
-  await expect(page.getByText("Nothing on your shelves matches “Middlemarch”.")).toBeVisible();
-  await page.getByRole("button", { name: "add it yourself" }).click();
-  await expect(page.getByRole("dialog", { name: "Add a book" }).getByLabel("Title")).toHaveValue("Middlemarch");
-  await page.keyboard.press("Escape");
-  await search.fill("");
   await page.getByRole("button", { name: "Add a book yourself" }).click();
   await expect(page.getByRole("dialog", { name: "Add a book" }).getByLabel("Title")).toHaveValue("");
 });

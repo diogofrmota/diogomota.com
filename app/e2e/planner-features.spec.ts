@@ -262,17 +262,7 @@ test("an event can be for two people: both pictures on it, and both in its name"
   try {
     await page.reload();
     await page.getByRole("button", { name: "Add event", exact: true }).click();
-    const quick = page.getByRole("dialog", { name: "New event" });
-    // An @ offers the people; picking one writes them.
-    await quick.getByLabel("The event, in your words").fill("Dinner out with @");
-    await quick
-      .getByRole("group", { name: "People for it" })
-      .getByRole("button", { name: `@${ana.user.name}` })
-      .click();
-    await expect(quick.getByRole("list", { name: "When and who" })).toContainText("Both of you");
-    await quick.getByLabel("The event, in your words").clear();
-    await quick.getByRole("button", { name: "More options" }).click();
-    const dialog = page.getByRole("dialog", { name: "New event" });
+    const dialog = page.getByRole("dialog", { name: "New Event" });
     await dialog.getByLabel("Event title", { exact: true }).fill("Dinner out");
     const who = dialog.getByRole("group", { name: "Who?" });
     await who.getByRole("checkbox", { name: ana.user.name, exact: true }).check();

@@ -239,6 +239,9 @@ export function Dialog({
       ? { box: initialOrigin.current }
       : triggerOf(dialog, previous);
     openPopup(dialog, trigger);
+    // And again once what its content puts in its foot is there (EventParts.tsx, inFoot), still before the
+    // first paint: it is taller then, and so elsewhere.
+    queueMicrotask(() => dialog.open && placeOrigin(dialog, trigger));
     focusFirst(dialog);
     return () => {
       // Still on the page here (React takes it away after): copied as it looks now.

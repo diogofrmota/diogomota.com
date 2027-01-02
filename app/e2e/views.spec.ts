@@ -156,16 +156,11 @@ test("Planner: Calendar, Tasks and the group's settings, every view and dialog, 
   await expect(page.getByRole("region", { name: /^(agenda|month|week|day) calendar$/ })).toBeVisible();
   await checkView(page, "Calendar, empty");
 
-  // It opens quick add, whose More options is the form.
-  const addEvent = async () => {
-    await page.getByRole("button", { name: "Add event", exact: true }).click();
-    const quick = page.getByRole("dialog", { name: "New event" });
-    await checkView(page, "quick add");
-    await quick.getByRole("button", { name: "More options" }).click();
-  };
-  await addEvent();
-  const newEvent = page.getByRole("dialog", { name: "New event" });
-  await expectFocusedWithMouse(page, newEvent.getByLabel("Event title"));
+  const addEvent = page.getByRole("button", { name: "Add event", exact: true });
+  await addEvent.click();
+  const newEvent = page.getByRole("dialog", { name: "New Event" });
+  // On a touch screen too: the + is for typing one.
+  await expect(newEvent.getByLabel("Event title")).toBeFocused();
   await checkView(page, "new event");
   await page.goBack();
   await expect(newEvent).toBeHidden();
@@ -174,7 +169,7 @@ test("Planner: Calendar, Tasks and the group's settings, every view and dialog, 
   await checkView(page, "search events");
   await page.goBack();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await addEvent();
+  await addEvent.click();
   await newEvent.getByLabel("Event title").fill("Dinner");
   await newEvent.getByRole("button", { name: "Save", exact: true }).click();
   await expect(newEvent).toBeHidden();
@@ -215,15 +210,21 @@ test("Planner: Calendar, Tasks and the group's settings, every view and dialog, 
   // Once saved: "Saving…" fades in when saving is slow, and axe would catch it half faded.
   await expect(page.getByText("Saving…")).toHaveCount(0);
   await checkView(page, "Tasks");
-  // What is beside the field while it is used, and the whole form of a new task.
+  // What is beside the field while it is used, and what its symbols open.
   await page.getByLabel("Write a task").fill("Milk tomorrow");
   await expect(page.getByRole("button", { name: "Pick the due date" })).toBeVisible();
   await checkView(page, "Tasks, writing one");
-  await page.getByRole("button", { name: "More", exact: true }).click();
-  const starting = page.getByRole("dialog", { name: "New task" });
-  await checkView(page, "a new task");
-  await page.goBack();
-  await expect(starting).toBeHidden();
+  for (const [symbol, title] of [
+    ["Pick how it repeats", "Does it repeat?"],
+    ["Add notes", "Notes"],
+  ]) {
+    await page.getByRole("button", { name: symbol, exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: title, exact: true });
+    await expect(sheet).toBeVisible();
+    await checkView(page, `Tasks, writing one: ${title}`);
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+  }
   await page.getByLabel("Write a task").fill("");
 
   await page.getByRole("button", { name: /^Apples/ }).click();

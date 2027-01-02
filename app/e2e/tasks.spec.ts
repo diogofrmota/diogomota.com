@@ -1085,7 +1085,7 @@ const dayIn = (picker: Locator, date: string) =>
     exact: true,
   });
 
-test("beside the field for a new task: its day from a calendar and its people by their pictures, over its words", async ({
+test("beside the field for a new task: its day, people, repeat and notes, each by its symbol, over its words", async ({
   page,
   browser,
 }) => {
@@ -1103,8 +1103,10 @@ test("beside the field for a new task: its day from a calendar and its people by
   await createFirstList(page, "House");
   const input = page.getByLabel("Write a task");
   const beside = page.getByRole("group", { name: "For this task" });
-  const people = beside.getByRole("group", { name: "For whom" });
-  const person = (name: string) => people.getByRole("button", { name, exact: true });
+  const forWhom = beside.getByRole("button", { name: /^(Pick who it is for$|For: )/ });
+  const who = page.getByRole("dialog", { name: "Who is it for?" });
+  const person = (name: string) => who.getByRole("checkbox", { name, exact: true });
+  const done = (sheet: Locator) => sheet.getByRole("button", { name: "Done", exact: true }).click();
   const read = page.getByRole("list", { name: "Read from your words" });
   const last = async () => (await readLists(page))[0].tasks[0];
 
@@ -1125,35 +1127,59 @@ test("beside the field for a new task: its day from a calendar and its people by
   await expect(input).toHaveValue("Coffee");
   await expect(input).toBeFocused();
   await expect(beside.getByRole("button", { name: /^Due date: 15 / })).toBeVisible();
-  await expect(people.getByRole("button")).toHaveCount(2);
-  // On a narrow phone too the day leaves room for both.
+  // On a narrow phone too the day leaves room for the other symbols.
   const size = page.viewportSize()!;
   await page.setViewportSize({ width: 360, height: 780 });
-  await expect(people.getByRole("button").last()).toBeInViewport({ ratio: 0.99 });
+  await expect(beside.getByRole("button", { name: "Add notes" })).toBeInViewport({ ratio: 0.99 });
   await page.setViewportSize(size);
+  await forWhom.click();
+  await expect(who.getByRole("checkbox")).toHaveCount(2);
   for (const name of [user.name, myName]) {
-    await expect(person(name)).toHaveAttribute("aria-pressed", "false");
-    await person(name).click();
-    await expect(person(name)).toHaveAttribute("aria-pressed", "true");
+    await expect(person(name)).not.toBeChecked();
+    await person(name).check();
   }
+  await done(who);
   await expect(input).toBeFocused();
+  await expect(forWhom).toHaveAccessibleName(/^For: .+ and .+/);
+  await beside.getByRole("button", { name: "Pick how it repeats" }).click();
+  const repeats = page.getByRole("dialog", { name: "Does it repeat?" });
+  await repeats.getByLabel("Repeat?").selectOption("fortnightly");
+  await done(repeats);
+  await expect(input).toBeFocused();
+  await expect(beside.getByRole("button", { name: "Repeats: Every 2 weeks" })).toBeVisible();
+  await beside.getByRole("button", { name: "Add notes" }).click();
+  const notes = page.getByRole("dialog", { name: "Notes" });
+  await expect(notes.getByRole("textbox", { name: "Notes" })).toBeFocused();
+  await page.keyboard.type("The dark one");
+  await done(notes);
+  await expect(input).toBeFocused();
+  await expect(beside.getByRole("button", { name: "Edit the notes" })).toBeVisible();
   let added = saved(page, /\/lists\/[^/]+\/tasks$/);
   await input.press("Enter");
   await added;
   const coffee = await last();
-  expect(coffee).toMatchObject({ title: "Coffee", dueDate: day });
+  expect(coffee).toMatchObject({
+    title: "Coffee",
+    dueDate: day,
+    repeat: "weekly",
+    repeatRule: { every: 2, weekdays: [] },
+    notes: "The dark one",
+  });
   expect(coffee.assigneeIds.toSorted()).toEqual([me, them].toSorted());
   // The next one starts with none of it.
-  await expect(beside.getByRole("button", { name: "Pick the due date" })).toBeVisible();
-  await expect(people.locator("[aria-pressed=true]")).toHaveCount(0);
+  for (const name of ["Pick the due date", "Pick who it is for", "Pick how it repeats", "Add notes"])
+    await expect(beside.getByRole("button", { name })).toBeVisible();
 
   // Words still say it, and what is picked goes over them.
   await input.fill("Tea tomorrow @me");
   await expect(read.getByRole("listitem")).toHaveText(["Due tomorrow", "For you"]);
-  await expect(person(myName)).toHaveAttribute("aria-pressed", "true");
   await pick();
-  await person(myName).click();
-  await person(user.name).click();
+  await forWhom.click();
+  await expect(person(myName)).toBeChecked();
+  await person(myName).uncheck();
+  await person(user.name).check();
+  await done(who);
+  await expect(forWhom).toHaveAccessibleName(`For: ${user.name}`);
   await expect(read).toHaveCount(0);
   await beside.getByRole("button", { name: "Clear the due date" }).click();
   await expect(read.getByRole("listitem")).toHaveText(["Due tomorrow"]);
@@ -1163,71 +1189,82 @@ test("beside the field for a new task: its day from a calendar and its people by
   expect(await last()).toMatchObject({ title: "Tea", dueDate: datePlus(today, 1), assigneeIds: [them] });
 });
 
-test("More, beside the field for a new task: its whole form, made only once it is added, on a phone and in a column", async ({
+test("what is picked for a new task only adds it with the field’s own Enter: on a small phone, and in a column", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 360, height: 740 });
+  await page.setViewportSize({ width: 320, height: 640 });
   await setup(page);
   await openTasks(page);
   await createFirstList(page, "House");
   const input = page.getByLabel("Write a task");
-  const more = page.getByRole("button", { name: "More", exact: true });
-  const dialog = page.getByRole("dialog", { name: "New task" });
-  const today = localParts(new Date()).date;
-  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+  const beside = page.getByRole("group", { name: "For this task" });
+  const read = page.getByRole("list", { name: "Read from your words" });
+  const repeats = page.getByRole("dialog", { name: "Does it repeat?" });
+  const notes = page.getByRole("dialog", { name: "Notes" });
+  const noted = notes.getByRole("textbox", { name: "Notes" });
+  const written = "Pack for the trip every monday";
 
-  await input.fill("Pack for the trip every week tomorrow");
-  // Alone in the group: nobody to pick.
-  await expect(page.getByRole("group", { name: "For whom" })).toHaveCount(0);
-  expect(await fits()).toBe(true);
-  await more.click();
-  await expect(dialog.getByLabel("Title", { exact: true })).toHaveValue("Pack for the trip");
-  await expect(dialog.getByLabel("Repeat?")).toHaveValue("weekly");
-  await expect(dialog.getByRole("button", { name: /^(Delete|Move to top|Today|Tomorrow|Next week)$/ })).toHaveCount(0);
-  await dialog.getByLabel("Notes").fill("The small tent");
-  const item = dialog.getByLabel("Add to the checklist");
-  await item.fill("Tent");
-  await item.press("Enter");
-  await expect(dialog.getByRole("checkbox", { name: "Tent" })).toBeVisible();
+  await input.fill(written);
+  // Alone in the group: nobody to pick. The others are all there without scrolling the row.
+  await expect(beside.getByRole("button", { name: /^(Pick|Add) / })).toHaveCount(3);
+  await expect(beside.getByRole("button", { name: "Add notes" })).toBeInViewport({ ratio: 0.99 });
+  await expect(read.getByRole("listitem")).toHaveText(/^Every week · Due /);
 
-  // Left: nothing was made, the words are still in the field, and More has the rest as it was.
-  await dialog.getByRole("button", { name: "Close" }).click();
-  await expect(dialog).toHaveCount(0);
-  await expect(input).toHaveValue("Pack for the trip every week tomorrow");
+  // It starts as the words say. Enter in its number is Done, and adds nothing.
+  await beside.getByRole("button", { name: "Pick how it repeats" }).click();
+  await expect(repeats.getByLabel("Repeat?")).toHaveValue("weekly");
+  await repeats.getByLabel("Repeat?").selectOption("custom");
+  await repeats.getByLabel("Every how many").fill("3");
+  await repeats.getByLabel("Every how many").press("Enter");
+  await expect(repeats).toHaveCount(0);
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue(written);
+  await expect(beside.getByRole("button", { name: "Repeats: Every 3 weeks" })).toBeVisible();
+  // Of the words, the day is left.
+  await expect(read.getByRole("listitem")).toHaveText(/^Due /);
+
+  // Escape keeps the notes, and the words.
+  await beside.getByRole("button", { name: "Add notes" }).click();
+  await noted.fill("The small tent");
+  await page.keyboard.press("Escape");
+  await expect(notes).toHaveCount(0);
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue(written);
+  await beside.getByRole("button", { name: "Edit the notes" }).click();
+  await expect(noted).toHaveValue("The small tent");
+  await notes.getByRole("button", { name: "Close" }).click();
+  await expect(notes).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect((await readLists(page))[0].tasks).toEqual([]);
-  await more.click();
-  await expect(dialog.getByLabel("Notes")).toHaveValue("The small tent");
-  await expect(dialog.getByRole("checkbox", { name: "Tent" })).toBeVisible();
-  // One typed and not added yet goes with it.
-  await item.fill("Map");
-  await dialog.getByRole("button", { name: "Add task" }).click();
-  await expect(dialog).toHaveCount(0);
+
+  await input.press("Enter");
   await expect(input).toHaveValue("");
-  await expect.poll(async () => (await readLists(page))[0].tasks[0]?.checklist?.length).toBe(2);
+  await expect.poll(async () => (await readLists(page))[0].tasks.length).toBe(1);
   const [task] = (await readLists(page))[0].tasks;
   expect(task).toMatchObject({
     title: "Pack for the trip",
     notes: "The small tent",
-    dueDate: datePlus(today, 1),
     repeat: "weekly",
+    repeatRule: { every: 3, weekdays: [] },
   });
-  expect(task.checklist!.map(({ title }) => title)).toEqual(["Tent", "Map"]);
+  expect(new Date(`${task.dueDate}T12:00:00Z`).getUTCDay()).toBe(1);
 
-  // In a board's column too, for its list; with nothing typed, the form asks for a title.
+  // In a board's column too, for its list.
   await page.setViewportSize({ width: 800, height: 740 });
   await page.getByRole("group", { name: "Tasks view" }).getByRole("button", { name: "Board" }).click();
-  await page.getByLabel("Write a task in House").focus();
-  await more.click();
-  await expect(dialog.getByText("Kept from before")).toHaveCount(0);
-  await expect(dialog.getByRole("checkbox", { name: "Tent" })).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Add task" }).click();
-  await expect(dialog.getByRole("alert")).toHaveText("Enter a title.");
-  await dialog.getByLabel("Title", { exact: true }).fill("Book the ferry");
-  await dialog.getByLabel("Title", { exact: true }).press("Enter");
-  await expect(dialog).toHaveCount(0);
+  const column = page.getByLabel("Write a task in House");
+  await column.fill("Book the ferry");
+  await beside.getByRole("button", { name: "Add notes" }).click();
+  await noted.fill("Before May");
+  await notes.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(column).toBeFocused();
+  await column.press("Enter");
   await expect
-    .poll(async () => (await readLists(page))[0].tasks.map(({ title }) => title))
-    .toEqual(["Pack for the trip", "Book the ferry"]);
+    .poll(async () => (await readLists(page))[0].tasks.map(({ title, notes }) => [title, notes]))
+    .toEqual([
+      ["Pack for the trip", "The small tent"],
+      ["Book the ferry", "Before May"],
+    ]);
 });
 
 test("a deleted list stays deleted with the page closed right after, and Undo outlives its dialog", async ({

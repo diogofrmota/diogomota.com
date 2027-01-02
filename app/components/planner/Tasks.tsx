@@ -36,7 +36,7 @@ import { DoneTasks } from "./DoneTasks";
 import { PlannerBar, SectionHeading } from "./parts/layout";
 import { SortableList, useRowSensors } from "./Sortable";
 import { TaskBoard, TaskFilterBar } from "./TaskBoard";
-import { NewTaskDialog, NoTask, TaskDialog, type TaskForm } from "./TaskDialog";
+import { NoTask, TaskDialog, type TaskForm } from "./TaskDialog";
 import { SortableTask, TaskRow, type RowActions, type RowProps } from "./TaskItem";
 import items from "./TaskItem.module.css";
 import { FirstList, ListsDialog, NewListDialog } from "./TaskListsDialog";
@@ -91,9 +91,6 @@ function storeView(view: View) {
   } catch {}
   for (const listener of viewListeners) listener();
 }
-
-/** The form of a task not added yet (NewTaskDialog), in the address (useAppView). */
-const newTaskPanel = "new-task";
 
 /** The field for a new task: the list's, or a board's first column's. */
 const addField = () => document.querySelector<HTMLInputElement>("[data-add-task] form input");
@@ -237,13 +234,6 @@ export function Tasks({ group, userId }: { group: Group; userId: string }) {
     actions.moveTaskTo(id, listId, null, view === "list" && listId !== list?.id ? () => show(listId) : undefined);
   }
 
-  // What the field for a new task had as More was pressed, and how it is emptied once that is added.
-  const [starting, setStarting] = useState<{ task: NewTask; added: (task: NewTask) => void } | null>(null);
-  function more(task: NewTask, added: (task: NewTask) => void) {
-    setStarting({ task, added });
-    openPanel(newTaskPanel);
-  }
-
   const viewSwitch = roomy && (
     <Segments compact label="Tasks view" layoutId="tasks-view" options={views} value={view} onChange={storeView} />
   );
@@ -282,7 +272,6 @@ export function Tasks({ group, userId }: { group: Group; userId: string }) {
         group={group}
         userId={userId}
         onAdd={add}
-        onMore={more}
       />
     </div>
   );
@@ -345,7 +334,6 @@ export function Tasks({ group, userId }: { group: Group; userId: string }) {
               group={group}
               userId={userId}
               onAdd={add}
-              onMore={more}
               onMove={actions.moveTask}
               onMoveTo={actions.moveTaskTo}
               onClear={actions.clearTasks}
@@ -492,24 +480,6 @@ export function Tasks({ group, userId }: { group: Group; userId: string }) {
           onRename={actions.renameList}
           onDelete={actions.deleteList}
           onMove={actions.moveList}
-        />
-      )}
-      {lists && list && panel === newTaskPanel && (
-        <NewTaskDialog
-          start={starting?.task ?? null}
-          listId={list.id}
-          lists={lists}
-          group={group}
-          userId={userId}
-          today={today}
-          onAdd={(task) => {
-            add([lists.some((l) => l.id === task.listId) ? task : { ...task, listId: list.id }]);
-            starting?.added(task);
-            setStarting(null);
-            closePanel();
-          }}
-          onChecklist={(id, checklistChange) => actions.updateTask(id, { checklistChange })}
-          onClose={closePanel}
         />
       )}
       {lists && panel === "lists:new" && (

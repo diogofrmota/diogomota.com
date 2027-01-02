@@ -1,25 +1,30 @@
 "use client";
-import { useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type MouseEvent } from "react";
+import {
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type FormEvent,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { flushSync } from "react-dom";
-import { CalendarIcon, CheckIcon, CloseIcon, PlusIcon } from "@/components/common/icons";
-import { ScrollRow } from "@/components/common/parts";
+import { holdKeyboard } from "@/components/common/hold-keyboard";
+import { CalendarIcon, CloseIcon, NoteIcon, PlusIcon, RepeatIcon, UserIcon } from "@/components/common/icons";
+import { FormFooter, ScrollRow } from "@/components/common/parts";
+import { Sheet } from "@/components/common/Sheet";
 import ui from "@/components/common/ui.module.css";
-import { dropDraft } from "@/lib/form-draft";
 import { memberName } from "@/lib/names";
 import { foldText, parseQuickAdd, type QuickAdd, type QuickAddKind } from "@/lib/quick-add";
 import type { Group } from "@/lib/group-types";
-import {
-  pastedTasks,
-  repeatText,
-  ruleOf,
-  type Repeat,
-  type RepeatRule,
-  type ChecklistItem,
-  type TaskList,
-} from "@/lib/task-types";
+import { pastedTasks, repeatText, ruleOf, type Repeat, type RepeatRule, type TaskList } from "@/lib/task-types";
 import { DayPicker } from "./DateField";
+import { MemberPicker } from "./MemberPicker";
 import { MentionPicker } from "./MentionPicker";
-import { MemberCircle } from "./parts/MemberCircle";
+import { peopleOf } from "./parts/member-color";
+import { People } from "./parts/MemberCircle";
+import { RepeatField, type RepeatValue } from "./RepeatField";
 import { dayText, dayTextShort, dueText } from "./task-dates";
 import { whenStill } from "@/components/common/still";
 import { useToday } from "./useToday";
@@ -33,14 +38,17 @@ export type NewTask = {
   repeat: Repeat | null;
   repeatRule: RepeatRule | null;
   assigneeIds: string[];
-  /** And from its whole form. */
-  id?: string;
-  notes?: string;
-  checklist?: ChecklistItem[];
+  notes: string;
 };
 /** What was picked beside the field, which goes over what the words say. Null: as they say. */
-type Picked = { dueDate: string | null; assigneeIds: readonly string[] | null };
-const nothingPicked: Picked = { dueDate: null, assigneeIds: null };
+type Picked = {
+  dueDate: string | null;
+  assigneeIds: readonly string[] | null;
+  repeat: RepeatValue | null;
+  /** No words say these. */
+  notes: string;
+};
+const nothingPicked: Picked = { dueDate: null, assigneeIds: null, repeat: null, notes: "" };
 
 const repeatOf = { day: "daily", week: "weekly", month: "monthly", year: "yearly" } as const;
 
@@ -54,7 +62,10 @@ const mostPasted = 100;
 export function newTaskOf(read: QuickAdd, picked: Picked, listId: string, memberIds: readonly string[]): NewTask {
   // "Every 2 weeks", "every mon and thu": how it repeats, once it can be saved and isn't kept as words.
   const rule = read.tokens.some((token) => token.kind === "repeat") ? read.schedule : null;
-  const repeat = rule && repeatOf[rule.unit];
+  const { repeat, repeatRule }: RepeatValue = picked.repeat ?? {
+    repeat: rule && repeatOf[rule.unit],
+    repeatRule: rule,
+  };
   const dueDate = picked.dueDate ?? read.date;
   const said = read.people?.everyone ? memberIds : (read.people?.ids ?? []);
   return {
@@ -62,9 +73,10 @@ export function newTaskOf(read: QuickAdd, picked: Picked, listId: string, member
     listId: read.listId ?? listId,
     dueDate,
     repeat,
-    repeatRule: ruleOf(repeat, rule, dueDate),
+    repeatRule: ruleOf(repeat, repeatRule, dueDate),
     // Not one who left the group since.
     assigneeIds: picked.assigneeIds ? picked.assigneeIds.filter((id) => memberIds.includes(id)) : [...said],
+    notes: picked.notes.trim(),
   };
 }
 
@@ -75,11 +87,11 @@ const keepsFocus = { onMouseDown: (e: MouseEvent) => e.preventDefault() };
  * A new task, in plain words: what they say besides the title (when it's due,
  * how often, for whom, which list: lib/quick-add.ts) shows in a row under the field as
  * it's typed, each with an × that keeps those words in the title instead; a # that names
- * no list offers the lists, an @ the people. First in the same row, what is picked rather
- * than written: the day, from a calendar, and the people, by their pictures; and at its
- * end More, all there is to say about a task (TaskDialog.tsx, NewTaskDialog). Added with
- * Enter or Add; the field empties and keeps the focus for the next one. Several lines
- * pasted are a task each. The list's own form, and one at the foot of each board column.
+ * no list offers the lists, an @ the people. In the same row, what is picked rather than
+ * written, by the symbols a task's page has for them (TaskDialog.tsx): the day, the people,
+ * how it repeats and notes. Added with Enter or Add; the field empties and keeps the focus
+ * for the next one. Several lines pasted are a task each, all with what was picked. The
+ * list's own form, and one at the foot of each board column.
  */
 export function AddTaskForm({
   label,
@@ -90,7 +102,6 @@ export function AddTaskForm({
   group,
   userId,
   onAdd,
-  onMore,
 }: {
   label: string;
   placeholder?: string;
@@ -103,8 +114,6 @@ export function AddTaskForm({
   userId: string;
   /** In the order written. */
   onAdd: (tasks: NewTask[]) => void;
-  /** Its whole form, with what is here so far (its title can be empty). `added`, once it is saved: the field empties. */
-  onMore: (task: NewTask, added: (task: NewTask) => void) => void;
 }) {
   const [text, setText] = useState("");
   // Words the reading took that are the title's after all (a chip's ×).
@@ -112,7 +121,8 @@ export function AddTaskForm({
   // Several lines just pasted, a task each, until the text is changed.
   const [lines, setLines] = useState<string[] | null>(null);
   const [picked, setPicked] = useState(nothingPicked);
-  const [picking, setPicking] = useState(false);
+  // Which of them is open.
+  const [picking, setPicking] = useState<"day" | "people" | "repeat" | "notes" | null>(null);
   // For screen readers: what was added, as the list grows where they aren't.
   const [said, setSaid] = useState("");
   // The row under the field is there while it is used. Left empty, it goes once no finger is on the page,
@@ -134,17 +144,20 @@ export function AddTaskForm({
   const taskOf = (read: QuickAdd) => newTaskOf(read, picked, listId, memberIds);
   const task = taskOf(parsed);
   const { repeat, repeatRule, assigneeIds } = task;
+  const has = (kind: QuickAddKind) => parsed.tokens.some((token) => token.kind === kind);
+  // "every month on the 1st", "every tuesday": the day it starts on is the repeat's words too.
+  const startsOn = has("date") || picked.dueDate ? null : parsed.date;
 
   // What each kind of words says, in a chip.
   function meaning(kind: QuickAddKind) {
     switch (kind) {
       case "date":
         return parsed.date && dueText(parsed.date, today, false);
-      case "repeat": {
-        // "every month on the 1st", "every tuesday": the day it starts on is the repeat's words too.
-        const from = parsed.date && !picked.dueDate && !has("date");
-        return repeat && `${repeatText(repeat, repeatRule)}${from ? ` · ${dueText(parsed.date!, today, false)}` : ""}`;
-      }
+      case "repeat":
+        // With another picked, the day is what is left of them.
+        return [!picked.repeat && repeat && repeatText(repeat, repeatRule), startsOn && dueText(startsOn, today, false)]
+          .filter(Boolean)
+          .join(" · ");
       case "people":
         if (parsed.people?.everyone) return group.members.length === 2 ? "For both of you" : "For everyone";
         return `For ${assigneeIds
@@ -156,11 +169,9 @@ export function AddTaskForm({
         return null;
     }
   }
-  const has = (kind: QuickAddKind) => parsed.tokens.some((token) => token.kind === kind);
-  // Not a day or people that what was picked goes over: that shows by itself.
-  const kinds = (["date", "repeat", "people", "list"] as const).filter(
-    (kind) => has(kind) && !(kind === "date" && picked.dueDate) && !(kind === "people" && picked.assigneeIds),
-  );
+  // Not what something picked goes over: that shows by itself.
+  const over = { date: picked.dueDate, repeat: picked.repeat && !startsOn, people: picked.assigneeIds, list: null };
+  const kinds = (["date", "repeat", "people", "list"] as const).filter((kind) => has(kind) && !over[kind]);
   // A # at the end that names no list yet: the lists it could be (all of them, if none starts so).
   const tag = typingTag.exec(text);
   const naming = tag && !parsed.tokens.some((token) => token.kind === "list" && token.end === text.length);
@@ -178,24 +189,28 @@ export function AddTaskForm({
     setLines(null);
     if (value.trim()) return;
     setKeep([]);
-    // For nobody, over people who were in the words: those are gone.
-    setPicked((now) => (now.assigneeIds?.length ? now : { ...now, assigneeIds: null }));
+    // For nobody, or never again, over words that said otherwise: those are gone.
+    setPicked((now) => ({
+      ...now,
+      assigneeIds: now.assigneeIds?.length ? now.assigneeIds : null,
+      repeat: now.repeat?.repeat ? now.repeat : null,
+    }));
   }
   function empty() {
     change("");
     setPicked(nothingPicked);
   }
-  /** On to what is typed next, once the calendar has given the focus back to what opened it. */
-  function pickDay(dueDate: string | null) {
-    flushSync(() => {
-      setPicked((now) => ({ ...now, dueDate }));
-      setPicking(false);
-    });
+  /**
+   * On to what is typed next, once what was open has given the focus back to what opened it: in the
+   * same tap, or an iPhone's keyboard stays down.
+   */
+  function backToField() {
+    flushSync(() => setPicking(null));
     input.current?.focus();
   }
-  function pickPerson(id: string) {
-    const ids = assigneeIds.includes(id) ? assigneeIds.filter((each) => each !== id) : [...assigneeIds, id];
-    setPicked((now) => ({ ...now, assigneeIds: ids.length || has("people") ? ids : null }));
+  function pickDay(dueDate: string | null) {
+    setPicked((now) => ({ ...now, dueDate }));
+    backToField();
   }
   function paste(e: ClipboardEvent<HTMLInputElement>) {
     const pasted = text.trim() ? null : pastedTasks(e.clipboardData.getData("text/plain"));
@@ -212,20 +227,17 @@ export function AddTaskForm({
     input.current?.focus();
     if (!tasks.length) return;
     onAdd(tasks);
-    // What was typed in its whole form and left.
-    dropDraft(userId, "task", "new");
     // One that went into another list says so on the page (Tasks.tsx).
     setSaid(
       tasks.length > 1 ? `Added ${tasks.length} tasks` : tasks[0].listId === listId ? `Added “${tasks[0].title}”` : "",
     );
     empty();
   }
-  const open = used || picking || !!text || !!picked.dueDate || !!picked.assigneeIds;
+  const open = used || !!picking || !!text || Object.values(picked).some(Boolean);
+  const who = peopleOf(picked.assigneeIds ?? [], group);
   return (
-    <form
+    <div
       className={styles.add}
-      data-open={open || undefined}
-      onSubmit={submit}
       onFocus={() => {
         leaving.current();
         setUsed(true);
@@ -236,151 +248,238 @@ export function AddTaskForm({
         leaving.current = whenStill(() => setUsed(false));
       }}
     >
-      <div className={styles.field}>
-        <PlusIcon />
-        <input
-          ref={input}
-          id={id}
-          name="title"
-          aria-label={label}
-          placeholder={placeholder}
-          required
-          maxLength={200}
-          autoComplete="off"
-          enterKeyHint="done"
-          value={text}
-          onChange={(e) => change(e.target.value)}
-          onPaste={paste}
-        />
-        {text.trim() && (
-          <button type="submit" className={styles.submit} {...keepsFocus}>
-            {lines ? `Add ${lines.length} tasks` : "Add"}
-          </button>
-        )}
-      </div>
-      {open && (
-        <div className={styles.beside} {...keepsFocus}>
-          <ScrollRow label="For this task" className={styles.row}>
-            <span className={styles.date} data-on={picked.dueDate ? "" : undefined}>
-              <button
-                type="button"
-                aria-label={picked.dueDate ? `Due date: ${dayText(picked.dueDate, today)}` : "Pick the due date"}
-                aria-haspopup="dialog"
-                onClick={() => setPicking(true)}
-              >
-                <CalendarIcon />
-                {picked.dueDate && dayTextShort(picked.dueDate, today)}
-              </button>
-              {picked.dueDate && (
-                <button type="button" aria-label="Clear the due date" onClick={() => pickDay(null)}>
-                  <CloseIcon />
-                </button>
-              )}
-            </span>
-            {lines && (
-              <button type="button" className={styles.offer} onClick={() => setLines(null)}>
-                Keep it as one task
-              </button>
-            )}
-            <MentionPicker
-              text={text}
-              parsed={parsed}
-              members={members}
-              className={styles.offers}
-              onPick={(written) => {
-                change(written);
-                input.current?.focus();
-              }}
-            />
-            {tag && offered.length > 0 && (
-              <div className={styles.offers} role="group" aria-label="Lists for it">
-                {offered.map((list) => (
-                  <button
-                    key={list.id}
-                    type="button"
-                    onClick={() => {
-                      change(`${text.slice(0, tag.index)}#${list.name.replace(/[^\p{L}\p{N}]+/gu, "-")} `);
-                      input.current?.focus();
-                    }}
-                  >
-                    #{list.name}
-                  </button>
-                ))}
-              </div>
-            )}
-            {!lines && kinds.length > 0 && (
-              <ul className={styles.read} aria-label="Read from your words">
-                {kinds.map((kind) => {
-                  const tokens = parsed.tokens.filter((token) => token.kind === kind);
-                  const words = tokens.map((token) => token.text);
-                  return (
-                    <li key={kind}>
-                      {meaning(kind)}
-                      <button
-                        type="button"
-                        aria-label={
-                          tokens.every((token) => token.inTitle)
-                            ? `Don’t use “${words.join(" ")}”`
-                            : `Keep “${words.join(" ")}” in the title`
-                        }
-                        onClick={() => setKeep((kept) => [...kept, ...words])}
-                      >
-                        <CloseIcon />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            {group.members.length > 1 && (
-              <div className={styles.people} role="group" aria-label="For whom">
-                {group.members.map((member) => (
-                  <button
-                    key={member.id}
-                    type="button"
-                    aria-pressed={assigneeIds.includes(member.id)}
-                    aria-label={memberName(member)}
-                    title={memberName(member)}
-                    onClick={(e) => {
-                      pickPerson(member.id);
-                      // With the keyboard, on to the next person.
-                      if (e.detail) input.current?.focus();
-                    }}
-                  >
-                    <MemberCircle member={member} />
-                    <span className={styles.chosen} aria-hidden="true">
-                      <CheckIcon />
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </ScrollRow>
-          {!lines && (
-            <button
-              type="button"
-              className={styles.offer}
-              aria-haspopup="dialog"
-              onClick={() => {
-                // Where the focus comes back to: the row can be gone by then.
-                input.current?.focus();
-                onMore(task, (added) => {
-                  if (added.listId === listId) setSaid(`Added “${added.title}”`);
-                  empty();
-                });
-              }}
-            >
-              More
+      <form onSubmit={submit}>
+        <div className={styles.field}>
+          <PlusIcon />
+          <input
+            ref={input}
+            id={id}
+            name="title"
+            aria-label={label}
+            placeholder={placeholder}
+            required
+            maxLength={200}
+            autoComplete="off"
+            enterKeyHint="done"
+            value={text}
+            onChange={(e) => change(e.target.value)}
+            onPaste={paste}
+          />
+          {text.trim() && (
+            <button type="submit" className={styles.submit} {...keepsFocus}>
+              {lines ? `Add ${lines.length} tasks` : "Add"}
             </button>
           )}
         </div>
+        {open && (
+          <div className={styles.beside} {...keepsFocus}>
+            <ScrollRow label="For this task" className={styles.row}>
+              {/* What the words just written could be is first: after the rest, a phone wouldn't show it. */}
+              {lines && (
+                <button type="button" className={styles.offer} onClick={() => setLines(null)}>
+                  Keep it as one task
+                </button>
+              )}
+              <MentionPicker
+                text={text}
+                parsed={parsed}
+                members={members}
+                className={styles.offers}
+                onPick={(written) => {
+                  change(written);
+                  input.current?.focus();
+                }}
+              />
+              {tag && offered.length > 0 && (
+                <div className={styles.offers} role="group" aria-label="Lists for it">
+                  {offered.map((list) => (
+                    <button
+                      key={list.id}
+                      type="button"
+                      onClick={() => {
+                        change(`${text.slice(0, tag.index)}#${list.name.replace(/[^\p{L}\p{N}]+/gu, "-")} `);
+                        input.current?.focus();
+                      }}
+                    >
+                      #{list.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className={styles.picks}>
+                <PickButton
+                  icon={<CalendarIcon />}
+                  label={picked.dueDate ? `Due date: ${dayText(picked.dueDate, today)}` : "Pick the due date"}
+                  on={!!picked.dueDate}
+                  onOpen={() => setPicking("day")}
+                  after={
+                    picked.dueDate && (
+                      <button type="button" aria-label="Clear the due date" onClick={() => pickDay(null)}>
+                        <CloseIcon />
+                      </button>
+                    )
+                  }
+                >
+                  {picked.dueDate && dayTextShort(picked.dueDate, today)}
+                </PickButton>
+                {group.members.length > 1 && (
+                  <PickButton
+                    icon={who.members.length ? <People who={who} size="sm" /> : <UserIcon />}
+                    label={
+                      who.members.length
+                        ? `For: ${new Intl.ListFormat("en-GB").format(who.members.map(memberName))}`
+                        : "Pick who it is for"
+                    }
+                    on={!!who.members.length}
+                    onOpen={() => setPicking("people")}
+                  />
+                )}
+                <PickButton
+                  icon={<RepeatIcon />}
+                  label={
+                    picked.repeat?.repeat
+                      ? `Repeats: ${repeatText(picked.repeat.repeat, picked.repeat.repeatRule)}`
+                      : "Pick how it repeats"
+                  }
+                  on={!!picked.repeat?.repeat}
+                  onOpen={() => setPicking("repeat")}
+                >
+                  {picked.repeat?.repeat && repeatText(picked.repeat.repeat, picked.repeat.repeatRule)}
+                </PickButton>
+                <PickButton
+                  icon={<NoteIcon />}
+                  label={task.notes ? "Edit the notes" : "Add notes"}
+                  on={!!task.notes}
+                  onOpen={() => {
+                    holdKeyboard();
+                    setPicking("notes");
+                  }}
+                />
+              </div>
+              {!lines && kinds.length > 0 && (
+                <ul className={styles.read} aria-label="Read from your words">
+                  {kinds.map((kind) => {
+                    const tokens = parsed.tokens.filter((token) => token.kind === kind);
+                    const words = tokens.map((token) => token.text);
+                    return (
+                      <li key={kind}>
+                        {meaning(kind)}
+                        <button
+                          type="button"
+                          aria-label={
+                            tokens.every((token) => token.inTitle)
+                              ? `Don’t use “${words.join(" ")}”`
+                              : `Keep “${words.join(" ")}” in the title`
+                          }
+                          onClick={() => setKeep((kept) => [...kept, ...words])}
+                        >
+                          <CloseIcon />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </ScrollRow>
+          </div>
+        )}
+      </form>
+      {/* Not inside the form: Enter in one of them would add the task. */}
+      {picking === "day" && (
+        <DayPicker label="Due date" value={task.dueDate ?? ""} onPick={pickDay} onClose={backToField} />
       )}
-      {picking && (
-        <DayPicker label="Due date" value={task.dueDate ?? ""} onPick={pickDay} onClose={() => setPicking(false)} />
+      {picking === "people" && (
+        <PickSheet title="Who is it for?" onClose={backToField}>
+          <MemberPicker
+            multiple
+            hideLegend
+            legend="Who?"
+            name="assignee"
+            members={group.members}
+            values={assigneeIds}
+            onChangeMany={(ids) =>
+              setPicked((now) => ({ ...now, assigneeIds: ids.length || has("people") ? ids : null }))
+            }
+          />
+        </PickSheet>
+      )}
+      {picking === "repeat" && (
+        <PickSheet title="Does it repeat?" onClose={backToField}>
+          <RepeatField
+            value={picked.repeat ?? { repeat, repeatRule }}
+            onChange={(value) => setPicked((now) => ({ ...now, repeat: value.repeat || has("repeat") ? value : null }))}
+          />
+        </PickSheet>
+      )}
+      {picking === "notes" && (
+        <PickSheet title="Notes" onClose={backToField}>
+          <textarea
+            className={styles.notes}
+            aria-label="Notes"
+            rows={4}
+            maxLength={10000}
+            value={picked.notes}
+            data-autofocus=""
+            onChange={(e) => setPicked((now) => ({ ...now, notes: e.target.value }))}
+          />
+        </PickSheet>
       )}
       <p className={ui.srOnly} role="status">
         {said}
       </p>
-    </form>
+    </div>
+  );
+}
+
+/** One thing to pick: only its symbol, until there is something, which then shows by it (`children`) and lights it (`on`). */
+function PickButton({
+  icon,
+  label,
+  on,
+  onOpen,
+  after,
+  children,
+}: {
+  icon: ReactNode;
+  label: string;
+  on: boolean;
+  onOpen: () => void;
+  /** Another button in it, at its end. */
+  after?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <span className={styles.pick} data-on={on ? "" : undefined}>
+      <button type="button" aria-label={label} title={label} aria-haspopup="dialog" onClick={onOpen}>
+        {icon}
+        {children && <span className={styles.shown}>{children}</span>}
+      </button>
+      {after}
+    </span>
+  );
+}
+
+/** What a symbol opens. What is picked in it holds at once, so Done, the × and Escape are the same: back to the field. */
+function PickSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const id = useId();
+  return (
+    <Sheet
+      title={title}
+      onClose={onClose}
+      styles={{ dialog: styles.sheet }}
+      foot={<FormFooter form={id} save="Done" />}
+    >
+      <form
+        id={id}
+        className={styles.choices}
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          onClose();
+        }}
+      >
+        {children}
+      </form>
+    </Sheet>
   );
 }

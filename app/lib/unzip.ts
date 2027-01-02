@@ -1,5 +1,5 @@
-// Reading a zip file in the browser (a Letterboxd or TV Time export): the files
-// wanted, as text. lib/zip.ts writes them, on the server.
+// Reading a zip file in the browser (a Letterboxd export): the files wanted, as
+// text. lib/zip.ts writes them, on the server.
 //
 // A small zip can hold gigabytes (a zip bomb), so what comes out is counted as it
 // does, whatever the zip says its files' sizes are, and too much stops it.

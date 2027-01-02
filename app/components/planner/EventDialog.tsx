@@ -32,7 +32,7 @@ import { everyoneIn } from "./parts/member-color";
 import { canMove, type Times } from "./calendar-move";
 import type { Absent } from "./calendar-open";
 import { EventPeople } from "./CalendarEvent";
-import { fieldsOf, isFormFields, newFields, withDraft, type EventDraft, type FormFields } from "./event-form";
+import { fieldsOf, isFormFields, newFields, type FormFields } from "./event-form";
 import { EventForm } from "./EventForm";
 import { EventMove } from "./EventMove";
 import { dayOf, inFoot, Line, shortDate } from "./EventParts";
@@ -58,7 +58,6 @@ export function EventDialog({
   next,
   date,
   time,
-  draft,
   group,
   userId,
   onClose,
@@ -82,8 +81,6 @@ export function EventDialog({
   /** A new event's day, and its start time (09:00 when not given). */
   date: string;
   time?: string;
-  /** A new event as quick add read it (its More options): the form starts from it. */
-  draft?: EventDraft;
   group: Group;
   userId: string;
   onClose: () => void;
@@ -97,18 +94,18 @@ export function EventDialog({
   const [mode, setMode] = useState<Mode>(isNew || editing ? "edit" : "view");
   // What was typed in one deleted meanwhile, for a new event.
   const [again, setAgain] = useState<FormFields | null>(null);
-  // Shown again by Start over, from nothing: not what quick add read either.
+  // Shown again by Start over, from nothing.
   const [attempt, setAttempt] = useState(0);
   const [foot, setFoot] = useState<HTMLElement | null>(null);
   const empty = newFields(date, time, userId);
   const title = again
-    ? "New event"
+    ? "New Event"
     : absent
       ? "Event"
       : mode === "edit"
         ? event
           ? "Edit event"
-          : "New event"
+          : "New Event"
         : mode === "move"
           ? "Move event"
           : event!.title;
@@ -168,7 +165,6 @@ export function EventDialog({
           gone={gone}
           next={next}
           empty={empty}
-          start={draft && !attempt ? withDraft(empty, draft) : undefined}
           group={group}
           userId={userId}
           foot={foot}

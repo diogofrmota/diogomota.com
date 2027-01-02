@@ -14,6 +14,7 @@ import cardStyles from "@/components/trackers/Cards.module.css";
 import { Goals } from "@/components/trackers/Goals";
 import { useAppView } from "@/hooks/useAppView";
 import type { SocialItem } from "@/lib/activity-types";
+import { inOrderOf } from "@/lib/library-tools";
 import { titleKey, type FriendItem, type TitleSummary } from "@/lib/show-types";
 import type { Loved, SharedBook, SocialProfile } from "@/lib/social-types";
 import { LoadError } from "../shows/TitleGrid";
@@ -209,7 +210,10 @@ function Shelves({ profile, own }: { profile: SocialProfile; own: boolean }) {
   const withStatus = (status: FriendItem["library"]["status"]) =>
     titles.filter((item) => item.library.status === status);
   const onShelf = (shelf: SharedBook["shelf"]) => books.filter((book) => book.shelf === shelf);
-  const now = [withStatus("watching"), onShelf("currently-reading")] as const;
+  // What they're on now is together by its latest change; the other rows take titles and books in turns.
+  const now = inOrderOf(profile.inProgress, [...withStatus("watching"), ...onShelf("currently-reading")], (item) =>
+    "shelf" in item ? item.id : titleKey(item),
+  );
   const loved = ({ titles, books }: Loved = { titles: [], books: [] }) => ({
     count: titles.length + books.length,
     children: mixed(titleCards(titles), bookCards(books)),
@@ -223,8 +227,8 @@ function Shelves({ profile, own }: { profile: SocialProfile; own: boolean }) {
       <Shelf heading="You both want to watch" count={profile.bothPlanned.length}>
         {titleCards(profile.bothPlanned)}
       </Shelf>
-      <Shelf heading="Watching & reading" count={now[0].length + now[1].length} large>
-        {mixed(titleCards(now[0]), bookCards(now[1]))}
+      <Shelf heading="Watching & Reading" count={now.length} large>
+        {now.flatMap((item) => ("shelf" in item ? bookCards([item]) : titleCards([item])))}
       </Shelf>
       <Shelf heading="Loved, and new to you" {...loved(profile.theyLoved)} />
       <Shelf heading="You both loved" {...loved(profile.bothLoved)} />
@@ -281,6 +285,14 @@ export function Profile({
   // failed to load, for good: Friends asks for them again as it is shown, and would be taken away for that.
   const friends = useFriends();
   useSocialData<SocialItem[]>(activityPath, own);
+  // An episode or more pages, from a panel over your own: the covers have it once the panel closes.
+  const { panels } = useAppView();
+  const covered = panels.length > 0;
+  const wasCovered = useRef(covered);
+  useEffect(() => {
+    if (own && wasCovered.current && !covered) retry();
+    wasCovered.current = covered;
+  });
 
   if (error)
     return (
@@ -332,7 +344,7 @@ export function Profile({
           {empty ? <Nothing own={own} /> : <Shelves profile={profile} own={own} />}
           {own && (
             <p className={styles.import}>
-              <Link href="/shows/import">Bring your movies and shows from Letterboxd or TV Time</Link>
+              <Link href="/shows/import">Bring your movies and shows from Letterboxd</Link>
             </p>
           )}
         </div>

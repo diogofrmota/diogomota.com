@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { contrast, memberTones, pages, peopleOf, type Member } from "@/components/planner/parts/member-color";
-import { calendarColors } from "@/lib/calendar";
+import { benficaCalendar, calendarColors } from "@/lib/calendar";
 import { memberColors } from "@/lib/group-types";
 
 const mix = (color: string, share: number, page: string) =>
@@ -20,7 +20,7 @@ describe("people's colors, as they are drawn", () => {
     for (const [bg, surface] of Object.values(pages)) expect(css).toContain(`--bg: ${bg};\n  --surface: ${surface};`);
   });
 
-  test.each([...memberColors, ...calendarColors])(
+  test.each([...memberColors, ...calendarColors, { hex: benficaCalendar.color, name: benficaCalendar.name }])(
     "$name: a bar at 3:1, and a fill that shows, with text on it",
     ({ hex }) => {
       const tones = memberTones(hex);

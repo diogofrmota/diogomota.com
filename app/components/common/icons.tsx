@@ -479,13 +479,28 @@ export function ChevronUpIcon() {
   );
 }
 
-/** A football: a followed team's games (Calendar). */
+/**
+ * A football: a followed team's games (Calendar). A picture rather than a line icon: black
+ * and white on any theme, in an outline of a gray that shows on a light page and a dark one.
+ */
 export function BallIcon() {
   return (
-    <Icon>
-      <circle cx="12" cy="12" r="9.5" />
-      <path d="m12 8 3.8 2.8-1.5 4.4H9.7l-1.5-4.4zM12 8V2.5M15.8 10.8l5-1.6M14.3 15.2l3.1 4.3M9.7 15.2l-3.1 4.3M8.2 10.8l-5-1.6" />
-    </Icon>
+    <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false">
+      <circle cx="16" cy="16" r="15" fill="#fff" />
+      {/* The pentagon in the middle, then the five at its edge, from the top round. */}
+      <path
+        fill="#18181b"
+        d="M16 10.3 21.4 14.2 19.4 20.6H12.6L10.6 14.2ZM16 5.4 20.3 4.2 19.9 1.5A15 15 0 0 0 12.1 1.5L11.7 4.2ZM26.1 12.7 28.6 16.4 31 15.2A15 15 0 0 0 28.6 7.8L25.9 8.2ZM22.3 24.6 19.5 28.1 21.4 30A15 15 0 0 0 27.7 25.4L26.4 23ZM9.7 24.6 5.6 23 4.3 25.4A15 15 0 0 0 10.6 30L12.5 28.1ZM5.9 12.7 6.1 8.2 3.4 7.8A15 15 0 0 0 1 15.2L3.4 16.4Z"
+      />
+      {/* The seams between them. */}
+      <path
+        stroke="#18181b"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+        d="M16 10.3V5.4M21.4 14.2 26.1 12.7M19.4 20.6 22.3 24.6M12.6 20.6 9.7 24.6M10.6 14.2 5.9 12.7"
+      />
+      <circle cx="16" cy="16" r="15" fill="none" stroke="#71717a" />
+    </svg>
   );
 }
 

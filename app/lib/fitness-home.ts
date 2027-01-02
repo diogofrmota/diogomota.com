@@ -2,7 +2,7 @@ import "server-only";
 import { datePlus } from "./calendar";
 import { query } from "./db";
 import { readFitnessDays } from "./fitness";
-import { dayScore, scoreDays, streakOf, trainedDays, trainingDay, whatCounts } from "./fitness-goals";
+import { dayScore, scoreDays, streakOf, trainedDays, trainingDay } from "./fitness-goals";
 import { quietAfter } from "./fitness-types";
 import { nextRoutine } from "./fitness-workout";
 
@@ -12,8 +12,6 @@ export type FitnessToday = {
   streak: number;
   /** Whether today is one of them already. */
   counts: boolean;
-  /** What would make it one, to start a sentence: "1 more goal, a workout or a run". */
-  needed: string;
   /** On a day they train, until they do: the routine that is next (null without any), and the way to start. */
   training: { routine: string | null; href: string } | null;
 };
@@ -28,13 +26,10 @@ export async function readFitnessToday(userId: string, day: string): Promise<Fit
   );
   if (!rows[0].uses) return null;
   const data = await readFitnessDays(userId);
-  const score = dayScore(data, day);
-  const needed = whatCounts(score);
   const trains = trainingDay(data.settings, day) && !trainedDays(data).has(day);
   return {
     streak: streakOf(scoreDays(data, day), day).current,
-    counts: score.counts,
-    needed: `${needed[0].toUpperCase()}${needed.slice(1)}`,
+    counts: dayScore(data, day).counts,
     training: trains
       ? {
           routine: nextRoutine(data.routines, data.workouts)?.name ?? null,

@@ -61,8 +61,8 @@
   font-size: var(--text-xl);
   overflow-wrap: anywhere;
 }
-/* The ×: 44px to press, a smaller circle drawn, which lets what scrolls under
-   it through, blurred. */
+/* The ×, and the trash beside it in a title's panel: 44px to press, a smaller
+   circle drawn, which lets what scrolls under it through, blurred. */
 .dialog .close {
   position: relative;
   isolation: isolate;
@@ -98,6 +98,9 @@
   }
   .close:hover::before {
     background: var(--border);
+  }
+  .dialog .remove:hover {
+    color: var(--danger);
   }
 }
 
@@ -141,11 +144,12 @@
 .titleDialog {
   --pad: 1.5rem;
 }
-/* The × at the panel's top right corner, in reach however far it is scrolled: no
-   room of its own. Once the title is about to go under it (data-past: PanelBar,
-   TitleDialog.tsx), it is in a slim bar with that title, 0.25rem around the ×,
-   so it covers nothing of the page. The panel's padding counts for sticky: the
-   first part of `top` takes it off. */
+/* The × at the panel's top right corner (with the trash on its right, for what
+   can be removed), in reach however far it is scrolled: no room of its own. Once
+   the title is about to go under it (data-past: PanelBar, TitleDialog.tsx), it is
+   in a slim bar with that title, 0.25rem around the ×, so it covers nothing of
+   the page. The panel's padding counts for sticky: the first part of `top` takes
+   it off. */
 .closeBar {
   --above: 0.625rem;
 
@@ -159,6 +163,11 @@
 }
 .closeBar .close {
   margin-top: -0.375rem;
+}
+/* With the trash at the corner, the × is on its left, and stays there once the
+   trash has gone (data-paired: PanelBar). */
+.closeBar[data-paired] .close:last-child:not(.remove) {
+  margin-right: 44px;
 }
 .closeBar::before {
   content: "";
@@ -183,6 +192,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.closeBar[data-paired] .barTitle {
+  right: calc(3.25rem + 44px);
+}
 .barTitle::before {
   content: attr(data-title);
 }
@@ -199,8 +211,8 @@
 .closeBar[data-past]::before {
   pointer-events: auto;
 }
-/* In the margin beside the page (70rem), it needs no bar. */
-@container (min-width: 75rem) {
+/* Both in the margin beside the page (70rem), they need no bar. */
+@container (min-width: 81rem) {
   .closeBar::before,
   .barTitle {
     display: none;

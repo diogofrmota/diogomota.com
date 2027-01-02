@@ -17,7 +17,7 @@ import {
 } from "./shows";
 
 // What brings one back to Trackers (docs/decisions/0046): the goals for the year, on your
-// profile, what a tick reached and how it was, looking back, Pick for me and the friends' cheers.
+// profile, what a tick reached and how it was, looking back, and the friends' cheers.
 
 const harbor = mockBase + 101; // Harbor Lights: 10 and 8 episodes, ended
 const orchard = mockBase + 1; // The Quiet Orchard
@@ -146,10 +146,12 @@ test("the goals are on your profile in each of Trackers' parts, and never on a f
     await expect(page.getByRole("dialog")).toHaveCount(0);
   }
   await checkView(page, "Profile, three goals");
-  // A link to the streak there was opens the page, with nothing over it.
-  await page.goto("/shows?p=streak");
-  await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeAttached();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // A link to what there was (the streak, Pick for me) opens the page, with nothing over it.
+  for (const path of ["/shows?p=streak", "/shows?p=pick", "/books?p=pick"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeAttached();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
 
   await friend.page.goto(`/shows/profile/${me}`);
   await expect(friend.page.getByRole("heading", { name: user.name, level: 1 })).toBeVisible();
@@ -174,34 +176,6 @@ test("home has the next episode to watch, ticked there with Undo", async ({ page
   await next.getByRole("button", { name: "Undo: watched S1 E4 of Harbor Lights" }).click();
   await expect(next.getByRole("button", { name: "Mark S1 E4 of Harbor Lights as watched" })).toBeVisible();
   await expect.poll(episode).toBe(3);
-});
-
-test("Pick for me offers what is planned, another, and starts it, with Undo", async ({ page }) => {
-  const user = await openShows(page);
-  await add(page, harbor, "planned");
-  await page.reload();
-  // One alone needs no picking.
-  await expect(card(section(page, "Planned"), "Harbor Lights")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Pick for me" })).toHaveCount(0);
-  await add(page, orchard, "planned");
-  await page.reload();
-  await page.getByRole("button", { name: "Pick for me" }).click();
-  const pick = page.getByRole("dialog", { name: "Pick for me" });
-  const offered = pick.getByRole("status").locator("strong");
-  await expect(offered).toHaveText(/^(Harbor Lights|The Quiet Orchard)$/);
-  const first = (await offered.textContent())!;
-  await checkView(page, "Pick for me");
-  await pick.getByRole("button", { name: "Another one" }).click();
-  await expect(offered).not.toHaveText(first);
-  const title = (await offered.textContent())!;
-  await pick.getByRole("button", { name: "Start watching" }).click();
-  await expect(pick).toBeHidden();
-  await expect(card(section(page, "Watching"), title)).toBeVisible();
-  await page.getByRole("status").filter({ hasText: title }).getByRole("button", { name: "Undo" }).click();
-  await expect(card(section(page, "Planned"), title)).toBeVisible();
-  await expect
-    .poll(async () => (await libraryRows(user.username)).map(({ status }) => status))
-    .toEqual(["planned", "planned"]);
 });
 
 test("a friend's finished title can be cheered, once, and they see it", async ({ page, browser }) => {
@@ -272,7 +246,6 @@ test.describe("on a phone", () => {
     const month = today().slice(0, 7);
     for (const [panel, name] of [
       ["goals", "Your goals"],
-      ["pick", "Pick for me"],
       [`recap:${month}`, "Looking back"],
       [`recap:${month.slice(0, 4)}`, "Looking back"],
     ]) {
