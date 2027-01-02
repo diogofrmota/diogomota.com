@@ -19,3 +19,5 @@
 - Everything but the earlier goals, the settings and how long a workout took is worked out from the log and stored nowhere. `052_fitness_habits.sql` only adds ([0004](0004-expand-and-contract-migrations.md)).
 
 **Costs:** the points and the weights to try are rules of thumb, the same for everybody. Goals changed before this release left no trace, so the days before it are measured by the goals of its day. The muscles of an exercise it doesn't know aren't counted, and the card says which. Reminders go by Lisbon's clock, wherever one is. The recaps already seen are kept on the device, so another one offers them again.
+
+**Update, 2027-01-02:** the streak stays, and what was on Today is in Diet, Workout and Stats ([0049](0049-fewer-streaks-and-fitness-by-what-is-logged.md)).

@@ -1,23 +1,23 @@
 // What Trackers makes of what was watched and read each day (docs/decisions/0046): the
-// streak, the goals for the year, the badges, how fast a book is going, and what to
-// celebrate. Only worked out here, for the server (lib/trackers.ts) and the browser
-// (components/trackers/journal.tsx); a friend never sees any of it.
+// goals for the year, the badges, how fast a book is going, and what to celebrate. Only
+// worked out here, for the server (lib/trackers.ts) and the browser
+// (components/trackers/journal.ts); a friend never sees any of it.
 
 import { isByPercent, type BookInput } from "./book-types";
 import { dateLabel, datePlus } from "./calendar";
-import { markReached, mondayOf, nextMark, runDays, runOf, type StreakDay } from "./day-streak";
+import { daysFrom, mondayOf, type DoneState } from "./days-done";
 import { changeEntry, isBefore, progressOf, type LibraryChange, type LibraryItem, type MediaType } from "./show-types";
 
-export { mondayOf, nextMark, type StreakDay };
+export { mondayOf };
 
-/** The things finished that a goal can be for. */
-export const goalKinds = ["movies", "shows", "books"] as const;
+/** The things finished that a goal can be for, in the order of Trackers' tabs (lib/apps.ts). */
+export const goalKinds = ["shows", "movies", "books"] as const;
 export type GoalKind = (typeof goalKinds)[number];
-export const goalNames: Record<GoalKind, string> = { movies: "Movies", shows: "TV shows", books: "Books" };
+export const goalNames: Record<GoalKind, string> = { shows: "TV shows", movies: "Movies", books: "Books" };
 /** One and more of each, in a sentence: "1 movie", "12 TV shows". */
 export const nounOf: Record<GoalKind, readonly [string, string]> = {
-  movies: ["movie", "movies"],
   shows: ["TV show", "TV shows"],
+  movies: ["movie", "movies"],
   books: ["book", "books"],
 };
 
@@ -86,65 +86,25 @@ export function titleDays(item: LibraryItem, change: LibraryChange): TrackedDay[
 export const count = (number: number, one: string, many = `${one}s`) =>
   `${number.toLocaleString("en-GB")} ${number === 1 ? one : many}`;
 
-// --- The streak ------------------------------------------------------------------
+// --- The days ----------------------------------------------------------------------
 
-export type Streak = {
-  /** The days that count, one after another but for a day off in each week. */
-  days: number;
-  /** The first of them. */
-  since: string | null;
-  /** The most there have been, the ones now included. */
-  best: number;
-  /** Today counts already. */
-  today: boolean;
-  /** The day off of this week, once it is taken. */
-  dayOff: string | null;
-  /** Without anything today, it ends with the day: this week's day off is taken. */
-  endsToday: boolean;
-};
-
-/**
- * The streak on a day: the days with something watched or read, one after another, where
- * each week (Monday to Sunday) can have one without. Only the days that count are counted.
- * Today is never one without: it isn't over.
- */
-export function streakOf(days: readonly TrackedDay[], today: string): Streak {
-  const { daysOff, ...run } = runOf(countedDates(days), today, 1);
-  return { ...run, dayOff: daysOff[0] ?? null };
+/** A month's days, each with whether something was watched or read on it. */
+export function monthDays(days: readonly TrackedDay[], month: string, today: string): DoneState[] {
+  const counting = days.filter(dayCounts).map((day) => day.date);
+  return daysFrom(counting, today, `${month}-01`, Number(lastDayOf(month).slice(8)));
 }
-const countedDates = (days: readonly TrackedDay[]) => days.filter(dayCounts).map((day) => day.date);
-
-/** Some days from one on, each with how it went for the streak as it is on `today`. */
-export const streakDays = (
-  days: readonly TrackedDay[],
-  { since }: Streak,
-  today: string,
-  from: string,
-  length: number,
-): StreakDay[] => runDays(countedDates(days), since, today, from, length);
 
 /** What was watched and read on a day, in words: "2 episodes, 1 movie and 34 pages". */
 export function dayText(day: TrackedDay): string {
   const { episodes = 0, movies = 0, shows = 0, books = 0, pages = 0 } = day;
   const parts = [
     episodes && count(episodes, "episode"),
-    movies && count(movies, "movie"),
     shows && `${count(shows, "TV show")} finished`,
+    movies && count(movies, "movie"),
     pages && count(pages, "page"),
     books && `${count(books, "book")} finished`,
   ].filter((part) => part !== 0);
   return parts.length ? new Intl.ListFormat("en-GB").format(parts) : "Something watched or read";
-}
-
-/** The streak in a sentence: how it stands today, and what keeps it going. */
-export function streakLine({ days, best, today, endsToday }: Streak): string {
-  if (!days) {
-    if (!best) return "Watch an episode or read a few pages, and your streak starts.";
-    return `Watch or read something and a new one starts. Your best is ${count(best, "day")}.`;
-  }
-  if (today) return days === best && days > 2 ? "Today counts. It’s your best one yet." : "Today counts.";
-  if (endsToday) return "Watch or read something today to keep it.";
-  return "Nothing yet today. One day off a week doesn’t end it.";
 }
 
 // --- Goals for the year -----------------------------------------------------------
@@ -153,13 +113,13 @@ export function streakLine({ days, best, today, endsToday }: Streak): string {
 export type YearGoals = Record<GoalKind, number | null>;
 /** Each year's, by its number: { "2027": … }. */
 export type Goals = Record<string, YearGoals>;
-export const noGoals: YearGoals = { movies: null, shows: null, books: null };
+export const noGoals: YearGoals = { shows: null, movies: null, books: null };
 /** The most a goal can be. */
 export const goalMax = 999;
 
 /** What was finished in a year ("2026") or a month ("2026-12"). */
 export function finishedIn(days: readonly TrackedDay[], period: string): Record<GoalKind, number> {
-  const totals = { movies: 0, shows: 0, books: 0 };
+  const totals = { shows: 0, movies: 0, books: 0 };
   for (const day of days)
     if (day.date.startsWith(`${period}-`)) for (const kind of goalKinds) totals[kind] += day[kind] ?? 0;
   return totals;
@@ -220,13 +180,12 @@ export function goalYears(today: string): string[] {
 // --- Badges ------------------------------------------------------------------------
 
 const badgeFamilies = {
-  movies: { levels: [10, 25, 50, 100, 250, 500, 1000], one: "movie", many: "movies" },
   shows: { levels: [5, 10, 25, 50, 100, 250], one: "TV show", many: "TV shows" },
+  movies: { levels: [10, 25, 50, 100, 250, 500, 1000], one: "movie", many: "movies" },
   episodes: { levels: [50, 100, 250, 500, 1000, 2500, 5000, 10_000], one: "episode", many: "episodes" },
   hours: { levels: [24, 100, 250, 500, 1000, 2500, 5000], one: "hour watched", many: "hours watched" },
   books: { levels: [5, 10, 25, 50, 100, 250], one: "book", many: "books" },
   pages: { levels: [1000, 2500, 5000, 10_000, 25_000, 50_000, 100_000], one: "page", many: "pages" },
-  streak: { levels: [7, 14, 30, 60, 100, 200, 365], one: "day in a row", many: "days in a row" },
   /** Of titles and books, to friends who went on to finish them. */
   tips: {
     levels: [1, 3, 5, 10, 25, 50],
@@ -250,7 +209,7 @@ export type Badge = {
   next: { level: number; left: number; share: number } | null;
 };
 
-/** "25 movies", "7 days in a row". */
+/** "25 movies", "1,000 pages". */
 export const badgeLabel = (family: BadgeFamily, level: number) =>
   count(level, badgeFamilies[family].one, badgeFamilies[family].many);
 
@@ -385,7 +344,6 @@ export type FinishedKind = "movie" | "show" | "book";
 /** Something worth a moment. The kinds are in the order of what is said first. */
 export type Milestone =
   | { kind: "goal"; of: GoalKind; target: number; year: string }
-  | { kind: "streak"; days: number }
   | { kind: "badge"; family: BadgeFamily; level: number }
   /**
    * A movie, a TV show or a book finished; `forGood`: a show that has ended. `nth`: which one
@@ -394,11 +352,11 @@ export type Milestone =
   | { kind: "finished"; what: FinishedKind; title: string; forGood?: boolean; nth?: number; target?: number }
   | { kind: "season"; season: number; title: string };
 
-const order: readonly Milestone["kind"][] = ["goal", "streak", "badge", "finished", "season"];
+const order: readonly Milestone["kind"][] = ["goal", "badge", "finished", "season"];
 
 type Standing = { days: readonly TrackedDay[]; goals: Goals; counts: Partial<BadgeCounts> };
 
-/** What a change reached: goals, streak marks and badges, from how things stood before it and after. */
+/** What a change reached: goals and badges, from how things stood before it and after. */
 export function milestonesOf(before: Standing, after: Standing, today: string): Milestone[] {
   const reached: Milestone[] = [];
   const year = today.slice(0, 4);
@@ -407,12 +365,7 @@ export function milestonesOf(before: Standing, after: Standing, today: string): 
     const target = after.goals[year]?.[kind];
     if (target && had[kind] < target && has[kind] >= target) reached.push({ kind: "goal", of: kind, target, year });
   }
-  const [was, is] = [streakOf(before.days, today), streakOf(after.days, today)];
-  const mark = markReached(was.days, is.days);
-  if (mark) reached.push({ kind: "streak", days: mark });
   for (const family of badgeNames) {
-    // The streak's own is said as a streak.
-    if (family === "streak") continue;
     const [from, to] = [before.counts[family] ?? 0, after.counts[family] ?? 0];
     const level = badgeFamilies[family].levels.findLast((level) => from < level && to >= level);
     if (level) reached.push({ kind: "badge", family, level });
@@ -467,8 +420,6 @@ export function milestoneText(milestone: Milestone): { title: string; line: stri
         title: "Goal reached",
         line: `${count(milestone.target, nounOf[milestone.of][0], nounOf[milestone.of][1])} in ${milestone.year}`,
       };
-    case "streak":
-      return { title: `${milestone.days}-day streak`, line: "Something watched or read, day after day" };
     case "badge":
       return { title: "New badge", line: badgeLabel(milestone.family, milestone.level) };
     case "finished":
@@ -530,8 +481,8 @@ export function periodPlus(period: string, by: number): string {
 }
 
 /** What a period comes to. */
-export function recapTotals({ days, period }: Pick<Recap, "days" | "period">) {
-  const totals = { episodes: 0, movies: 0, shows: 0, books: 0, pages: 0 };
+export function recapTotals({ days }: Pick<Recap, "days">) {
+  const totals = { episodes: 0, shows: 0, movies: 0, books: 0, pages: 0 };
   for (const day of days) for (const what of counted) totals[what] += day[what] ?? 0;
-  return { ...totals, active: days.length, streak: streakOf(days, lastDayOf(period)).best };
+  return totals;
 }

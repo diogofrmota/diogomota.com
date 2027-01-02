@@ -171,14 +171,14 @@ const parts = [
     views: ["Shows: every view"],
   },
   {
-    name: "Trackers' streak, goals and recaps",
+    name: "Trackers' goals and recaps",
     files: [
       /^app\/api\/trackers\//,
       /^app\/api\/social\/cheers\//,
       /^components\/trackers\//,
       /^components\/common\/share-picture\./,
-      /^components\/common\/(confetti|moments|Celebrations|habit-parts|Habits|HabitStrip|EveningReminder)\./,
-      /^lib\/(trackers|tracker-progress|day-streak|cheers|social-alerts)\./,
+      /^components\/common\/(confetti|moments|Celebrations|habit-parts|Habits)\./,
+      /^lib\/(trackers|tracker-progress|days-done|cheers|social-alerts)\./,
     ],
     specs: ["trackers", "celebrations"],
     views: [],
@@ -208,12 +208,12 @@ const parts = [
     views: ["Planner: Calendar, Tasks and the group's settings"],
   },
   {
-    name: "Planner's streak and plan",
+    name: "Planner's ticked-off tasks",
     files: [
       /^app\/api\/planner\/progress\//,
       /^components\/planner\//,
-      /^components\/common\/(confetti|moments|Celebrations|habit-parts|Habits|HabitStrip|EveningReminder)\./,
-      /^lib\/(planner-progress|planner-evening|task-ticks|day-streak|tasks|task-types)\./,
+      /^components\/common\/(confetti|moments|Celebrations|habit-parts|Habits)\./,
+      /^lib\/(planner-progress|planner-evening|task-ticks|days-done|tasks|task-types)\./,
     ],
     specs: ["planner-habits"],
     views: [],

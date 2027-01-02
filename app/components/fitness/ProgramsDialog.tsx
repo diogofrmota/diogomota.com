@@ -36,8 +36,8 @@ export function ProgramsDialog({ id }: { id: string }) {
       });
       made.forEach(createRoutine);
       // To where they are, ready to start.
-      if (view === "workouts") closePanel();
-      else setView("workouts");
+      if (view === "workout") closePanel();
+      else setView("workout");
       undo.schedule({
         label: `Added ${listOf.format(names)}`,
         commit: () => {},

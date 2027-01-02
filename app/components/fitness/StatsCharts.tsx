@@ -3,6 +3,7 @@ import { useId, useMemo, useState, type ReactNode } from "react";
 import {
   ChartIcon,
   ChevronDownIcon,
+  CutleryIcon,
   DropIcon,
   DumbbellIcon,
   PillIcon,
@@ -13,6 +14,7 @@ import {
 import { Button, SrOnly } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { useAppView } from "@/hooks/useAppView";
+import { kcalAverage, kcalDays, maintenanceOn } from "@/lib/fitness-diet";
 import { muscleLabels, muscles, muscleWeek } from "@/lib/fitness-exercises";
 import { liftGoalProgress, trained } from "@/lib/fitness-goals";
 import {
@@ -36,6 +38,7 @@ import {
   exerciseProgress,
   foldName,
   formatDuration,
+  formatKcal,
   formatKg,
   formatKm,
   formatMl,
@@ -55,12 +58,12 @@ import {
   type Workout,
 } from "@/lib/fitness-types";
 import { BarChart, LineChart } from "./Charts";
-import { Records } from "./ProgressRecords";
-import type { ProgressScope } from "./ProgressView";
+import { Records } from "./StatsRecords";
+import type { StatsScope } from "./StatsView";
 import { CardHeader, type Metric } from "./parts";
-import { remember } from "./progress-cache";
+import { remember } from "./stats-cache";
 import styles from "./Fitness.module.css";
-import own from "./Progress.module.css";
+import own from "./Stats.module.css";
 
 const inRange = (range: Range) => (item: { date: string }) => item.date >= range.from && item.date <= range.to;
 
@@ -127,7 +130,7 @@ const NoChart = ({ children }: { children: ReactNode }) => <p className={own.noC
 const nothing = <NoChart>Nothing logged in this time. Choose another, or a longer one.</NoChart>;
 
 /** What a chart of 12 weeks says it goes over, when the period is shorter than that. */
-const weeksNote = (scope: ProgressScope, range: Range) =>
+const weeksNote = (scope: StatsScope, range: Range) =>
   scope.period.kind === "week" || scope.period.kind === "month" ? `12 weeks, ${rangeLabel(range, true)}` : scope.title;
 
 // --- Habits -----------------------------------------------------------------------
@@ -145,7 +148,7 @@ function Daily({
   goal,
   format,
 }: {
-  scope: ProgressScope;
+  scope: StatsScope;
   metric: Metric;
   icon: ReactNode;
   title: string;
@@ -192,8 +195,57 @@ function Daily({
   );
 }
 
+const kcalOfDay = (day: { kcal: number }) => day.kcal;
+
+/** Kcal: what each day's meals came to, with the daily maintenance as a line to read them by: neither over nor under it is a goal met. */
+function Kcal({ scope }: { scope: StatsScope }) {
+  const { data, period, today } = scope;
+  const { openPanel } = useAppView();
+  const days = useMemo(() => kcalDays(data.meals), [data.meals]);
+  const { by, bars } = useMemo(() => dailySeries(days, period, kcalOfDay), [days, period]);
+  const mean = kcalAverage(data.meals, period);
+  // As it was at the end of the time shown, with the weight of then.
+  const maintenance = maintenanceOn(data, period.to < today ? period.to : today);
+  return (
+    <ChartCard
+      metric="kcal"
+      icon={<CutleryIcon />}
+      title="Kcal"
+      action={
+        <Button
+          variant="quiet"
+          className={styles.cardAction}
+          aria-label="Maintenance, Kcal"
+          onClick={() => openPanel("maintenance")}
+        >
+          Maintenance
+        </Button>
+      }
+      value={mean && `${formatKcal(mean.kcal)} a day`}
+      note={mean && `On average, over the ${countOf(mean.days, "day")} with meals`}
+    >
+      {!mean ? (
+        nothing
+      ) : (
+        <BarChart
+          key={`${by}:${period.from}`}
+          bars={bars}
+          line={
+            maintenance === null ? undefined : { value: maintenance, label: `Maintenance ${formatKcal(maintenance)}` }
+          }
+          label={`Kcal ${perBucket[by]}, ${scope.title}`}
+          header="Kcal"
+          format={formatKcal}
+          today={bucketOf(by, today)}
+          by={by}
+        />
+      )}
+    </ChartCard>
+  );
+}
+
 /** Supplements taken of those due, in percent. */
-function Supplements({ scope }: { scope: ProgressScope }) {
+function Supplements({ scope }: { scope: StatsScope }) {
   const { data, period, today } = scope;
   const { by, bars } = remember(data, `adherence:${today}:${period.from}:${period.to}`, () =>
     adherenceSeries(data, period, today),
@@ -229,7 +281,7 @@ function Supplements({ scope }: { scope: ProgressScope }) {
 }
 
 /** Body weight: the weigh-ins, the 7-day average through them, and the goal. */
-function Weight({ scope }: { scope: ProgressScope }) {
+function Weight({ scope }: { scope: StatsScope }) {
   const { data, period, today } = scope;
   const range = chartRange(period, today);
   // Averaged over all of them first: the first ones in view have days before them.
@@ -261,7 +313,7 @@ function Weight({ scope }: { scope: ProgressScope }) {
       }
     >
       {!all.length ? (
-        <NoChart>Log your weight on Today, and how it changes shows here.</NoChart>
+        <NoChart>Log your weight in Diet, and how it changes shows here.</NoChart>
       ) : !points.length ? (
         <NoChart>No weigh-ins in this time. Choose a longer one.</NoChart>
       ) : (
@@ -283,10 +335,11 @@ function Weight({ scope }: { scope: ProgressScope }) {
   );
 }
 
-export function Habits({ scope }: { scope: ProgressScope }) {
+export function Habits({ scope }: { scope: StatsScope }) {
   const { data, show } = scope;
   return (
     <div className={`${own.content} ${own.charts}`}>
+      {show.kcal && <Kcal scope={scope} />}
       {show.steps && (
         <Daily
           scope={scope}
@@ -345,7 +398,7 @@ const goalText = (goal: LiftGoal) =>
   }`;
 
 /** Strength: an exercise (the one done most often to start with, one with a goal first), its best each day it was done, as it is counted, and its goal. */
-function Strength({ scope }: { scope: ProgressScope }) {
+function Strength({ scope }: { scope: StatsScope }) {
   const { data, period, today } = scope;
   const { openPanel } = useAppView();
   const range = chartRange(period, today);
@@ -456,7 +509,7 @@ function Weekly({
   format,
   action,
 }: {
-  scope: ProgressScope;
+  scope: StatsScope;
   metric: Metric;
   icon: ReactNode;
   title: string;
@@ -510,7 +563,7 @@ const someOf = (names: readonly string[], most = 3) =>
  * seen, or an average week's of a longer time. Its numbers are written by its
  * bars, which are as long as they are beside the most trained.
  */
-function Muscles({ scope, done }: { scope: ProgressScope; done: Workout[] }) {
+function Muscles({ scope, done }: { scope: StatsScope; done: Workout[] }) {
   const { period, title, today } = scope;
   const { sets, unknown, total, average } = remember(done, `muscles:${today}:${period.from}:${period.to}`, () =>
     muscleWeek(done, elapsed(period, today)),
@@ -555,7 +608,7 @@ function Muscles({ scope, done }: { scope: ProgressScope; done: Workout[] }) {
   );
 }
 
-export function Lifting({ scope }: { scope: ProgressScope }) {
+export function Lifting({ scope }: { scope: StatsScope }) {
   const { data, period, today } = scope;
   const range = useMemo(() => chartRange(period, today), [period, today]);
   const done = remember(data.workouts, "trained", () => data.workouts.filter(trained));
@@ -609,7 +662,7 @@ export function Lifting({ scope }: { scope: ProgressScope }) {
 // --- Running ----------------------------------------------------------------------
 
 /** The pace of the runs about as long as each other, the pace aimed for and the races among them. */
-function Pace({ scope }: { scope: ProgressScope }) {
+function Pace({ scope }: { scope: StatsScope }) {
   const { data, period, today } = scope;
   const range = chartRange(period, today);
   const [picked, setPicked] = useState<string | null>(null);
@@ -662,7 +715,7 @@ function Pace({ scope }: { scope: ProgressScope }) {
   );
 }
 
-export function Running({ scope }: { scope: ProgressScope }) {
+export function Running({ scope }: { scope: StatsScope }) {
   const { data, period, today } = scope;
   const { openPanel } = useAppView();
   const range = useMemo(() => chartRange(period, today), [period, today]);

@@ -26,3 +26,5 @@ A folder of one app (Health) was a tap for nothing, and Shows and Books are one 
 - The folders' popups, and the popup that grew out of a tile, are gone.
 
 **Revised, 2026-12-23:** Trackers opens on the part last open on the device, Movies the first time. One search covers movies, TV shows and books, with the other kind's results in a row under the tab's own. Home also has Today ([0014](0014-home-is-the-apps.md)).
+
+**Revised, 2027-01-02:** the tabs are TV Shows, Movies and Books, in that order, and Trackers opens on TV Shows the first time on a device ([0049](0049-fewer-streaks-and-fitness-by-what-is-logged.md)).

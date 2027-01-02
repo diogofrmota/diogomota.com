@@ -181,7 +181,7 @@
   display: none;
 }
 
-/* On Today: the words, the way in, and × at the end. */
+/* Offered in Stats: the words, the way in, and × at the end. */
 .offer.offer {
   gap: var(--space-2);
 }

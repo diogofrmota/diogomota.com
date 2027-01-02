@@ -11,6 +11,7 @@ import { useOpenBook } from "@/components/books/books-data";
 import { useOpenTitle } from "@/components/shows/shows-data";
 import { Achievements } from "@/components/trackers/Achievements";
 import cardStyles from "@/components/trackers/Cards.module.css";
+import { Goals } from "@/components/trackers/Goals";
 import { useAppView } from "@/hooks/useAppView";
 import type { SocialItem } from "@/lib/activity-types";
 import { titleKey, type FriendItem, type TitleSummary } from "@/lib/show-types";
@@ -247,9 +248,9 @@ function Shelves({ profile, own }: { profile: SocialProfile; own: boolean }) {
  * A profile in Trackers (/movies/profile, /shows/profile, /books/profile, the
  * same in each, and a friend's at /shows/profile/:id or /books/profile/:id):
  * who it is and the numbers of all of it (movies, TV shows and books), then, on
- * your own, the friend requests waiting for you; (on a friend's) what you both
- * want to watch, what they’re on now, what they loved, their favourites, what's next, what
- * they've finished and what was stopped (a friend's only when they gave it a
+ * your own, the friend requests waiting for you, your goals for the year and your
+ * progress; (on a friend's) what you both want to watch, what they’re on now, what they
+ * loved, their favourites, what's next, what they've finished and what was stopped (a friend's only when they gave it a
  * thumb or made it a favourite: lib/social.ts), movies, TV shows and books
  * together, each a row of covers. Any of them opens its panel over the profile
  * (ProfilePanels). On your own, your friends and what they did lately come last
@@ -325,7 +326,8 @@ export function Profile({
       <div className={own ? `${styles.columns} ${styles.withFriends}` : styles.columns}>
         {own && <FriendRequests />}
         <div className={styles.shelves}>
-          {/* Its sheets are the app's own (HabitPanels), which a friend's page doesn't have. */}
+          {/* Yours alone, and their sheets are the app's own (HabitPanels), which a friend's page doesn't have. */}
+          {own && !personId && <Goals />}
           {own && !personId && !empty && <Achievements shows={profile.shows} books={profile.books} />}
           {empty ? <Nothing own={own} /> : <Shelves profile={profile} own={own} />}
           {own && (

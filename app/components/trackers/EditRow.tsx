@@ -139,7 +139,7 @@ export function EditRow({
 
 /**
  * Something just added as finished: the day isn't made up, but one tap says it was today, so it
- * counts for the streak and the goals. Another day is set in its Finish date.
+ * counts for the year's goals. Another day is set in its Finish date.
  */
 export function FinishedToday({ date, onChange }: { date: string | null; onChange: (date: string) => void }) {
   const [asked, setAsked] = useState(!date);

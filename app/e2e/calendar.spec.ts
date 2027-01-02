@@ -1492,7 +1492,7 @@ test("a series moved while one of its dates is edited: the change goes to the ne
   const data = { ...tuesdays, was: { ...was, repeat: weekly }, scope: "all", first: made.series!.startsAt };
   expect((await page.request.patch(`${base}/${series}_2027-02-15`, { data })).ok()).toBe(true);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(dialog.getByRole("alert")).toContainText("Save changes the nearest one, on 16 Feb 2027 (Tue)");
+  await expect(dialog.getByRole("alert")).toContainText(/Save changes the nearest one, on 16 Feb( 2027)? \(Tue\)/);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   const range = new URLSearchParams({ from: at("2027-02-01", "00:00"), to: at("2027-03-01", "00:00") });

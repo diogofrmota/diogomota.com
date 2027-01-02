@@ -1,6 +1,6 @@
 "use client";
 import type { Pieces } from "@/components/common/confetti";
-import { FlagIcon, FlameIcon, MedalIcon, TargetIcon, TrophyIcon } from "@/components/common/icons";
+import { FlagIcon, MedalIcon, TargetIcon, TrophyIcon } from "@/components/common/icons";
 import { sayMoment } from "@/components/common/moments";
 import { byImportance, milestoneText, type FinishedKind, type GoalKind, type Milestone } from "@/lib/tracker-progress";
 
@@ -8,7 +8,6 @@ import { byImportance, milestoneText, type FinishedKind, type GoalKind, type Mil
 
 const icons: Record<Milestone["kind"], () => React.ReactNode> = {
   goal: TargetIcon,
-  streak: FlameIcon,
   badge: MedalIcon,
   finished: TrophyIcon,
   season: FlagIcon,
@@ -26,7 +25,7 @@ const pieces: Record<FinishedKind | GoalKind, Pieces> = {
 
 /**
  * Confetti all over the screen, for something finished or a goal reached; the rest (a
- * season, a badge, a mark of the streak) only throws a few pieces from the card.
+ * season, a badge) only throws a few pieces from the card.
  */
 function confettiOf(milestones: readonly Milestone[]): Pieces | null {
   for (const milestone of milestones) {
@@ -59,7 +58,7 @@ export function celebrate(milestones: readonly Milestone[], { added = false } = 
   sayMoment(
     fresh.map((milestone) => ({
       icon: icons[milestone.kind],
-      done: milestone.kind === "streak" || milestone.kind === "goal",
+      done: milestone.kind === "goal",
       ...milestoneText(milestone),
     })),
     confettiOf(fresh),

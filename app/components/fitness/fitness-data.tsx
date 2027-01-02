@@ -25,6 +25,9 @@ import {
   type Goals,
   type LiftGoal,
   type LiftGoalFields,
+  type Maintenance,
+  type Meal,
+  type MealFields,
   type Race,
   type RaceFields,
   type Routine,
@@ -40,7 +43,7 @@ import {
 import { timeTaken } from "@/lib/fitness-workout";
 
 // The Fitness app's data for the whole app (FitnessApp): the user's routines,
-// workouts, runs, supplements, daily log, goals and settings, in one answer, loaded with
+// workouts, runs, supplements, meals, daily log, goals and settings, in one answer, loaded with
 // the app, again when the page is shown again, and kept in this browser for
 // offline use (components/common/QueryProvider).
 //
@@ -76,13 +79,17 @@ type Change =
   | { kind: "lift-goal-delete"; id: string }
   | { kind: "supplement-create"; supplement: Supplement }
   | { kind: "supplement-delete"; id: string }
+  | { kind: "meal-create"; meal: Meal }
+  | { kind: "meal-update"; id: string; fields: Partial<MealFields> }
+  | { kind: "meal-delete"; id: string }
+  | { kind: "maintenance"; maintenance: Maintenance | null }
   | { kind: "day"; date: string; fields: DayFields }
   | { kind: "goals"; fields: Partial<Goals> }
   | { kind: "exercise"; exercise: ExerciseChange }
   | { kind: "settings"; fields: Partial<FitnessSettings> }
   | { kind: "health-consent"; allowed: boolean };
 
-/** Those that log something done: what they bring is celebrated (Celebrations.tsx). */
+/** Those that log something done: what they bring is celebrated (Celebrations.tsx). Meals aren't: kcal are no goal. */
 const logs: ReadonlySet<Change["kind"]> = new Set([
   "day",
   "workout-create",
@@ -156,6 +163,14 @@ function applyChange(kept: FitnessData, change: Change): FitnessData {
       return { ...data, supplements: upsert(data.supplements, change.supplement) };
     case "supplement-delete":
       return { ...data, supplements: without(data.supplements, change.id) };
+    case "meal-create":
+      return { ...data, meals: upsert(data.meals, change.meal) };
+    case "meal-update":
+      return { ...data, meals: patch(data.meals, change.id, change.fields) };
+    case "meal-delete":
+      return { ...data, meals: without(data.meals, change.id) };
+    case "maintenance":
+      return { ...data, maintenance: change.maintenance };
     case "day":
       return withDayChanged(data, withDay(dayOf(data.days, change.date), change.fields));
     case "goals": {
@@ -188,6 +203,7 @@ function applyChange(kept: FitnessData, change: Change): FitnessData {
         healthConsent: false,
         earlierGoals: withoutHealthCards(data.earlierGoals),
         supplements: [],
+        maintenance: null,
         goals: { ...data.goals, weightKg: null, weightStartKg: null },
         days: data.days.map(withoutHealthData).filter((day) => !isEmptyDay(day)),
       };
@@ -253,6 +269,19 @@ function send(change: Change): Promise<unknown> {
     }
     case "supplement-delete":
       return request<null>(`/supplements/${change.id}`, { method: "DELETE" }).catch(unlessGone);
+    case "meal-create": {
+      const { id, date, title, kcal } = change.meal;
+      return request<Meal>("/meals", { method: "POST", body: { id, date, title, kcal } });
+    }
+    case "meal-update":
+      return request<Meal>(`/meals/${change.id}`, { method: "PATCH", body: change.fields });
+    case "meal-delete":
+      return request<null>(`/meals/${change.id}`, { method: "DELETE" }).catch(unlessGone);
+    case "maintenance":
+      return request<Maintenance | null>("/maintenance", {
+        method: "PATCH",
+        body: { maintenance: change.maintenance },
+      });
     case "day":
       return request<Day>(`/days/${change.date}`, { method: "PATCH", body: change.fields });
     case "goals":
@@ -287,6 +316,9 @@ function keepAnswer(kept: FitnessData, change: Change, answer: unknown): Fitness
       return { ...data, liftGoals: upsert(data.liftGoals, answer as LiftGoal) };
     case "supplement-create":
       return { ...data, supplements: upsert(data.supplements, answer as Supplement) };
+    case "meal-create":
+    case "meal-update":
+      return { ...data, meals: upsert(data.meals, answer as Meal) };
     case "day":
       return withDayChanged(data, answer as Day);
     case "goals":
@@ -345,6 +377,7 @@ function withoutHidden(data: FitnessData, hidden: ReadonlySet<string>): FitnessD
     runs: data.runs.filter(kept),
     races: data.races.filter(kept),
     liftGoals: data.liftGoals.filter(kept),
+    meals: data.meals.filter(kept),
     supplements: data.supplements.filter(({ id }) => !hidden.has(supplementUndoId(id))),
   };
 }
@@ -387,17 +420,23 @@ type FitnessContextValue = {
   removeLiftGoal: (id: string) => void;
   createSupplement: (supplement: Supplement) => void;
   removeSupplement: (id: string) => void;
+  /** Adds a meal to its day. */
+  createMeal: (meal: Meal) => void;
+  updateMeal: (id: string, fields: Partial<MealFields>) => void;
+  removeMeal: (id: string) => void;
+  /** Keeps what the daily maintenance is worked out from; null deletes it. */
+  setMaintenance: (maintenance: Maintenance | null) => void;
   /** Changes a day of the log from what it is now (a glass of water more, a supplement ticked off). */
   updateDay: (date: string, change: (day: Day) => DayFields) => void;
   updateGoals: (fields: Partial<Goals>) => void;
   /** Renames an exercise in every workout and routine, or changes how it is counted; one called that already joins it. */
   updateExercise: (exercise: ExerciseChange) => void;
   updateSettings: (fields: Partial<FitnessSettings>) => void;
-  /** Allows body weight and supplements to be kept, or stops it, which deletes them. */
+  /** Allows body weight, supplements and the calculator's answers to be kept, or stops it, which deletes them. */
   setHealthConsent: (allowed: boolean) => void;
   /** Deletes wait for their Undo (components/common/Undo). */
   undo: ReturnType<typeof useUndo>;
-  /** What is waiting for its Undo, hidden meanwhile: workouts', runs', routines', races' and lift goals' ids, and exercise:<id>, supplement:<id>. */
+  /** What is waiting for its Undo, hidden meanwhile: workouts', runs', routines', races', lift goals' and meals' ids, and exercise:<id>, supplement:<id>. */
   hidden: ReadonlySet<string>;
   /** How many times something done was logged on this device since the page loaded. */
   logged: RefObject<number>;
@@ -513,6 +552,10 @@ export function FitnessProvider({ userId, children }: { userId: string; children
       removeLiftGoal: (id) => change({ kind: "lift-goal-delete", id }),
       createSupplement: (supplement) => change({ kind: "supplement-create", supplement }),
       removeSupplement: (id) => change({ kind: "supplement-delete", id }),
+      createMeal: (meal) => change({ kind: "meal-create", meal }),
+      updateMeal: (id, fields) => change({ kind: "meal-update", id, fields }),
+      removeMeal: (id) => change({ kind: "meal-delete", id }),
+      setMaintenance: (maintenance) => change({ kind: "maintenance", maintenance }),
       updateDay: (date, next) => {
         if (!latest.current) return;
         change({ kind: "day", date, fields: next(dayOf(latest.current.days, date)) });

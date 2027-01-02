@@ -19,9 +19,9 @@ import {
 } from "@/lib/fitness-stats";
 import { formatNumber, shortDate } from "@/lib/fitness-types";
 import { CardHeader, GoalBar, type Metric } from "./parts";
-import { ShowAll } from "./ProgressRecords";
+import { ShowAll } from "./StatsRecords";
 import styles from "./Fitness.module.css";
-import own from "./Progress.module.css";
+import own from "./Stats.module.css";
 
 /** Each family's color and icon, wherever a milestone shows. */
 export const milestoneLooks: Record<MilestoneId, { metric?: Metric; icon: React.ReactNode }> = {
@@ -61,7 +61,7 @@ export function Medal({ id, at, locked = false }: { id: MilestoneId; at: number;
   );
 }
 
-/** How many medals fit across, on a phone and beside each other from 48rem (Progress.module.css). */
+/** How many medals fit across, on a phone and beside each other from 48rem (Stats.module.css). */
 const medalsShown = { phone: 3, wide: 6 };
 const nextShown = 3;
 

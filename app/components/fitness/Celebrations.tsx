@@ -12,7 +12,7 @@ import { exitMs, motion } from "@/lib/motion";
 import { useFitness } from "./fitness-data";
 import { momentsIn } from "./habits";
 import { Ring, type Metric } from "./parts";
-import { Medal } from "./ProgressMilestones";
+import { Medal } from "./StatsMilestones";
 import styles from "./Fitness.module.css";
 import own from "./Celebrations.module.css";
 

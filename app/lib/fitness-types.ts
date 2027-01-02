@@ -146,6 +146,28 @@ export type Day = { date: string; steps: number | null; waterMl: number; weightK
 
 export type DayFields = Partial<Omit<Day, "date">>;
 
+/** Something eaten on a day (a Lisbon date): what it was, and its kcal. Nothing more is asked. */
+export type Meal = { id: string; date: string; title: string; kcal: number; createdAt: string; updatedAt: string };
+export type MealFields = Pick<Meal, "title" | "kcal">;
+
+/** The sex in the formula of the daily maintenance, which has these two only. */
+export const sexes = ["male", "female"] as const;
+/** How much someone moves, from least to most (lib/fitness-diet.ts has what each says and comes to). */
+export const activityLevels = ["sitting", "light", "moderate", "very", "extreme"] as const;
+export type ActivityLevel = (typeof activityLevels)[number];
+
+/**
+ * What the daily maintenance is worked out from, with the body weight logged last
+ * (lib/fitness-diet.ts). Health data: only kept once allowed.
+ */
+export type Maintenance = {
+  sex: (typeof sexes)[number];
+  /** The year, not the age: it stays right. */
+  birthYear: number;
+  heightCm: number;
+  activity: ActivityLevel;
+};
+
 /** What to aim for: each day (water, steps), each week (workouts, distance run), at a run's pace, and the body weight. Null: no goal. */
 export type Goals = {
   waterMl: number;
@@ -160,11 +182,13 @@ export type Goals = {
   runPaceS: number | null;
 };
 
-/** Today's cards, which can each be hidden, in their order. */
-export const todayCards = ["training", "steps", "water", "weight", "supplements", "challenge"] as const;
-export type TodayCard = (typeof todayCards)[number];
-export const cardLabels: Record<TodayCard, string> = {
-  training: "Training",
+/** The cards of Diet and Workout that can each be hidden, in the order they are chosen. */
+export const dayCards = ["water", "supplements", "weight", "steps", "challenge"] as const;
+export type DayCard = (typeof dayCards)[number];
+/** What may be kept as hidden: training too, from when it could be. It is what Workout is for, so it is always shown. */
+export const hideableCards = ["training", ...dayCards] as const;
+export type HideableCard = (typeof hideableCards)[number];
+export const cardLabels: Record<DayCard, string> = {
   steps: "Steps",
   weight: "Body weight",
   supplements: "Supplements",
@@ -173,7 +197,7 @@ export const cardLabels: Record<TodayCard, string> = {
 };
 
 /** The cards with a goal for the day, in the order a day's goals are shown. */
-export const goalCards = ["steps", "water", "supplements", "weight"] as const satisfies readonly TodayCard[];
+export const goalCards = ["steps", "water", "supplements", "weight"] as const satisfies readonly DayCard[];
 export type GoalCard = (typeof goalCards)[number];
 /** Those of health data, which only count once it may be kept. */
 export const healthCards: readonly GoalCard[] = ["supplements", "weight"];
@@ -190,8 +214,8 @@ export type EarlierGoals = Targets & { until: string };
 
 /** How the user set the app up. */
 export type FitnessSettings = {
-  /** The cards not shown on Today. */
-  hiddenCards: TodayCard[];
+  /** The cards not shown in Diet and Workout. */
+  hiddenCards: HideableCard[];
   /** The rest between sets, timed once one is ticked off; 0 for no timer. */
   restSeconds: number;
   /** Whether the end of the rest is heard and felt, where the device can. */
@@ -233,7 +257,7 @@ export type FitnessData = {
   runs: Run[];
   /** Oldest first. */
   supplements: Supplement[];
-  /** Whether the user allowed their body weight and supplements to be kept (health data). */
+  /** Whether the user allowed their body weight, supplements and what their maintenance is worked out from to be kept (health data). */
   healthConsent: boolean;
   /** Oldest first; only the days something was logged. */
   days: Day[];
@@ -245,6 +269,10 @@ export type FitnessData = {
   races: Race[];
   /** Oldest first. */
   liftGoals: LiftGoal[];
+  /** Oldest first: the earliest day, then the order they were added in. */
+  meals: Meal[];
+  /** Null until the kcal calculator is filled in. */
+  maintenance: Maintenance | null;
 };
 
 // The limits the API checks (lib/schemas.ts) and the forms say.
@@ -287,6 +315,15 @@ export const fitnessLimits = {
   races: 200,
   /** A workout's time, when it is known: a day. */
   workoutMaxS: 86_400,
+  mealTitle: 80,
+  mealKcal: 20_000,
+  /** Meals in a day. */
+  meals: 50,
+  birthYearMin: 1900,
+  /** The maintenance's formula is for adults. */
+  adultAge: 18,
+  heightMinCm: 100,
+  heightMaxCm: 250,
 } as const;
 
 export const defaultGoals: Goals = {
@@ -299,7 +336,7 @@ export const defaultGoals: Goals = {
   runPaceS: null,
 };
 
-/** Today's water buttons: a glass and a bottle, in ml. */
+/** Water's buttons: a glass and a bottle, in ml. */
 export const waterAmounts = [250, 500] as const;
 
 /** A routine's sets, and reps or seconds, to start with. */
@@ -321,6 +358,9 @@ export const formatKg = (kg: number) => `${numberFormat.format(kg)} kg`;
 
 /** "5.2 km", "10 km", "21.1 km": to the nearest 10 m. */
 export const formatKm = (metres: number) => `${numberFormat.format(Math.round(metres / 10) / 100)} km`;
+
+/** "2,310 kcal". */
+export const formatKcal = (kcal: number) => `${numberFormat.format(kcal)} kcal`;
 
 /** "1,250 ml". */
 export const formatMl = (ml: number) => `${numberFormat.format(ml)} ml`;
@@ -486,11 +526,12 @@ export function average(values: readonly (number | null)[]): number | null {
 /** A day without what is health data: its body weight and the supplements taken. */
 export const withoutHealthData = (day: Day): Day => ({ ...day, weightKg: null, taken: [] });
 
-/** Whether any body weight, goal weight or supplement is kept. */
+/** Whether any body weight, goal weight or supplement is kept, or what the maintenance is worked out from. */
 export const hasHealthData = (
-  data: Pick<FitnessData, "supplements" | "days"> & Partial<Pick<FitnessData, "goals">>,
+  data: Pick<FitnessData, "supplements" | "days"> & Partial<Pick<FitnessData, "goals" | "maintenance">>,
 ): boolean =>
   data.supplements.length > 0 ||
+  !!data.maintenance ||
   (data.goals?.weightKg ?? null) !== null ||
   (data.goals?.weightStartKg ?? null) !== null ||
   data.days.some((day) => day.weightKg !== null || day.taken.length > 0);
@@ -557,7 +598,7 @@ export const workoutInProgress = (workouts: readonly Workout[], today: string, n
     .filter((workout) => isLive(workout, today, now) && !workoutDone(workout))
     .reduce<Workout | undefined>((latest, w) => (latest && !before(latest, w) ? latest : w), undefined);
 
-/** A day's training done, which turns its card on Today green: a workout finished, or a run. */
+/** A day's training done, which turns its card green: a workout finished, or a run. */
 export const trainingDone = (workouts: readonly Pick<Workout, "exercises">[], runs: readonly Pick<Run, "id">[]) =>
   runs.length > 0 || workouts.some(workoutDone);
 
@@ -1097,6 +1138,8 @@ export function completeFitness(data: FitnessData): FitnessData {
     ...data,
     races: data.races ?? [],
     liftGoals: data.liftGoals ?? [],
+    meals: data.meals ?? [],
+    maintenance: data.maintenance ?? null,
     goals: { ...defaultGoals, ...data.goals },
     earlierGoals: data.earlierGoals ?? [],
     settings: { ...defaultSettings, ...data.settings },
@@ -1123,5 +1166,7 @@ export function sortFitness(kept: FitnessData): FitnessData {
     settings: data.settings,
     races: ordered(data.races, (a, b) => a.date.localeCompare(b.date) || oldestMade(a, b)),
     liftGoals: ordered(data.liftGoals, oldestMade),
+    meals: ordered(data.meals, (a, b) => a.date.localeCompare(b.date) || oldestMade(a, b)),
+    maintenance: data.maintenance,
   };
 }

@@ -48,6 +48,8 @@ const empty: FitnessData = {
   settings: defaultSettings,
   races: [],
   liftGoals: [],
+  meals: [],
+  maintenance: null,
 };
 const dataOf = (fields: Partial<FitnessData>): FitnessData => ({ ...empty, ...fields });
 const day = (date: string, fields: Partial<Day> = {}): Day => ({ ...emptyDay(date), ...fields });

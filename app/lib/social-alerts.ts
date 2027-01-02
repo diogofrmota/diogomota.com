@@ -1,17 +1,12 @@
 import "server-only";
-import { calendarZone, localParts } from "./calendar";
 import { query } from "./db";
 import { memberName, type Named } from "./names";
-import { evening, type PushMessage } from "./notification-types";
+import type { PushMessage } from "./notification-types";
 import { sendPush } from "./push";
 import { titleKey, type MediaType } from "./show-types";
-import { instantIn } from "./time-zones";
-import { count, streakOf } from "./tracker-progress";
-import { readDays } from "./trackers";
 
 // What Trackers tells people's devices besides new episodes (lib/episode-alerts.ts): what
-// friends do for them, within a minute or two of it, and in the evening that a streak would
-// end with the day, for whoever asked for that. lib/reminders.ts looks every minute. Each is
+// friends do for them, within a minute or two of it. lib/reminders.ts looks every minute. Each is
 // told once: taking it (told_at) and sending it are one, whether or not its person wants to
 // be told or has a device, so turning them on later doesn't send what is past.
 
@@ -177,38 +172,4 @@ export async function sendSocialAlerts(): Promise<void> {
   await tellRecommendations();
   await tellCheers();
   await tellLanded();
-}
-
-/** The shortest streak worth an evening's word. */
-const worthKeeping = 3;
-
-/**
- * In the evening, when it is after `from` and by `now`: tells whoever asked for it that their
- * streak would end with the day. Not when today counts already, or can be the week's day off.
- */
-export async function sendStreaks(from: Date, now: Date): Promise<void> {
-  const day = localParts(now).date;
-  const at = instantIn(calendarZone, Date.parse(`${day}T${evening}:00Z`));
-  if (at <= from.getTime() || at > now.getTime()) return;
-  const { rows } = await query<{ id: string; reads: boolean; watches: boolean }>(
-    `SELECT u.id, EXISTS (SELECT 1 FROM books b WHERE b.user_id = u.id AND b.shelf = 'currently-reading') AS reads,
-       EXISTS (SELECT 1 FROM user_shows us WHERE us.user_id = u.id AND us.status = 'watching') AS watches
-     FROM users u WHERE u.notify_streak AND EXISTS (SELECT 1 FROM push_subscriptions p WHERE p.user_id = u.id)`,
-  );
-  for (const { id, reads, watches } of rows) {
-    const { days, endsToday } = streakOf(await readDays(id), day);
-    if (!endsToday || days < worthKeeping) continue;
-    await sendPush(
-      id,
-      {
-        title: `Your streak is at ${count(days, "day")}`,
-        body:
-          reads && !watches ? "A few pages tonight keep it going." : "An episode or a few pages tonight keep it going.",
-        url: reads && !watches ? "/books" : "/shows",
-        tag: "streak",
-      },
-      // Not once the day is over.
-      { ttl: 3 * 3600 },
-    );
-  }
 }

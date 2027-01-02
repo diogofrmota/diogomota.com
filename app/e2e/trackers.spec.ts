@@ -11,12 +11,13 @@ import {
   openShows,
   otherPerson,
   section,
+  tab,
   userId,
   wholeCard,
 } from "./shows";
 
-// What brings one back to Trackers (docs/decisions/0046): the streak, the goals for the
-// year, what a tick reached and how it was, looking back, Pick for me and the friends' cheers.
+// What brings one back to Trackers (docs/decisions/0046): the goals for the year, on your
+// profile, what a tick reached and how it was, looking back, Pick for me and the friends' cheers.
 
 const harbor = mockBase + 101; // Harbor Lights: 10 and 8 episodes, ended
 const orchard = mockBase + 1; // The Quiet Orchard
@@ -28,28 +29,40 @@ const progress = async (page: Page, tmdbId: number, currentSeason: number, curre
   expect(
     (await page.request.patch(`/api/shows/library/tv/${tmdbId}`, { data: { currentSeason, currentEpisode } })).ok(),
   ).toBe(true);
-const strip = (page: Page) => page.getByRole("main").getByRole("button", { name: /streak|in a row|^\d+ days?/ });
+/** The goals for the year, on your own profile. */
+const goalsOf = (page: Page) => page.getByRole("region", { name: /^Your goals/ });
+/** Goals for this year, by their names, in their sheet: set behind its back, the page would have its own for a minute. */
+async function setGoals(page: Page, goals: Record<string, number>) {
+  await page.goto("/shows?p=goals");
+  const sheet = page.getByRole("dialog", { name: "Your goals" });
+  await expect(sheet.getByLabel("TV shows")).toBeVisible();
+  const years = sheet.getByRole("group", { name: "Year" });
+  if (await years.isVisible()) await years.getByText(today().slice(0, 4), { exact: true }).click();
+  for (const [name, goal] of Object.entries(goals)) await sheet.getByLabel(name).fill(String(goal));
+  const saved = page.waitForResponse((response) => response.url().endsWith("/api/trackers/goals"));
+  await sheet.getByRole("button", { name: "Save" }).click();
+  expect((await saved).ok()).toBe(true);
+  await expect(sheet).toBeHidden();
+}
 
-test("a tick starts the streak, which its sheet explains; a goal for the year is set and counts what is finished", async ({
+test("a goal for the year is set on your profile, with its bar, and counts what is finished", async ({
   page,
   isMobile,
 }) => {
   await openShows(page);
   await add(page, harbor, "watching");
   await page.reload();
-  await expect(strip(page)).toContainText("Start a streak");
   const tick = (episode: string) => page.getByRole("button", { name: `Mark ${episode} of Harbor Lights as watched` });
   await tick("S1 E1").click();
-  await expect(strip(page)).toContainText("1 day");
-  await checkView(page, "Library, with a streak");
+  await expect(tick("S1 E2")).toBeVisible();
+  // The Library has nothing of the goals, nor of a streak.
+  await expect(page.getByRole("main").getByRole("button", { name: /streak|in a row|goal/i })).toHaveCount(0);
 
-  await strip(page).click();
-  const streak = page.getByRole("dialog", { name: "Your streak" });
-  await expect(streak).toContainText("Free this week");
-  await expect(streak.getByRole("switch", { name: /Evening reminder/ })).not.toBeChecked();
-  await checkView(page, "Your streak");
-  await streak.getByRole("button", { name: /^Goals for/ }).click();
-
+  await tab(page, "Profile").click();
+  await expect(goalsOf(page)).toContainText("How many movies, TV shows and books do you want to finish");
+  await expect(goalsOf(page).getByRole("progressbar")).toHaveCount(0);
+  await checkView(page, "Profile, without goals");
+  await goalsOf(page).getByRole("button", { name: "Set a goal" }).click();
   const goals = page.getByRole("dialog", { name: "Your goals" });
   const year = today().slice(0, 4);
   const years = goals.getByRole("group", { name: "Year" });
@@ -61,19 +74,23 @@ test("a tick starts the streak, which its sheet explains; a goal for the year is
   await checkView(page, "Your goals");
   await goals.getByRole("button", { name: "Save" }).click();
   await expect(goals).toBeHidden();
-  await page.goto("/shows");
-  const goal = page.getByRole("main").getByRole("button", { name: /0 of 1/ });
-  await expect(goal).toBeVisible();
+  const bar = goalsOf(page).getByRole("progressbar");
+  await expect(bar).toHaveAccessibleName("0 of 1 TV show");
+  await expect(bar).toHaveAttribute("aria-valuenow", "0");
+  await expect(goalsOf(page).getByRole("button", { name: "Change your goals" })).toBeFocused();
 
   // The last episode: the goal is reached, and said; the show is asked about where it was.
   await progress(page, harbor, 2, 7);
-  await page.reload();
+  // Past the profile, so the goal has loaded before the tick.
+  await page.goto("/shows/profile");
+  await expect(bar).toHaveAccessibleName("0 of 1 TV show");
+  await tab(page, "Library").click();
   await tick("S2 E8").click();
+  await expect(page.getByTestId("celebration")).toContainText("Goal reached");
   await expect(page.getByTestId("celebration")).toContainText("Harbor Lights");
   // No confetti with reduced motion, as here (celebrations.spec.ts has it).
   await expect(page.getByTestId("confetti")).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: "Harbor Lights." })).toHaveCount(1);
-  await expect(page.getByRole("main").getByRole("button", { name: /1 of 1/ })).toBeVisible();
   const asked = page.getByRole("group", { name: "How was Harbor Lights?" });
   await expect(asked).toBeVisible();
   await expect(card(section(page, completedEnded), "Harbor Lights")).toBeVisible();
@@ -86,6 +103,9 @@ test("a tick starts the streak, which its sheet explains; a goal for the year is
 
   // Your profile has it all, and looks back.
   await page.goto("/shows/profile");
+  await expect(bar).toHaveAccessibleName("1 of 1 TV show");
+  await expect(bar).toHaveAttribute("aria-valuenow", "1");
+  await expect(goalsOf(page)).toContainText("Reached");
   const mine = page.getByRole("region", { name: /^Your progress/ });
   await expect(mine).toContainText("1 day");
   await expect(mine.getByRole("list", { name: "Badges" }).getByRole("listitem").first()).toBeVisible();
@@ -105,41 +125,55 @@ test("a tick starts the streak, which its sheet explains; a goal for the year is
   }
 });
 
-test("a streak goes back over the days before, a day off a week with them, and home shows it by the next episode, ticked there with Undo", async ({
-  page,
-}) => {
+test("the goals are on your profile in each of Trackers' parts, and never on a friend's", async ({ page, browser }) => {
+  const user = await openShows(page);
+  const friend = await otherPerson(browser);
+  expect((await page.request.post("/api/social/friends", { data: { username: friend.user.username } })).ok()).toBe(
+    true,
+  );
+  const me = await userId(user.username);
+  expect((await friend.page.request.post(`/api/social/friends/${me}/accept`, { data: {} })).ok()).toBe(true);
+  await setGoals(page, { "TV shows": 12, Movies: 30, Books: 1 });
+  for (const path of ["/shows", "/movies", "/books"]) {
+    await page.goto(`${path}/profile`);
+    const bars = goalsOf(page).getByRole("progressbar");
+    await expect(bars).toHaveCount(3);
+    for (const [i, name] of ["0 of 12 TV shows", "0 of 30 movies", "0 of 1 book"].entries())
+      await expect(bars.nth(i)).toHaveAccessibleName(name);
+    await goalsOf(page).getByRole("button", { name: "Change your goals" }).click();
+    await expect(page.getByRole("dialog", { name: "Your goals" }).getByLabel("Movies")).toHaveValue("30");
+    await page.goBack();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+  await checkView(page, "Profile, three goals");
+  // A link to the streak there was opens the page, with nothing over it.
+  await page.goto("/shows?p=streak");
+  await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeAttached();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await friend.page.goto(`/shows/profile/${me}`);
+  await expect(friend.page.getByRole("heading", { name: user.name, level: 1 })).toBeVisible();
+  await expect(goalsOf(friend.page)).toHaveCount(0);
+  const { data } = await (await friend.page.request.get(`/api/social/profiles/${me}`)).json();
+  expect(data).not.toHaveProperty("goals");
+  await friend.context.close();
+});
+
+test("home has the next episode to watch, ticked there with Undo", async ({ page }) => {
   const user = await openShows(page);
   await add(page, harbor, "watching");
   await progress(page, harbor, 1, 3);
-  const entry = (await withDatabase((client) =>
-    client.query("SELECT us.id FROM user_shows us JOIN users u ON u.id = us.user_id WHERE u.username = $1", [
-      user.username,
-    ]),
-  )) as { rows: { id: string }[] };
-  await withDatabase((client) =>
-    client.query(
-      `INSERT INTO episode_watches (user_show_id, season, episode, watched_on)
-       SELECT $1, 1, n, $2::date - n FROM generate_series(1, 3) n
-       ON CONFLICT (user_show_id, season, episode) DO UPDATE SET watched_on = EXCLUDED.watched_on`,
-      [entry.rows[0].id, today()],
-    ),
-  );
   await page.goto("/");
   const next = page.getByRole("region", { name: "Watch next" });
-  const streak = next.getByRole("link", { name: /-day streak/ });
-  await expect(streak).toHaveText("3-day streak");
   const episode = async () => (await libraryRows(user.username))[0].current_episode;
   await next.getByRole("button", { name: "Mark S1 E4 of Harbor Lights as watched" }).click();
   await expect(next.getByRole("status")).toHaveText("Watched S1 E4");
-  await expect(streak).toHaveText("4-day streak");
-  expect(await episode()).toBe(4);
+  await expect.poll(episode).toBe(4);
+  await expect(next.getByText(/streak/)).toHaveCount(0);
   await checkView(page, "home, an episode ticked");
   await next.getByRole("button", { name: "Undo: watched S1 E4 of Harbor Lights" }).click();
   await expect(next.getByRole("button", { name: "Mark S1 E4 of Harbor Lights as watched" })).toBeVisible();
-  await expect(streak).toHaveText("3-day streak");
-  expect(await episode()).toBe(3);
-  await streak.click();
-  await expect(page.getByRole("dialog", { name: "Your streak" })).toContainText("3");
+  await expect.poll(episode).toBe(3);
 });
 
 test("Pick for me offers what is planned, another, and starts it, with Undo", async ({ page }) => {
@@ -224,7 +258,7 @@ test("a card says what is left of its season; a book's pages say when it will be
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
-  test("the strip and every sheet of it fit, with a finger's room for what is pressed", async ({ page }) => {
+  test("the goals and every sheet fit, with a finger's room for what is pressed", async ({ page }) => {
     test.slow();
     await openShows(page);
     await add(page, harbor, "planned");
@@ -232,11 +266,11 @@ test.describe("on a phone", () => {
     await add(page, mockBase + 401, "watching");
     await page.reload();
     await page.getByRole("button", { name: /^Mark S1 E1 of Glass Meridian as watched/ }).click();
-    await expect(strip(page)).toContainText("1 day");
+    await expect(page.getByRole("button", { name: /^Mark S1 E2 of Glass Meridian as watched/ })).toBeVisible();
     await checkView(page, "Library on a phone");
+    await setGoals(page, { "TV shows": 999, Movies: 999, Books: 999 });
     const month = today().slice(0, 7);
     for (const [panel, name] of [
-      ["streak", "Your streak"],
       ["goals", "Your goals"],
       ["pick", "Pick for me"],
       [`recap:${month}`, "Looking back"],
@@ -248,6 +282,7 @@ test.describe("on a phone", () => {
       await checkView(page, `${panel} on a phone`);
     }
     await page.goto("/shows/profile");
+    await expect(goalsOf(page).getByRole("progressbar")).toHaveCount(3);
     await expect(page.getByRole("region", { name: /^Your progress/ })).toContainText("1 day");
     await checkView(page, "Profile on a phone");
     await page.goto("/");

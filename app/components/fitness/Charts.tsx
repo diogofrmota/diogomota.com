@@ -5,9 +5,9 @@ import { dateLabel } from "@/lib/calendar";
 import { niceScale, tickLabels } from "@/lib/fitness-types";
 import type { Bucket } from "@/lib/fitness-stats";
 import styles from "./Fitness.module.css";
-import own from "./Progress.module.css";
+import own from "./Stats.module.css";
 
-// The Progress view's charts, drawn as SVG at the width they're given: one
+// The Stats view's charts, drawn as SVG at the width they're given: one
 // series each, in its metric's color (data-metric; the title says what it is).
 // What isn't the series itself (a goal, an average, a race, a week not over) is
 // named in a key over the chart, each by its shape, not only its color. A line
@@ -17,7 +17,7 @@ import own from "./Progress.module.css";
 // focused) show a value and its day; Show as a table has them all.
 
 /** The chart's height and margins, with the text at `rem` times its usual size. */
-const heightOf = (rem: number) => 150 + 50 * rem; // .plot in Progress.module.css
+const heightOf = (rem: number) => 150 + 50 * rem; // .plot in Stats.module.css
 const marginOf = (rem: number, labels: readonly string[]) => ({
   top: 14 + 8 * rem,
   right: 8,
@@ -454,6 +454,7 @@ function barLabels(bars: readonly { date: string }[], by: Bucket, today: string)
 export function BarChart({
   bars,
   goal,
+  line,
   label,
   header,
   format,
@@ -462,6 +463,8 @@ export function BarChart({
 }: {
   bars: readonly { date: string; value: number | null }[];
   goal?: number;
+  /** In place of a goal, a value to read the columns by: no side of it is better. */
+  line?: { value: number; label: string };
   label: string;
   header: string;
   format: (value: number) => string;
@@ -480,7 +483,7 @@ export function BarChart({
   const [ref, width, rem] = useWidth();
   const [active, setActive] = useState<number | null>(null);
   const shown = active !== null && active < bars.length ? active : null;
-  const scale = niceScale(0, Math.max(goal ?? 0, ...bars.map((bar) => bar.value ?? 0)), 4);
+  const scale = niceScale(0, Math.max(goal ?? line?.value ?? 0, ...bars.map((bar) => bar.value ?? 0)), 4);
   const ticks = tickLabels(scale.ticks);
   const height = heightOf(rem);
   const margin = marginOf(rem, ticks);
@@ -503,6 +506,7 @@ export function BarChart({
   const states = new Set(bars.filter((bar) => bar.value).map(stateOf));
   const key = [
     ...(goal !== undefined ? [{ mark: "goal" as const, label: `Goal ${format(goal)}` }] : []),
+    ...(line ? [{ mark: "goal" as const, label: line.label }] : []),
     ...(states.has("met") ? [{ mark: "met" as const, label: "Met" }] : []),
     ...(states.has("short") ? [{ mark: "short" as const, label: "Under" }] : []),
     ...(states.has("partial") ? [{ mark: "partial" as const, label: `${words.now} so far` }] : []),
@@ -570,8 +574,14 @@ export function BarChart({
                 />
               ) : null,
             )}
-            {goal !== undefined && (
-              <line className={own.goalLine} x1={margin.left} x2={right} y1={y(goal)} y2={y(goal)} />
+            {(goal ?? line?.value) !== undefined && (
+              <line
+                className={own.goalLine}
+                x1={margin.left}
+                x2={right}
+                y1={y((goal ?? line?.value)!)}
+                y2={y((goal ?? line?.value)!)}
+              />
             )}
             {labelled.map(({ i, text, center }) => (
               <text

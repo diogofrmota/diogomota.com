@@ -38,7 +38,7 @@ export async function readFitnessToday(userId: string, day: string): Promise<Fit
     training: trains
       ? {
           routine: nextRoutine(data.routines, data.workouts)?.name ?? null,
-          href: `/fitness?${new URLSearchParams({ p: `start:${day}` })}`,
+          href: `/fitness/workout?${new URLSearchParams({ p: `start:${day}` })}`,
         }
       : null,
   };

@@ -515,7 +515,7 @@ export async function updateLibraryEntry(
 
 /**
  * Removes a title from the user's library, with its progress. The days before today it was
- * watched on still count towards a streak (tracker_days).
+ * watched on still count in the recaps (tracker_days).
  */
 export async function removeFromLibrary(userId: string, type: MediaType, id: number): Promise<null> {
   const { rowCount } = await query(

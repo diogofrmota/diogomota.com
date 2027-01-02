@@ -17,10 +17,9 @@ vi.mock("next/server", () => ({ after: () => {} }));
 import { datePlus, localParts } from "../lib/calendar";
 import { getPool } from "../lib/db";
 import { createGroup, createInvite, inGroup, joinGroup } from "../lib/groups";
-import { readHomeToday } from "../lib/home-today";
 import { readNotificationSettings, saveNotificationSettings } from "../lib/notifications";
 import { sendEvenings } from "../lib/planner-evening";
-import { doneDays, plannerStreak } from "../lib/planner-progress";
+import { doneDays } from "../lib/planner-progress";
 import { addDevice } from "../lib/push";
 import { taskCreate } from "../lib/schemas";
 import { readProgress } from "../lib/task-ticks";
@@ -114,15 +113,6 @@ it("one made offline counts for its own day, a repeating one each day, and what 
   expect(await days(id)).toHaveLength(2);
 });
 
-it("home shows the days in a row by the tasks due", async () => {
-  const { id, add } = await fixture();
-  await add({ dueDate: today });
-  expect((await readHomeToday(id))?.tasks).toMatchObject({ items: [{ dueDate: today }], streak: null });
-  for (const ago of [1, 2]) await tickedOn(id, datePlus(today, -ago));
-  const home = await readHomeToday(id);
-  expect(home?.tasks?.streak).toMatchObject({ days: plannerStreak(await days(id), today).days, today: false });
-});
-
 it("the evening's message is off until it is asked for, goes at 20:00 to who still uses it, and says how the day went", async () => {
   const { id, add } = await fixture();
   const endpoint = await device(id);
@@ -145,9 +135,7 @@ it("the evening's message is off until it is asked for, goes at 20:00 to who sti
   await saveNotificationSettings(id, { ...settings, evening: true });
   expect(await saveNotificationSettings(id, { reminderMinutes, tasks, changes })).toMatchObject({ evening: true });
   expect(await look(day, "19:59:30")).toEqual([]);
-  expect(await look(day, "20:00:30")).toEqual([
-    ["2 tasks done today", "Tomorrow has 1 task. Pick the ones that matter.", "/tasks?p=plan"],
-  ]);
+  expect(await look(day, "20:00:30")).toEqual([["2 tasks done today", "Tomorrow has 1 task.", "/tasks"]]);
   expect(await look(day, "20:02:00")).toEqual([]);
   // Someone who stopped ticking tasks off isn't told for ever.
   expect(await look(datePlus(day, 13), "20:00:30")).toHaveLength(1);

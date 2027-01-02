@@ -294,21 +294,12 @@ export const isMine = (task: Pick<Task, "assigneeIds">, userId: string) =>
 /**
  * A list's tasks to do as they are shown: what is due (overdue, then today) first, the
  * soonest on top, then the rest in the list's own order. Only on screen: their places
- * in the list stay. `placed` is the date to go by for one just changed there, so it
- * doesn't move away from the finger that changed it.
+ * in the list stay.
  */
-export function dueFirst(
-  tasks: readonly Task[],
-  today: string,
-  placed?: ReadonlyMap<string, string | null>,
-): { due: Task[]; rest: Task[] } {
-  const dateOf = (task: Task) => (placed?.has(task.id) ? placed.get(task.id)! : task.dueDate);
-  const isDue = (task: Task) => {
-    const date = dateOf(task);
-    return !!date && date <= today;
-  };
+export function dueFirst(tasks: readonly Task[], today: string): { due: Task[]; rest: Task[] } {
+  const isDue = (task: Task) => !!task.dueDate && task.dueDate <= today;
   return {
-    due: tasks.filter(isDue).sort((a, b) => dateOf(a)!.localeCompare(dateOf(b)!)),
+    due: tasks.filter(isDue).sort((a, b) => a.dueDate!.localeCompare(b.dueDate!)),
     rest: tasks.filter((task) => !isDue(task)),
   };
 }
@@ -326,21 +317,6 @@ export function pastedTasks(text: string): string[] | null {
     )
     .filter(Boolean);
   return lines.length > 1 ? lines : null;
-}
-
-/**
- * What is due in all the lists, by when, the soonest first (Tasks' All lists): what
- * is overdue, due today and due later. Everyone's, unlike dueTasks.
- */
-export function dueSections(tasks: readonly Task[], today: string) {
-  const due = tasks
-    .filter((task) => !task.isComplete && task.dueDate)
-    .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!));
-  return [
-    { name: "Overdue", tasks: due.filter((task) => task.dueDate! < today) },
-    { name: "Today", tasks: due.filter((task) => task.dueDate === today) },
-    { name: "Upcoming", tasks: due.filter((task) => task.dueDate! > today) },
-  ].filter((section) => section.tasks.length);
 }
 
 // --- The board's filters (components/planner/TaskBoard.tsx) ---------------------

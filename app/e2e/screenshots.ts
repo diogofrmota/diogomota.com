@@ -363,7 +363,7 @@ test("Fitness", async ({ page }) => {
     });
     expect(day.ok(), await day.text()).toBe(true);
   }
-  await page.goto("/fitness/workouts");
+  await page.goto("/fitness/workout");
   await expect(page.getByText("Push day").first()).toBeVisible();
   await shoot(page, "fitness");
 });

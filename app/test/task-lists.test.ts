@@ -1,7 +1,9 @@
 import { describe, expect, test } from "vitest";
+import { newTaskOf } from "@/components/planner/AddTaskForm";
 import { applyTaskChange, laterDraft, taskChanges, untickChanges } from "@/components/planner/planner-data";
 import { dayText } from "@/components/planner/task-dates";
 import { stillToTick, tickedByOthers } from "@/components/planner/useTasks";
+import { parseQuickAdd } from "@/lib/quick-add";
 import {
   applyChecklist,
   applyTaskFields,
@@ -43,15 +45,6 @@ describe("what is due first", () => {
     const { due, rest } = dueFirst(tasks, today);
     expect(ids(due)).toEqual(["late", "bill", "too"]);
     expect(ids(rest)).toEqual(["shelf", "later"]);
-  });
-
-  test("one just moved to another day stays where it was until its Undo has gone", () => {
-    const moved = tasks.map((each) => (each.id === "late" ? { ...each, dueDate: "2026-12-25" } : each));
-    expect(ids(dueFirst(moved, today, new Map([["late", "2026-12-20"]])).due)).toEqual(["late", "bill", "too"]);
-    expect(ids(dueFirst(moved, today).rest)).toEqual(["shelf", "later", "late"]);
-    // One given a date, in the rest: it stays there too.
-    const dated = tasks.map((each) => (each.id === "shelf" ? { ...each, dueDate: today } : each));
-    expect(ids(dueFirst(dated, today, new Map([["shelf", null]])).rest)).toEqual(["shelf", "later"]);
   });
 });
 
@@ -214,5 +207,36 @@ describe("two people, and two saves", () => {
     // Typed since, in the page opened again: that stays.
     const typing = { fields: { ...first, notes: "Green" }, base: start };
     expect(laterDraft(typing, { fields: second, base: first }).fields).toEqual({ ...second, notes: "Green" });
+  });
+});
+
+describe("a new task, from its words and what is picked beside them", () => {
+  const people = [
+    { id: "me", name: "Ana Silva" },
+    { id: "them", name: "Rui Costa" },
+  ];
+  const memberIds = people.map(({ id }) => id);
+  const read = (text: string) => parseQuickAdd(text, { today, userId: "me", members: people, times: false });
+  const nothing = { dueDate: null, assigneeIds: null };
+
+  test("with nothing picked, as the words say", () => {
+    expect(newTaskOf(read("Bins every week tomorrow @me"), nothing, "list", memberIds)).toEqual({
+      title: "Bins",
+      listId: "list",
+      dueDate: "2026-12-25",
+      repeat: "weekly",
+      repeatRule: null,
+      assigneeIds: ["me"],
+    });
+  });
+
+  test("what is picked goes over them: a day, people, and nobody", () => {
+    const picked = { dueDate: "2027-01-15", assigneeIds: ["them", "someone who left"] };
+    expect(newTaskOf(read("Bins tomorrow @me"), picked, "list", memberIds)).toMatchObject({
+      title: "Bins",
+      dueDate: "2027-01-15",
+      assigneeIds: ["them"],
+    });
+    expect(newTaskOf(read("Bins @me"), { ...nothing, assigneeIds: [] }, "list", memberIds).assigneeIds).toEqual([]);
   });
 });

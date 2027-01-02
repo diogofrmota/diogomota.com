@@ -12,8 +12,8 @@ import { useTabLinks } from "./useTabLinks";
 import styles from "./SectionTabs.module.css";
 
 /**
- * The parts of an app on home made of more than one (Trackers: Movies, TV
- * Shows and Books, lib/apps.ts), as tabs over its views (AppShell's `sections`): each
+ * The parts of an app on home made of more than one (Trackers: TV Shows,
+ * Movies and Books, lib/apps.ts), as tabs over its views (AppShell's `sections`): each
  * its name, a link to its page, the one open on a raised thumb, which slides to the one
  * pressed at once (useTabLinks), before its page is there. Each is
  * its kind of thing in the app's views (Library, Discover), which are the tabs of the

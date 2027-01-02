@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, onTestFinished, vi } from "vitest";
 import { allDayInstants, localParts, type EventFields, type EventRepeat } from "@/lib/calendar";
 import { calendarIcs, googleCalendarLink } from "@/lib/calendar-file";
 import {
@@ -320,7 +320,9 @@ describe("for other calendars", () => {
     expect(zone("America/New_York")).toContain("BYMONTH=3;BYDAY=2SU");
     expect(zone("America/New_York")).toContain("DTSTART:19700308T020000");
     expect(zone("Asia/Tokyo").match(/BEGIN:STANDARD/g)).toHaveLength(1);
-    // Not by a rule: each change of the coming years.
+    // Not by a rule: each change of the coming years. In 2026, the last in which Morocco changed its clocks.
+    vi.useFakeTimers({ now: new Date("2026-01-05T12:00:00Z"), toFake: ["Date"] });
+    onTestFinished(() => void vi.useRealTimers());
     expect(zone("Africa/Casablanca").match(/TZOFFSETTO/g)!.length).toBeGreaterThan(1);
     expect(zone("Africa/Casablanca")).not.toContain("RRULE:FREQ=YEARLY");
   });

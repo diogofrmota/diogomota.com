@@ -115,7 +115,7 @@ export async function saveBook(userId: string, input: SentBook, id: string): Pro
   }).catch(refuseDuplicate);
 }
 
-/** Deletes a book. The days before today it was read on still count towards a streak (tracker_days). */
+/** Deletes a book. The days before today it was read on still count in the recaps (tracker_days). */
 export async function deleteBook(userId: string, id: string) {
   if (!isUuid(id)) throw new HttpError("Book not found.", 404);
   const result = await query(

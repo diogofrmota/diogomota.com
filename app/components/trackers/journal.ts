@@ -15,7 +15,6 @@ import { reloadAfter } from "@/lib/refetch-after-changes";
 import {
   addToDays,
   noGoals,
-  streakOf,
   type Goals,
   type Journal,
   type Recap,
@@ -26,8 +25,8 @@ import {
 // What the user watched and read each day, and their goals (lib/trackers.ts), in both of
 // Trackers' apps' data (Shows' and Books'), kept in this browser as the rest of it. A
 // change to a title or a book says itself what it does to the days (`log`: lib/tracker-progress.ts,
-// titleDays and bookDays), so the streak and the goals move with the tick, offline too; once
-// the server has it, the days are loaded again.
+// titleDays and bookDays), so the goals move with the tick, offline too; once the server has
+// it, the days are loaded again.
 
 /** What a change does to the days. Its id says whether it is in them already. */
 export type Log = { id: string; days: TrackedDay[] };
@@ -110,8 +109,14 @@ export function journalNow(client: QueryClient): Pick<Journal, "days" | "goals">
 }
 
 /**
- * The user's journal with the changes not sent yet, today's date, and the streak. `journal`
- * and `streak` are null until it has loaded; `failed`: it couldn't be, and there is no copy
+ * Has the journal loaded while either of Trackers' apps is open, whatever it shows: what a
+ * tick reaches (milestonesOf, nthOf) is told from it. Nothing is drawn again as it comes.
+ */
+export const useJournalLoaded = () => void useQuery({ ...journalQuery, notifyOnChangeProps: [] });
+
+/**
+ * The user's journal with the changes not sent yet, and today's date. `journal` is null
+ * until it has loaded; `failed`: it couldn't be, and there is no copy
  * here, with why and `reload`, which tries again.
  */
 export function useJournal() {
@@ -130,7 +135,6 @@ export function useJournal() {
     const journal: Journal | null = shown ? withLogs(shown, logs) : null;
     return {
       journal,
-      streak: journal && streakOf(journal.days, today),
       today,
       failed,
       reload: () => void refetch(),

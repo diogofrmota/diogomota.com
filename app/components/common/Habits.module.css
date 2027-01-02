@@ -1,10 +1,17 @@
-/* The streak's, the goals' and the recaps' sheets, and what they are drawn with
+/* The goals' and the recaps' sheets, and what they are drawn with
    (habit-parts.tsx). Green is a day that counts and a goal reached, as an episode
    watched is; what is on the way is in the accent. */
 
 .dialogBody {
   display: grid;
   gap: var(--space-5);
+}
+
+/* What a sheet is for, over the rest of it. */
+.lead {
+  margin: 0;
+  color: var(--muted);
+  text-wrap: balance;
 }
 
 /* --- How far along ------------------------------------------------------------------------ */
@@ -66,48 +73,6 @@
   background: var(--success);
 }
 
-/* --- The streak ---------------------------------------------------------------------------- */
-
-.top {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-1);
-  text-align: center;
-}
-.count {
-  display: grid;
-  grid-template-columns: auto auto;
-  align-items: center;
-  justify-content: center;
-  column-gap: var(--space-2);
-  margin: 0;
-}
-.count svg {
-  width: 3rem;
-  height: 3rem;
-  color: var(--muted);
-}
-.top[data-on] .count svg {
-  color: var(--success);
-  fill: color-mix(in srgb, var(--success) 25%, transparent);
-}
-.count strong {
-  font-size: 3.5rem;
-  font-weight: var(--weight-bold);
-  letter-spacing: var(--tracking-tight);
-  line-height: 1;
-}
-.count > span {
-  grid-column: 1 / -1;
-  font-weight: var(--weight-semibold);
-  text-align: center;
-}
-.lead {
-  margin: 0;
-  color: var(--muted);
-  text-wrap: balance;
-}
-
 /* Weeks of days: a square each, Monday first. */
 .calendar {
   display: grid;
@@ -151,9 +116,6 @@
   background-color: var(--success);
   color: var(--bg);
 }
-.day.day[data-state="off"] {
-  background-color: var(--hover);
-}
 /* Nothing on it, and no more said of it than that. */
 .day[data-state="missed"]::before {
   width: 0.375rem;
@@ -178,68 +140,6 @@
   .day.day[data-state="done"]:not([aria-pressed="true"]):hover {
     background-color: color-mix(in oklch, var(--success) 30%, var(--surface));
   }
-}
-
-/* What keeps it going, and what is next: a picture at the start of each line. */
-.facts {
-  display: grid;
-  gap: var(--space-4);
-}
-.fact {
-  display: grid;
-  grid-template-columns: 2.5rem minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-3);
-}
-.figure {
-  display: grid;
-  place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  border-radius: 50%;
-  background: var(--hover);
-}
-.figure svg {
-  width: var(--icon-md);
-  height: var(--icon-md);
-}
-.factText {
-  display: grid;
-  gap: var(--space-1);
-  min-width: 0;
-}
-.factHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0 var(--space-2);
-}
-.factHead h3 {
-  margin: 0;
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-}
-.factHead > span {
-  color: var(--muted);
-  font-size: var(--text-sm);
-  font-variant-numeric: tabular-nums;
-}
-.note {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
-  text-wrap: pretty;
-}
-/* Nothing would show on this device: what to do about it. */
-.deviceRow {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-5) var(--space-4);
-}
-.deviceRow p {
-  margin: 0;
 }
 
 /* --- The goals ------------------------------------------------------------------------------- */

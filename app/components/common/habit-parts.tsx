@@ -1,12 +1,11 @@
 "use client";
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { CheckIcon, FlameIcon, MoonIcon } from "@/components/common/icons";
+import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { CheckIcon } from "@/components/common/icons";
 import { dateLabel } from "@/lib/calendar";
-import type { StreakDay } from "@/lib/day-streak";
+import type { DoneState } from "@/lib/days-done";
 import styles from "./Habits.module.css";
 
-// What the streaks, the goals, the badges and the recaps are drawn with, in Trackers
-// (components/trackers) and in Planner (components/planner/HabitStrip.tsx, StreakSheet.tsx).
+// What the goals, the badges and the recaps of Trackers are drawn with (components/trackers).
 
 /** How far along something is, 0 to 1: a ring that fills from the top, with a tick in it once full (not with `plain`: around something else). Decorative: its numbers are beside it. */
 export function Ring({ share, plain = false }: { share: number; plain?: boolean }) {
@@ -43,9 +42,9 @@ const weekdayLetters = ["M", "T", "W", "T", "F", "S", "S"];
 const longDay = (date: string) => dateLabel(date, { weekday: "long", day: "numeric", month: "long" });
 
 /**
- * Some weeks, a row each from Monday (null: a day that isn't in what is shown): a flame on
- * each day that counts and a moon on a day off. A day that counts can be pressed, and what
- * was done on it is said under them: the last one's to begin with.
+ * Some weeks, a row each from Monday (null: a day that isn't in what is shown), a tick on each
+ * day that counts. That day can be pressed, and what was done on it is said under them: the
+ * last one's to begin with.
  */
 export function DayGrid({
   label,
@@ -54,11 +53,11 @@ export function DayGrid({
   textOf,
   today,
 }: {
-  /** What days they are: "The last 4 weeks". */
+  /** What days they are: "December 2026". */
   label: string;
   /** What a day that counts has, after how many there are: "with something watched or read". */
   counts: string;
-  shown: readonly (StreakDay | null)[];
+  shown: readonly (DoneState | null)[];
   /** What was done on a day that counts: "2 episodes, 1 movie". */
   textOf: (date: string) => string;
   today: string;
@@ -106,7 +105,7 @@ export function DayGrid({
               onClick={() => setPicked(day.date)}
               onKeyDown={move}
             >
-              <FlameIcon />
+              <CheckIcon />
             </button>
           ) : (
             <span
@@ -115,9 +114,7 @@ export function DayGrid({
               data-state={day?.state}
               data-today={day?.date === today || undefined}
               aria-hidden="true"
-            >
-              {day?.state === "off" && <MoonIcon />}
-            </span>
+            />
           ),
         )}
       </div>
@@ -128,33 +125,5 @@ export function DayGrid({
         </p>
       )}
     </div>
-  );
-}
-
-/** One of the things that make it up: a picture of it, its name, how much of it, and what it does. */
-export function Fact({
-  figure,
-  title,
-  value,
-  children,
-}: {
-  figure: ReactNode;
-  title: string;
-  value: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className={styles.fact}>
-      <span className={styles.figure} aria-hidden="true">
-        {figure}
-      </span>
-      <div className={styles.factText}>
-        <div className={styles.factHead}>
-          <h3>{title}</h3>
-          <span>{value}</span>
-        </div>
-        {children}
-      </div>
-    </section>
   );
 }

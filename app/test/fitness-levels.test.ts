@@ -26,6 +26,8 @@ const empty: FitnessData = {
   settings: defaultSettings,
   races: [],
   liftGoals: [],
+  meals: [],
+  maintenance: null,
 };
 const dataOf = (fields: Partial<FitnessData>): FitnessData => ({ ...empty, ...fields });
 const at = (date: string, hour = "18") => ({
@@ -188,6 +190,17 @@ describe("what there is to celebrate", () => {
     expect(text(21).text).toBe("Your longest so far.");
     // Not one of the days yet.
     expect(of("streak", { days: daysTo(5).slice(1) })).toEqual([]);
+  });
+
+  test("what is logged late, for a day gone by, isn't celebrated as today's", () => {
+    const yesterday = datePlus(today, -1);
+    const late = {
+      days: [full(yesterday)],
+      workouts: [workout(datePlus(today, -9), { Bench: [set(60, 5)] }), workout(yesterday, { Bench: [set(70, 5)] })],
+    };
+    expect(["day", "record", "streak"].flatMap((kind) => of(kind as Moment["kind"], late))).toEqual([]);
+    // The day itself counts as any other.
+    expect(of("streak", { ...late, days: [full(yesterday), full(today)] })).toMatchObject([{ title: "2-day streak" }]);
   });
 
   test("several at once are said as one: the rarest leads, the others are named", () => {

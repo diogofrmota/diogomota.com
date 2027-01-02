@@ -8,6 +8,7 @@ import {
   joinInput,
   libraryPatch,
   moveInput,
+  notificationSettings,
   recommendInput,
   taskCreate,
   taskPatch,
@@ -32,6 +33,11 @@ describe("the APIs' schemas", () => {
     expect(eventInput.parse({ ...event, isGroup: true, assigneeIds: [] }).isGroup).toBe(true);
     const error = eventInput.safeParse({ ...event, title: " " });
     expect(error.success || error.error.issues[0].message).toBe("Enter a title between 1 and 200 characters.");
+  });
+
+  test("what to be told: a page from before Trackers' streak was removed still saves the rest", () => {
+    const settings = { reminderMinutes: 30, tasks: true, changes: true, episodes: true, friends: false };
+    expect(notificationSettings.parse({ ...settings, streak: true })).toEqual(settings);
   });
 
   test("tasks: a new one needs only a title; a change any of its fields; repeat is one of four", () => {

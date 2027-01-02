@@ -37,9 +37,10 @@
 // the same for the apps' logos (Calendar's and Shared's changed after v4, and
 // were kept for good then); from v5 they are fetched again behind the cache.
 // v6: Shared is called Planner, and /couples is /planner/settings, so the pages
-// kept with the old name and address go.
+// kept with the old name and address go. v7: Fitness has Diet, Workout and Stats,
+// so the pages kept of its Today, Workouts and Progress go.
 
-const cacheName = "diogomota-offline-v6";
+const cacheName = "diogomota-offline-v7";
 // Only the owner's Books shelves, never another member's profile document.
 const appPages = /^\/((calendar|tasks|planner|movies|shows|recipes|fitness)(\/|$)|books(?:\/(?:library|discover|profile))?\/?$|$)/;
 const builtFiles = /^\/_next\/static\//;

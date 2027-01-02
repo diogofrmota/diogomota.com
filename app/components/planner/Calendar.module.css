@@ -58,10 +58,10 @@
   border-inline: 0;
   background: var(--surface);
 }
-/* Another period or view: the new grid slides in from the side of its dates,
-   or fades in, easing out; the old one, a copy over it (Calendar.tsx, leaveGrid),
-   slides out the other way meanwhile, 20% quicker: the two overlap rather than
-   one replacing the other. */
+/* Another period: the new grid slides in from the side of its dates, easing out;
+   the old one, a copy over it (Calendar.tsx, leaveGrid), slides out the other way
+   meanwhile, 20% quicker: the two overlap rather than one replacing the other.
+   Another view only fades in, with nothing of the one before. */
 .scroller > [data-slide] {
   animation: grid-from-end var(--duration-move) var(--ease-out) backwards;
 }
@@ -81,10 +81,6 @@
 }
 .scroller > [data-slide][data-leaving="back"] {
   animation-name: grid-to-end;
-}
-.scroller > [data-slide][data-leaving="fade"] {
-  animation-name: grid-fade-out;
-  animation-duration: calc(var(--duration) * var(--exit));
 }
 @keyframes grid-to-start {
   to {
@@ -133,6 +129,9 @@
 }
 .calendar[data-view="agenda"] .scroller > [data-slide] {
   animation: grid-fade var(--duration) var(--ease-out) backwards;
+}
+.calendar[data-view="agenda"] .scroller > [data-slide][data-leaving] {
+  animation: grid-fade-out calc(var(--duration) * var(--exit)) var(--ease-out) forwards;
 }
 /* The agenda: its days in a centered column with the page's margins (at most
    43rem wide), under the same toolbar as the month's: the toolbar has the

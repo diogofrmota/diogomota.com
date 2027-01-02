@@ -49,7 +49,7 @@ export function trainingMessage(data: FitnessData, day: string): PushMessage | n
   return {
     title: "It's a training day",
     body: next ? `Next: ${next.name}.` : "A workout or a run, as you like.",
-    url: `/fitness?${new URLSearchParams({ p: `start:${day}` })}`,
+    url: `/fitness/workout?${new URLSearchParams({ p: `start:${day}` })}`,
     tag: "fitness-training",
   };
 }
@@ -63,7 +63,7 @@ export function weekMessage(data: FitnessData, day: string): PushMessage | null 
   return {
     title: recap.best ? "Your best week so far" : "Your week in Fitness",
     body: weekLine(recap),
-    url: `/fitness?${new URLSearchParams({ p: `week:${monday}` })}`,
+    url: `/fitness/stats?${new URLSearchParams({ p: `week:${monday}` })}`,
     tag: "fitness-week",
   };
 }

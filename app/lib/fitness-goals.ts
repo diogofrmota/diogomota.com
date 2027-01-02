@@ -51,7 +51,7 @@ export const daysUntil = (date: string, today: string) =>
 
 type TargetData = Pick<FitnessData, "goals" | "settings" | "healthConsent">;
 
-/** What they are measured by now: the goals, and the cards shown on Today, those of health data only once it may be kept. */
+/** What they are measured by now: the goals, and the cards shown, those of health data only once it may be kept. */
 export const targetsNow = ({ goals, settings, healthConsent }: TargetData): Targets => ({
   steps: goals.steps,
   waterMl: goals.waterMl,
@@ -141,7 +141,7 @@ export function supplementsOn(
 }
 
 /**
- * A day's goals, in the order they are shown: those of the cards shown on Today (as
+ * A day's goals, in the order they are shown: those of the cards shown in Diet and Workout (as
  * it was that day, if that changed since), the weigh-in and supplements only once
  * they may be kept.
  */

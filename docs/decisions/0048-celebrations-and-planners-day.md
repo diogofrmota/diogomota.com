@@ -24,3 +24,5 @@
 - **The number on the site's icon**: the tasks due, where the device can show one.
 
 **Costs:** one more row over the tasks. `task_ticks` grows with use, by a small row a task. It starts from what the activity of the last 60 days still says. In a group, a task's tick is of whoever pressed it, whoever did it. The number on the icon is from the last time the site was open, or the morning's notification: a web app can't change it by itself.
+
+**Revised, 2027-01-02** ([0049](0049-fewer-streaks-and-fitness-by-what-is-logged.md)): Planner's streak and Plan my day are gone. The confetti, the round numbers of tasks done and the evening's message stay.

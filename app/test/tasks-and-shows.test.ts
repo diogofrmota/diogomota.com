@@ -26,7 +26,6 @@ import {
 } from "@/lib/show-types";
 import {
   applyTaskFields,
-  dueSections,
   dueTasks,
   moveBefore,
   newestDone,
@@ -147,23 +146,13 @@ const newTask = (id: string, fields: Partial<Task> = {}): Task => ({
   ...fields,
 });
 
-test("all lists' due tasks, by when, the soonest first; done tasks, the last done first", () => {
-  const today = "2026-12-14";
+test("done tasks, the last done first", () => {
   const tasks = [
-    newTask("later", { dueDate: "2026-12-30" }),
-    newTask("late", { dueDate: "2026-12-10" }),
-    newTask("no date"),
-    newTask("today", { dueDate: today, assigneeIds: ["ana"] }),
-    newTask("soon", { dueDate: "2026-12-15" }),
-    newTask("done before", { dueDate: today, isComplete: true }),
+    newTask("to do"),
+    newTask("done before", { dueDate: "2026-12-14", isComplete: true }),
     newTask("done first", { isComplete: true, completedAt: "2026-12-12T10:00:00.000Z" }),
     newTask("done last", { isComplete: true, completedAt: "2026-12-13T10:00:00.000Z" }),
   ];
-  expect(dueSections(tasks, today).map(({ name, tasks }) => [name, tasks.map((task) => task.id)])).toEqual([
-    ["Overdue", ["late"]],
-    ["Today", ["today"]],
-    ["Upcoming", ["soon", "later"]],
-  ]);
   expect(newestDone(tasks).map((task) => task.id)).toEqual(["done last", "done first", "done before"]);
 });
 
@@ -631,7 +620,7 @@ describe("the Shows library", () => {
 
   test("home's Trackers opens the part last open, and only one of its own", () => {
     expect(["/books", "/shows", "/movies"].map(lastTracker)).toEqual(["/books", "/shows", "/movies"]);
-    expect([undefined, "", "https://example.com", "/admin"].map(lastTracker)).toEqual(Array(4).fill("/movies"));
+    expect([undefined, "", "https://example.com", "/admin"].map(lastTracker)).toEqual(Array(4).fill("/shows"));
   });
 
   test("posters come in TMDB's closest width, at most 780", () => {

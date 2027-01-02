@@ -62,7 +62,7 @@ const today = () => dayOf(new Date().toISOString());
 type ForFriends = Partial<Pick<Book, "thumb" | "hidden">>;
 
 // A change to the shelves. An update has the whole book, so the last one made is the one kept.
-// `log`: what it does to the days the streak and the goals are made from
+// `log`: what it does to the days the goals and the recaps are made from
 // (components/trackers/journal.ts); not sent.
 type Change =
   | { kind: "create"; book: Book; log?: Log }

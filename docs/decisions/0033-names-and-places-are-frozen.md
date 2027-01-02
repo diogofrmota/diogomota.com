@@ -13,3 +13,5 @@
 A new feature goes inside a view that exists. Before the date, change one of these only if people using the site were seen not finding something, and write here what was seen.
 
 **Costs:** a name that turns out wrong stays wrong for six months.
+
+**Update, 2027-01-02:** Diogo changed some of these before the date ([0049](0049-fewer-streaks-and-fitness-by-what-is-logged.md)): Trackers' tabs are in another order, and Fitness has Diet, Workout and Stats. The rest stays.

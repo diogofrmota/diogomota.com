@@ -544,6 +544,8 @@ describe("records and progress", () => {
       settings: { ...defaultSettings, hiddenCards: ["water"], restSeconds: 0, restSound: false },
       races: [],
       liftGoals: [],
+      meals: [],
+      maintenance: null,
     });
     expect(settings.hiddenCards).toEqual(["water"]);
     expect(sortFitness(old as Parameters<typeof sortFitness>[0]).settings.restSeconds).toBe(90);
@@ -578,6 +580,8 @@ describe("data kept by a version from before races and goals", () => {
     expect(data.races).toEqual([]);
     expect(data.liftGoals).toEqual([]);
     expect(data.earlierGoals).toEqual([]);
+    expect(data.meals).toEqual([]);
+    expect(data.maintenance).toBeNull();
     expect(data.goals).toEqual({ ...defaultGoals, waterMl: 2500, steps: 8000 });
     expect(data.settings).toEqual({ ...defaultSettings, ...old.settings });
     expect(data.runs).toEqual([{ ...oldRun, kind: "training", name: "", goalPaceS: null, raceId: null }]);
@@ -586,7 +590,7 @@ describe("data kept by a version from before races and goals", () => {
     expect(completeFitness({ ...data, runs: [race] })).toEqual({ ...data, runs: [race] });
   });
 
-  test("a goal weight alone is health data too", () => {
+  test("a goal weight alone is health data too, as is what the calculator was told", () => {
     expect(hasHealthData(completeFitness(old))).toBe(false);
     expect(hasHealthData({ supplements: [], days: [], goals: { ...defaultGoals, weightKg: 75 } })).toBe(true);
     expect(hasHealthData({ supplements: [], days: [day("2026-12-01", { weightKg: 80 })] })).toBe(true);

@@ -430,18 +430,18 @@ test("logged in, / is who is here and the apps, Planner, Trackers and Fitness, n
   await homeLink(page).click();
   await expect(page).toHaveURL("/");
 
-  // Trackers opens on Movies, with its Movies | TV Shows | Books tabs over the views, and Trackers in the top bar.
+  // Trackers opens on TV Shows, with its TV Shows | Movies | Books tabs over the views, and Trackers in the top bar.
   await links[1].click();
-  await expect(page).toHaveURL("/movies");
+  await expect(page).toHaveURL("/shows");
   await expect(page.getByRole("banner")).toContainText("Trackers");
   const sections = main.getByRole("navigation", { name: "Trackers" });
   // Their names only.
-  await expect(sections.getByRole("link")).toHaveText(["Movies", "TV Shows", "Books"]);
+  await expect(sections.getByRole("link")).toHaveText(["TV Shows", "Movies", "Books"]);
   await expect(sections.locator("img, svg")).toHaveCount(0);
-  await expect(sections.getByRole("link", { name: "Movies" })).toHaveAttribute("aria-current", "page");
-  await sections.getByRole("link", { name: "TV Shows" }).click();
-  await expect(page).toHaveURL("/shows");
   await expect(sections.getByRole("link", { name: "TV Shows" })).toHaveAttribute("aria-current", "page");
+  await sections.getByRole("link", { name: "Movies" }).click();
+  await expect(page).toHaveURL("/movies");
+  await expect(sections.getByRole("link", { name: "Movies" })).toHaveAttribute("aria-current", "page");
   await sections.getByRole("link", { name: "Books" }).click();
   await expect(page).toHaveURL("/books");
   await expect(page.getByRole("banner")).toContainText("Trackers");

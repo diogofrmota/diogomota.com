@@ -2,14 +2,13 @@ import "server-only";
 import { calendarZone, datePlus, localParts } from "./calendar";
 import { query } from "./db";
 import { evening, type PushMessage } from "./notification-types";
-import { doneDays, doneOn, plannerStreak, tasksText } from "./planner-progress";
+import { doneDays, doneOn, tasksText } from "./planner-progress";
 import { sendPush } from "./push";
 import { readProgress } from "./task-ticks";
 import { instantIn } from "./time-zones";
 
 // In the evening, for whoever asked for it (users.notify_evening, off until then): how many
-// tasks they ticked off today and how many tomorrow has, with the way to plan it (the panel
-// `plan` in Tasks). Said as it went, never what wasn't done.
+// tasks they ticked off today and how many tomorrow has. Said as it went, never what wasn't done.
 
 /** Without a task ticked off for this many days, nothing more is told. */
 const quietAfterDays = 14;
@@ -18,25 +17,17 @@ const quietAfterDays = 14;
 export function eveningMessage({
   done,
   tomorrow,
-  streak,
 }: {
   done: number;
   /** The tasks due by the end of tomorrow, the ones left from today among them. */
   tomorrow: number;
-  streak: { days: number; today: boolean; endsToday: boolean };
 }): PushMessage | null {
-  const keeps = streak.endsToday && streak.days >= 3;
-  if (!done && !tomorrow && !keeps) return null;
+  if (!done && !tomorrow) return null;
+  const next = tomorrow ? `Tomorrow has ${tasksText(tomorrow)}` : "Nothing is due tomorrow";
   return {
-    title: done
-      ? `${tasksText(done)} done today`
-      : keeps
-        ? `One task keeps your ${streak.days}-day streak`
-        : "Two minutes for tomorrow",
-    body: tomorrow
-      ? `Tomorrow has ${tasksText(tomorrow)}. Pick the ones that matter.`
-      : "Nothing is planned for tomorrow yet. Pick what matters.",
-    url: "/tasks?p=plan",
+    title: done ? `${tasksText(done)} done today` : next,
+    body: done ? `${next}.` : "See them in Tasks.",
+    url: "/tasks",
     tag: "evening",
   };
 }
@@ -58,7 +49,7 @@ export async function sendEvenings(from: Date, now: Date): Promise<void> {
   );
   for (const { id, tomorrow } of rows) {
     const days = doneDays(await readProgress(id, now));
-    const message = eveningMessage({ done: doneOn(days, today), tomorrow, streak: plannerStreak(days, today) });
+    const message = eveningMessage({ done: doneOn(days, today), tomorrow });
     // Not once the evening is over.
     if (message) await sendPush(id, message, { ttl: 3 * 3600 });
   }

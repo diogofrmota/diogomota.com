@@ -1,4 +1,4 @@
-// What Fitness's Progress says of a week, a month, a year or all of it: the
+// What Fitness's Stats says of a week, a month, a year or all of it: the
 // periods and what each is compared with, their numbers, the series of the
 // charts, the best race times and the milestones. Pure, worked out from the
 // app's data each time (nothing here is stored), so it is unit tested (test/).
@@ -29,7 +29,6 @@ import {
   oneRepMax,
   paceOf,
   workoutSummary,
-  type Day,
   type FitnessData,
   type LiftGoal,
   type Measure,
@@ -148,7 +147,7 @@ type AdherenceData = Pick<FitnessData, "days" | "supplements" | "healthConsent">
 
 /**
  * Each day's supplements, taken and due (from when each was added, or first taken),
- * over a range, the days nothing was logged too; shown on Today or not. Today's still
+ * over a range, the days nothing was logged too; shown in Diet or not. Today's still
  * to take aren't due until it is over.
  */
 export function adherenceDays(data: AdherenceData, range: Range, today: string): (Adherence & { date: string })[] {
@@ -309,11 +308,15 @@ function bucketsIn(range: Range, by: Bucket): string[] {
 }
 
 /**
- * Something logged each day (steps, water) over a range: each day, or over more
+ * Something logged each day (steps, water, kcal) over a range: each day, or over more
  * than a month the mean of the days logged of each week or month, so the daily
  * goal holds for every bar. Null where nothing was logged.
  */
-export function dailySeries(days: readonly Day[], range: Range, pick: (day: Day) => number | null): Series {
+export function dailySeries<T extends { date: string }>(
+  days: readonly T[],
+  range: Range,
+  pick: (day: T) => number | null,
+): Series {
   const by = daysOrLonger(range);
   const found = new Map<string, number[]>();
   for (const day of days) {

@@ -26,7 +26,6 @@ export type RowActions = {
   toggle: (task: Task, isComplete: boolean) => void;
   open: (task: Task) => void;
   remove: (task: Task) => void;
-  tomorrow: (task: Task) => void;
   give: (task: Task, to: Member) => void;
 };
 export type RowProps = {
@@ -37,14 +36,12 @@ export type RowProps = {
   /** On its way there: fading out. */ leaving?: boolean;
   /** Someone else's tick, a moment ago. */ by?: Member;
   /** Which one it is, while the rows come in one after another (stagger). */ index?: number;
-  /** Its list's name, where the tasks of several are together. */ list?: string;
-  /** Under a heading that says it is overdue. */ underDue?: boolean;
   /** In a group of two, the other one: a task swiped right can go to them. */ other?: Member;
   /** Its own Undo, while it waits. */ undo?: ReturnType<typeof useUndo>;
   act: RowActions;
 };
 
-/** Each action behind the row is this wide. */
+/** The action behind the row is this wide. */
 const actionWidth = 96;
 const firstName = (member: Member) => memberName(member).split(/\s+/)[0];
 
@@ -116,15 +113,15 @@ function Steps({ items }: { items: readonly ChecklistItem[] }) {
   );
 }
 
-/** The second line, always in this order: when, its checklist, how often, which list, the note, a link. Null with none of them. */
-function secondLine({ task, today, list, underDue, by }: RowProps): ReactNode {
+/** The second line, always in this order: when, its checklist, how often, the note, a link. Null with none of them. */
+function secondLine({ task, today, by }: RowProps): ReactNode {
   if (by) return <span>{firstName(by)} ticked this off</span>;
   const { dueDate, repeat, completedAt } = task;
   const overdue = !!dueDate && dueDate < today && !task.isComplete;
   const note = noteText(task.notes);
   const hasLink = /[^\s]\.[^\s]/.test(task.title + task.notes);
   const checklist = task.checklist ?? [];
-  if (!completedAt && !dueDate && !checklist.length && !repeat && !list && !note && !hasLink) return null;
+  if (!completedAt && !dueDate && !checklist.length && !repeat && !note && !hasLink) return null;
   return (
     <span className={styles.line}>
       {completedAt ? (
@@ -133,7 +130,7 @@ function secondLine({ task, today, list, underDue, by }: RowProps): ReactNode {
       ) : (
         dueDate && (
           <span data-due={overdue ? "overdue" : dueDate === today && !task.isComplete ? "today" : undefined}>
-            {overdue && <span className={underDue ? ui.srOnly : undefined}>Overdue · </span>}
+            {overdue && "Overdue · "}
             {dayText(dueDate, today)}
           </span>
         )
@@ -145,7 +142,6 @@ function secondLine({ task, today, list, underDue, by }: RowProps): ReactNode {
           {repeatText(repeat, task.repeatRule)}
         </span>
       )}
-      {list && <span className={styles.listName}>{list}</span>}
       {note && (
         <span className={`${styles.withIcon} ${styles.note}`}>
           <NoteIcon />
@@ -166,8 +162,8 @@ const TaskBody = memo(function TaskBody({
   const { task, group, ticking = false, by, other, undo, act } = props;
   const canGive = other && !(task.assigneeIds.length === 1 && task.assigneeIds[0] === other.id);
   // Behind the row, swiped right with a finger.
-  const swipeActions = task.isComplete || by ? [] : canGive ? [undefined, other] : [undefined];
-  const swipe = useSwipe(() => act.remove(task), swipeActions.length * actionWidth, lifted);
+  const giveTo = canGive && !task.isComplete && !by ? other : undefined;
+  const swipe = useSwipe(() => act.remove(task), giveTo ? actionWidth : 0, lifted);
   const done = task.isComplete || ticking || !!by;
   const who = peopleOf(task.assigneeIds, group);
   return (
@@ -184,23 +180,18 @@ const TaskBody = memo(function TaskBody({
             Delete
           </div>
         )}
-        {swipe.offset > 0 && (
+        {swipe.offset > 0 && giveTo && (
           <div className={styles.swipeAhead}>
-            {swipeActions.map((to) => (
-              <button
-                key={to?.id ?? "tomorrow"}
-                type="button"
-                data-member={to ? "" : undefined}
-                style={to && memberStyle(to.color)}
-                onClick={() => {
-                  swipe.close();
-                  if (to) act.give(task, to);
-                  else act.tomorrow(task);
-                }}
-              >
-                {to ? `To ${firstName(to)}` : "Tomorrow"}
-              </button>
-            ))}
+            <button
+              type="button"
+              style={memberStyle(giveTo.color)}
+              onClick={() => {
+                swipe.close();
+                act.give(task, giveTo);
+              }}
+            >
+              To {firstName(giveTo)}
+            </button>
           </div>
         )}
         <div
@@ -269,7 +260,7 @@ function bodyOf(props: RowProps): Omit<RowProps, "leaving" | "index"> {
   return body;
 }
 
-/** A task in a list that isn't put in order here: due, done, found. */
+/** A task in a list that isn't put in order here: due, done. */
 export const TaskRow = memo(function TaskRow(props: RowProps) {
   return (
     <li className={styles.item} {...look(props)}>

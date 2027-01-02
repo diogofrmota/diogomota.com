@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 export const viewport = appViewport;
 
 /** The day what this page says last changed: set it with every change to the words. */
-const lastChanged = "2026-12-28";
+const lastChanged = "2027-01-02";
 const longDate = (date: string) =>
   new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`));
 
@@ -59,8 +59,8 @@ export default async function PrivacyPage() {
           task list is kept for a day, so Undo can put it back. Everyone in a group sees and changes what is in it, and
           nobody else. The servings you choose, the ingredients you tick off while cooking and what you typed in a task
           or an event and didn&rsquo;t save stay on your device, until you log out. Which events you pin, to count down
-          to them on home, only you see; nor does anyone else see your streak or how many tasks you ticked off each day,
-          which are kept when a task is deleted, without saying what it was.
+          to them on home, only you see; nor does anyone else see how many tasks you ticked off each day, which are kept
+          when a task is deleted, without saying what it was.
         </li>
         <li>
           <strong>Planner&rsquo;s calendar link:</strong> if you subscribe to the calendar from another app, it uses a
@@ -77,9 +77,9 @@ export default async function PrivacyPage() {
         </li>
         <li>
           <strong>Notifications:</strong> when to remind you and what to tell you about (Planner, Fitness, new episodes
-          of the TV shows you watch or finished, with how many you were told of, what friends send you, a streak about
-          to end, and how your day&rsquo;s tasks went), the last time you looked, and, if you turn them on on a device,
-          the address its browser gives for sending them there. It goes when you turn them off or log out.
+          of the TV shows you watch or finished, with how many you were told of, what friends send you, and how your
+          day&rsquo;s tasks went), the last time you looked, and, if you turn them on on a device, the address its
+          browser gives for sending them there. It goes when you turn them off or log out.
         </li>
         <li>
           <strong>Trackers, movies and TV shows:</strong> your library (what you watch, plan, finished and stopped, and
@@ -96,25 +96,26 @@ export default async function PrivacyPage() {
           and what you read each day.
         </li>
         <li>
-          <strong>Trackers, your streak and goals:</strong> the days you watched or read something (also when you later
-          remove what it was, without saying what), and your goals for the year. The streak, the badges and the looks
-          back at a month or a year are worked out from these. Only you see them; a picture you share of one is made on
-          your device, with only its numbers.
+          <strong>Trackers, your days and goals:</strong> the days you watched or read something (also when you later
+          remove what it was, without saying what), and your goals for the year. How far along the goals are, the badges
+          and the looks back at a month or a year are worked out from these. Only you see them; a picture you share of
+          one is made on your device, with only its numbers.
         </li>
         <li>
           <strong>Fitness:</strong> your gym routines, workouts (exercises, sets, reps and weights), runs, and races
-          (their name, day, distance, the time you aim for and your notes), the steps and water you log each day, your
-          goals for the day, the week and each lift, those you had before you changed them, how long a workout took, and
-          how you set it up (the cards you hide, the rest timer, the days you train and when to remind you). You type
-          your steps in: the site can&rsquo;t read them from your phone. The steps you logged before they were taken off
-          Fitness are shown again. Only you see any of it. A picture of your week or year is made on your device, and
-          goes nowhere unless you share it.
+          (their name, day, distance, the time you aim for and your notes), your meals (what you call each, its kcal and
+          its day), the steps and water you log each day, your goals for the day, the week and each lift, those you had
+          before you changed them, how long a workout took, and how you set it up (the cards you hide, the rest timer,
+          the days you train and when to remind you). You type your steps in: the site can&rsquo;t read them from your
+          phone. The steps you logged before they were taken off Fitness are shown again. Only you see any of it. A
+          picture of your week or year is made on your device, and goes nowhere unless you share it.
         </li>
         <li>
           <strong>Fitness, health data:</strong> your body weight, the weight you aim for (and what you weighed when you
-          set it) and the supplements you take, only if you allow it on Fitness&rsquo;s Today. Only you see them. They
-          are never in a reminder or in a picture to share. A supplement you remove is deleted; the days you took it
-          keep only that one was taken. Health data, at the bottom of Today, takes that back and deletes them all.
+          set it), the supplements you take and what you tell the kcal calculator (your sex, the year you were born,
+          your height and how active you are), only if you allow it in Fitness&rsquo;s Diet. Only you see them. They are
+          never in a reminder or in a picture to share. A supplement you remove is deleted; the days you took it keep
+          only that one was taken. Health data, at the bottom of Diet, takes that back and deletes them all.
         </li>
         <li>
           <strong>Friends:</strong> your friends and requests, and who you blocked, which they aren&rsquo;t told. A
@@ -158,9 +159,9 @@ export default async function PrivacyPage() {
           and what you put in Planner, Trackers and Fitness.
         </li>
         <li>
-          <strong>Because you said yes</strong> (consent, articles 6(1)(a) and 9(2)(a)): your body weight, goal weight
-          and supplements, which can say something about your health, and notifications on a device. You can take it
-          back at any time; what was done before stays lawful.
+          <strong>Because you said yes</strong> (consent, articles 6(1)(a) and 9(2)(a)): your body weight, goal weight,
+          supplements and what you tell the kcal calculator, which can say something about your health, and
+          notifications on a device. You can take it back at any time; what was done before stays lawful.
         </li>
         <li>
           <strong>To keep the site safe and working, and to answer you</strong> (legitimate interests, article 6(1)(f)):
@@ -247,7 +248,7 @@ export default async function PrivacyPage() {
           library, friends, books, fitness log and activity go. Backups forget it within two weeks.
         </li>
         <li>
-          <strong>Take back your consent</strong> for health data, on Fitness&rsquo;s Today, and for notifications, in
+          <strong>Take back your consent</strong> for health data, in Fitness&rsquo;s Diet, and for notifications, in
           Planner&rsquo;s.
         </li>
         <li>

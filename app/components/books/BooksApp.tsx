@@ -18,7 +18,7 @@ import { Discover } from "./Discover";
 import { Library } from "./Library";
 import { BooksPanels } from "./Panels";
 
-// Trackers' Books (docs/decisions/0025), under its Movies | TV Shows | Books tabs:
+// Trackers' Books (docs/decisions/0025), under its TV Shows | Movies | Books tabs:
 // Library (Currently Reading, Want to Read, Finished), Discover and Profile,
 // as tabs, as Shows'. The view and its open panels are in the URL:
 // /books/discover?p=work:OL893414W.

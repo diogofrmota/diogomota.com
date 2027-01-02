@@ -8,7 +8,7 @@ export const calendarViews = ["calendar"] as const;
 export const tasksViews = ["tasks"] as const;
 export const showsViews = ["library", "discover", "profile"] as const;
 export const recipesViews = ["recipes"] as const;
-export const fitnessViews = ["today", "workouts", "progress"] as const;
+export const fitnessViews = ["diet", "workout", "stats"] as const;
 export const booksViews = ["library", "discover", "profile"] as const;
 
 /** At most this many panels are taken from a URL: more is a broken link. */

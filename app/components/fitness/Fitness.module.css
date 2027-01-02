@@ -16,12 +16,14 @@
    Nothing has an outline or a shadow: a card is its shape on the page. */
 .view,
 .dialog {
+  --kcal: light-dark(#617000, #d3ea2a);
   --steps: light-dark(#c7008b, #ff5cc0);
   --water: light-dark(#0769c5, #4aa3ff);
   --supplements: light-dark(#9608f0, #bd7bff);
   --weight: light-dark(#8f5c00, #ffb52e);
   --lifting: light-dark(#ba4200, #ff7426);
   --running: light-dark(#0b7277, #1fe4ee);
+  --kcal-vivid: light-dark(#7f8f00, #d3ea2a);
   --steps-vivid: light-dark(#fb0fae, #ff5cc0);
   --water-vivid: light-dark(#0786fa, #4aa3ff);
   --supplements-vivid: light-dark(#a51cff, #bd7bff);
@@ -44,6 +46,11 @@
   --card-shadow: none;
   --icon-radius: 50%;
   --rounded: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
+}
+.view [data-metric="kcal"],
+.dialog [data-metric="kcal"] {
+  --metric: var(--kcal);
+  --vivid: var(--kcal-vivid);
 }
 .view [data-metric="steps"],
 .dialog [data-metric="steps"] {
@@ -192,7 +199,7 @@
   composes: cardIcon from "../common/parts.module.css";
 }
 
-/* Done for the day (Today: the goal met, the weight logged, a workout finished,
+/* Done for the day (the goal met, the weight logged, a workout finished,
    every supplement taken): its icon filled in, in green. */
 .card[data-done] {
   --icon-tone: var(--bg);
@@ -464,7 +471,7 @@
   }
 }
 
-/* --- Today ------------------------------------------------------------------------ */
+/* --- A day ------------------------------------------------------------------------ */
 
 .dayStep {
   display: grid;
@@ -603,7 +610,7 @@
   composes: skeleton from "../common/States.module.css";
 }
 
-/* --- Workouts -------------------------------------------------------------------- */
+/* --- Workout ---------------------------------------------------------------------- */
 
 /* Chips: All, Workouts, Runs (and a time range); the one picked in the accent. */
 .chips {
@@ -707,7 +714,7 @@
   text-wrap: pretty;
 }
 
-/* --- Progress --------------------------------------------------------------------- */
+/* --- Stats ------------------------------------------------------------------------ */
 
 /* Records: the exercise, its best, and when; each opens where it was set. */
 .records {
@@ -1197,8 +1204,8 @@
   }
 }
 
-/* Which cards to show, and the way to stop keeping body weight and supplements, out of the way under Today's cards. */
-.todayFooter {
+/* Which cards to show, and the way to stop keeping health data, out of the way under the day's cards. */
+.dayFooter {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;

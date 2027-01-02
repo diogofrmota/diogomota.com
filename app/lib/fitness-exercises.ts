@@ -1,6 +1,6 @@
 // The exercises Fitness knows by itself: what most people do at a gym or at home, how
 // each is counted and the muscles it works. The forms suggest them, a new one is
-// counted as it should be, and Progress says how much each muscle was worked. Nothing
+// counted as it should be, and Stats says how much each muscle was worked. Nothing
 // limits what can be written: any other name is an exercise too. And the ready-made
 // routines made of them (components/fitness/ProgramsDialog.tsx). Pure, and unit tested.
 

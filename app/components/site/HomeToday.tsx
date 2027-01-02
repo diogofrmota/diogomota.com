@@ -7,7 +7,7 @@ import { dateLabel } from "@/lib/calendar";
 import type { FitnessToday } from "@/lib/fitness-home";
 import type { HomeToday as Today } from "@/lib/home-today";
 import styles from "./HomeToday.module.css";
-import { Card, Row, StreakLink } from "./TodayCard";
+import { Card, Row } from "./TodayCard";
 import { WatchNext } from "./WatchNext";
 
 /** The days in a row, and whether today is one; on a day they train, until they do, the routine that is next. */
@@ -65,12 +65,7 @@ export function HomeToday({ today }: { today: Today }) {
           </Card>
         )}
         {tasks && (
-          <Card
-            name="Tasks due"
-            empty="Nothing due."
-            more={{ count: tasks.more, href: "/tasks", where: "Tasks" }}
-            aside={!past && tasks.streak && <StreakLink href="/tasks?p=streak" streak={tasks.streak} />}
-          >
+          <Card name="Tasks due" empty="Nothing due." more={{ count: tasks.more, href: "/tasks", where: "Tasks" }}>
             {tasks.items.map((task) => (
               <Row key={task.id} href={task.href} otherGroup={task.otherGroup} title={task.title}>
                 {task.dueDate < day ? (

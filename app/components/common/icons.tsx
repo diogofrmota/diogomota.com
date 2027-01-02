@@ -394,13 +394,13 @@ export function BookIcon() {
   );
 }
 
-// Fitness: its tabs (Today, Workouts, Progress) and what Today logs.
+// Fitness: its tabs (Diet, Workout, Stats) and what is logged in them.
 
-/** A pulse: what was done today. */
-export function PulseIcon() {
+/** A fork and a knife: what was eaten. */
+export function CutleryIcon() {
   return (
     <Icon>
-      <path d="M3 12h3.5l2.5-6.5 4.5 13 2.5-6.5H21" />
+      <path d="M5.5 3v5.5a3 3 0 0 0 6 0V3M8.5 3v18M17.5 21V3c-2.6 1.3-3.5 4.2-3.5 7.5V14h3.5" />
     </Icon>
   );
 }
@@ -416,7 +416,7 @@ export function DumbbellIcon() {
   );
 }
 
-/** A line going up its axes: progress. */
+/** A line going up its axes: the stats. */
 export function ChartIcon() {
   return (
     <Icon>
@@ -518,16 +518,6 @@ export function FlameIcon() {
   return (
     <Icon>
       <path d="M12 3c.6 3.2 5.5 5.4 5.5 10.5a5.5 5.5 0 0 1-11 0c0-2 .9-3.4 2-4.5.3 1.4.9 2.2 1.8 2.6C10 8.6 10.5 5.5 12 3Z" />
-    </Icon>
-  );
-}
-
-// A sun: the day ahead, to plan (Tasks).
-export function SunIcon() {
-  return (
-    <Icon>
-      <circle cx="12" cy="12" r="4" />
-      <path d="M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.6 5.6l1.1 1.1M17.3 17.3l1.1 1.1M5.6 18.4l1.1-1.1M17.3 6.7l1.1-1.1" />
     </Icon>
   );
 }

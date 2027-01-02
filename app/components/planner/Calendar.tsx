@@ -57,12 +57,13 @@ const agendaPage = 20;
 const freshMs = 3000;
 
 /**
- * The grid showing now, about to be replaced (another period or view): a copy
- * of it stays over the new one and slides out the other way (or fades), 20%
+ * The grid showing now, about to be replaced by another period's in the same view: a
+ * copy of it stays over the new one and slides out the other way (the agenda fades), 20%
  * quicker than the new one comes in, so the old state and the new overlap
- * (Calendar.module.css, [data-leaving]). Hidden from screen readers, no taps.
+ * (Calendar.module.css, [data-leaving]). Hidden from screen readers, no taps. Never
+ * for another view: a month over an agenda is a heap of both.
  */
-function leaveGrid(scroller: HTMLElement | null, slide: "forward" | "back" | "fade") {
+function leaveGrid(scroller: HTMLElement | null, slide: "forward" | "back") {
   const grid = scroller?.querySelector<HTMLElement>(":scope > [data-slide]:not([data-leaving])");
   if (!scroller || !grid || reducedMotion()) return;
   const copy = grid.cloneNode(true) as HTMLElement;
@@ -84,6 +85,10 @@ function leaveGrid(scroller: HTMLElement | null, slide: "forward" | "back" | "fa
   copy.addEventListener("animationend", (event) => event.target === copy && copy.remove());
   // In case it never ends (hidden meanwhile).
   setTimeout(() => copy.remove(), 1000);
+}
+/** Takes the copies still on their way out: what shows next isn't laid out as they are. */
+function dropLeaving(scroller: HTMLElement | null) {
+  for (const copy of scroller?.querySelectorAll(":scope > [data-leaving]") ?? []) copy.remove();
 }
 
 // A phone's month is laid out differently from a larger screen's.
@@ -219,13 +224,21 @@ function CalendarView({ group, userId, used }: { group: Group; userId: string; u
     return () => clearTimeout(timer);
   }, [fresh]);
 
+  // Another view (or a screen turned, with a month of another shape): nothing of the one before stays, before
+  // the new one is painted.
+  useLayoutEffect(() => {
+    const at = scroller.current;
+    return () => dropLeaving(at);
+  }, [view, phone]);
+
   // Moving to another period or view: the grid, keyed by what it shows, is a
   // new one, which slides in from the side of its dates (later from the right,
   // earlier from the left) or fades in (Calendar.module.css). Nothing waits on it.
   function go(next: string, nextView: Mode = view) {
-    const direction = next < date ? "back" : next > date ? "forward" : "fade";
-    if (next !== date || nextView !== view) leaveGrid(scroller.current, nextView === view ? direction : "fade");
-    setSlide(direction);
+    const direction = next < date ? "back" : "forward";
+    const moves = nextView === view && next !== date;
+    if (moves) leaveGrid(scroller.current, direction);
+    setSlide(moves ? direction : "fade");
     // Another view starts at its top (the week scrolls itself to the morning).
     if (nextView !== view && scroller.current) scroller.current.scrollTop = 0;
     // The agenda and a phone's month scroll with the page.

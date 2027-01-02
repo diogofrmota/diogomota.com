@@ -200,14 +200,14 @@ test("Trackers' profile shares planned shows, shelves, stats and progress only w
     const region = (name: string) => page.getByRole("region", { name, exact: true });
     const stats = page.getByRole("definition");
     await expect(page.getByRole("term")).toHaveText([
-      "Movies watched",
       "TV shows completed",
+      "Movies watched",
       "Books finished",
-      "Hours watched",
       "Episodes watched",
+      "Hours watched",
       "Pages read",
     ]);
-    await expect(stats).toHaveText(["0", "1", "2", "15.2", "20", "410"]);
+    await expect(stats).toHaveText(["1", "0", "2", "20", "15.2", "410"]);
     // Each shelf's heading, then how many it has.
     await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText([
       /^Watching & reading\s*2$/,

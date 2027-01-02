@@ -685,6 +685,8 @@ test("cook mode: a step at a time, kept through a reload and someone's change to
   const now = page.getByRole("region", { name: "Cooking now: Bread" });
   await expect(now).toContainText("Step 3 of 4");
   await now.getByRole("button", { name: "Continue" }).click();
+  // Open, so the key is its own.
+  await at("Step 3 of 4");
   await page.keyboard.press("ArrowRight");
   await at("Step 4 of 4");
   await page.waitForTimeout(500);

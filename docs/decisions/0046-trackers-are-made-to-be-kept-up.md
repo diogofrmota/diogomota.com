@@ -18,3 +18,5 @@
 **Costs:** four tables and a few columns more, of which `reading_days` grows with use (a row for each day a book is read). The strip takes a row over every library. Days from before this release have no pages, so a reader's streak starts with it.
 
 **Update, 2026-12-28:** a movie completed is celebrated too, and what is finished throws confetti ([0048](0048-celebrations-and-planners-day.md)).
+
+**Revised, 2027-01-02** ([0049](0049-fewer-streaks-and-fitness-by-what-is-logged.md)): no more streaks, nor their reminder. The goals for the year are on one's own profile, each with a bar, instead of over the libraries. `users.notify_streak` stays, unused.

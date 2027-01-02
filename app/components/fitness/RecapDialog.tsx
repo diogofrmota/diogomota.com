@@ -38,18 +38,18 @@ import {
 import { useFitness } from "./fitness-data";
 import { scoresOf } from "./habits";
 import type { Metric } from "./parts";
-import { Medal } from "./ProgressMilestones";
-import { remember } from "./progress-cache";
+import { Medal } from "./StatsMilestones";
+import { remember } from "./stats-cache";
 import { recapPicture, sharePicture, type PictureStat } from "./recap-picture";
 import { markSeen, useSeen } from "./seen";
 import { Sheet } from "./Sheet";
 import { DayGrid } from "./StreakDialog";
 import styles from "./Fitness.module.css";
-import look from "./Today.module.css";
+import look from "./Day.module.css";
 import own from "./Recap.module.css";
 
 // Looking back (lib/fitness-recap.ts): a week and a year in their best numbers, to
-// open from Today when each is over, from Progress, or from Monday's notification.
+// open from Stats (offered once each is over, or looked up there), or from Monday's notification.
 // What went less well is there as a number, never as a judgement.
 
 const weekOfData = (data: FitnessData, monday: string, today: string) =>
@@ -370,7 +370,7 @@ export function YearDialog({ year }: { year: string }) {
   );
 }
 
-/** One of them offered on Today: what it is, in a line, and × to put it off. */
+/** One of them offered in Stats: what it is, in a line, and × to put it off. */
 function Offer({ panel, title, line, open }: { panel: string; title: string; line: string; open: string }) {
   const { openPanel } = useAppView();
   const id = useId();
@@ -397,7 +397,7 @@ function Offer({ panel, title, line, open }: { panel: string; title: string; lin
   );
 }
 
-/** What there is to look back on, over Today's cards until it is opened or put off: the year at its end, or else last week. */
+/** What there is to look back on, over the rest of Stats until it is opened or put off: the year at its end, or else last week. */
 export function RecapOffer({ data }: { data: FitnessData }) {
   const { today } = useFitness();
   const seen = useSeen();
@@ -425,6 +425,6 @@ export function RecapOffer({ data }: { data: FitnessData }) {
   ) : null;
 }
 
-/** Whether a week or a year has anything to look back on, for the way to it in Progress. */
+/** Whether a week or a year has anything to look back on, for the way to it in Stats. */
 export const hasRecap = (data: FitnessData, kind: string, from: string, today: string) =>
   kind === "week" ? !!weekOfData(data, from, today) : kind === "year" && !!yearOfData(data, from.slice(0, 4), today);

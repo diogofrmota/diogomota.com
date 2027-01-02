@@ -1,22 +1,31 @@
 "use client";
 import { useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
-import { CalendarIcon, CloseIcon, PlusIcon, UsersIcon } from "@/components/common/icons";
+import { CalendarIcon, CheckIcon, CloseIcon, PlusIcon } from "@/components/common/icons";
 import { ScrollRow } from "@/components/common/parts";
 import ui from "@/components/common/ui.module.css";
+import { dropDraft } from "@/lib/form-draft";
 import { memberName } from "@/lib/names";
-import { foldText, mentionOf, parseQuickAdd, type QuickAdd, type QuickAddKind } from "@/lib/quick-add";
+import { foldText, parseQuickAdd, type QuickAdd, type QuickAddKind } from "@/lib/quick-add";
 import type { Group } from "@/lib/group-types";
-import { pastedTasks, repeatText, ruleOf, type Repeat, type RepeatRule, type TaskList } from "@/lib/task-types";
-import { everyoneIn } from "./parts/member-color";
+import {
+  pastedTasks,
+  repeatText,
+  ruleOf,
+  type Repeat,
+  type RepeatRule,
+  type ChecklistItem,
+  type TaskList,
+} from "@/lib/task-types";
+import { DayPicker } from "./DateField";
 import { MentionPicker } from "./MentionPicker";
 import { MemberCircle } from "./parts/MemberCircle";
-import { dueText } from "./task-dates";
+import { dayText, dayTextShort, dueText } from "./task-dates";
 import { whenStill } from "@/components/common/still";
 import { useToday } from "./useToday";
 import styles from "./AddTaskForm.module.css";
 
-/** A task as quick add read it: "Pay rent every month on the 1st #home". */
+/** A task as quick add read it ("Pay rent every month on the 1st #home"), with what was picked beside it. */
 export type NewTask = {
   title: string;
   listId: string;
@@ -24,7 +33,14 @@ export type NewTask = {
   repeat: Repeat | null;
   repeatRule: RepeatRule | null;
   assigneeIds: string[];
+  /** And from its whole form. */
+  id?: string;
+  notes?: string;
+  checklist?: ChecklistItem[];
 };
+/** What was picked beside the field, which goes over what the words say. Null: as they say. */
+type Picked = { dueDate: string | null; assigneeIds: readonly string[] | null };
+const nothingPicked: Picked = { dueDate: null, assigneeIds: null };
 
 const repeatOf = { day: "daily", week: "weekly", month: "monthly", year: "yearly" } as const;
 
@@ -33,19 +49,37 @@ const typingTag = /(?<![\p{L}\p{N}])#([\p{L}\p{N}_-]*)$/u;
 
 /** The most tasks made from what is pasted. */
 const mostPasted = 100;
-/** The days a tap away, as they are written in the field. */
-const days = ["today", "tomorrow", "next week"];
+
+/** The task some words are, in `listId` unless they name another list. */
+export function newTaskOf(read: QuickAdd, picked: Picked, listId: string, memberIds: readonly string[]): NewTask {
+  // "Every 2 weeks", "every mon and thu": how it repeats, once it can be saved and isn't kept as words.
+  const rule = read.tokens.some((token) => token.kind === "repeat") ? read.schedule : null;
+  const repeat = rule && repeatOf[rule.unit];
+  const dueDate = picked.dueDate ?? read.date;
+  const said = read.people?.everyone ? memberIds : (read.people?.ids ?? []);
+  return {
+    title: read.title,
+    listId: read.listId ?? listId,
+    dueDate,
+    repeat,
+    repeatRule: ruleOf(repeat, rule, dueDate),
+    // Not one who left the group since.
+    assigneeIds: picked.assigneeIds ? picked.assigneeIds.filter((id) => memberIds.includes(id)) : [...said],
+  };
+}
+
 /** A button beside the field leaves the focus in it, and a phone's keyboard up. */
 const keepsFocus = { onMouseDown: (e: MouseEvent) => e.preventDefault() };
 
 /**
  * A new task, in plain words: what they say besides the title (when it's due,
  * how often, for whom, which list: lib/quick-add.ts) shows in a row under the field as
- * it's typed, each with an × that keeps those words in the title instead. In the same
- * row, a day and the people to tap, which writes the words; a # that names no list
- * offers the lists, an @ the people. Added with Enter or Add; the field empties and
- * keeps the focus for the next one. Several lines pasted are a task each. The list's own
- * form, and one at the foot of each board column.
+ * it's typed, each with an × that keeps those words in the title instead; a # that names
+ * no list offers the lists, an @ the people. First in the same row, what is picked rather
+ * than written: the day, from a calendar, and the people, by their pictures; and at its
+ * end More, all there is to say about a task (TaskDialog.tsx, NewTaskDialog). Added with
+ * Enter or Add; the field empties and keeps the focus for the next one. Several lines
+ * pasted are a task each. The list's own form, and one at the foot of each board column.
  */
 export function AddTaskForm({
   label,
@@ -56,6 +90,7 @@ export function AddTaskForm({
   group,
   userId,
   onAdd,
+  onMore,
 }: {
   label: string;
   placeholder?: string;
@@ -68,12 +103,16 @@ export function AddTaskForm({
   userId: string;
   /** In the order written. */
   onAdd: (tasks: NewTask[]) => void;
+  /** Its whole form, with what is here so far (its title can be empty). `added`, once it is saved: the field empties. */
+  onMore: (task: NewTask, added: (task: NewTask) => void) => void;
 }) {
   const [text, setText] = useState("");
   // Words the reading took that are the title's after all (a chip's ×).
   const [keep, setKeep] = useState<string[]>([]);
   // Several lines just pasted, a task each, until the text is changed.
   const [lines, setLines] = useState<string[] | null>(null);
+  const [picked, setPicked] = useState(nothingPicked);
+  const [picking, setPicking] = useState(false);
   // For screen readers: what was added, as the list grows where they aren't.
   const [said, setSaid] = useState("");
   // The row under the field is there while it is used. Left empty, it goes once no finger is on the page,
@@ -91,21 +130,10 @@ export function AddTaskForm({
     [today, userId, members, lists, keep],
   );
   const parsed = useMemo(() => parseQuickAdd(text, context), [text, context]);
-  /** The task some words are. */
-  function taskOf(read: QuickAdd): NewTask {
-    // "Every 2 weeks", "every mon and thu": how it repeats, once it can be saved and isn't kept as words.
-    const rule = read.tokens.some((token) => token.kind === "repeat") ? read.schedule : null;
-    const repeat = rule && repeatOf[rule.unit];
-    return {
-      title: read.title,
-      listId: read.listId ?? listId,
-      dueDate: read.date,
-      repeat,
-      repeatRule: ruleOf(repeat, rule, read.date),
-      assigneeIds: read.people?.everyone ? group.members.map((member) => member.id) : (read.people?.ids ?? []),
-    };
-  }
-  const { repeat, repeatRule, assigneeIds } = taskOf(parsed);
+  const memberIds = members.map((member) => member.id);
+  const taskOf = (read: QuickAdd) => newTaskOf(read, picked, listId, memberIds);
+  const task = taskOf(parsed);
+  const { repeat, repeatRule, assigneeIds } = task;
 
   // What each kind of words says, in a chip.
   function meaning(kind: QuickAddKind) {
@@ -114,7 +142,7 @@ export function AddTaskForm({
         return parsed.date && dueText(parsed.date, today, false);
       case "repeat": {
         // "every month on the 1st", "every tuesday": the day it starts on is the repeat's words too.
-        const from = parsed.date && !parsed.tokens.some((token) => token.kind === "date");
+        const from = parsed.date && !picked.dueDate && !has("date");
         return repeat && `${repeatText(repeat, repeatRule)}${from ? ` · ${dueText(parsed.date!, today, false)}` : ""}`;
       }
       case "people":
@@ -128,8 +156,10 @@ export function AddTaskForm({
         return null;
     }
   }
-  const kinds = (["date", "repeat", "people", "list"] as const).filter((kind) =>
-    parsed.tokens.some((token) => token.kind === kind),
+  const has = (kind: QuickAddKind) => parsed.tokens.some((token) => token.kind === kind);
+  // Not a day or people that what was picked goes over: that shows by itself.
+  const kinds = (["date", "repeat", "people", "list"] as const).filter(
+    (kind) => has(kind) && !(kind === "date" && picked.dueDate) && !(kind === "people" && picked.assigneeIds),
   );
   // A # at the end that names no list yet: the lists it could be (all of them, if none starts so).
   const tag = typingTag.exec(text);
@@ -143,42 +173,29 @@ export function AddTaskForm({
     : [];
   const offered = naming ? (starting.length ? starting : lists) : [];
 
-  const has = (kind: QuickAddKind) => parsed.tokens.some((token) => token.kind === kind);
-  // What a tap writes: a day, while it has none, and who, while it is for nobody.
-  const offers =
-    lines || tag || /@[^@]*$/.test(text)
-      ? []
-      : [
-          ...(has("date") || has("repeat")
-            ? []
-            : days.map((day) => ({
-                words: day,
-                label: `${day[0].toUpperCase()}${day.slice(1)}`,
-                icon: <CalendarIcon />,
-              }))),
-          ...(has("people") || group.members.length < 2
-            ? []
-            : [
-                ...group.members.map((member) => ({
-                  words: `@${mentionOf({ id: member.id, name: memberName(member) }, members)}`,
-                  label: member.id === userId ? "Me" : memberName(member).split(/\s+/)[0],
-                  icon: <MemberCircle member={member} size="sm" />,
-                })),
-                { words: "@everyone", label: everyoneIn(group), icon: <UsersIcon /> },
-              ]),
-        ];
-
   function change(value: string) {
     setText(value);
     setLines(null);
-    if (!value.trim()) setKeep([]);
+    if (value.trim()) return;
+    setKeep([]);
+    // For nobody, over people who were in the words: those are gone.
+    setPicked((now) => (now.assigneeIds?.length ? now : { ...now, assigneeIds: null }));
   }
-  /** The words go to the end, and what is typed next still goes before them, in the title. */
-  function write(words: string) {
-    const typed = text.trimEnd();
-    flushSync(() => change(`${typed} ${words}`));
+  function empty() {
+    change("");
+    setPicked(nothingPicked);
+  }
+  /** On to what is typed next, once the calendar has given the focus back to what opened it. */
+  function pickDay(dueDate: string | null) {
+    flushSync(() => {
+      setPicked((now) => ({ ...now, dueDate }));
+      setPicking(false);
+    });
     input.current?.focus();
-    input.current?.setSelectionRange(typed.length, typed.length);
+  }
+  function pickPerson(id: string) {
+    const ids = assigneeIds.includes(id) ? assigneeIds.filter((each) => each !== id) : [...assigneeIds, id];
+    setPicked((now) => ({ ...now, assigneeIds: ids.length || has("people") ? ids : null }));
   }
   function paste(e: ClipboardEvent<HTMLInputElement>) {
     const pasted = text.trim() ? null : pastedTasks(e.clipboardData.getData("text/plain"));
@@ -195,13 +212,15 @@ export function AddTaskForm({
     input.current?.focus();
     if (!tasks.length) return;
     onAdd(tasks);
+    // What was typed in its whole form and left.
+    dropDraft(userId, "task", "new");
     // One that went into another list says so on the page (Tasks.tsx).
     setSaid(
       tasks.length > 1 ? `Added ${tasks.length} tasks` : tasks[0].listId === listId ? `Added “${tasks[0].title}”` : "",
     );
-    change("");
+    empty();
   }
-  const open = used || !!text;
+  const open = used || picking || !!text || !!picked.dueDate || !!picked.assigneeIds;
   return (
     <form
       className={styles.add}
@@ -240,45 +259,36 @@ export function AddTaskForm({
         )}
       </div>
       {open && (
-        <ScrollRow label="For this task" className={styles.beside}>
-          {lines && (
-            <button type="button" className={styles.offer} {...keepsFocus} onClick={() => setLines(null)}>
-              Keep it as one task
-            </button>
-          )}
-          {!lines && kinds.length > 0 && (
-            <ul className={styles.read} aria-label="Read from your words">
-              {kinds.map((kind) => {
-                const tokens = parsed.tokens.filter((token) => token.kind === kind);
-                const words = tokens.map((token) => token.text);
-                return (
-                  <li key={kind}>
-                    {meaning(kind)}
-                    <button
-                      type="button"
-                      aria-label={
-                        tokens.every((token) => token.inTitle)
-                          ? `Don’t use “${words.join(" ")}”`
-                          : `Keep “${words.join(" ")}” in the title`
-                      }
-                      {...keepsFocus}
-                      onClick={() => setKeep((kept) => [...kept, ...words])}
-                    >
-                      <CloseIcon />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          <span className={styles.offers} {...keepsFocus}>
+        <div className={styles.beside} {...keepsFocus}>
+          <ScrollRow label="For this task" className={styles.row}>
+            <span className={styles.date} data-on={picked.dueDate ? "" : undefined}>
+              <button
+                type="button"
+                aria-label={picked.dueDate ? `Due date: ${dayText(picked.dueDate, today)}` : "Pick the due date"}
+                aria-haspopup="dialog"
+                onClick={() => setPicking(true)}
+              >
+                <CalendarIcon />
+                {picked.dueDate && dayTextShort(picked.dueDate, today)}
+              </button>
+              {picked.dueDate && (
+                <button type="button" aria-label="Clear the due date" onClick={() => pickDay(null)}>
+                  <CloseIcon />
+                </button>
+              )}
+            </span>
+            {lines && (
+              <button type="button" className={styles.offer} onClick={() => setLines(null)}>
+                Keep it as one task
+              </button>
+            )}
             <MentionPicker
               text={text}
               parsed={parsed}
               members={members}
               className={styles.offers}
-              onPick={(picked) => {
-                change(picked);
+              onPick={(written) => {
+                change(written);
                 input.current?.focus();
               }}
             />
@@ -298,14 +308,75 @@ export function AddTaskForm({
                 ))}
               </div>
             )}
-            {offers.map(({ words, label, icon }) => (
-              <button key={words} type="button" onClick={() => write(words)}>
-                {icon}
-                {label}
-              </button>
-            ))}
-          </span>
-        </ScrollRow>
+            {!lines && kinds.length > 0 && (
+              <ul className={styles.read} aria-label="Read from your words">
+                {kinds.map((kind) => {
+                  const tokens = parsed.tokens.filter((token) => token.kind === kind);
+                  const words = tokens.map((token) => token.text);
+                  return (
+                    <li key={kind}>
+                      {meaning(kind)}
+                      <button
+                        type="button"
+                        aria-label={
+                          tokens.every((token) => token.inTitle)
+                            ? `Don’t use “${words.join(" ")}”`
+                            : `Keep “${words.join(" ")}” in the title`
+                        }
+                        onClick={() => setKeep((kept) => [...kept, ...words])}
+                      >
+                        <CloseIcon />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {group.members.length > 1 && (
+              <div className={styles.people} role="group" aria-label="For whom">
+                {group.members.map((member) => (
+                  <button
+                    key={member.id}
+                    type="button"
+                    aria-pressed={assigneeIds.includes(member.id)}
+                    aria-label={memberName(member)}
+                    title={memberName(member)}
+                    onClick={(e) => {
+                      pickPerson(member.id);
+                      // With the keyboard, on to the next person.
+                      if (e.detail) input.current?.focus();
+                    }}
+                  >
+                    <MemberCircle member={member} />
+                    <span className={styles.chosen} aria-hidden="true">
+                      <CheckIcon />
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </ScrollRow>
+          {!lines && (
+            <button
+              type="button"
+              className={styles.offer}
+              aria-haspopup="dialog"
+              onClick={() => {
+                // Where the focus comes back to: the row can be gone by then.
+                input.current?.focus();
+                onMore(task, (added) => {
+                  if (added.listId === listId) setSaid(`Added “${added.title}”`);
+                  empty();
+                });
+              }}
+            >
+              More
+            </button>
+          )}
+        </div>
+      )}
+      {picking && (
+        <DayPicker label="Due date" value={task.dueDate ?? ""} onPick={pickDay} onClose={() => setPicking(false)} />
       )}
       <p className={ui.srOnly} role="status">
         {said}

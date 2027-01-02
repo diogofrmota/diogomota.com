@@ -128,8 +128,8 @@ export async function followAccountMenu(page: Page, name: "Account" | "Switch ap
 /**
  * On /, logged in: opens an app from its home app (docs/decisions/0025, 0027):
  * its icon on home, then for Planner's Tasks and Recipes their tab in Planner,
- * which opens on Calendar, and for Shows (its TV Shows) and Books their tab in
- * Trackers, which opens on Movies.
+ * which opens on Calendar, and for Books its tab in
+ * Trackers, which opens on Shows (its TV Shows).
  */
 export async function openFromHome(page: Page, name: string) {
   const homeApp = homeApps.find((app) => appsOf(app).some((part) => part.name === name))!;

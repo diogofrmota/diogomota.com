@@ -50,7 +50,7 @@ const queue = { queryKey: libraryKey, scope: "shows-library", waitFor: ["shows"]
 
 // A change to an entry of the library (components/common/changes.ts). It must do
 // nothing when the title is gone, and be safe to repeat. `log`: what it does to the days
-// the streak and the goals are made from (components/trackers/journal.ts); not sent.
+// the goals and the recaps are made from (components/trackers/journal.ts); not sent.
 type Change =
   { kind: "change"; title: TitleRef; fields: LibraryChange; log?: Log } | { kind: "remove"; title: TitleRef };
 type Add = { title: TitleRef; status: LibraryStatus };

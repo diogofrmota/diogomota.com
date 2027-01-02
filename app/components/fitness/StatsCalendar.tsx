@@ -7,7 +7,7 @@ import { daysUntil, type DayScore } from "@/lib/fitness-goals";
 import { calendarWeeks, scoreLevel } from "@/lib/fitness-stats";
 import { shortDate } from "@/lib/fitness-types";
 import { TableView, useWidth } from "./Charts";
-import styles from "./Progress.module.css";
+import styles from "./Stats.module.css";
 
 const gap = 3;
 const size = 14;

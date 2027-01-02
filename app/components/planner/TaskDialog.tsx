@@ -11,28 +11,31 @@ import {
   TrashIcon,
   UserIcon,
 } from "@/components/common/icons";
+import { newId } from "@/components/common/changes";
 import { useOnce } from "@/components/common/form-guards";
 import { Sheet } from "@/components/common/Sheet";
 import { EmptyState } from "@/components/common/States";
 import { Alert, Button } from "@/components/common/ui";
 import ui from "@/components/common/ui.module.css";
 import { ApiError } from "@/lib/api-request";
-import { datePlus } from "@/lib/calendar";
 import { dropDraft, keepDraft, readDraft } from "@/lib/form-draft";
 import type { Group } from "@/lib/group-types";
 import { memberName } from "@/lib/names";
 import {
+  applyChecklist,
   clashes,
   partsText,
   repeats,
   repeatText,
   taskPartNames,
   type ChecklistChange,
+  type ChecklistItem,
   type Task,
   type TaskFields,
   type TaskList,
   type TaskPart,
 } from "@/lib/task-types";
+import type { NewTask } from "./AddTaskForm";
 import { DateField } from "./DateField";
 import { MemberPicker } from "./MemberPicker";
 import { RepeatField, Select, type RepeatValue } from "./RepeatField";
@@ -41,13 +44,6 @@ import { TaskChecklist } from "./TaskChecklist";
 import { TaskCheck } from "./TaskItem";
 import { TaskLinks } from "./TaskLinks";
 import styles from "./TaskDialog.module.css";
-
-/** The due dates a tap away: today, tomorrow and a week from today. */
-const quickDates = [
-  { label: "Today", days: 0 },
-  { label: "Tomorrow", days: 1 },
-  { label: "Next week", days: 7 },
-] as const;
 
 /** What the page changes. */
 export type TaskForm = Pick<Task, "title" | "notes" | "assigneeIds" | "listId"> &
@@ -89,6 +85,7 @@ const same = (a: TaskForm, b: TaskForm, part: Part) =>
   part === "assigneeIds"
     ? [...a.assigneeIds].sort().join() === [...b.assigneeIds].sort().join()
     : JSON.stringify(partOf(a, part)) === JSON.stringify(partOf(b, part));
+const sameForm = (a: TaskForm, b: TaskForm) => partNames.every((part) => same(a, b, part));
 /** What was typed over each part, and what was there. */
 type Typed = Partial<Record<Part, { mine: Partial<TaskForm>; was: Partial<TaskForm> }>>;
 const typedIn = (fields: TaskForm, base: TaskForm): Typed =>
@@ -122,10 +119,11 @@ function useGrowing(value: string) {
  * who, how often, which list and its notes, each changed in its place. Save is at the foot once one of those was. Closed
  * without saving, what was typed is there when it opens again, on this device. It never
  * goes while it is open: deleted by someone else (`gone`), it says so and offers to add
- * it again.
+ * it again. And a new task's (NewTaskDialog, `isNew`), which is only there once it is added.
  */
 export function TaskDialog({
   task,
+  isNew = false,
   gone,
   ticked,
   lists,
@@ -143,6 +141,7 @@ export function TaskDialog({
   onDelete,
 }: {
   task: Task;
+  isNew?: boolean;
   gone: boolean;
   /** Done, or just ticked. */
   ticked: boolean;
@@ -166,9 +165,12 @@ export function TaskDialog({
   onDelete: () => void;
 }) {
   const now = formOf(task);
+  const draftId = isNew ? "new" : task.id;
   const [opened] = useState(now);
   const [kept] = useState(() => {
-    const draft = readDraft(userId, "task", task.id, isForm);
+    const draft = readDraft(userId, "task", draftId, isForm);
+    // A new one's, when it starts as it did then: it isn't another task's.
+    if (isNew && draft && !sameForm(draft.base, now)) return null;
     return draft && typedIn(draft.fields, draft.base);
   });
   const [typed, setTyped] = useState<Typed>(kept ?? {});
@@ -204,7 +206,7 @@ export function TaskDialog({
   function keep(next: Typed) {
     setTyped(next);
     setError("");
-    keepDraft(userId, "task", task.id, over(now, next, "mine"), over(now, next, "was"));
+    keepDraft(userId, "task", draftId, over(now, next, "mine"), over(now, next, "was"));
   }
   function change(part: Part, value: Partial<TaskForm>) {
     keep({ ...typed, [part]: { mine: value, was: typed[part]?.was ?? partOf(now, part) } });
@@ -223,9 +225,9 @@ export function TaskDialog({
       title.current?.focus();
       return;
     }
-    if (gone) {
+    if (gone || isNew) {
       once(() => {
-        dropDraft(userId, "task", task.id);
+        dropDraft(userId, "task", draftId);
         onAddAgain({ ...form, title: form.title.trim() });
       });
       return;
@@ -277,15 +279,21 @@ export function TaskDialog({
     );
 
   const foot =
-    changed.length || gone ? (
-      <FormFooter form={id} save={gone ? "Add it again" : "Save"} busy={saving} />
+    changed.length || gone || isNew ? (
+      <FormFooter form={id} save={gone ? "Add it again" : isNew ? "Add task" : "Save"} busy={saving} />
     ) : (
       <Button variant="soft" className={styles.close} onClick={onClose}>
         Done
       </Button>
     );
   return (
-    <Sheet title="Edit task" onClose={onClose} keepTyped styles={{ dialogHeader: styles.header }} foot={foot}>
+    <Sheet
+      title={isNew ? "New task" : "Edit task"}
+      onClose={onClose}
+      keepTyped
+      styles={{ dialogHeader: styles.header }}
+      foot={foot}
+    >
       <form id={id} className={styles.form} onSubmit={save} noValidate>
         {showsKept && (
           <DraftNote
@@ -302,7 +310,7 @@ export function TaskDialog({
           {elsewhere.length > 0 && `${partsText(elsewhere)} changed while this was open.`}
         </p>
         <div className={styles.title}>
-          {!gone && (
+          {!gone && !isNew && (
             <TaskCheck
               label={`Tick off ${task.title}`}
               checked={ticked}
@@ -320,12 +328,13 @@ export function TaskDialog({
             maxLength={200}
             value={form.title}
             data-done={ticked || undefined}
+            data-autofocus={isNew && !form.title ? "" : undefined}
             enterKeyHint="done"
             onChange={(e) => change("title", { title: e.target.value.replace(/\s*\n\s*/g, " ") })}
             onKeyDown={(e) => {
               if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
               e.preventDefault();
-              if (changed.length) e.currentTarget.form?.requestSubmit();
+              if (changed.length || isNew) e.currentTarget.form?.requestSubmit();
             }}
           />
         </div>
@@ -338,21 +347,6 @@ export function TaskDialog({
         )}
 
         <Line icon={<CalendarIcon />}>
-          <div className={styles.quick} role="group" aria-label="Due">
-            {quickDates.map(({ label, days }) => {
-              const value = datePlus(today, days);
-              return (
-                <button
-                  key={label}
-                  type="button"
-                  aria-pressed={form.dueDate === value}
-                  onClick={() => change("dueDate", { dueDate: value })}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
           <div className={styles.date}>
             <DateField
               label="Due date"
@@ -367,7 +361,7 @@ export function TaskDialog({
             )}
           </div>
           {/* Ticked off, a repeating task comes back with its next due date (lib/task-types.ts, nextDue). */}
-          {form.repeat && form.dueDate && !same(form, now, "dueDate") && (
+          {form.repeat && form.dueDate && !isNew && !same(form, now, "dueDate") && (
             <p className={styles.hint}>The next ones follow from this date.</p>
           )}
           {form.repeat && task.movedFrom && same(form, now, "dueDate") && (
@@ -430,7 +424,7 @@ export function TaskDialog({
           {clash("notes")}
         </Line>
 
-        {!gone && (
+        {!gone && !isNew && (
           <div className={styles.more}>
             {onToTop && (
               <Button variant="quiet" onClick={onToTop}>
@@ -452,6 +446,105 @@ export function TaskDialog({
         )}
       </form>
     </Sheet>
+  );
+}
+
+/** A new one's checklist as it was left, and what its form started as. */
+type KeptItems = { start: TaskForm; items: ChecklistItem[] };
+const isKept = (value: unknown): value is KeptItems => {
+  const kept = value as KeptItems | null;
+  return (
+    !!kept && isForm(kept.start) && Array.isArray(kept.items) && kept.items.every((item) => item?.id && item.title)
+  );
+};
+const nothing = () => {};
+
+/**
+ * All there is to say about a task that isn't there yet: what was written and picked in
+ * the field for a new one (AddTaskForm.tsx, More), in the same form as a task's page. It
+ * is made when it is added, its checklist with it; left before that, the field still has
+ * what it had, and what was typed here is back when More is pressed again.
+ */
+export function NewTaskDialog({
+  start,
+  listId,
+  lists,
+  group,
+  userId,
+  today,
+  onAdd,
+  onChecklist,
+  onClose,
+}: {
+  /** What the field had. None when the page is loaded again with this open: as it was left. */
+  start: NewTask | null;
+  /** The list it goes in, unless `start` says. */
+  listId: string;
+  lists: readonly TaskList[];
+  group: Group;
+  userId: string;
+  today: string;
+  onAdd: (task: NewTask) => void;
+  /** An item typed and left in its field as the task was added, which comes just after. */
+  onChecklist: (id: string, changes: ChecklistChange[]) => void;
+  onClose: () => void;
+}) {
+  const [task, setTask] = useState<Task>(() => {
+    const kept = readDraft(userId, "task-items", "new", isKept)?.fields;
+    const left = start ? null : (readDraft(userId, "task", "new", isForm)?.base ?? kept?.start);
+    const form = start ?? left;
+    const first: Task = {
+      id: newId(),
+      title: form?.title ?? "",
+      notes: form?.notes ?? "",
+      assigneeId: form?.assigneeIds[0] ?? null,
+      assigneeIds: form?.assigneeIds ?? [],
+      listId: form?.listId ?? listId,
+      dueDate: form?.dueDate || null,
+      repeat: form?.repeat ?? null,
+      repeatRule: form?.repeatRule ?? null,
+      isComplete: false,
+    };
+    return { ...first, checklist: kept && sameForm(kept.start, formOf(first)) ? kept.items : [] };
+  });
+  const items = useRef(task.checklist ?? []);
+  const added = useRef(false);
+  return (
+    <TaskDialog
+      task={task}
+      isNew
+      gone={false}
+      ticked={false}
+      lists={lists}
+      group={group}
+      userId={userId}
+      today={today}
+      onClose={onClose}
+      onSave={() => Promise.resolve()}
+      onLate={nothing}
+      onMove={nothing}
+      onToggle={nothing}
+      onDelete={nothing}
+      onChecklist={(changes) => {
+        if (added.current) return onChecklist(task.id, changes);
+        items.current = applyChecklist(items.current, changes);
+        setTask((now) => ({ ...now, checklist: items.current }));
+        const first = formOf(task);
+        keepDraft(userId, "task-items", "new", { start: first, items: items.current }, { start: first, items: [] });
+      }}
+      onAddAgain={({ dueDate, ...form }) => {
+        added.current = true;
+        dropDraft(userId, "task-items", "new");
+        onAdd({
+          ...form,
+          id: task.id,
+          dueDate: dueDate || null,
+          // Not someone who left the group since it was typed.
+          assigneeIds: form.assigneeIds.filter((one) => group.members.some((member) => member.id === one)),
+          checklist: items.current,
+        });
+      }}
+    />
   );
 }
 

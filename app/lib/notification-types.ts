@@ -1,7 +1,7 @@
 // What Planner tells you about: reminders, and what the others in your groups
 // changed (lib/notifications.ts, lib/reminders.ts), and how your own day went
 // (lib/planner-evening.ts); and Trackers of new episodes (lib/episode-alerts.ts), of
-// what friends do for you and of a streak about to end (lib/social-alerts.ts), for the server and the browser.
+// what friends do for you (lib/social-alerts.ts), for the server and the browser.
 
 import type { GroupItem } from "./activity-types";
 
@@ -16,9 +16,7 @@ export type NotificationSettings = {
   episodes: boolean;
   /** What friends do for you in Trackers: requests, recommendations, cheers. */
   friends: boolean;
-  /** In the evening, that a streak would end with the day. */
-  streak: boolean;
-  /** In the evening, the tasks done that day and what tomorrow has, to plan it. */
+  /** In the evening, the tasks done that day and what tomorrow has. */
   evening: boolean;
 };
 
@@ -34,7 +32,7 @@ export const reminderChoices: readonly { minutes: number; label: string }[] = [
 
 /** When all-day events are reminded of, and the day's tasks and new episodes told (in Lisbon). */
 export const morning = "09:00";
-/** When a streak that would end with the day is told of, and the day's tasks done, to whoever asked for it. */
+/** When the day's tasks done are told, to whoever asked for it. */
 export const evening = "20:00";
 
 /** Something another member of one of your groups did. */

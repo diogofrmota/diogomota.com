@@ -4,8 +4,8 @@ import { datePlus, localParts } from "./calendar";
 import { query } from "./db";
 import type { DoneDay, PlannerProgress, Tick } from "./planner-progress";
 
-// The tasks each person ticked off, by day (053_planner_habits.sql), for their streak and
-// their counts in Tasks. Theirs alone: no other member of the group is ever shown any of it.
+// The tasks each person ticked off, by day (053_planner_habits.sql), for what
+// finishing them reaches and the evening's message. Theirs alone: no other member of the group is ever shown any of it.
 
 /** The user ticked a task off at `at`: once a day, however often. */
 export async function addTick(db: PoolClient, userId: string, taskId: string, at: Date): Promise<void> {

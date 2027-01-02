@@ -1,6 +1,6 @@
 # diogomota.com
 
-A personal site with three small apps: **Planner** (a calendar, tasks and recipes shared with a partner, family or flatmates), **Trackers** (movies, TV shows and books, with friends) and **Fitness** (workouts, runs and the day's habits, private). They work on phones and computers, and without a connection. Next.js and PostgreSQL, on one server with Docker Compose.
+A personal site with three small apps: **Planner** (a calendar, tasks and recipes shared with a partner, family or flatmates), **Trackers** (movies, TV shows and books, with friends) and **Fitness** (meals, workouts, runs and the day's habits, private). They work on phones and computers, and without a connection. Next.js and PostgreSQL, on one server with Docker Compose.
 
 - [CHANGELOG.md](CHANGELOG.md): what each version changed
 - [docs/decisions/](docs/decisions/README.md): why things are as they are

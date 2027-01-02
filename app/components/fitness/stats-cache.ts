@@ -2,7 +2,7 @@ const kept = new WeakMap<object, Map<string, unknown>>();
 
 /**
  * Something worked out from the data once for as long as that data is the same,
- * also when the part of Progress that shows it goes and comes back: with years
+ * also when the part of Stats that shows it goes and comes back: with years
  * logged, the records and the milestones take longer than a tap should.
  * `name` says what it is, with what else it depends on (the day, the period).
  */

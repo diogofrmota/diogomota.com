@@ -17,8 +17,8 @@ import { ShowsPanels } from "./Panels";
 import { showsPath, ShowsTypeContext } from "./shows-data";
 import { Watchlist } from "./Watchlist";
 
-// Trackers' Movies and TV Shows (docs/decisions/0025), under its Movies | TV
-// Shows | Books tabs: Library (what you're watching, planned and completed),
+// Trackers' Movies and TV Shows (docs/decisions/0025), under its TV Shows |
+// Movies | Books tabs: Library (what you're watching, planned and completed),
 // Discover and Profile, as tabs, of movies (/movies) or TV shows (/shows). The
 // view and its open panels are in the URL: /shows/discover?p=title:tv:1396.
 export function ShowsApp({

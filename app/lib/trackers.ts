@@ -134,7 +134,7 @@ async function readLately(userId: string): Promise<Journal["reading"]> {
   return byBook;
 }
 
-/** Everything the streak, the goals and the badges are made from. */
+/** Everything the goals, the badges and the pace of a book are made from. */
 export async function readJournal(userId: string): Promise<Journal> {
   const [days, goals, reading, tips] = await Promise.all([
     readDays(userId),

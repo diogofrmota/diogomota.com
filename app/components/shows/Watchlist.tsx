@@ -14,7 +14,6 @@ import {
   type LibraryStatus,
   type MediaType,
 } from "@/lib/show-types";
-import { goalKindOf } from "@/lib/tracker-progress";
 import { useShowsType } from "./shows-data";
 import { ChangeError, useLibrary } from "./library";
 import { statusIcons } from "./AddToLibrary";
@@ -26,7 +25,6 @@ import { LoadError } from "./TitleGrid";
 import { useAsked } from "@/components/trackers/asked";
 import { useKeptSort, useSteadyOrder } from "@/components/trackers/library-order";
 import { EmptyNote, LoadFailed, Welcome } from "@/components/trackers/Empty";
-import { HabitStrip } from "@/components/trackers/HabitStrip";
 import { LibrarySection, LibrarySkeleton } from "@/components/trackers/LibrarySection";
 import { LibraryTools } from "@/components/trackers/LibraryTools";
 import viewStyles from "@/components/trackers/View.module.css";
@@ -309,7 +307,6 @@ export function Watchlist({ userId }: { userId: string }) {
         <EmptyLibrary type={type} onSetUp={() => setGuide(true)} />
       ) : (
         <>
-          <HabitStrip kind={goalKindOf(type)} />
           <LibraryTools
             label={`Search your ${kind}`}
             search={typed}

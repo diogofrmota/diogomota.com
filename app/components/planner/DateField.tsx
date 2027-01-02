@@ -157,14 +157,15 @@ export function DayGrid({
   );
 }
 
-/** The small calendar a date field's button opens. */
-function DayPicker({
+/** The small calendar a date field's button opens, and the one beside the field for a new task (AddTaskForm.tsx). */
+export function DayPicker({
   label,
   value,
   onPick,
   onClose,
 }: {
   label: string;
+  /** 2026-11-15, or "" for none. */
   value: string;
   onPick: (day: string) => void;
   onClose: () => void;

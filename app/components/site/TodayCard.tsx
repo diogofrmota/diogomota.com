@@ -2,10 +2,9 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ChevronRightIcon, FlameIcon } from "@/components/common/icons";
+import { ChevronRightIcon } from "@/components/common/icons";
 import { LinkPending } from "@/components/common/LinkPending";
 import ui from "@/components/common/ui.module.css";
-import type { HomeStreak } from "@/lib/home-today";
 import styles from "./HomeToday.module.css";
 import { PlannerLink } from "./PlannerLink";
 
@@ -54,22 +53,16 @@ export function Card({
   empty,
   children,
   more,
-  aside,
 }: {
   name: string;
   /** Said with nothing in it. */
   empty: string;
   children: ReactNode[];
   more?: { count: number; href: string; where: string };
-  /** At the heading's end. */
-  aside?: ReactNode;
 }) {
   return (
     <section className={styles.card} aria-label={name}>
-      <div className={styles.cardHead}>
-        <h3>{name}</h3>
-        {aside}
-      </div>
+      <h3>{name}</h3>
       {children.length ? <ul>{children}</ul> : <p className={ui.muted}>{empty}</p>}
       {!!more?.count && (
         <Link href={more.href} className={styles.more}>
@@ -78,20 +71,5 @@ export function Card({
         </Link>
       )}
     </section>
-  );
-}
-
-/** At a card's heading: the days in a row in its app, on to all of them. */
-export function StreakLink({ href, streak }: { href: string; streak: HomeStreak }) {
-  return (
-    <Link
-      href={href}
-      className={styles.streak}
-      data-on={streak.today || undefined}
-      aria-label={`${streak.days}-day streak. ${streak.line}`}
-    >
-      <FlameIcon />
-      {streak.days}-day streak
-    </Link>
   );
 }

@@ -1,0 +1,62 @@
+/* The year's goals, on your own profile (Goals.tsx): a bar each, in one card. */
+
+.all {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.loading {
+  height: 9.5rem;
+  border-radius: var(--radius-xl);
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+.head h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.015em;
+}
+.card {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--space-4) var(--space-5);
+  max-width: none;
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  list-style: none;
+}
+.card li {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.count,
+.line {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.count strong {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+}
+.line {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+@media (min-width: 48rem) {
+  .head h2 {
+    font-size: var(--text-xl);
+  }
+}

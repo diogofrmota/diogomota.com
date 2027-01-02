@@ -63,7 +63,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
   // Old links to a folder of home (?p=folder:couples): its app now.
   const folder = [query.p ?? []].flat().find((panel) => panel.startsWith("folder:"));
-  // Trackers opens on the part last open on this device: Movies, TV Shows or Books.
+  // Trackers opens on the part last open on this device: TV Shows, Movies or Books.
   const trackersHref = lastTracker((await cookies()).get(lastTrackerCookie)?.value);
   if (folder) redirect(folder === "folder:trackers" ? trackersHref : (folderApps[folder.slice(7)] ?? "/"));
 

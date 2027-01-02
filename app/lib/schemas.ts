@@ -8,7 +8,15 @@ import { safeLink } from "./linkify";
 import { isZone } from "./time-zones";
 import { maxPages, shelves, type SentBook } from "./book-types";
 import { calendarColors, calendarZone } from "./calendar";
-import { exerciseKinds, fitnessLimits, liftMeasures, runKinds, todayCards } from "./fitness-types";
+import {
+  activityLevels,
+  exerciseKinds,
+  fitnessLimits,
+  hideableCards,
+  liftMeasures,
+  runKinds,
+  sexes,
+} from "./fitness-types";
 import { normalizeSourceUrl, normalizeTags, recipeLimits } from "./recipe-types";
 import { reminderChoices } from "./notification-types";
 import { groupNameMax } from "./group-types";
@@ -115,8 +123,8 @@ export const notificationSettings = z.object({
   /** Not sent by a page from before they were there: they stay as they are. */
   episodes: z.boolean().optional(),
   friends: z.boolean().optional(),
-  streak: z.boolean().optional(),
   evening: z.boolean().optional(),
+  // A page from before sends `streak` too (Trackers' streak, gone since): zod leaves it out.
 });
 export const seenInput = z.object({
   until: z.string({ error: "Invalid date." }).refine(isInstant, { error: "Invalid date." }),
@@ -743,6 +751,44 @@ export const supplementCreate = z.object({
   name: title(fitnessLimits.supplementName, "a name"),
 });
 
+const mealFields = {
+  title: title(fitnessLimits.mealTitle, "what you ate"),
+  kcal: wholeNumber(
+    0,
+    fitnessLimits.mealKcal,
+    `Enter from 0 to ${fitnessLimits.mealKcal.toLocaleString("en")} kcal, as a whole number.`,
+  ),
+};
+
+/** A new meal: its day, what it was and its kcal. */
+export const mealCreate = z.object({ id: uuid.optional(), date: fitnessDate, ...mealFields });
+
+/** A change to a meal: what it was, its kcal, or both. */
+export const mealPatch = z.object(mealFields).partial();
+
+/** What the daily maintenance is worked out from; null for none any more. */
+export const maintenanceInput = z.object({
+  maintenance: z
+    .object(
+      {
+        sex: z.enum(sexes, { error: "Choose male or female." }),
+        // An adult's: the formula isn't for anyone younger.
+        birthYear: wholeNumber(fitnessLimits.birthYearMin, 2999, "Enter the year you were born.").refine(
+          (year) => new Date().getUTCFullYear() - year >= fitnessLimits.adultAge,
+          { error: `The calculator is for adults, from ${fitnessLimits.adultAge}.` },
+        ),
+        heightCm: wholeNumber(
+          fitnessLimits.heightMinCm,
+          fitnessLimits.heightMaxCm,
+          `Enter a height from ${fitnessLimits.heightMinCm} to ${fitnessLimits.heightMaxCm} cm.`,
+        ),
+        activity: z.enum(activityLevels, { error: "Choose how active you are." }),
+      },
+      { error: "Fill in the calculator." },
+    )
+    .nullable(),
+});
+
 /**
  * A change to a day of the log: any of its fields; null clears the steps or the weight.
  */
@@ -782,11 +828,11 @@ const clockTime = z
   .string({ error: "Enter a time as hh:mm." })
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: "Enter a time as hh:mm." });
 
-/** A change to how Fitness is set up: the cards hidden on Today, the rest timer, the days to train and what to be told. */
+/** A change to how Fitness is set up: the cards hidden, the rest timer, the days to train and what to be told. */
 export const fitnessSettingsPatch = z
   .object({
     hiddenCards: z
-      .array(z.enum(todayCards), { error: "Choose the cards to hide." })
+      .array(z.enum(hideableCards), { error: "Choose the cards to hide." })
       .transform((cards) => [...new Set(cards)]),
     restSeconds: wholeNumber(0, fitnessLimits.restSeconds, "Enter a rest of up to an hour."),
     restSound: z.boolean({ error: "Turn the sound on or off." }),

@@ -32,7 +32,7 @@ import {
   type Run,
 } from "./fitness-types";
 
-/** The recaps Today offers on a day: last week's to Wednesday, and the year's from its last days to the middle of January. */
+/** The recaps Stats offers on a day: last week's to Wednesday, and the year's from its last days to the middle of January. */
 export function recapsOn(today: string): { monday: string | null; year: string | null } {
   const monday = mondayOf(today);
   const [year, day] = [today.slice(0, 4), today.slice(5)];

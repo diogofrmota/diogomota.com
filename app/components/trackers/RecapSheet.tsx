@@ -17,47 +17,44 @@ import {
   dayText,
   lastDayOf,
   mondayOf,
+  monthDays,
   periodName,
   periodPlus,
   recapTotals,
-  streakDays,
   type Recap,
-  type Streak,
 } from "@/lib/tracker-progress";
 import { useJournal, useRecap } from "./journal";
 import styles from "./Recap.module.css";
 
 // Looking back on a month or a year of watching and reading (lib/trackers.ts, readRecap),
-// opened from the streak and from the profile, and ready to share as a picture.
+// opened from the profile, and ready to share as a picture.
 
 const number = (value: number) => value.toLocaleString("en-GB");
-const dayNumber = (date: string) => Number(date.slice(8));
 const isMovie = ({ type }: { type: string }) => type === "movie";
 
 /** What it came to, each in a word or two: those there is something in. */
 function statsOf(recap: Recap): PictureStat[] {
-  const { episodes, movies, shows, books, pages, streak } = recapTotals(recap);
+  const { episodes, movies, shows, books, pages } = recapTotals(recap);
   const stats: (PictureStat | false)[] = [
-    movies > 0 && { value: number(movies), label: movies === 1 ? "Movie" : "Movies", ink: "blue" },
     episodes > 0 && { value: number(episodes), label: episodes === 1 ? "Episode" : "Episodes", ink: "blue" },
     shows > 0 && {
       value: number(shows),
       label: shows === 1 ? "TV show finished" : "TV shows finished",
       ink: "blue",
     },
+    movies > 0 && { value: number(movies), label: movies === 1 ? "Movie" : "Movies", ink: "blue" },
     books > 0 && { value: number(books), label: books === 1 ? "Book finished" : "Books finished", ink: "amber" },
     pages > 0 && { value: number(pages), label: pages === 1 ? "Page read" : "Pages read", ink: "amber" },
     recap.minutes >= 60 && { value: formatHours(recap.minutes), label: "Hours watched", ink: "blue" },
-    streak > 1 && { value: number(streak), label: "Days in a row", ink: "green" },
   ];
   return stats.filter((stat) => stat !== false);
 }
 
 /** A month's days, in weeks from Monday. */
-function MonthDays({ recap, streak, today }: { recap: Recap; streak: Streak; today: string }) {
+function MonthDays({ recap, today }: { recap: Recap; today: string }) {
   const first = `${recap.period}-01`;
   const before = Math.round((Date.parse(first) - Date.parse(mondayOf(first))) / 86_400_000);
-  const days = streakDays(recap.days, streak, today, first, dayNumber(lastDayOf(recap.period)));
+  const days = monthDays(recap.days, recap.period, today);
   return (
     <DayGrid
       label={periodName(recap.period)}
@@ -204,7 +201,7 @@ function Share({ recap }: { recap: Recap }) {
   );
 }
 
-function Body({ recap, streak, today }: { recap: Recap; streak: Streak; today: string }) {
+function Body({ recap, today }: { recap: Recap; today: string }) {
   const { period, days } = recap;
   const over = lastDayOf(period) < today;
   if (!days.length && !recap.titles.length && !recap.books.length)
@@ -214,11 +211,7 @@ function Body({ recap, streak, today }: { recap: Recap; streak: Streak; today: s
       <p className={styles.headline}>
         <strong>{count(days.length, "day")}</strong> with something watched or read{!over && " so far"}
       </p>
-      {period.length === 4 ? (
-        <YearMonths recap={recap} today={today} />
-      ) : (
-        <MonthDays recap={recap} streak={streak} today={today} />
-      )}
+      {period.length === 4 ? <YearMonths recap={recap} today={today} /> : <MonthDays recap={recap} today={today} />}
       <dl className={styles.tiles}>
         {statsOf(recap).map(({ label, value }) => (
           <div key={label}>
@@ -237,7 +230,7 @@ function Body({ recap, streak, today }: { recap: Recap; streak: Streak; today: s
 /** A month or a year to look back on (panels recap:2026-12 and recap:2026). */
 export function RecapSheet({ period, onClose }: { period: string; onClose: () => void }) {
   const { replacePanel } = useAppView();
-  const { journal, streak, today } = useJournal();
+  const { journal, today } = useJournal();
   const { data, error, refetch, fetchStatus } = useRecap(period);
   const yearly = period.length === 4;
   const now = today.slice(0, period.length);
@@ -285,12 +278,12 @@ export function RecapSheet({ period, onClose }: { period: string; onClose: () =>
       </div>
       {failed && !data ? (
         <FailedState message={failed} onRetry={() => void refetch()} />
-      ) : !data || !streak ? (
+      ) : !data ? (
         <Loading label="Loading…">
           <Skeleton height="24rem" radius="var(--radius-xl)" />
         </Loading>
       ) : (
-        <Body key={period} recap={data} streak={streak} today={today} />
+        <Body key={period} recap={data} today={today} />
       )}
     </Sheet>
   );

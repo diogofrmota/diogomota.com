@@ -38,8 +38,7 @@ import { recommend } from "../lib/recommendations";
 import { today } from "../lib/show-types";
 import { addToLibrary, removeFromLibrary, updateLibraryEntry } from "../lib/shows";
 import { readSocialProfile } from "../lib/social";
-import { sendSocialAlerts, sendStreaks } from "../lib/social-alerts";
-import { mondayOf, streakOf } from "../lib/tracker-progress";
+import { sendSocialAlerts } from "../lib/social-alerts";
 import { readDays, readJournal, readRecap, saveGoals } from "../lib/trackers";
 import { assertTestIsolation } from "../e2e/isolation";
 
@@ -174,7 +173,6 @@ it("the days count what was watched and finished, and what is removed still coun
     { date: yesterday, episodes: 1 },
     { date: now, episodes: 1, movies: 1 },
   ]);
-  expect(streakOf(await readDays(ana.id), now)).toMatchObject({ days: 3, today: true });
   // An episode unticked is no longer one of the day's.
   await updateLibraryEntry(ana.id, "tv", show.tmdbId, { currentSeason: 1, currentEpisode: 1 });
   expect((await readDays(ana.id)).at(-1)).toEqual({ date: now, movies: 1 });
@@ -204,6 +202,10 @@ it("goals are a year's own, changed one at a time, for this year and the ones be
   expect(await saveGoals(ana.id, { year: year + 1, books: null })).not.toHaveProperty(String(year + 1));
   expect((await readJournal(ana.id)).goals).toEqual({ [year]: { movies: 24, shows: 6, books: null } });
   expect((await readJournal(rita.id)).goals).toEqual({});
+  // Only their own: a friend's profile hasn't them.
+  await sendFriendRequest(rita.id, { username: ana.username });
+  await acceptFriendRequest(ana.id, rita.id);
+  expect(JSON.stringify(await readSocialProfile(rita.id, ana.id))).not.toMatch(/goal/i);
 });
 
 it("a recap has what was finished and watched in its month or year, and nothing else", async () => {
@@ -386,43 +388,14 @@ it("what friends do for someone is told to their devices once, unless they don't
 
   // Turned off: not told, nor later, once they are on again.
   const settings = await readNotificationSettings(rita.id);
-  expect(settings).toMatchObject({ friends: true, streak: false });
+  expect(settings).toMatchObject({ friends: true });
   await saveNotificationSettings(rita.id, { ...settings, friends: false });
   await recommend(ana.id, { type: "movie", tmdbId: 990_052, friendIds: [rita.id], note: null });
   expect(await told(ritas)).toEqual([]);
   await saveNotificationSettings(rita.id, { ...settings, friends: true });
   expect(await told(ritas)).toEqual([]);
-  // A page from before these were there changes neither.
-  const older = Object.fromEntries(
-    Object.entries(settings).filter(([name]) => name !== "friends" && name !== "streak"),
-  );
+  // A page from before it was there doesn't change it.
+  const older = Object.fromEntries(Object.entries(settings).filter(([name]) => name !== "friends"));
   await saveNotificationSettings(rita.id, { ...(older as typeof settings), tasks: false });
-  expect(await readNotificationSettings(rita.id)).toMatchObject({ tasks: false, friends: true, streak: false });
-});
-
-it("a streak that would end with the day is told that evening, to who asked for it", async () => {
-  const ana = await person();
-  const endpoint = await device(ana);
-  const { id } = await createBook(ana.id, reading);
-  // A week in winter, when Lisbon is at UTC: read on Monday to Wednesday, Thursday off, and it is Friday.
-  const monday = mondayOf("2026-01-15");
-  for (const [i, pagesRead] of [10, 20, 30].entries())
-    await saveBook(ana.id, { ...reading, pagesRead, readOn: datePlus(monday, i) }, id);
-  const evening = async (day: number, time = "20:00:30") => {
-    sent.splice(0);
-    const at = new Date(`${datePlus(monday, day)}T${time}Z`);
-    await sendStreaks(new Date(at.getTime() - 60_000), at);
-    return sent.filter((each) => each.endpoint === endpoint).map(({ title, body, url }) => ({ title, body, url }));
-  };
-  expect(await evening(4)).toEqual([]);
-  await saveNotificationSettings(ana.id, { ...(await readNotificationSettings(ana.id)), streak: true });
-  // Thursday can be the week's day off; on Friday that is taken.
-  expect(await evening(3)).toEqual([]);
-  expect(await evening(4, "19:59:30")).toEqual([]);
-  expect(await evening(4)).toEqual([
-    { title: "Your streak is at 3 days", body: "A few pages tonight keep it going.", url: "/books" },
-  ]);
-  expect(await evening(5)).toEqual([]);
-  await saveBook(ana.id, { ...reading, pagesRead: 40, readOn: datePlus(monday, 4) }, id);
-  expect(await evening(4)).toEqual([]);
+  expect(await readNotificationSettings(rita.id)).toMatchObject({ tasks: false, friends: true });
 });

@@ -101,7 +101,7 @@ describe("Fitness's colors, one for each thing kept", () => {
     expect(contrast(look["--accent"], look["--accent-soft"])).toBeGreaterThanOrEqual(4.5);
   });
 
-  const metrics = ["steps", "water", "supplements", "weight", "lifting", "running"];
+  const metrics = ["kcal", "steps", "water", "supplements", "weight", "lifting", "running"];
 
   /** A thing's color in Light and in Dark. */
   function metricColors(metric: string): [string, string] {
@@ -127,8 +127,8 @@ describe("Fitness's colors, one for each thing kept", () => {
   });
 
   test("the rings' brighter colors: 3:1 on the page and on a card", () => {
-    const today = read("components/fitness/Today.module.css");
-    const found = [...today.matchAll(/--(?:from|to):\s*light-dark\((#\w{6}),\s*(#\w{6})\);/g)];
+    const day = read("components/fitness/Day.module.css");
+    const found = [...day.matchAll(/--(?:from|to):\s*light-dark\((#\w{6}),\s*(#\w{6})\);/g)];
     expect(found).toHaveLength(8);
     for (const [, light, dark] of found)
       for (const name of ["--bg", "--surface"]) {

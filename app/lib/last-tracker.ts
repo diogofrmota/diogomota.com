@@ -1,13 +1,13 @@
 import { homeApps, sectionsOf } from "./apps";
 
-// The part of Trackers (Movies, TV Shows or Books) last open on this device,
+// The part of Trackers (TV Shows, Movies or Books) last open on this device,
 // kept in a cookie so home's Trackers icon, drawn by the server, opens it.
 
 export const lastTrackerCookie = "trackers-tab";
 
 const trackers = homeApps.find((app) => app.id === "trackers")!;
 
-/** Where the Trackers icon goes: the part last open, or Movies. A cookie can hold anything, so only Trackers' own pages count. */
+/** Where the Trackers icon goes: the part last open, or TV Shows. A cookie can hold anything, so only Trackers' own pages count. */
 export const lastTracker = (value: string | undefined): string =>
   sectionsOf(trackers).find((section) => section.href === value)?.href ?? trackers.href;
 

@@ -34,7 +34,7 @@ const appViews = [
     views: ["Library", "Discover", "Profile"],
   },
   { path: "/books", name: "Books", title: "Trackers", views: ["Library", "Discover", "Profile"] },
-  { path: "/fitness", name: "Fitness", title: "Fitness", views: ["Today", "Workouts", "Progress"] },
+  { path: "/fitness", name: "Fitness", title: "Fitness", views: ["Diet", "Workout", "Stats"] },
 ] as const;
 const plannerApps = [
   { path: "/calendar", name: "Calendar" },
@@ -194,16 +194,12 @@ test("back and forward move between views, and out of the app to home", async ({
   await page.goForward();
   await expect(viewHeading(page)).toHaveText("Discover");
 
-  // Out of the app, to home (past Movies, where Trackers opened), and back into it on the view it was left on.
+  // Out of the app, to home, and back into it on the view it was left on.
   await page.goBack();
   await expect(viewHeading(page)).toHaveText("Library");
   await page.goBack();
-  await expect(page).toHaveURL("/movies");
-  await page.goBack();
   await expect(page).toHaveURL("/");
   await expect(page.getByRole("heading", { level: 1, name: user.name })).toBeVisible();
-  await page.goForward();
-  await expect(page).toHaveURL("/movies");
   await page.goForward();
   await expect(page).toHaveURL("/shows");
   await expect(viewHeading(page)).toHaveText("Library");
@@ -323,7 +319,7 @@ test("theme changes show on pages reached with the back button, and keep the vie
 });
 
 test("the tab that is open goes to the top of its view; a delete is sent as the page is put away", async ({ page }) => {
-  await openApp(page, "/fitness/workouts");
+  await openApp(page, "/fitness/workout");
   // The runs are on its Running side, kept over a reload.
   await page.getByRole("button", { name: "Running", exact: true }).click();
   for (let day = 1; day <= 12; day++) {
@@ -336,9 +332,9 @@ test("the tab that is open goes to the top of its view; a delete is sent as the 
   const scrolled = () => page.evaluate(() => window.scrollY);
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await expect.poll(scrolled).toBeGreaterThan(0);
-  await tab(page, "Fitness", "Workouts").click();
+  await tab(page, "Fitness", "Workout").click();
   await expect.poll(scrolled).toBe(0);
-  await expect(page).toHaveURL("/fitness/workouts");
+  await expect(page).toHaveURL("/fitness/workout");
 
   // Not after the 10 seconds of its Undo, which a phone may never run; back in the app, that Undo is gone.
   await run.click();
@@ -355,7 +351,7 @@ test("the tab that is open goes to the top of its view; a delete is sent as the 
 
 test("Undo without a mouse: Ctrl+Z but in a field, and the next Tab, where it waits", async ({ page, isMobile }) => {
   test.skip(isMobile, "for a keyboard");
-  await openApp(page, "/fitness/workouts");
+  await openApp(page, "/fitness/workout");
   // The runs are on its Running side, kept over a reload.
   await page.getByRole("button", { name: "Running", exact: true }).click();
   const saved = await page.request.post("/api/fitness/runs", {

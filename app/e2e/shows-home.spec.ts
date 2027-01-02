@@ -146,7 +146,7 @@ test("the guide, skipped, doesn't come back by itself; what is added elsewhere f
   await expect(main.getByRole("heading", { name: "No TV shows yet" })).toBeVisible();
   await page.reload();
   await expect(main.getByRole("heading", { name: "No TV shows yet" })).toBeVisible();
-  // An empty profile's one button goes to Discover.
+  // An empty profile's way on goes to Discover.
   await tab(page, "Profile").click();
   await main.getByRole("button", { name: "Find something to add" }).click();
   await expect(page).toHaveURL("/shows/discover");
@@ -291,7 +291,7 @@ test("a poster's + adds the title as Planned, Watching or Completed; once it's i
     .toContainEqual(expect.objectContaining({ type: "tv", status: "watching", current_season: 1, current_episode: 6 }));
 });
 
-test("the Library starts with a welcome, fills up from Discover, and Trackers' Movies | TV Shows tabs filter every section", async ({
+test("the Library starts with a welcome, fills up from Discover, and Trackers' TV Shows | Movies tabs filter every section", async ({
   page,
 }) => {
   const user = await openShows(page);
@@ -304,10 +304,10 @@ test("the Library starts with a welcome, fills up from Discover, and Trackers' M
   await expect(main.getByRole("region", { name: "Add a few TV shows" })).toBeVisible();
   await main.getByRole("button", { name: "Skip" }).click();
   await expect(main.getByRole("heading", { name: "No TV shows yet" })).toBeVisible();
-  // Trackers' tabs over the views: Movies, TV Shows and Books, this one TV Shows.
+  // Trackers' tabs over the views: TV Shows, Movies and Books, this one TV Shows.
   await expect(page.getByRole("navigation", { name: "Trackers" }).getByRole("link")).toHaveText([
-    "Movies",
     "TV Shows",
+    "Movies",
     "Books",
   ]);
   await opened(typeSwitch(page, "TV Shows"));

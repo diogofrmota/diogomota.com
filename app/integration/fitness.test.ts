@@ -5,19 +5,23 @@ import { datePlus, localParts } from "../lib/calendar";
 import { getPool } from "../lib/db";
 import {
   createLiftGoal,
+  createMeal,
   createRace,
   createRoutine,
   createRun,
   createSupplement,
   createWorkout,
   deleteLiftGoal,
+  deleteMeal,
   deleteRace,
   readFitness,
   setHealthConsent,
+  setMaintenance,
   updateDay,
   updateExercise,
   updateGoals,
   updateLiftGoal,
+  updateMeal,
   updateRace,
   updateRun,
   updateSettings,
@@ -170,6 +174,69 @@ it("races and lift goals: sent twice is once, each user's own, and a 404 or a re
   await deleteRace(ana, raceId);
   await deleteLiftGoal(ana, goalId);
   expect(await readFitness(ana)).toMatchObject({ races: [], liftGoals: [] });
+});
+
+it("meals are kept by day, safe to send twice, and only their own user's", async () => {
+  const [ana, rui] = [await user(), await user()];
+  const id = randomUUID();
+  const meal = { date: "2026-12-20", title: "Porridge", kcal: 320 };
+  for (let i = 0; i < 2; i++) expect(await createMeal(ana, { id, ...meal })).toMatchObject({ id, ...meal });
+  await createMeal(ana, { date: "2026-12-19", title: "Soup", kcal: 200 });
+  await expect(createMeal(rui, { id, ...meal })).rejects.toMatchObject({ status: 409 });
+  await expect(updateMeal(rui, id, { kcal: 1 })).rejects.toMatchObject({ status: 404 });
+  await expect(deleteMeal(rui, id)).rejects.toMatchObject({ status: 404 });
+  expect((await readFitness(rui)).meals).toEqual([]);
+
+  expect(await updateMeal(ana, id, { kcal: 350 })).toMatchObject({ ...meal, kcal: 350 });
+  const kept = await readFitness(ana);
+  expect(kept.meals.map(({ title, kcal }) => [title, kcal])).toEqual([
+    ["Soup", 200],
+    ["Porridge", 350],
+  ]);
+  // Nothing of a meal is a day that counts.
+  expect(streakOf(scoreDays(kept, "2026-12-20"), "2026-12-20").current).toBe(0);
+  await deleteMeal(ana, id);
+  expect((await readFitness(ana)).meals).toHaveLength(1);
+});
+
+it("a day has a limit of meals, which another day's and one sent again aren't over", async () => {
+  const ana = await user();
+  const last = randomUUID();
+  await getPool().query(
+    `INSERT INTO fitness_meals (user_id, date, title, kcal)
+     SELECT $1, '2026-12-20', 'Nut', 10 FROM generate_series(2, $2::int)`,
+    [ana, fitnessLimits.meals],
+  );
+  const meal = { date: "2026-12-20", title: "Nut", kcal: 10 };
+  for (let i = 0; i < 2; i++) await createMeal(ana, { id: last, ...meal });
+  await expect(createMeal(ana, meal)).rejects.toMatchObject({ status: 409 });
+  await createMeal(ana, { ...meal, date: "2026-12-21" });
+});
+
+it("what the kcal calculator is told is kept only with the consent, and goes with it; the meals stay", async () => {
+  const ana = await user();
+  const maintenance = { sex: "female", birthYear: 1990, heightCm: 165, activity: "light" } as const;
+  await expect(setMaintenance(ana, { maintenance })).rejects.toMatchObject({ status: 403 });
+  await createMeal(ana, { date: "2026-12-20", title: "Porridge", kcal: 320 });
+  await setHealthConsent(ana, true);
+  expect(await setMaintenance(ana, { maintenance })).toEqual(maintenance);
+  await setMaintenance(ana, { maintenance: { ...maintenance, activity: "very" } });
+  expect((await readFitness(ana)).maintenance).toEqual({ ...maintenance, activity: "very" });
+  await setMaintenance(ana, { maintenance: null });
+  expect((await readFitness(ana)).maintenance).toBeNull();
+
+  await setMaintenance(ana, { maintenance });
+  await setHealthConsent(ana, false);
+  await setHealthConsent(ana, true);
+  expect(await readFitness(ana)).toMatchObject({ maintenance: null, meals: [{ title: "Porridge" }] });
+  // Gone with the account.
+  await setMaintenance(ana, { maintenance });
+  await getPool().query("DELETE FROM users WHERE id = $1", [ana]);
+  const { rows } = await getPool().query(
+    "SELECT user_id FROM fitness_meals WHERE user_id = $1 UNION ALL SELECT user_id FROM fitness_maintenance WHERE user_id = $1",
+    [ana],
+  );
+  expect(rows).toEqual([]);
 });
 
 it("races and lift goals have a limit, which one sent again isn't over", async () => {

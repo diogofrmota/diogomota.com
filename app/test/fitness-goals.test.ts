@@ -35,7 +35,7 @@ import {
   type Race,
   type Run,
   type Supplement,
-  type TodayCard,
+  type HideableCard,
   type Workout,
   type WorkoutSet,
 } from "@/lib/fitness-types";
@@ -87,7 +87,7 @@ const race = (id: string, date: string, fields: Partial<Race> = {}): Race => ({
 });
 
 /** The day's data: only the cards named are shown. */
-const data = (days: Day[], shown: TodayCard[], supplements: Supplement[] = [], healthConsent = true) => ({
+const data = (days: Day[], shown: HideableCard[], supplements: Supplement[] = [], healthConsent = true) => ({
   days,
   goals: defaultGoals,
   earlierGoals: [] as EarlierGoals[],
@@ -109,7 +109,7 @@ test("a share is from 0 to 1, and 0 without a goal", () => {
 });
 
 describe("the day", () => {
-  const all: TodayCard[] = ["training", "steps", "water", "weight", "supplements"];
+  const all: HideableCard[] = ["training", "steps", "water", "weight", "supplements"];
 
   test("its goals in order, met or how far along", () => {
     const today = day("2026-12-10", { steps: 5000, waterMl: 2000, weightKg: 80, taken: ["a"] });
@@ -282,7 +282,7 @@ describe("the days in a row", () => {
 
 describe("goals changed", () => {
   const today = "2026-12-27";
-  const all: TodayCard[] = ["training", "steps", "water", "weight", "supplements"];
+  const all: HideableCard[] = ["training", "steps", "water", "weight", "supplements"];
   const days = Array.from({ length: 40 }, (_, i) => day(datePlus(today, i - 39), { steps: 8000 }));
   const before = {
     ...data(days, all, [], false),

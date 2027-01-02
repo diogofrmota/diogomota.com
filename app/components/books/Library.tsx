@@ -6,7 +6,6 @@ import ui from "@/components/common/ui.module.css";
 import { useLongPress } from "@/components/shows/LibraryGrid";
 import { useKeptSort, useSteadyOrder } from "@/components/trackers/library-order";
 import { EmptyNote, LoadFailed, Welcome } from "@/components/trackers/Empty";
-import { HabitStrip } from "@/components/trackers/HabitStrip";
 import { LibrarySection, LibrarySkeleton } from "@/components/trackers/LibrarySection";
 import { LibraryTools } from "@/components/trackers/LibraryTools";
 import { ProgressCard } from "@/components/trackers/ProgressCard";
@@ -169,7 +168,6 @@ export function Library() {
       ) : (
         (!loadError || books) && (
           <>
-            <HabitStrip kind="books" />
             <LibraryTools
               label="Search your books"
               search={typed}

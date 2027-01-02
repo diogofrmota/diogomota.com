@@ -3,6 +3,7 @@ import { useId, type ReactNode } from "react";
 import {
   CalendarIcon,
   ChevronRightIcon,
+  CutleryIcon,
   DropIcon,
   DumbbellIcon,
   PillIcon,
@@ -12,6 +13,7 @@ import {
   TargetIcon,
 } from "@/components/common/icons";
 import ui from "@/components/common/ui.module.css";
+import { kcalAverage } from "@/lib/fitness-diet";
 import {
   comparedLabel,
   comparedWith,
@@ -27,15 +29,15 @@ import {
 import { countOf, formatDuration, formatKg, formatNumber } from "@/lib/fitness-types";
 import { useAppView } from "@/hooks/useAppView";
 import { milestonesIn, streakIn } from "./habits";
-import { DayCalendar } from "./ProgressCalendar";
-import { Milestones } from "./ProgressMilestones";
-import { Records } from "./ProgressRecords";
-import type { ProgressScope, Section } from "./ProgressView";
+import { DayCalendar } from "./StatsCalendar";
+import { Milestones } from "./StatsMilestones";
+import { Records } from "./StatsRecords";
+import type { StatsScope, Section } from "./StatsView";
 import { CardHeader, GoalBar, type Metric } from "./parts";
-import { remember } from "./progress-cache";
+import { remember } from "./stats-cache";
 import { hasRecap } from "./RecapDialog";
 import styles from "./Fitness.module.css";
-import own from "./Progress.module.css";
+import own from "./Stats.module.css";
 
 /** How a number changed: "+12%", with what that is on for screen readers (a line over the numbers says it once). */
 type Said = { text: string; rest?: string };
@@ -141,7 +143,7 @@ function sharePoints(now: number, then: number, than: string): Said {
 }
 
 /** The period in numbers, each with how it changed on the one before; the days that counted, the records and the milestones. */
-export function Overview({ scope, onSection }: { scope: ProgressScope; onSection: (section: Section) => void }) {
+export function Overview({ scope, onSection }: { scope: StatsScope; onSection: (section: Section) => void }) {
   const { data, scores, period, today, first, show } = scope;
   const { openPanel } = useAppView();
   const id = useId();
@@ -150,6 +152,7 @@ export function Overview({ scope, onSection }: { scope: ProgressScope; onSection
   const stats = statsOf(period);
   const range = comparedWith(period, today);
   const before = range && range.to >= first ? statsOf(range) : null;
+  const kcal = kcalAverage(data.meals, period);
   const streak = streakIn(data, today);
   const families = milestonesIn(data, today).filter((family) => family.id !== "streak" || show.days);
   const than = comparedLabel(period, today);
@@ -235,11 +238,20 @@ export function Overview({ scope, onSection }: { scope: ProgressScope; onSection
               title="Habits"
               onCharts={() => onSection("habits")}
               none={
-                stats.stepsDays || stats.waterDays || stats.supplements !== null || stats.weight
+                kcal || stats.stepsDays || stats.waterDays || stats.supplements !== null || stats.weight
                   ? null
                   : "None logged in this time."
               }
             >
+              {show.kcal && (
+                <Stat
+                  label="Kcal a day"
+                  icon={<CutleryIcon />}
+                  metric="kcal"
+                  value={kcal && formatNumber(kcal.kcal)}
+                  change={kcal && { text: `Over ${countOf(kcal.days, "day")}` }}
+                />
+              )}
               {show.steps && (
                 <Stat
                   label="Steps a day"

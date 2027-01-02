@@ -713,7 +713,7 @@ function Details({ workout }: { workout: Workout }) {
     setSeenDay(workout.date);
     setDay(workout.date);
   }
-  // Typed, and not saved: Today never goes past today, so it would be out of reach there.
+  // Typed, and not saved: the days shown never go past today, so it would be out of reach there.
   const future = day !== workout.date && day > today;
   const id = useId();
   function saveName() {
@@ -1246,7 +1246,7 @@ export function WorkoutDialog({ id }: { id: string }) {
   const { data, loadError, hidden, removeWorkout } = useFitness();
   const { closePanel } = useAppView();
   const workout = hidden.has(id) ? undefined : data?.workouts.find((w) => w.id === id);
-  // Only looked at, with nothing put in it: it isn't kept, or Today would say it is in progress.
+  // Only looked at, with nothing put in it: it isn't kept, or Workout would say it is in progress.
   function close() {
     const notes = document.querySelector<HTMLTextAreaElement>("dialog[open] textarea[name='workout-notes']")?.value;
     if (workout && !workout.exercises.length && workout.name === emptyWorkoutName && !workout.notes && !notes?.trim())

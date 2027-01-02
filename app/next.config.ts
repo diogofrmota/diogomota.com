@@ -85,6 +85,9 @@ const nextConfig: NextConfig = {
       { source: "/api/shared/:path*", destination: "/api/planner/:path*", permanent: true },
       { source: "/shared/tasks", destination: "/tasks", permanent: true },
       { source: "/shared/settings", destination: "/planner/settings", permanent: true },
+      { source: "/fitness/today", destination: "/fitness", permanent: true },
+      { source: "/fitness/workouts", destination: "/fitness/workout", permanent: true },
+      { source: "/fitness/progress", destination: "/fitness/stats", permanent: true },
       { source: "/shared/:path+", destination: "/calendar", permanent: true },
       { source: "/shared", destination: "/calendar", permanent: false },
     ];

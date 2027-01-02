@@ -28,7 +28,7 @@ const run = (date: string, distanceM = 5000): Run => ({
 const routine = (name: string): Routine => ({ id: name, name, exercises: [], notes: "", ...at("2026-01-01") });
 const dataOf = (fields: Partial<FitnessData>): FitnessData => ({
   ...{ routines: [], workouts: [], runs: [], supplements: [], days: [], races: [], liftGoals: [], earlierGoals: [] },
-  ...{ healthConsent: false, goals: defaultGoals, settings: defaultSettings },
+  ...{ healthConsent: false, goals: defaultGoals, settings: defaultSettings, meals: [], maintenance: null },
   ...fields,
 });
 const week = (data: FitnessData, monday: string, today: string) =>
@@ -128,7 +128,7 @@ describe("the reminders", () => {
     const data = dataOf({ workouts: [workout("2026-12-23")] });
     expect(weekMessage(data, today)).toMatchObject({
       title: "Your week in Fitness",
-      url: "/fitness?p=week%3A2026-12-21",
+      url: "/fitness/stats?p=week%3A2026-12-21",
     });
     expect(weekMessage(data, "2026-12-29")).toBeNull();
     expect(weekMessage(dataOf({ workouts: [workout("2026-12-01")] }), today)).toBeNull();

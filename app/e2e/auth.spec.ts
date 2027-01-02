@@ -178,7 +178,7 @@ test("logged out, the apps and Account send home, with the app's login prompt, a
   // An app's view: home, with that app's login prompt open.
   for (const [path, app] of [
     ["/shows/discover", "Movies & TV Shows"],
-    ["/fitness/progress", "Fitness"],
+    ["/fitness/stats", "Fitness"],
     ["/recipes", "Recipes"],
     ["/movies/discover", "Movies & TV Shows"],
   ]) {

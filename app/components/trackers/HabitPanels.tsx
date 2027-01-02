@@ -4,7 +4,7 @@ import { Sheet } from "@/components/common/Sheet";
 import { FailedState } from "@/components/common/States";
 import { useAppView } from "@/hooks/useAppView";
 import { GoalsSheet } from "./GoalsSheet";
-import { StreakSheet } from "./StreakSheet";
+import { useJournalLoaded } from "./journal";
 
 type RecapProps = { period: string; onClose: () => void };
 
@@ -30,11 +30,15 @@ const RecapSheet = dynamic<RecapProps>(
 
 const recapPattern = /^recap:(\d{4}(?:-(?:0[1-9]|1[0-2]))?)$/;
 
-/** The sheets of the streak, the goals and the recaps, in both of Trackers' apps: the one of the panel on top. */
+/**
+ * The sheets of the goals and the recaps, in both of Trackers' apps: the one of the panel on
+ * top. A link to the streak there was (?p=streak) opens none. It is there whatever the app
+ * shows, so it has what they are made from loaded.
+ */
 export function HabitPanels() {
+  useJournalLoaded();
   const { panels, closePanel } = useAppView();
   const top = panels.at(-1);
-  if (top === "streak") return <StreakSheet onClose={closePanel} />;
   if (top === "goals") return <GoalsSheet onClose={closePanel} />;
   const period = recapPattern.exec(top ?? "")?.[1];
   return period ? <RecapSheet period={period} onClose={closePanel} /> : null;

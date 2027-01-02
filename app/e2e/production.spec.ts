@@ -595,9 +595,9 @@ test("an acknowledged write leaving its view is drained before another journal o
   await page.getByRole("button", { name: "250 ml", exact: true }).click();
   await received;
   await page.getByRole("banner").getByRole("link", { name: "Home", exact: true }).click();
-  // Books is one of Trackers' tabs: Trackers on home opens on Movies.
+  // Books is one of Trackers' tabs: Trackers on home opens on TV Shows.
   await page.getByRole("main").getByRole("link", { name: "Trackers", exact: true }).click();
-  await expect(page).toHaveURL("/movies");
+  await expect(page).toHaveURL("/shows");
   await page.locator('main a[href="/books"]').click();
   await expect(page).toHaveURL("/books");
   release();
@@ -692,7 +692,7 @@ test("a kept page shows when the network hangs or only the proxy answers, and ne
   await expect(water).toBeVisible();
   expect(await answer("/fitness")).toBe(kept);
   // Nothing kept: what there is.
-  expect((await page.goto("/fitness/progress"))!.status()).toBe(200);
+  expect((await page.goto("/fitness/stats"))!.status()).toBe(200);
   await page.evaluate(async () => {
     for (const name of await caches.keys()) await (await caches.open(name)).delete(`${location.origin}/fitness`);
   });

@@ -35,7 +35,7 @@ const serverData = async (page: Page) => (await (await page.request.get("/api/fi
 const celebrated = (page: Page, text: string | RegExp) => page.getByRole("status").filter({ hasText: text });
 
 test("someone new picks a ready-made plan, gets its routines, and can undo them", async ({ page }) => {
-  await openFitness(page, "/fitness/workouts");
+  await openFitness(page, "/fitness/workout");
   await page
     .getByRole("list", { name: "Ready-made plans" })
     .getByRole("button", { name: /^Push, pull, legs/ })
@@ -46,7 +46,7 @@ test("someone new picks a ready-made plan, gets its routines, and can undo them"
   await expect(dialog.getByRole("heading", { level: 3 })).toHaveText(["Home A", "Home B"]);
   await dialog.getByRole("button", { name: "Add 2 routines" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole("button", { name: "Start Home A" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start Home A" }).first()).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByRole("heading", { name: "Plan your workouts" })).toBeVisible();
   await expect.poll(async () => (await serverData(page)).routines).toEqual([]);
@@ -81,16 +81,20 @@ test("the days in a row: a rest day keeps them, today is celebrated once, a hard
   // A harder goal is from today on: the days before keep theirs, on their own page too.
   expect((await page.request.patch("/api/fitness/goals", { data: { steps: 15_000 } })).status()).toBe(200);
   await page.reload();
+  await expect(streak).toContainText("9-day streak");
+  await page
+    .getByRole("navigation", { name: "Fitness", exact: true })
+    .getByRole("button", { name: "Workout", exact: true })
+    .click();
   const steps = page.getByRole("region", { name: "Steps", exact: true });
   await expect(steps).toContainText("0 of 15,000");
-  await expect(streak).toContainText("9-day streak");
   await page.getByRole("button", { name: "Previous day" }).click();
   await page.getByRole("button", { name: "Previous day" }).click();
   await expect(steps).toContainText("10,000 of 10,000");
 });
 
 test("the week's challenge, from what the weeks before came to; Choose cards takes it away", async ({ page }) => {
-  await openFitness(page);
+  await openFitness(page, "/fitness/workout");
   const challenge = page.getByRole("region").filter({ hasText: "This week’s challenge" });
   // As many steps each day of the three weeks before: this one asks for a little more, whichever it is of.
   for (let n = 21; n >= 1; n--) await logDay(page.request, daysAgo(n), { steps: 8000 });
@@ -98,7 +102,7 @@ test("the week's challenge, from what the weeks before came to; Choose cards tak
   await expect(challenge).toBeVisible();
   await expect(challenge).toContainText(/last day|days left|Done/);
   await page.getByRole("button", { name: "Choose cards" }).click();
-  const cards = page.getByRole("dialog", { name: "Cards on Today" });
+  const cards = page.getByRole("dialog", { name: "Choose cards" });
   await cards.getByRole("checkbox", { name: "The week’s challenge" }).uncheck();
   await cards.getByRole("button", { name: "Done" }).click();
   await expect(cards).toBeHidden();
@@ -106,14 +110,14 @@ test("the week's challenge, from what the weeks before came to; Choose cards tak
 });
 
 test("a workout: the weight to try, its records and what was more than last time; the day counts", async ({ page }) => {
-  await openFitness(page, "/fitness/workouts");
+  await openFitness(page, "/fitness/workout");
   const routine = await post(page.request, "/routines", {
     name: "Push",
     exercises: [{ name: "Bench press", sets: 2, reps: 8 }],
   });
   await post(page.request, "/workouts", workout(daysAgo(3), "Bench press", 60, { routineId: routine.id }));
   await page.reload();
-  await page.getByRole("button", { name: "Start Push" }).click();
+  await page.getByRole("button", { name: "Start Push" }).first().click();
   const dialog = page.getByRole("dialog", { name: "Push" });
   await dialog.getByRole("button", { name: /Every rep done.\s*Try 62\.5 kg/ }).click();
   for (const set of [1, 2]) await expect(dialog.getByLabel(`Set ${set} weight in kg`)).toHaveValue("62.5");
@@ -156,7 +160,7 @@ test("last week offered on a Tuesday, to look back on and share; put off, it sta
   await page.clock.setFixedTime(new Date(`${tuesday}T12:00:00Z`));
   // No share sheet: the picture is saved.
   await page.addInitScript(() => Object.defineProperty(Navigator.prototype, "canShare", { value: undefined }));
-  await openFitness(page);
+  await openFitness(page, "/fitness/stats");
   await post(page.request, "/workouts", workout(before(tuesday, 5), "Bench press", 60));
   await post(page.request, "/runs", { date: before(tuesday, 4), distanceM: 5000, durationS: 1500 });
   await page.reload();
@@ -174,17 +178,17 @@ test("last week offered on a Tuesday, to look back on and share; put off, it sta
   // Looked at: it isn't offered again.
   await expect(offer).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole("region", { name: "Water" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Days that counted" })).toBeVisible();
   await expect(offer).toHaveCount(0);
 });
 
-test("the muscles trained in Progress, a year to look back on, and the days in a row on home", async ({ page }) => {
+test("the muscles trained in Stats, a year to look back on, and the days in a row on home", async ({ page }) => {
   await openFitness(page);
   await page.goto("/");
   await expect(page.getByRole("region", { name: "Fitness" })).toHaveCount(0);
   await post(page.request, "/workouts", workout(lisbonToday(), "Bench press", 60));
   await post(page.request, "/workouts", workout(lisbonToday(), "Sled drag", 40));
-  await page.goto("/fitness/progress");
+  await page.goto("/fitness/stats");
   await page.getByRole("group", { name: "Period" }).getByRole("button", { name: "Week" }).click();
   await page.getByRole("group", { name: "Show", exact: true }).getByRole("button", { name: "Lifting" }).click();
   const muscles = page.getByRole("region", { name: "Muscles trained" });
@@ -198,7 +202,7 @@ test("the muscles trained in Progress, a year to look back on, and the days in a
   ]);
   await expect(muscles).toContainText("aren’t known here: Sled drag.");
 
-  await page.goto(`/fitness?p=year:${lisbonToday().slice(0, 4)}`);
+  await page.goto(`/fitness/stats?p=year:${lisbonToday().slice(0, 4)}`);
   await expect(page.getByRole("dialog", { name: `Your ${lisbonToday().slice(0, 4)}` })).toContainText("1 day trained");
 
   await page.goto("/");

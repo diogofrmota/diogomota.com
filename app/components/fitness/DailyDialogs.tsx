@@ -27,7 +27,7 @@ import {
   restChoices,
   roundTo,
   tidy,
-  todayCards,
+  dayCards,
   defaultGoals,
   type Goals,
 } from "@/lib/fitness-types";
@@ -38,11 +38,11 @@ import { DraftNote, FormFooter, selectOnFocus, type Metric } from "./parts";
 import { stopRest } from "./RestTimer";
 import { Sheet } from "./Sheet";
 import styles from "./Fitness.module.css";
-import look from "./Today.module.css";
+import look from "./Day.module.css";
 
 /**
- * Supplements (panel supplements): the ones taken each day, ticked off on
- * Today, each with a bin (at once, with Undo in its place); Add one, by its name.
+ * Supplements (panel supplements): the ones taken each day, ticked off in
+ * Diet, each with a bin (at once, with Undo in its place); Add one, by its name.
  */
 export function SupplementsDialog() {
   const { data, hidden, createSupplement, removeSupplement, undo } = useFitness();
@@ -79,11 +79,11 @@ export function SupplementsDialog() {
     nameField.current?.focus();
   }
 
-  // Opened by its address: once it has loaded, so it doesn't grow. Before supplements were allowed to be kept, Today asks.
+  // Opened by its address: once it has loaded, so it doesn't grow. Before supplements were allowed to be kept, Diet asks.
   if (!data?.healthConsent) return null;
   return (
     <Sheet title="Supplements" onClose={closePanel}>
-      <p className={styles.sheetLead}>What you take each day, to tick off on Today.</p>
+      <p className={styles.sheetLead}>What you take each day, to tick off in Diet.</p>
       {all.length > 0 && (
         // Focused once one is removed, its bin gone with it: Tab goes on from here.
         <ul ref={list} tabIndex={-1} className={styles.supplementList} aria-label="Your supplements">
@@ -275,7 +275,7 @@ function GoalsForm({
     },
     {
       title: "In the long run",
-      note: `Distance${health ? ", pace and goal weight" : " and pace"} can stay empty. Don’t track steps or water? Untick them in Choose cards, on Today.`,
+      note: `Distance${health ? ", pace and goal weight" : " and pace"} can stay empty. Don’t track steps or water? Untick them in Choose cards.`,
       fields: [
         {
           name: "runPaceS",
@@ -441,17 +441,17 @@ export function GoalsDialog() {
   );
 }
 
-/** Cards on Today (panel cards): which of them to show. What was logged in a hidden one is kept. */
+/** Choose cards (panel cards): which of what is logged each day to show in Diet and Workout. What was logged in a hidden one is kept. */
 export function CardsDialog() {
   const { data, updateSettings } = useFitness();
   const { closePanel } = useAppView();
   if (!data) return null;
   const hidden = data.settings.hiddenCards;
   return (
-    <Sheet title="Cards on Today" onClose={closePanel}>
+    <Sheet title="Choose cards" onClose={closePanel}>
       <p className={styles.sheetLead}>Untick what you don&rsquo;t use. Its goal goes too; what you logged is kept.</p>
       <ul className={styles.checklist}>
-        {todayCards.map((card) => (
+        {dayCards.map((card) => (
           <li key={card}>
             <label className={styles.check}>
               <input

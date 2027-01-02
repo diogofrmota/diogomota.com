@@ -148,7 +148,7 @@ it("home says the days in a row as the app does, and the routine that is next on
   await updateSettings(ana, { trainDays: [1] });
   expect((await readFitnessToday(ana, winter))!.training).toEqual({
     routine: "Pull",
-    href: `/fitness?p=${encodeURIComponent(`start:${winter}`)}`,
+    href: `/fitness/workout?p=${encodeURIComponent(`start:${winter}`)}`,
   });
   await workout(ana, winter, [done]);
   expect(await readFitnessToday(ana, winter)).toMatchObject({ streak: 5, counts: true, training: null });

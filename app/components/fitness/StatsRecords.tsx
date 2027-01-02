@@ -21,9 +21,9 @@ import {
   type Run,
 } from "@/lib/fitness-types";
 import { CardHeader } from "./parts";
-import { remember } from "./progress-cache";
+import { remember } from "./stats-cache";
 import styles from "./Fitness.module.css";
-import own from "./Progress.module.css";
+import own from "./Stats.module.css";
 
 /** The button under a list cut short: all of it, or back to its first ones, itself kept in view as the list folds. */
 export function ShowAll({

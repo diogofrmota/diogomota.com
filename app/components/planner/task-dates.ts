@@ -12,9 +12,15 @@ export const shortDate = (date: string, today: string) =>
 
 /** "Today", "Tomorrow", "16 Dec (Wed)": a row's, as Calendar writes them. */
 export function dayText(date: string, today: string) {
+  const day = dayTextShort(date, today);
+  return date === today || date === datePlus(today, 1) ? day : `${day} (${dateLabel(date, { weekday: "short" })})`;
+}
+
+/** The same without the day of the week, where there is little room: "Today", "Tomorrow", "16 Dec". */
+export function dayTextShort(date: string, today: string) {
   if (date === today) return "Today";
   if (date === datePlus(today, 1)) return "Tomorrow";
-  return `${shortDate(date, today)} (${dateLabel(date, { weekday: "short" })})`;
+  return shortDate(date, today);
 }
 
 /** In a sentence: "Due today", "Due tomorrow", "Due 16 Dec", "Overdue · 12 Dec". */

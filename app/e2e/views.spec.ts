@@ -215,12 +215,16 @@ test("Planner: Calendar, Tasks and the group's settings, every view and dialog, 
   // Once saved: "Saving…" fades in when saving is slow, and axe would catch it half faded.
   await expect(page.getByText("Saving…")).toHaveCount(0);
   await checkView(page, "Tasks");
-  const chips = page.getByRole("group", { name: "Task lists" });
-  await chips.getByRole("button", { name: "All lists" }).click();
-  await page.getByRole("button", { name: "Search all lists" }).click();
-  await expect(page.getByRole("searchbox", { name: "Search all lists" })).toBeVisible();
-  await checkView(page, "Tasks, all lists");
-  await chips.getByRole("button", { name: "Groceries" }).click();
+  // What is beside the field while it is used, and the whole form of a new task.
+  await page.getByLabel("Write a task").fill("Milk tomorrow");
+  await expect(page.getByRole("button", { name: "Pick the due date" })).toBeVisible();
+  await checkView(page, "Tasks, writing one");
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  const starting = page.getByRole("dialog", { name: "New task" });
+  await checkView(page, "a new task");
+  await page.goBack();
+  await expect(starting).toBeHidden();
+  await page.getByLabel("Write a task").fill("");
 
   await page.getByRole("button", { name: /^Apples/ }).click();
   const task = page.getByRole("dialog", { name: "Edit task" });
@@ -480,15 +484,16 @@ test("Fitness: every view and dialog, each closed with Back @smoke", async ({ pa
   const fitnessTab = (view: string) =>
     page.getByRole("navigation", { name: "Fitness", exact: true }).getByRole("button", { name: view, exact: true });
   await signUp(page, newUser(), "/signup?next=/fitness");
-  await expect(page.getByText("No workout or run yet today.")).toBeVisible();
-  await checkView(page, "Today, empty");
-  await fitnessTab("Workouts").click();
+  await expect(page.getByRole("button", { name: "Work out your daily maintenance" })).toBeVisible();
+  await checkView(page, "Diet, empty");
+  await fitnessTab("Workout").click();
   await expect(page.getByRole("heading", { name: "Plan your workouts" })).toBeVisible();
-  await checkView(page, "Workouts, empty");
-  await fitnessTab("Progress").click();
-  await expect(page.getByRole("heading", { name: "Your progress, over time" })).toBeVisible();
-  await checkView(page, "Progress, empty");
-  await goBackTo(page, "Workouts");
+  await expect(page.getByText("No workout or run yet today.")).toBeVisible();
+  await checkView(page, "Workout, empty");
+  await fitnessTab("Stats").click();
+  await expect(page.getByRole("heading", { name: "Your stats, over time" })).toBeVisible();
+  await checkView(page, "Stats, empty");
+  await goBackTo(page, "Workout");
 
   await page.getByRole("button", { name: "Create your first routine" }).click();
   const routine = page.getByRole("dialog", { name: "New routine" });
@@ -499,9 +504,8 @@ test("Fitness: every view and dialog, each closed with Back @smoke", async ({ pa
   await checkView(page, "new routine with errors");
   await page.goBack();
   await expect(routine).toBeHidden();
-  await goBackTo(page, "Today");
 
-  // Today's dialogs, with nothing yet.
+  // The day's dialogs, with nothing yet.
   await page.getByRole("button", { name: "Start workout" }).click();
   const start = page.getByRole("dialog", { name: "Start a workout" });
   await expect(start.getByRole("button", { name: "Start without a routine" })).toBeVisible();
@@ -516,13 +520,26 @@ test("Fitness: every view and dialog, each closed with Back @smoke", async ({ pa
   await checkView(page, "log a run with errors");
   await page.goBack();
   await expect(newRun).toBeHidden();
-  // Asked first (Today above was seen without them).
+  await goBackTo(page, "Diet");
+  await page.getByRole("button", { name: "Work out your daily maintenance" }).click();
+  const maintenance = page.getByRole("dialog", { name: "Your daily maintenance" });
+  await expect(maintenance.getByRole("button", { name: "Allow", exact: true })).toBeVisible();
+  await checkView(page, "the kcal calculator, asked first");
+  await page.goBack();
+  await expect(maintenance).toBeHidden();
+  // Asked first (Diet above was seen without them).
   await page.getByRole("button", { name: "Allow", exact: true }).click();
   await page.getByRole("button", { name: "Health data", exact: true }).click();
   const health = page.getByRole("dialog", { name: "Health data" });
   await checkView(page, "health data");
   await page.goBack();
   await expect(health).toBeHidden();
+  await page.getByRole("button", { name: "Work out your daily maintenance" }).click();
+  await maintenance.getByRole("button", { name: "Save" }).click();
+  await expect(maintenance.locator("[aria-invalid='true']").first()).toBeVisible();
+  await checkView(page, "the kcal calculator with errors");
+  await page.goBack();
+  await expect(maintenance).toBeHidden();
   await page.getByRole("button", { name: "Add supplements" }).click();
   const supplements = page.getByRole("dialog", { name: "Supplements" });
   await checkView(page, "supplements, none");
@@ -534,8 +551,8 @@ test("Fitness: every view and dialog, each closed with Back @smoke", async ({ pa
   await page.goBack();
   await expect(goals).toBeHidden();
   await page.getByRole("button", { name: "Choose cards" }).click();
-  const cards = page.getByRole("dialog", { name: "Cards on Today" });
-  await checkView(page, "cards on Today");
+  const cards = page.getByRole("dialog", { name: "Choose cards" });
+  await checkView(page, "choose cards");
   await page.goBack();
   await expect(cards).toBeHidden();
 
@@ -577,6 +594,19 @@ test("Fitness: every view and dialog, each closed with Back @smoke", async ({ pa
     });
     expect(response.ok()).toBe(true);
   }
+  for (let n = 20; n >= 0; n--)
+    await post("/meals", {
+      date: day(n),
+      title: n % 3 ? "Porridge" : "Chicken and rice",
+      kcal: 1800 + ((n * 170) % 900),
+    });
+  await post("/meals", {
+    date: day(0),
+    title: "Leftovers, with a name long enough to see that it wraps and pushes nothing",
+    kcal: 1450,
+  });
+  const told = { sex: "female", birthYear: 1990, heightCm: 165, activity: "light" };
+  expect((await page.request.patch("/api/fitness/maintenance", { data: { maintenance: told } })).ok()).toBe(true);
   // Today: the water's goal met (its card green), and up on yesterday's weight
   // (body weight folded to a line, green, with the change).
   await page.request.patch(`/api/fitness/days/${day(0)}`, { data: { waterMl: 2000, weightKg: 80.5 } });
@@ -586,7 +616,25 @@ test("Fitness: every view and dialog, each closed with Back @smoke", async ({ pa
   await expect(page.getByRole("checkbox", { name: "Creatine" })).toBeVisible();
   await page.getByRole("checkbox", { name: "Creatine" }).check();
   await expect(page.getByRole("button", { name: /^Body weight\s*80\.5 kg\s*\+0\.5 kg\s*since/ })).toBeVisible();
-  await checkView(page, "Today, filled");
+  await checkView(page, "Diet, filled");
+  // A meal changed in its place, with one like it suggested for the next.
+  await page.getByRole("button", { name: /^Change Leftovers/ }).click();
+  await page.getByRole("form", { name: "Add a meal" }).getByLabel("Meal", { exact: true }).fill("por");
+  await expect(page.getByRole("list", { name: "Meals from before" })).toBeVisible();
+  await checkView(page, "Diet, a meal being changed");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("form", { name: "Add a meal" }).getByLabel("Meal", { exact: true }).fill("");
+  await page.getByRole("button", { name: "Change your maintenance" }).click();
+  await expect(maintenance.locator("output")).toContainText("kcal a day");
+  await checkView(page, "the kcal calculator, filled");
+  await page.goBack();
+  await expect(maintenance).toBeHidden();
+  // On a phone it is where the calculator's button was: not the second tap of a double tap (second-tap.ts).
+  await page.waitForTimeout(400);
+  await page.getByRole("button", { name: "Previous day" }).click();
+  await expect(page.getByText("Filling in yesterday").filter({ visible: true })).toHaveCount(1);
+  await checkView(page, "Diet, yesterday");
+  await page.getByRole("button", { name: "Back to today" }).click();
   await page.getByRole("button", { name: "Edit supplements" }).click();
   const list = page.getByRole("dialog", { name: "Supplements" });
   await list.getByRole("button", { name: "Remove Vitamin D" }).click();
@@ -598,10 +646,13 @@ test("Fitness: every view and dialog, each closed with Back @smoke", async ({ pa
   await page.goBack();
   await expect(list).toBeHidden();
 
-  await fitnessTab("Workouts").click();
-  await expect(page.getByRole("button", { name: /^Start Push day/ })).toBeVisible();
-  await checkView(page, "Workouts, filled");
-  await page.getByRole("button", { name: /^Start Push day/ }).click();
+  await fitnessTab("Workout").click();
+  await expect(page.getByRole("button", { name: /^Start Push day/ }).first()).toBeVisible();
+  await checkView(page, "Workout, filled");
+  await page
+    .getByRole("button", { name: /^Start Push day/ })
+    .first()
+    .click();
   const workout = page.getByRole("dialog", { name: /^Push day/ });
   const bench = workout.getByRole("region", { name: "Bench press" });
   await bench.getByLabel("Set 1 weight in kg").fill("72.5");
@@ -671,9 +722,9 @@ test("Fitness: every view and dialog, each closed with Back @smoke", async ({ pa
   });
   await page.getByRole("button", { name: "Running", exact: true }).click();
   await page.reload();
-  await expect(page.getByRole("list", { name: "Races to log" })).toBeVisible();
-  await checkView(page, "Workouts, Running, filled");
-  await page.getByRole("button", { name: "Plan a race" }).first().click();
+  await expect(page.getByRole("button", { name: "Log result of Friday 5K" })).toBeVisible();
+  await checkView(page, "Workout, Running, filled");
+  await page.getByRole("button", { name: "Plan another race", exact: true }).click();
   const plan = page.getByRole("dialog", { name: "Plan a race" });
   await plan.getByRole("button", { name: "Save" }).click();
   await expect(plan.locator("[aria-invalid='true']").first()).toBeVisible();
@@ -691,30 +742,30 @@ test("Fitness: every view and dialog, each closed with Back @smoke", async ({ pa
   await page.goBack();
   await expect(run).toBeHidden();
 
-  await fitnessTab("Progress").click();
+  await fitnessTab("Stats").click();
   await expect(page.getByRole("heading", { name: "Personal records" })).toBeVisible();
   await page.getByText("Show as a table").first().click();
-  await checkView(page, "Progress, filled");
+  await checkView(page, "Stats, filled");
   const side = (name: string) =>
     page.getByRole("group", { name: "Show", exact: true }).getByRole("button", { name, exact: true }).click();
   await side("Habits");
   await expect(page.getByText("Show as a table").first()).toBeVisible();
-  await checkView(page, "Progress, habits");
+  await checkView(page, "Stats, habits");
   await side("Running");
   await expect(page.getByRole("group", { name: /^Distance run each week/ })).toBeVisible();
-  await checkView(page, "Progress, running");
+  await checkView(page, "Stats, running");
   await side("Lifting");
   // A chart's point, shown from the keyboard.
   await page.getByRole("group", { name: /^Bench press, 1-rep max each day/ }).focus();
-  await checkView(page, "Progress, lifting");
-  await goBackTo(page, "Workouts");
-  await goBackTo(page, "Today");
+  await checkView(page, "Stats, lifting");
+  await goBackTo(page, "Workout");
+  await goBackTo(page, "Diet");
 });
 
 // Apart from the walk above, which is long enough.
 test("Fitness: the streak, the reminders, the ready-made routines, a week and a year @smoke", async ({ page }) => {
   await signUp(page, newUser(), "/signup?next=/fitness");
-  await expect(page.getByText("No workout or run yet today.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Meals" })).toBeVisible();
   const lisbonToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon" }).format(new Date());
   const day = (n: number) =>
     new Date(Date.parse(`${lisbonToday}T12:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);

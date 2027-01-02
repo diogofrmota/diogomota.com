@@ -9,7 +9,7 @@ import styles from "./Fitness.module.css";
 export { CardHeader, DraftNote, FormFooter, Segments, selectOnFocus } from "@/components/common/parts";
 
 /** What a card or a number is about, which gives it its color (data-metric, Fitness.module.css). */
-export type Metric = "steps" | "water" | "supplements" | "weight" | "lifting" | "running";
+export type Metric = "kcal" | "steps" | "water" | "supplements" | "weight" | "lifting" | "running";
 
 /** The last refused change, with a button to dismiss it. */
 export function ChangeError() {
@@ -30,17 +30,17 @@ export function LoadError() {
 }
 
 /**
- * A Today card done for the day (the weight logged, every supplement taken)
+ * A card of the day done for the day (the weight logged, every supplement taken)
  * folds to a line: open shows all of it until it is folded again (Show less)
  * or done again (a weight saved, the last supplement ticked). The day's change
- * starts it folded again (TodayView keys the card by the day). Focus follows
+ * starts it folded again (DietView keys the card by the day). Focus follows
  * the button that folds and opens it, which takes its place.
  */
 export function useFold(done: boolean) {
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   // The focus moves once the other button is on the page, however long that takes to draw: a count, as
-  // folding a card that wasn't open changes nothing else here. And only then: not when Today is shown again.
+  // folding a card that wasn't open changes nothing else here. And only then: not when Diet is shown again.
   const [moves, setMoves] = useState(0);
   const moved = useRef(false);
   useLayoutEffect(() => {

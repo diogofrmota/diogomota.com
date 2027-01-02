@@ -1,6 +1,6 @@
 /* The field for a new task (AddTaskForm.tsx), and the one row under it, there while it is
-   used: what was read from the words, and what a tap writes. It scrolls sideways, so
-   the tasks under it don't move as it fills. */
+   used: the day and the people to pick, what was read from the words, and More at its end.
+   All but More scrolls sideways, so the tasks under it don't move as it fills. */
 
 .add {
   display: grid;
@@ -54,9 +54,107 @@
   font-weight: var(--weight-semibold);
   cursor: pointer;
 }
-.beside.beside {
+.beside {
+  display: flex;
   align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
   margin-top: var(--space-1);
+}
+.row.row {
+  flex: 1;
+  align-items: center;
+}
+/* The day: only the calendar's symbol, until there is one. */
+.date {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin-block: calc((var(--control-height) - 2.25rem) / 2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  color: var(--text);
+}
+.date > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: var(--control-height);
+  /* 44px to tap, though the chip is lower. */
+  min-height: var(--control-height);
+  margin-block: calc((2.125rem - var(--control-height)) / 2);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: none;
+  color: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.date svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.date[data-on] {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.date[data-on] > button:first-child {
+  padding-inline-start: var(--space-3);
+}
+.date[data-on] svg {
+  width: 1rem;
+  height: 1rem;
+}
+/* On a narrow phone the day alone, even one of another year ("28 Dec 2026"), so two people still fit by it. */
+@media (max-width: 24rem) {
+  .date[data-on] > button:first-child > svg {
+    display: none;
+  }
+}
+/* The people, by their pictures: a ring and a tick on who it is for. */
+.people {
+  display: flex;
+  flex: none;
+}
+.people > button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+.people > button[aria-pressed="true"] > :first-child {
+  outline: 2px solid var(--member);
+  outline-offset: 2px;
+}
+.chosen {
+  position: absolute;
+  inset: auto 1px 1px auto;
+  display: none;
+  place-items: center;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--surface);
+}
+.people > button[aria-pressed="true"] > .chosen {
+  display: grid;
+}
+.chosen svg {
+  width: 0.75rem;
+  height: 0.75rem;
 }
 .read {
   display: flex;
@@ -124,19 +222,13 @@
   position: absolute;
   inset: calc((2.25rem - var(--control-height)) / 2) 0;
 }
-.offers > button:has(> span) {
-  padding-inline-start: var(--space-2);
-}
-.offers > button > svg {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-  color: var(--muted);
-}
 @media (hover: hover) {
   .submit.submit:hover {
     background: color-mix(in srgb, var(--accent) 88%, var(--text));
   }
   .offer.offer:hover,
+  .people > button:hover,
+  .date:not([data-on]):hover,
   .offers > button:hover {
     background: var(--hover);
   }

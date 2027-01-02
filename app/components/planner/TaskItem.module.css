@@ -271,12 +271,6 @@
   }
 }
 /* On one line, however long: it is whole on the task's page. */
-.line > .listName {
-  max-width: min(100%, 12rem);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 /* As much of the note as there is room for, on one line. */
 .note {
   flex: 1 1 7rem;
@@ -365,18 +359,14 @@
   padding: 0 var(--space-2);
   border: 0;
   border-radius: 0;
-  background: var(--accent);
-  color: var(--bg);
+  /* To the other member: their color, light enough for the text on it. */
+  background: color-mix(in srgb, var(--member) 26%, var(--surface));
+  color: var(--text);
   font-size: min(var(--text-sm), 18px);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
   overflow-wrap: anywhere;
   cursor: pointer;
-}
-/* To the other member: their color, light enough for the text on it. */
-.swipeAhead button[data-member] {
-  background: color-mix(in srgb, var(--member) 26%, var(--surface));
-  color: var(--text);
 }
 
 /* --- With a mouse: a handle and a bin beside the card, as the row is pointed at or they have the focus -- */

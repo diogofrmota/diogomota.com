@@ -15,12 +15,12 @@ import { zipStream, type ZipFile } from "@/lib/zip";
 
 // GET /api/account/export: everything the site keeps about you, as a zip file
 // (Account, Data / Privacy page): data.json, with your account and the devices
-// logged in, your Shows library, the days it counts for your streak, your goals, friends, blocked people,
+// logged in, your Shows library, the days something was watched or read, your goals, friends, blocked people,
 // recommendations and cheers, what you did (the
 // activity feeds), your groups' calendars, tasks and recipes, which you share with
 // their people (and any recipes you kept outside a group), how many tasks you ticked off
 // each day, your books with what you read each day, and your fitness log
-// (routines, workouts, runs, races, supplements, the days logged with their steps,
+// (routines, workouts, runs, races, meals, what the kcal calculator was told, supplements, the days logged with their steps,
 // and the goals: the day's, the week's, each lift's and the body weight's); your
 // profile picture; and the recipes' photos, each named in its recipe. Not what
 // would open the account or the calendar to whoever has the file: the password,

@@ -17,11 +17,11 @@ import { programs } from "@/lib/fitness-exercises";
 import { daysUntil, trained, weekGoals, weekOf, weekStreak } from "@/lib/fitness-goals";
 import {
   countOf,
-  counts,
   foldName,
   formatKg,
   formatSeconds,
   kindOf,
+  mondayOf,
   recordsByWorkout,
   shortDate,
   targetOf,
@@ -33,7 +33,8 @@ import {
   type Workout,
   type WorkoutSet,
 } from "@/lib/fitness-types";
-import { lastOf, lastSets, nextRoutine } from "@/lib/fitness-workout";
+import { lastOf, lastSets } from "@/lib/fitness-workout";
+import { useDay } from "./day";
 import { useFitness, useStartWorkout } from "./fitness-data";
 import { LiftGoals } from "./LiftGoals";
 import { Ring } from "./parts";
@@ -41,16 +42,16 @@ import shared from "./Fitness.module.css";
 import styles from "./Lifting.module.css";
 
 /**
- * Starts a workout and opens it. A second tap, before the first one's workout has
+ * Starts a workout on the day shown and opens it. A second tap, before the first one's workout has
  * covered the button, doesn't start another: with a panel open already, it does nothing.
  */
 function useStartNow() {
-  const { today } = useFitness();
+  const { day } = useDay();
   const { openPanel } = useAppView();
   const start = useStartWorkout();
-  return (routine?: Routine) => {
+  return (routine: Routine) => {
     if (new URLSearchParams(window.location.search).has("p")) return;
-    openPanel(`workout:${start(today, routine)}`);
+    openPanel(`workout:${start(day, routine)}`);
   };
 }
 
@@ -74,119 +75,61 @@ function lastAmount(exercise: RoutineExercise, last: WorkoutSet[] | undefined): 
   return reps ? countOf(reps, "rep") : null;
 }
 
-/** What is in progress, or to do next; then the week: its workouts against the goal, and the days they were on. */
-const Hero = memo(function Hero({
-  data,
-  routines,
-  workouts,
-  unfinished,
-}: {
-  data: FitnessData;
-  routines: Routine[];
-  workouts: Workout[];
-  /** The workout in progress. */
-  unfinished: Workout | undefined;
-}) {
+/** The week of the day shown: its workouts against the goal, and the days they were on. */
+const Week = memo(function Week({ data, workouts }: { data: FitnessData; workouts: Workout[] }) {
   const { today } = useFitness();
-  const { openPanel } = useAppView();
-  const start = useStartNow();
+  const { day } = useDay();
   const id = useId();
   const { week, weeks, days } = useMemo(() => {
     const kept = { ...data, workouts };
     return {
-      week: weekGoals(kept, today),
-      weeks: weekStreak(kept, today),
+      week: weekGoals(kept, day),
+      weeks: weekStreak(kept, day),
       days: new Set(workouts.filter(trained).map((workout) => workout.date)),
     };
-  }, [data, workouts, today]);
+  }, [data, workouts, day]);
+  const now = mondayOf(day) === mondayOf(today);
   const left = Math.max(0, week.workoutsGoal - week.workouts);
-  const next = nextRoutine(routines, workouts);
-  const last = next && lastOf(next, workouts);
   return (
-    <section className={styles.hero} data-metric="lifting" aria-labelledby={id}>
-      <div className={`${styles.next} ${shared.hot}`}>
-        {unfinished ? (
-          <div className={styles.nextText}>
-            <p className={styles.eyebrow}>In progress</p>
-            <p className={`${styles.nextName} ${styles.clamp}`}>{unfinished.name}</p>
-            <p className={styles.meta}>{workoutLine(unfinished)}</p>
-          </div>
-        ) : next ? (
-          <div className={styles.nextText}>
-            <p className={styles.eyebrow}>{days.has(today) ? "Next time" : "Next up"}</p>
-            <p className={`${styles.nextName} ${styles.clamp}`}>{next.name}</p>
-            <p className={styles.meta}>
-              {last ? `Last done ${ago(last.date, today)}` : countOf(next.exercises.length, "exercise")}
-            </p>
-          </div>
-        ) : (
-          <div className={styles.nextText}>
-            <p className={styles.eyebrow}>Next up</p>
-            <p className={styles.nextName}>Your next workout</p>
-          </div>
+    <section className={styles.week} data-metric="lifting" aria-labelledby={id}>
+      <div className={styles.weekText}>
+        <h2 id={id}>{now ? "This week" : "That week"}</h2>
+        <p className={styles.weekLead}>
+          {!left ? "Goal met" : now ? `${countOf(left, "workout")} to go` : `${left} short of the goal`}
+        </p>
+        {weeks > 1 && (
+          <p className={styles.streak}>
+            <FlameIcon />
+            {weeks} weeks in a row
+          </p>
         )}
-        <div className={styles.nextActions}>
-          {unfinished ? (
-            <Button variant="primary" className={shared.go} onClick={() => openPanel(`workout:${unfinished.id}`)}>
-              <PlayIcon />
-              Continue workout
-            </Button>
-          ) : (
-            <Button
-              variant="primary"
-              className={shared.go}
-              aria-label={next ? `Start workout: ${next.name}` : undefined}
-              onClick={() => (next ? start(next) : openPanel(`start:${today}`))}
-            >
-              <PlayIcon />
-              Start workout
-            </Button>
-          )}
-          {(next || unfinished) && (
-            <Button className={shared.soft} aria-label="Another workout" onClick={() => openPanel(`start:${today}`)}>
-              Another
-            </Button>
-          )}
-        </div>
       </div>
-      <div className={styles.week}>
-        <div className={styles.weekText}>
-          <h2 id={id}>This week</h2>
-          <p className={styles.weekLead}>{left ? `${countOf(left, "workout")} to go` : "Goal met"}</p>
-          {weeks > 1 && (
-            <p className={styles.streak}>
-              <FlameIcon />
-              {weeks} weeks in a row
-            </p>
-          )}
-        </div>
-        <Ring share={week.workoutsGoal ? week.workouts / week.workoutsGoal : 0} size={112} width={12}>
-          <span className={styles.ringNumber}>{week.workouts}</span>
-          <span className={styles.ringOf}>
-            of {week.workoutsGoal}
-            <SrOnly> workouts</SrOnly>
-          </span>
-        </Ring>
-        <ol className={styles.days} aria-label="Days trained">
-          {weekOf(today).map((date) => (
-            <li key={date} data-on={days.has(date) || undefined} data-today={date === today || undefined}>
-              <span aria-hidden="true">{dateLabel(date, { weekday: "narrow" })}</span>
-              <span className={styles.day} aria-hidden="true">
-                {days.has(date) && <CheckIcon />}
-              </span>
-              <SrOnly>
-                {dateLabel(date, { weekday: "long" })}
-                {days.has(date) ? ", trained" : ""}
-              </SrOnly>
-            </li>
-          ))}
-        </ol>
-      </div>
+      <Ring share={week.workoutsGoal ? week.workouts / week.workoutsGoal : 0} size={112} width={12}>
+        <span className={styles.ringNumber}>{week.workouts}</span>
+        <span className={styles.ringOf}>
+          of {week.workoutsGoal}
+          <SrOnly> workouts</SrOnly>
+        </span>
+      </Ring>
+      <ol className={styles.days} aria-label="Days trained">
+        {weekOf(day).map((date) => (
+          <li key={date} data-on={days.has(date) || undefined} data-today={date === today || undefined}>
+            <span aria-hidden="true">{dateLabel(date, { weekday: "narrow" })}</span>
+            <span className={styles.day} aria-hidden="true">
+              {days.has(date) && <CheckIcon />}
+            </span>
+            <SrOnly>
+              {dateLabel(date, { weekday: "long" })}
+              {days.has(date) ? ", trained" : ""}
+            </SrOnly>
+          </li>
+        ))}
+      </ol>
     </section>
   );
 });
 
-/** A routine: when it was done, Start (today; Continue while its workout isn't finished) and Edit, and its exercises with their sets and reps (and, with room, what they were done at last). */
+/** A routine: when it was done, Start (Continue while its workout isn't finished; Add on a day gone by) and Edit, and its exercises with their sets and reps (and, with room, what they were done at last). */
 function RoutineCard({
   routine,
   last,
@@ -207,8 +150,10 @@ function RoutineCard({
 }) {
   const { openPanel } = useAppView();
   const { today } = useFitness();
+  const { day, isToday } = useDay();
   const start = useStartNow();
-  const goesOn = unfinished?.routineId === routine.id;
+  const goesOn = isToday && unfinished?.routineId === routine.id;
+  const verb = goesOn ? "Continue" : isToday ? "Start" : "Add";
   const id = useId();
   return (
     <li className={styles.routine} style={stagger(index, settled)} aria-labelledby={id}>
@@ -223,16 +168,16 @@ function RoutineCard({
       <div className={styles.routineActions}>
         <Button
           className={shared.soft}
-          aria-label={`${goesOn ? "Continue" : "Start"} ${routine.name}`}
+          aria-label={isToday ? `${verb} ${routine.name}` : `Add ${routine.name} on ${shortDate(day, today)}`}
           onClick={() => {
             if (goesOn) openPanel(`workout:${unfinished!.id}`);
             // Another isn't finished: asked first, so it isn't left behind by mistake.
-            else if (unfinished) openPanel(`start:${today}:${routine.id}`);
+            else if (isToday && unfinished) openPanel(`start:${today}:${routine.id}`);
             else start(routine);
           }}
         >
-          <PlayIcon />
-          {goesOn ? "Continue" : "Start"}
+          {isToday ? <PlayIcon /> : <PlusIcon />}
+          {verb}
         </Button>
         <Button
           variant="quiet"
@@ -268,10 +213,9 @@ function RoutineCard({
   );
 }
 
-/** No routine yet: what one is for, the ready-made ones, and the way to make one. `first`: nothing was logged either. */
-function Welcome({ first }: { first: boolean }) {
+/** No routine yet: what one is for, the ready-made ones, and the way to make one. Starting without one is over it (Training). */
+function Welcome() {
   const { openPanel } = useAppView();
-  const startNow = useStartNow();
   const id = useId();
   return (
     <section className={styles.welcome} data-metric="lifting" aria-labelledby={id}>
@@ -290,17 +234,10 @@ function Welcome({ first }: { first: boolean }) {
           </li>
         ))}
       </ul>
-      <div className={styles.nextActions}>
-        <Button variant="primary" className={shared.go} onClick={() => openPanel("new-routine")}>
-          <PlusIcon />
-          Create your first routine
-        </Button>
-        {first && (
-          <Button className={shared.soft} onClick={() => startNow()}>
-            Start without one
-          </Button>
-        )}
-      </div>
+      <Button className={shared.soft} onClick={() => openPanel("new-routine")}>
+        <PlusIcon />
+        Create your first routine
+      </Button>
     </section>
   );
 }
@@ -434,7 +371,7 @@ const History = memo(function History({ workouts }: { workouts: Workout[] }) {
 function Waiting() {
   return (
     <div className={styles.waiting} aria-hidden="true">
-      <span className={`${shared.skeleton} ${styles.waitingHero}`} />
+      <span className={`${shared.skeleton} ${styles.waitingWeek}`} />
       <span className={`${shared.skeleton} ${styles.waitingTitle}`} />
       <div className={styles.waitingCards}>
         {[0, 1, 2].map((i) => (
@@ -445,7 +382,7 @@ function Waiting() {
   );
 }
 
-/** Workouts' Lifting side: what is in progress or next and the week, the routines, the goals for the lifts and the history. */
+/** Workout's Lifting side: the week, the routines, the goals for the lifts and the history. */
 export function LiftingSection() {
   const { data: now, hidden: hiddenNow, today } = useFitness();
   const { panels } = useAppView();
@@ -461,14 +398,11 @@ export function LiftingSection() {
   const routines = useMemo(() => allRoutines?.filter((r) => !hidden.has(r.id)) ?? [], [allRoutines, hidden]);
   const unfinished = useMemo(() => workoutInProgress(workouts, today), [workouts, today]);
   if (!data) return <Waiting />;
-  const first = !routines.length && !workouts.some((workout) => workout.exercises.some((e) => e.sets.some(counts)));
   return (
     <>
       {/* Nothing yet: an invitation, not a week of zeros. */}
-      {(!first || workouts.length > 0) && (
-        <Hero data={data} routines={routines} workouts={workouts} unfinished={unfinished} />
-      )}
-      {!routines.length && <Welcome first={first && !workouts.length} />}
+      {(routines.length > 0 || workouts.length > 0) && <Week data={data} workouts={workouts} />}
+      {!routines.length && <Welcome />}
       {routines.length > 0 && <Routines routines={routines} workouts={workouts} unfinished={unfinished} />}
       <LiftGoals goals={data.liftGoals} routines={data.routines} workouts={workouts} hidden={hidden} />
       {workouts.length > 0 && <History workouts={workouts} />}

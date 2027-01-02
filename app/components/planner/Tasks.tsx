@@ -4,7 +4,6 @@ import { PencilIcon, PlusIcon, TasksIcon } from "@/components/common/icons";
 import { holdKeyboard } from "@/components/common/hold-keyboard";
 import { useUndoInPlace } from "@/components/common/InlineUndo";
 import { useSettled } from "@/components/common/motion";
-import { sparkle } from "@/components/common/confetti";
 import { AddButton, IconButton, ScrollRow, Segments } from "@/components/common/parts";
 import {
   EmptyNote,
@@ -22,7 +21,6 @@ import { useAddKey } from "@/components/common/useAddKey";
 import { useAppView } from "@/hooks/useAppView";
 import { useMedia } from "@/hooks/useMedia";
 import type { Group } from "@/lib/group-types";
-import { tasksText } from "@/lib/planner-progress";
 import {
   dueFirst,
   dueTasks,
@@ -34,32 +32,26 @@ import {
   type TaskList,
 } from "@/lib/task-types";
 import { AddTaskForm, type NewTask } from "./AddTaskForm";
-import { AllLists } from "./AllLists";
-import { DayStrip } from "./DayStrip";
 import { DoneTasks } from "./DoneTasks";
 import { PlannerBar, SectionHeading } from "./parts/layout";
-import { dayPlanned } from "./plan-day";
-import { PlanSheet } from "./PlanSheet";
 import { SortableList, useRowSensors } from "./Sortable";
-import { StreakSheet } from "./StreakSheet";
 import { TaskBoard, TaskFilterBar } from "./TaskBoard";
-import { NoTask, TaskDialog, type TaskForm } from "./TaskDialog";
+import { NewTaskDialog, NoTask, TaskDialog, type TaskForm } from "./TaskDialog";
 import { SortableTask, TaskRow, type RowActions, type RowProps } from "./TaskItem";
 import items from "./TaskItem.module.css";
 import { FirstList, ListsDialog, NewListDialog } from "./TaskListsDialog";
 import { newId } from "@/components/common/changes";
-import { whenStill } from "@/components/common/still";
-import { useTasks, type ChangedTask } from "./useTasks";
+import { useTasks } from "./useTasks";
 import { useToday } from "./useToday";
 import styles from "./Tasks.module.css";
 
 // The list that was open last, on this device.
 const listKey = "shared-tasks-list";
-/** In a list's id's place: all of them, with what is due and the search (AllLists). */
-const allLists = "all";
 function storedList() {
   try {
-    return localStorage.getItem(listKey);
+    const id = localStorage.getItem(listKey);
+    // From before there was no view of all of them.
+    return id === "all" ? null : id;
   } catch {
     return null;
   }
@@ -100,6 +92,9 @@ function storeView(view: View) {
   for (const listener of viewListeners) listener();
 }
 
+/** The form of a task not added yet (NewTaskDialog), in the address (useAppView). */
+const newTaskPanel = "new-task";
+
 /** The field for a new task: the list's, or a board's first column's. */
 const addField = () => document.querySelector<HTMLInputElement>("[data-add-task] form input");
 
@@ -124,27 +119,18 @@ export function Tasks({ group, userId }: { group: Group; userId: string }) {
 
   const today = useToday();
   const everyTask = useMemo(() => (lists ?? []).flatMap((list) => list.tasks), [lists]);
-  // No list picked before, on this device: all of them, when something is due.
-  if (selectedId === null && lists?.length)
-    setSelectedId(dueTasks(everyTask, userId, today).count ? allLists : lists[0].id);
+  // No list picked before, on this device: the first, which it stays if the lists change places.
+  if (selectedId === null && lists?.length) setSelectedId(lists[0].id);
   // The list picked, or the first (also when the one stored is gone).
-  const showsAll = selectedId === allLists;
-  const list = showsAll ? undefined : (lists?.find((l) => l.id === selectedId) ?? lists?.[0]);
+  const list = lists?.find((l) => l.id === selectedId) ?? lists?.[0];
 
   const undoInRow = useUndoInPlace(near.pending?.id);
-  // A task whose date was just changed where it is stays there while its Undo is beside it.
-  const offered = (near.pending as ChangedTask | null)?.placed;
-  const [placed, setPlaced] = useState(offered);
-  if (offered && offered !== placed) setPlaced(offered);
-  useEffect(() => {
-    if (placed && !offered) return whenStill(() => setPlaced(undefined));
-  }, [placed, offered]);
   // A task just ticked off stays here, ticked, until it moves to Done; it no
   // longer counts as one to do.
   const isTicked = (task: Task) => ticking.has(task.id) || theirs.has(task.id);
   const { due, rest } = useMemo(
-    () => dueFirst(list?.tasks.filter((task) => !task.isComplete) ?? [], today, placed),
-    [list, today, placed],
+    () => dueFirst(list?.tasks.filter((task) => !task.isComplete) ?? [], today),
+    [list, today],
   );
   const order = useMemo(() => rest.map((task) => ({ id: task.id, label: task.title })), [rest]);
   const done = useMemo(() => newestDone(list?.tasks ?? []), [list]);
@@ -210,7 +196,6 @@ export function Tasks({ group, userId }: { group: Group; userId: string }) {
       },
       open: (task) => latest.current.openPanel(`task:${task.id}`),
       remove: (task) => latest.current.actions.deleteTask(task),
-      tomorrow: (task) => latest.current.actions.moveToTomorrow(task),
       give: (task, to) => latest.current.actions.give(task, to),
     }),
     [],
@@ -252,6 +237,13 @@ export function Tasks({ group, userId }: { group: Group; userId: string }) {
     actions.moveTaskTo(id, listId, null, view === "list" && listId !== list?.id ? () => show(listId) : undefined);
   }
 
+  // What the field for a new task had as More was pressed, and how it is emptied once that is added.
+  const [starting, setStarting] = useState<{ task: NewTask; added: (task: NewTask) => void } | null>(null);
+  function more(task: NewTask, added: (task: NewTask) => void) {
+    setStarting({ task, added });
+    openPanel(newTaskPanel);
+  }
+
   const viewSwitch = roomy && (
     <Segments compact label="Tasks view" layoutId="tasks-view" options={views} value={view} onChange={storeView} />
   );
@@ -263,7 +255,7 @@ export function Tasks({ group, userId }: { group: Group; userId: string }) {
   const picker = lists && lists.length > 0 && view === "list" && (
     <ListPicker
       lists={lists}
-      selected={showsAll ? allLists : (list?.id ?? null)}
+      selected={list?.id ?? null}
       side={wide}
       dueIn={(of) =>
         dueTasks(
@@ -280,31 +272,20 @@ export function Tasks({ group, userId }: { group: Group; userId: string }) {
       onEdit={() => openPanel("lists")}
     />
   );
-  // Where a new one goes, with all the lists showing: the first.
-  const into = list ?? lists?.[0];
-  const field = into && (
+  const field = list && (
     <div className={styles.adding} data-add-task="">
       <AddTaskForm
-        key={into.id}
+        key={list.id}
         label="Write a task"
-        placeholder={showsAll ? `Write a task in ${into.name}` : undefined}
-        listId={into.id}
+        listId={list.id}
         lists={lists!}
         group={group}
         userId={userId}
         onAdd={add}
+        onMore={more}
       />
     </div>
   );
-
-  /** The day planned: said with its Undo, and the strip says how it goes from here. */
-  function plan(day: string, picked: Task[], later: Task[]) {
-    const when = day === today ? "Today" : "Tomorrow";
-    actions.planDay(picked.length ? `${when} has ${tasksText(picked.length)}` : `${when} is clear`, day, picked, later);
-    dayPlanned(day);
-    closePanel();
-    requestAnimationFrame(() => sparkle(document.querySelector("[data-day] > :first-child")));
-  }
 
   // The bar: the lists to pick from, with Edit lists after them (a column beside the tasks
   // on a wide screen), or the board's filters; then the tasks of the list picked, or the board.
@@ -336,18 +317,6 @@ export function Tasks({ group, userId }: { group: Group; userId: string }) {
         ) : (
           <LoadingTasks board={view === "board"} />
         ))}
-      {lists && lists.length > 0 && (
-        <DayStrip
-          ticking={ticking.size}
-          due={
-            dueTasks(
-              everyTask.filter((task) => !isTicked(task)),
-              userId,
-              today,
-            ).count
-          }
-        />
-      )}
       {lists?.length === 0 && <FirstList onCreate={(name) => select(actions.createList(name))} />}
       {lists && lists.length > 0 && view === "board" && (
         <>
@@ -376,6 +345,7 @@ export function Tasks({ group, userId }: { group: Group; userId: string }) {
               group={group}
               userId={userId}
               onAdd={add}
+              onMore={more}
               onMove={actions.moveTask}
               onMoveTo={actions.moveTaskTo}
               onClear={actions.clearTasks}
@@ -399,18 +369,6 @@ export function Tasks({ group, userId }: { group: Group; userId: string }) {
             >
               {picker}
             </PlannerBar>
-          )}
-          {showsAll && (
-            <AllLists
-              lists={lists}
-              today={today}
-              userId={userId}
-              shared={group.members.length > 1}
-              row={row}
-              add={field}
-              end={wide && viewSwitch}
-              onToToday={actions.moveToToday}
-            />
           )}
           {list && (
             <section aria-labelledby="task-list-name">
@@ -536,14 +494,21 @@ export function Tasks({ group, userId }: { group: Group; userId: string }) {
           onMove={actions.moveList}
         />
       )}
-      {panel === "streak" && <StreakSheet onClose={closePanel} />}
-      {lists && into && panel === "plan" && (
-        <PlanSheet
+      {lists && list && panel === newTaskPanel && (
+        <NewTaskDialog
+          start={starting?.task ?? null}
+          listId={list.id}
           lists={lists}
+          group={group}
           userId={userId}
           today={today}
-          onAdd={(title, dueDate) => actions.addTask(into.id, title, { dueDate })}
-          onPlan={plan}
+          onAdd={(task) => {
+            add([lists.some((l) => l.id === task.listId) ? task : { ...task, listId: list.id }]);
+            starting?.added(task);
+            setStarting(null);
+            closePanel();
+          }}
+          onChecklist={(id, checklistChange) => actions.updateTask(id, { checklistChange })}
           onClose={closePanel}
         />
       )}
@@ -562,7 +527,7 @@ export function Tasks({ group, userId }: { group: Group; userId: string }) {
 }
 
 /**
- * The lists to pick one of, All lists first: chips in a row that scrolls sideways, or
+ * The lists to pick one of: chips in a row that scrolls sideways, or
  * (`side`) rows in a column beside the tasks. Each with how many are due in it, as the
  * Tasks tab and home's icon count them.
  */
@@ -583,13 +548,9 @@ function ListPicker({
   onNew: () => void;
   onEdit: () => void;
 }) {
-  const choices = [
-    { id: allLists, name: "All lists", tasks: lists.flatMap((list) => list.tasks) },
-    ...lists.map(({ id, name, tasks }) => ({ id, name, tasks })),
-  ];
   return (
     <ScrollRow label="Task lists" follow={selected} className={side ? styles.side : undefined}>
-      {choices.map(({ id, name, tasks }) => {
+      {lists.map(({ id, name, tasks }) => {
         const due = dueIn(tasks);
         return (
           <button

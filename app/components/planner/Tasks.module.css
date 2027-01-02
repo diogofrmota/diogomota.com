@@ -105,47 +105,11 @@
 .tasks .group {
   margin-top: var(--space-5);
 }
-/* 44px to tap, in a line no higher than its heading. */
-.inHeading.inHeading {
-  margin-block: calc((1.5rem - var(--control-height)) / 2);
-  padding-inline-end: 0;
-  color: var(--accent);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-}
 .done {
   margin-top: var(--space-3);
 }
 .clear.clear {
   padding-inline: 0;
-}
-/* All lists: whose, and the search. */
-.look {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  margin-top: var(--space-2);
-}
-.look > button:last-child {
-  margin-inline-start: auto;
-}
-.look > input {
-  flex: 1;
-  min-width: 0;
-  min-height: var(--control-height);
-  padding: 0 var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-full);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-}
-.found {
-  margin: var(--space-3) 0 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
 }
 /* A tick's message over the one of what was deleted just before it. */
 .above > div {

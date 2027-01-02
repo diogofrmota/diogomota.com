@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, newUser, signUp, test } from "./fixtures";
 
 // The motion system (lib/motion.ts, components/common/motion.tsx, Dialog.tsx),
@@ -139,7 +139,7 @@ test.describe("with motion", () => {
       await expect(page).toHaveURL("/fitness");
       const pills: unknown[] = [];
       for (const [path, name, next] of [
-        ["/fitness", "Fitness", "workouts"],
+        ["/fitness", "Fitness", "workout"],
         ["/shows", "Movies & TV Shows", "discover"],
         ["/books", "Books", "discover"],
         ["/calendar", "Planner", "tasks"],
@@ -201,6 +201,37 @@ test.describe("with motion", () => {
       await expect.poll(() => played(page)).toContainEqual({ id: "open", tab: null });
       await expect(page.locator("body > img")).toHaveCount(0);
     });
+  });
+});
+
+test.describe("the calendar, with motion", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  test("another month slides over the one before; another view leaves nothing of the one before it", async ({
+    page,
+  }) => {
+    await groupCalendar(page);
+    const view = (name: string) =>
+      page.getByRole("group", { name: "Calendar view" }).getByRole("button", { name, exact: true });
+    /** The most copies of a period on its way out that were painted with the new one, from a press on. */
+    const leaving = (button: Locator) =>
+      button.evaluate(async (element: HTMLElement) => {
+        element.click();
+        let most = 0;
+        for (const until = performance.now() + 500; performance.now() < until;) {
+          await new Promise(requestAnimationFrame);
+          most = Math.max(most, document.querySelectorAll("[data-slide][data-leaving]").length);
+        }
+        return most;
+      });
+    expect(await leaving(page.getByRole("button", { name: "Next month", exact: true }))).toBe(1);
+    for (const name of ["Agenda", "Week", "Month", "Agenda"]) {
+      expect(await leaving(view(name)), name).toBe(0);
+      await expect(view(name)).toHaveAttribute("aria-pressed", "true");
+    }
+    // Nor when the view is changed half way through a slide.
+    await page.getByRole("button", { name: "Next month", exact: true }).click();
+    expect(await leaving(view("Month"))).toBe(0);
   });
 });
 

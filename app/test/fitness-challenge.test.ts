@@ -10,14 +10,22 @@ import {
   type Day,
   type FitnessData,
   type Run,
-  type TodayCard,
+  type HideableCard,
 } from "@/lib/fitness-types";
 
 // 7 December 2026 and every 7 days from it are Mondays.
 const monday = "2026-12-28";
 const dataOf = (fields: Partial<FitnessData>): FitnessData => ({
   ...{ routines: [], workouts: [], runs: [], supplements: [], healthConsent: false, days: [], earlierGoals: [] },
-  ...{ goals: defaultGoals, settings: defaultSettings, races: [], liftGoals: [], ...fields },
+  ...{
+    goals: defaultGoals,
+    settings: defaultSettings,
+    races: [],
+    liftGoals: [],
+    meals: [],
+    maintenance: null,
+    ...fields,
+  },
 });
 const day = (date: string, fields: Partial<Day>): Day => ({ ...emptyDay(date), ...fields });
 const run = (date: string, distanceM: number): Run => ({
@@ -80,7 +88,7 @@ describe("the week's challenge", () => {
   });
 
   test("nothing of a hidden card's, and it stays the same all week", () => {
-    const hidden: TodayCard[] = ["steps"];
+    const hidden: HideableCard[] = ["steps"];
     const settings = { ...defaultSettings, hiddenCards: hidden };
     const found = kindsOver(10, (from) =>
       dataOf({ settings, days: weeksBefore(from, 4, 5, { steps: 10_000, waterMl: 2000 }) }),

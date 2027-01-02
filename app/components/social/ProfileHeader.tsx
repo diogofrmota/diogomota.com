@@ -106,17 +106,17 @@ const count = (value: number) => value.toLocaleString("en-GB");
 
 /**
  * The numbers of all of Trackers in one panel: what they've finished, large, a
- * column each for movies, TV shows and books; under each, what it took.
+ * column each for TV shows, movies and books; under each, what it took.
  */
 export function ProfileStats({ shows, books }: Pick<SocialProfile, "shows" | "books">) {
   const finished = [
-    ["Movies", "watched", shows.stats.moviesCompleted],
     ["TV shows", "completed", shows.stats.tvCompleted],
+    ["Movies", "watched", shows.stats.moviesCompleted],
     ["Books", "finished", books.stats.finished],
   ] as const;
   const took = [
-    ["Hours", "watched", formatHours(shows.stats.minutesWatched)],
     ["Episodes", "watched", count(shows.stats.episodesWatched)],
+    ["Hours", "watched", formatHours(shows.stats.minutesWatched)],
     ["Pages", "read", count(books.stats.pagesRead)],
   ] as const;
   return (

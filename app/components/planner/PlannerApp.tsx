@@ -52,7 +52,7 @@ function PlannerView({
   const due = useTasksDue(user.id, tasksDue);
   // Home counts those of all their groups.
   useAppBadge(groups.length > 1 ? null : due);
-  // Loaded in Calendar too, where a task can be ticked off: what that reaches is said (Celebrations).
+  // In both apps a task can be ticked off: what that reaches is said (Celebrations).
   useProgress();
   const page = (
     <>

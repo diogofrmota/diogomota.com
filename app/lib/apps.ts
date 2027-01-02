@@ -56,7 +56,7 @@ export const apps: readonly AppInfo[] = [
   {
     name: "Fitness",
     href: "/fitness",
-    description: "Log workouts and runs, and keep up with your daily goals",
+    description: "Log meals, workouts and runs, and keep up with your daily goals",
     summary: "a workout and health tracker",
     logo: "/logos/fitness.svg",
   },
@@ -68,7 +68,7 @@ export type HomeAppId = "planner" | "trackers" | "fitness";
  * An app on home, logged in (docs/decisions/0025), and a group on the front
  * page (AppSections): its icon opens it, at `href`, and its pages are some of
  * the apps above. Planner opens on Calendar, with Tasks and Recipes its other
- * tabs (docs/decisions/0027); Trackers opens on Movies, with TV Shows (both
+ * tabs (docs/decisions/0027); Trackers opens on TV Shows, with Movies (both
  * Shows) and Books its other tabs; Fitness is its one app.
  */
 export type HomeApp = Pick<AppInfo, "name" | "href" | "description" | "summary" | "logo"> & {
@@ -79,7 +79,7 @@ export type HomeApp = Pick<AppInfo, "name" | "href" | "description" | "summary" 
   apps: readonly AppInfo["href"][];
   /** Only the group's people see what is in it: a lock on its page. */
   private: boolean;
-  /** Its tabs over its views (SectionTabs, their names), when they aren't its apps one to one: Trackers' Movies, TV Shows and Books. */
+  /** Its tabs over its views (SectionTabs, their names), when they aren't its apps one to one: Trackers' TV Shows, Movies and Books. */
   sections?: readonly Pick<AppInfo, "name" | "href">[];
 };
 
@@ -99,16 +99,16 @@ export const homeApps: readonly HomeApp[] = [
   {
     id: "trackers",
     name: "Trackers",
-    href: "/movies",
+    href: "/shows",
     description: "Keep track of movies, TV shows and books",
     summary: "a watchlist and a bookshelf",
     logo: "/logos/trackers.svg",
-    holds: "Movies, TV shows, books",
+    holds: "TV shows, movies, books",
     apps: ["/shows", "/books"],
     private: false,
     sections: [
-      { name: "Movies", href: "/movies" },
       { name: "TV Shows", href: "/shows" },
+      { name: "Movies", href: "/movies" },
       { name: "Books", href: "/books" },
     ],
   },
@@ -116,10 +116,10 @@ export const homeApps: readonly HomeApp[] = [
     id: "fitness",
     name: "Fitness",
     href: "/fitness",
-    description: "Log workouts and runs, and keep up with your daily goals",
+    description: "Log meals, workouts and runs, and keep up with your daily goals",
     summary: "a workout and health tracker",
     logo: "/logos/fitness.svg",
-    holds: "Workouts, runs, daily goals",
+    holds: "Meals, workouts, runs",
     apps: ["/fitness"],
     private: false,
   },

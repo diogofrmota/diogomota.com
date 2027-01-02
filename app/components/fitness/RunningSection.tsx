@@ -41,18 +41,10 @@ import {
   type Race,
   type Run,
 } from "@/lib/fitness-types";
+import { useDay } from "./day";
 import { useFitness } from "./fitness-data";
 import { Ring, Segments } from "./parts";
-import {
-  BestBadge,
-  bestRuns,
-  distanceName,
-  forecastText,
-  GoalMet,
-  raceKinds,
-  setSavedRun,
-  useSavedRun,
-} from "./RunParts";
+import { BestBadge, bestRuns, distanceName, forecastText, GoalMet, raceKinds, useSavedRun } from "./RunParts";
 import styles from "./Fitness.module.css";
 import own from "./Running.module.css";
 
@@ -95,48 +87,8 @@ const EditRace = ({ race }: { race: Race }) => {
   );
 };
 
-/** The races whose day has passed without a result: the latest as what to do now, any others on a line each. */
-function RacesToLog({ races, today }: { races: readonly Race[]; today: string }) {
-  const { openPanel } = useAppView();
-  const about = (race: Race) =>
-    `${shortDate(race.date, today)} · ${formatKm(race.distanceM)}${race.goalS === null ? "" : ` · goal ${formatDuration(race.goalS)}`}`;
-  return (
-    <ul className={own.toLog} aria-label="Races to log">
-      {races.map((race, i) => (
-        <li key={race.id} className={i ? own.alsoToLog : `${styles.lead} ${own.due}`}>
-          <div className={own.toLogText}>
-            {i === 0 && <p className={styles.eyebrow}>How did it go?</p>}
-            <h2 className={i ? own.toLogName : `${styles.leadName} ${own.clamp}`}>{race.name}</h2>
-            <p className={own.label}>{about(race)}</p>
-          </div>
-          <Button
-            variant={i ? undefined : "primary"}
-            className={i ? styles.soft : styles.go}
-            aria-label={`Log the result of ${race.name}`}
-            onClick={() => openPanel(`new-run:${race.date}:${race.id}`)}
-          >
-            Log the result
-          </Button>
-          <EditRace race={race} />
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** The next race: how long until it, its goal, and what recent runs say it would take. */
-function NextRace({
-  race,
-  runs,
-  today,
-  main,
-}: {
-  race: Race;
-  runs: readonly Run[];
-  today: string;
-  /** Whether, on its day, logging its result is the one thing to do. */
-  main: boolean;
-}) {
+/** The next race: how long until it, its goal, and what recent runs say it would take. On its day, logging its result is over it all (Training.tsx, Leads). */
+function NextRace({ race, runs, today }: { race: Race; runs: readonly Run[]; today: string }) {
   const { openPanel } = useAppView();
   const id = useId();
   const days = daysUntil(race.date, today);
@@ -198,15 +150,10 @@ function NextRace({
           `Run ${formatKm(Math.max(1000, race.distanceM / 4))} or more to see what you are on form for.`
         )}
       </p>
-      {days === 0 && (
-        <Button
-          variant={main ? "primary" : undefined}
-          className={main ? styles.go : styles.soft}
-          onClick={() => openPanel(`new-run:${race.date}:${race.id}`)}
-        >
-          Log the result
-        </Button>
-      )}
+      <Button className={styles.soft} onClick={() => openPanel("new-race")}>
+        <PlusIcon />
+        Plan another race
+      </Button>
     </section>
   );
 }
@@ -247,8 +194,8 @@ function NoRace({ runs, today }: { runs: readonly Run[]; today: string }) {
   );
 }
 
-/** What the run just logged came to: its pace, against the one aimed for, and whether it is a best. */
-function SavedRun({
+/** What the run just logged came to: its pace, against the one aimed for, and whether it is a best. At the top of Workout until it is dismissed or left. */
+export function SavedRun({
   run,
   runs,
   today,
@@ -287,7 +234,7 @@ function SavedRun({
     return () => clearInterval(timer);
   }, []);
   return (
-    <section className={`${styles.card} ${own.saved}`} aria-labelledby={id}>
+    <section className={`${styles.card} ${own.saved}`} data-metric="running" aria-labelledby={id}>
       <h2 id={id} ref={title} tabIndex={-1} className={styles.eyebrow}>
         {run.kind === "training" ? "Run saved" : "Result saved"}
       </h2>
@@ -319,15 +266,17 @@ function SavedRun({
   );
 }
 
-/** This week's distance against its goal, and the days it was run on. */
+/** The distance of the week of the day shown against its goal, and the days it was run on. */
 function Week({ runs }: { runs: readonly Run[] }) {
   const { data, today } = useFitness();
+  const { day } = useDay();
   const { openPanel } = useAppView();
   const id = useId();
-  const week = weekGoals({ ...data!, workouts: [], runs: [...runs] }, today);
+  const week = weekGoals({ ...data!, workouts: [], runs: [...runs] }, day);
+  const now = mondayOf(day) === mondayOf(today);
   const goal = week.distanceGoalM;
   const left = goal === null ? 0 : Math.max(0, goal - week.distanceM);
-  const days = weekOf(today).map((date) => ({
+  const days = weekOf(day).map((date) => ({
     date,
     metres: runs.reduce((sum, run) => (run.date === date ? sum + run.distanceM : sum), 0),
   }));
@@ -336,7 +285,7 @@ function Week({ runs }: { runs: readonly Run[] }) {
   return (
     <section className={`${styles.card} ${own.week}`} aria-labelledby={id}>
       <div className={own.weekHead}>
-        <h2 id={id}>This week</h2>
+        <h2 id={id}>{now ? "This week" : "That week"}</h2>
         <button type="button" className={own.link} onClick={() => openPanel("goals")}>
           {goal === null ? "Set a goal" : "Edit goal"}
         </button>
@@ -357,7 +306,7 @@ function Week({ runs }: { runs: readonly Run[] }) {
                 "No runs yet"
               )
             ) : left ? (
-              `${formatKm(left)} to go`
+              `${formatKm(left)} ${now ? "to go" : "short of the goal"}`
             ) : (
               <GoalMet>Goal met</GoalMet>
             )}
@@ -564,16 +513,12 @@ function Runs({ runs, saved }: { runs: readonly Run[]; saved: string | null }) {
   );
 }
 
-/** Its own shapes while the data loads for the first time: the next race, what to do, the week, the runs. */
+/** Its own shapes while the data loads for the first time: the next race, the week, the runs. */
 function RunningSkeleton() {
   return (
     <div className={own.running} data-metric="running" aria-hidden="true">
       <div className={own.top} data-race>
         <span className={`${styles.skeleton} ${own.nextSkeleton}`} />
-        <div className={own.actions}>
-          <span className={styles.skeleton} />
-          <span className={styles.skeleton} />
-        </div>
         <span className={`${styles.skeleton} ${own.weekSkeleton}`} />
       </div>
       <span className={`${styles.skeleton} ${own.runsSkeleton}`} />
@@ -582,61 +527,26 @@ function RunningSkeleton() {
 }
 
 /**
- * Workouts' Running side: a race whose result isn't logged, then the next one with
- * its countdown, goal and what recent runs say of it; Log a run; the week's
- * distance; the other races to come and the results; then every run, by month.
- * One button is filled: the result to log, or else Log a run.
+ * Workout's Running side: the next race, with its countdown, goal and what recent runs
+ * say of it, and the week's distance; the other races to come and the results; then every
+ * run, by month. Logging a run, and the races waiting for their result, are over it
+ * (Training.tsx).
  */
 export function RunningSection() {
   const { data, today, hidden } = useFitness();
   const { openPanel } = useAppView();
   const id = useId();
   const savedId = useSavedRun();
-  const logRun = useRef<HTMLButtonElement>(null);
   if (!data) return <RunningSkeleton />;
   // What waits for its Undo is gone from here: a race whose result was deleted is open again.
   const runs = data.runs.filter((run) => !hidden.has(run.id));
   const races = data.races.filter((race) => !hidden.has(race.id));
-  const { coming, toLog } = plannedRaces({ runs, races }, today);
-  const [next, ...later] = coming;
-  const saved = runs.find((run) => run.id === savedId);
-  const resultDue = toLog.length > 0 || next?.date === today;
+  const [next, ...later] = plannedRaces({ runs, races }, today).coming;
   return (
     <div className={own.running} data-metric="running">
-      <div className={own.top} data-race={next ? true : undefined}>
-        {saved && (
-          <SavedRun
-            key={saved.id}
-            run={saved}
-            runs={runs}
-            today={today}
-            onClose={() => {
-              setSavedRun(null);
-              logRun.current?.focus({ preventScroll: true });
-            }}
-          />
-        )}
-        {toLog.length > 0 && <RacesToLog races={toLog} today={today} />}
-        {next && <NextRace race={next} runs={runs} today={today} main={!toLog.length} />}
-        <div className={own.actions}>
-          <Button
-            ref={logRun}
-            variant={resultDue ? undefined : "primary"}
-            className={resultDue ? styles.soft : styles.go}
-            onClick={() => openPanel(`new-run:${today}`)}
-          >
-            <ShoeIcon />
-            Log a run
-          </Button>
-          {next && (
-            <Button className={styles.soft} onClick={() => openPanel("new-race")}>
-              <PlusIcon />
-              Plan a race
-            </Button>
-          )}
-        </div>
+      <div className={own.top}>
+        {next ? <NextRace race={next} runs={runs} today={today} /> : <NoRace runs={runs} today={today} />}
         <Week runs={runs} />
-        {!next && <NoRace runs={runs} today={today} />}
       </div>
       <div className={own.races}>
         {later.length > 0 && (
@@ -668,7 +578,7 @@ export function RunningSection() {
         )}
         <Results runs={runs} today={today} />
       </div>
-      <Runs runs={runs} saved={saved?.id ?? null} />
+      <Runs runs={runs} saved={savedId} />
     </div>
   );
 }

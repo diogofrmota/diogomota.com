@@ -1,7 +1,7 @@
 "use client";
 import { useSyncExternalStore } from "react";
 
-// The recaps opened, or put off, on this device: Today offers each until then
+// The recaps opened, or put off, on this device: Stats offers each until then
 // (RecapDialog.tsx). Named as their panels are: week:<monday>, year:<year>.
 
 /** With the prefix of what the apps keep here, so logging out clears it too (lib/offline-journals.ts). */

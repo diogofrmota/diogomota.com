@@ -18,13 +18,9 @@ import {
   type LibraryItem,
   type TitleSummary,
 } from "./show-types";
-import { doneDays, plannerStreak, plannerStreakLine } from "./planner-progress";
-import { readProgress } from "./task-ticks";
-import { streakLine, streakOf } from "./tracker-progress";
-import { readDays } from "./trackers";
 
 // Today, on home (components/site/HomeToday): what is on, what is due, what to
-// watch next and the days in a row in Planner, Trackers and Fitness, a few of each, with
+// watch next and the days in a row in Fitness, a few of each, with
 // links to them; and the events they pinned, to count down to. Of every group the user is
 // in, as the counts on the apps are (lib/badges.ts), and only what is for them: theirs, the
 // whole group's, or nobody's in particular. A part they don't use is null, and doesn't show.
@@ -51,9 +47,6 @@ export type TodayEpisode = Pick<TitleSummary, "title"> & {
   tick?: { fields: LibraryChange; back: LibraryChange };
 };
 
-/** The days in a row with a task ticked off, or something watched or read, and whether today is one. Null without any. */
-export type HomeStreak = { days: number; today: boolean; line: string };
-
 /** An event the user pinned: home counts the days until it (components/site/Countdowns.tsx). */
 export type Countdown = InGroup & Pick<CalendarEvent, "startsAt" | "endsAt" | "allDay">;
 
@@ -61,12 +54,11 @@ export type HomeToday = {
   /** The day this is of, in Lisbon: a page kept to open offline may be from before. */
   day: string;
   events: { items: TodayEvent[]; more: number } | null;
-  tasks: { items: TodayTask[]; more: number; streak: HomeStreak | null } | null;
+  tasks: { items: TodayTask[]; more: number } | null;
   shows: {
     items: TodayEpisode[];
     /** With nothing ready to watch: the first one to air, and the day it does. */
     waiting: (TodayEpisode & { airDate: string }) | null;
-    streak: HomeStreak | null;
   } | null;
   fitness: FitnessToday | null;
   /** The pinned events that aren't over, the soonest first. */
@@ -94,7 +86,7 @@ const plannerHref = (path: string, panel: string, group: string | null) =>
 
 async function readPlanner(userId: string, now: Date) {
   const day = localParts(now).date;
-  const [{ rows: use }, { rows: due }, progress, found] = await Promise.all([
+  const [{ rows: use }, { rows: due }, found] = await Promise.all([
     query<{ open: string | null; events: boolean; tasks: boolean }>(
       `SELECT me.space_id AS open,
          EXISTS (SELECT 1 FROM events e JOIN space_members m ON m.space_id = e.space_id WHERE m.user_id = me.id) AS events,
@@ -111,7 +103,6 @@ async function readPlanner(userId: string, now: Date) {
        WHERE me.id = $1 ORDER BY due."dueDate", due."listPosition", due.position, due.id LIMIT ${tasksShown}`,
       [userId, calendarZone],
     ),
-    readProgress(userId, now),
     transaction(async (db) => {
       const groups = await readGroupsInTransaction(db, userId);
       // From now on: what is over today is no longer to come.
@@ -127,7 +118,6 @@ async function readPlanner(userId: string, now: Date) {
       return { labels: new Map(groups.map((group) => [group.id, groupLabel(group, userId)])), events, pinned };
     }),
   ]);
-  const streak = plannerStreak(doneDays(progress), day);
   const { open = null, ...uses } = use[0] ?? { events: false, tasks: false };
   const place = (path: string, panel: string, groupId: string) => ({
     href: plannerHref(path, panel, groupId === open ? null : groupId),
@@ -160,7 +150,6 @@ async function readPlanner(userId: string, now: Date) {
             ...place("/tasks", `task:${id}`, groupId),
           })),
           more: (due[0]?.total ?? 0) - due.length,
-          streak: streak.days ? { days: streak.days, today: streak.today, line: plannerStreakLine(streak) } : null,
         }
       : null,
     countdowns: found.pinned.sort(byStart).map(({ id, title, startsAt, endsAt, allDay, groupId }) => ({
@@ -184,10 +173,7 @@ function tickOf(show: WatchedShow, episode: Episode): TodayEpisode["tick"] {
 }
 
 /** What to watch next of these shows, in their order: only what has aired, or, with nothing ready, the first to air. */
-export function episodesToWatch(
-  shows: readonly WatchedShow[],
-  day: string,
-): Omit<NonNullable<HomeToday["shows"]>, "streak"> {
+export function episodesToWatch(shows: readonly WatchedShow[], day: string): NonNullable<HomeToday["shows"]> {
   const items: TodayEpisode[] = [];
   let waiting: (TodayEpisode & { airDate: string }) | null = null;
   for (const show of shows) {
@@ -220,11 +206,7 @@ async function readShows(userId: string, day: string): Promise<HomeToday["shows"
     [userId],
   );
   if (!rows.length) return null;
-  const streak = streakOf(await readDays(userId), day);
-  return {
-    ...episodesToWatch(rows, day),
-    streak: streak.days ? { days: streak.days, today: streak.today, line: streakLine(streak) } : null,
-  };
+  return episodesToWatch(rows, day);
 }
 
 /** Home's Today, or null when it can't be read: home is the way to the apps, so it opens without it. */

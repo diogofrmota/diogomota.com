@@ -22,22 +22,31 @@ import {
   type DayFields,
   type FitnessData,
 } from "@/lib/fitness-types";
+import { useDay } from "./day";
 import { supplementUndoId, useFitness } from "./fitness-data";
 import { InlineUndo } from "./InlineUndo";
 import { CardHeader, FoldButton, FoldedCard, GoalBar, selectOnFocus, useFold } from "./parts";
 import styles from "./Fitness.module.css";
-import look from "./Today.module.css";
+import look from "./Day.module.css";
 
 /** Steps added with a tap: a short walk, a longer one. */
 const stepAmounts = [1000, 2500] as const;
 
-/** A goal just met: its card pulses once, folded or not by then (`id` is its heading's), and a few sparks fly out of its icon. */
-function celebrate(id: string) {
-  requestAnimationFrame(() => {
-    const card = document.getElementById(id)?.closest("section");
-    successPulse(card);
-    sparkle(card?.querySelector("[data-card-icon]"));
-  });
+/**
+ * A goal just met today: its card pulses once, folded or not by then (`id` is its
+ * heading's), and a few sparks fly out of its icon. Not for a day filled in later: it
+ * wasn't met just now.
+ */
+function useCelebrate(id: string) {
+  const { isToday } = useDay();
+  return () => {
+    if (!isToday) return;
+    requestAnimationFrame(() => {
+      const card = document.getElementById(id)?.closest("section");
+      successPulse(card);
+      sparkle(card?.querySelector("[data-card-icon]"));
+    });
+  };
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -154,6 +163,7 @@ const toGo = (left: number, format: (value: number) => string) => (left > 0 ? `$
 export function Steps({ day, data }: { day: string; data: FitnessData }) {
   const id = useId();
   const { change, pending, undo } = useDayChange(day, "steps", id);
+  const celebrate = useCelebrate(id);
   const logged = dayOf(data.days, day).steps;
   const steps = logged ?? 0;
   const goal = targetsOn(data, day).steps;
@@ -180,7 +190,7 @@ export function Steps({ day, data }: { day: string; data: FitnessData }) {
             ? `Added ${formatNumber(now - (before ?? 0))} steps`
             : `Steps set to ${formatNumber(now)}`,
     );
-    if (steps < goal && (next(steps) ?? 0) >= goal) celebrate(id);
+    if (steps < goal && (next(steps) ?? 0) >= goal) celebrate();
   };
   function save(e: FormEvent) {
     e.preventDefault();
@@ -291,6 +301,7 @@ function Glass({ water, goal }: { water: number; goal: number }) {
 export function Water({ day, data }: { day: string; data: FitnessData }) {
   const id = useId();
   const { change, pending, undo } = useDayChange(day, "waterMl", id);
+  const celebrate = useCelebrate(id);
   const water = dayOf(data.days, day).waterMl;
   const goal = targetsOn(data, day).waterMl;
   const [glass] = waterAmounts;
@@ -299,7 +310,7 @@ export function Water({ day, data }: { day: string; data: FitnessData }) {
       (d) => Math.max(0, Math.min(fitnessLimits.waterMl, d.waterMl + by)),
       (before, now) => (now > before ? `Added ${formatMl(now - before)}` : `Took off ${formatMl(before - now)}`),
     );
-    if (water < goal && water + by >= goal) celebrate(id);
+    if (water < goal && water + by >= goal) celebrate();
   };
   return (
     <section
@@ -352,7 +363,8 @@ export function Water({ day, data }: { day: string; data: FitnessData }) {
   );
 }
 
-const readWeight = (text: string) => {
+/** A body weight as typed, to the nearest 0.1 kg; null when it isn't one. */
+export const readWeight = (text: string) => {
   const kg = parseDecimal(text);
   return kg !== null && kg >= fitnessLimits.bodyWeightMin && kg <= fitnessLimits.bodyWeightMax
     ? roundTo(kg, 0.1)
@@ -456,6 +468,16 @@ function WeightEntry({
 }
 
 /**
+ * Whether a goal weight starts from this weigh-in: one set before the first of them. That
+ * one corrected or cleared, while it is the only one: the start goes with it.
+ */
+export function goalStartsAt({ goals, days }: FitnessData, day: string, kg: number | null): boolean {
+  const start = goals.weightStartKg;
+  const only = !days.some((other) => other.date !== day && other.weightKg !== null);
+  return goals.weightKg !== null && kg !== start && (start === null || (only && start === dayOf(days, day).weightKg));
+}
+
+/**
  * Body weight: the day's, the change since the last weigh-in, and how far it is
  * to the goal weight. Once logged, the card folds to a line. A change is in the
  * same color up or down: which of them is good is the user's to say.
@@ -464,6 +486,7 @@ export function BodyWeight({ day, data }: { day: string; data: FitnessData }) {
   const { updateGoals, today } = useFitness();
   const id = useId();
   const log = useDayChange(day, "weightKg", id);
+  const celebrate = useCelebrate(id);
   const { settling, settle } = useSettle();
   const weight = dayOf(data.days, day).weightKg;
   const previous = previousWeight(data.days, day);
@@ -491,11 +514,8 @@ export function BodyWeight({ day, data }: { day: string; data: FitnessData }) {
       </FoldedWithUndo>
     );
   function save(kg: number | null) {
-    // A goal set before the first weigh-in: this is where it starts from.
-    // That one corrected or cleared, while it is the only one: the start goes with it.
     const start = data.goals.weightStartKg;
-    const only = !data.days.some((other) => other.date !== day && other.weightKg !== null);
-    const starts = data.goals.weightKg !== null && kg !== start && (start === null || (only && start === weight));
+    const starts = goalStartsAt(data, day, kg);
     log.change(
       () => kg,
       (_, now) => (now === null ? "Cleared the weight" : `Logged ${formatKg(now)}`),
@@ -505,7 +525,7 @@ export function BodyWeight({ day, data }: { day: string; data: FitnessData }) {
     if (kg === null) return;
     settle(() => {
       fold.fold();
-      if (weight === null) celebrate(id);
+      if (weight === null) celebrate();
     });
   }
   const since =
@@ -570,6 +590,7 @@ export function Supplements({ day, data }: { day: string; data: FitnessData }) {
   // A tick's Undo takes the place of that of a supplement just removed, which then goes for good, and its ticks with it.
   const stays = (t: string) => known.has(t) && !hidden.has(supplementUndoId(t));
   const { change, pending, undo } = useDayChange(day, "taken", id, (ids) => ids.filter(stays));
+  const celebrate = useCelebrate(id);
   const { settling, settle } = useSettle();
   const taken = new Set(dayOf(data.days, day).taken);
   const count = supplements.filter((s) => taken.has(s.id)).length;
@@ -589,7 +610,7 @@ export function Supplements({ day, data }: { day: string; data: FitnessData }) {
     if (on && supplements.every((s) => taken.has(s.id) || ids.includes(s.id)))
       settle(() => {
         fold.fold();
-        celebrate(id);
+        celebrate();
       });
   };
   if (fold.folded && !settling)

@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Fitness", robots: { index: false } }
 
 export const viewport = appViewport;
 
-// /fitness, /fitness/workouts, /fitness/progress, with the open panels in ?p=
+// /fitness, /fitness/workout, /fitness/stats, with the open panels in ?p=
 // (hooks/useAppView.ts): the server renders the view and panels of the URL.
 export default async function FitnessPage({ params, searchParams }: PageProps<"/fitness/[[...view]]">) {
   const [{ view }, { p }] = await Promise.all([params, searchParams]);

@@ -11,7 +11,7 @@ import { apiRequest } from "@/lib/api-request";
 import type { HomeToday, TodayEpisode } from "@/lib/home-today";
 import { airsWhen, formatEpisode, type LibraryChange } from "@/lib/show-types";
 import styles from "./HomeToday.module.css";
-import { Card, Row, StreakLink } from "./TodayCard";
+import { Card, Row } from "./TodayCard";
 
 const showHref = (show: TodayEpisode) => `/shows?${new URLSearchParams({ p: `title:${show.key}` })}`;
 /** As long as the apps' Undo. */
@@ -28,7 +28,7 @@ function save(show: TodayEpisode, body: LibraryChange) {
 
 /**
  * Watch next, on home: the next episode of each show, ticked off right there with Undo
- * beside it, as on its card in the Library; and the streak. What is ticked keeps its place
+ * beside it, as on its card in the Library. What is ticked keeps its place
  * while its Undo shows, though its show may have nothing next. Offline, or on a page kept
  * from another day, each is only a link.
  */
@@ -73,7 +73,7 @@ export function WatchNext({
     }
   }
 
-  const { streak, waiting } = shows;
+  const { waiting } = shows;
   const items = shows.items.filter(({ key }) => key !== done?.show.key);
   if (done) items.splice(done.at, 0, done.show);
   return (
@@ -84,7 +84,6 @@ export function WatchNext({
           ? `${waiting.title} ${formatEpisode(waiting.episode)} airs ${airsWhen(waiting.airDate, now)}.`
           : "You’re up to date."
       }
-      aside={streak && !past && <StreakLink href="/shows?p=streak" streak={streak} />}
     >
       {[
         ...items.map((show, at) => {

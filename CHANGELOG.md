@@ -4,6 +4,20 @@ What changed for the people who use the site, newest first, under the version it
 
 **When you add to this file:** write under `## Unreleased`. In the commit you are about to push, put the version in its place: `## vX.Y.Z — YYYY-MM-DD`. It is the newest tag (`git fetch --tags`, then `git tag --sort=-v:refname | head -n 1`) with one more at the end, or `app/package.json`'s own version if you just raised that. A deploy that fails doesn't use its number up, so the heading stays right for the next try.
 
+## v2.0.53 — 2027-01-02
+
+**Fitness has Diet, Workout and Stats, and there is less in the way elsewhere**
+
+- **Fitness has three new pages**: Diet, Workout and Stats. What was on Today is in the first two. Old links and Home Screen icons still work.
+- **Forgot to log something?** Go to any past day, in Diet or Workout, and add or change anything: meals, water, steps, weight, supplements, workouts and runs. Tap the day’s name to pick a date.
+- **Meals**, in Diet: what you ate and its kcal, nothing else. What you ate before is a tap away.
+- **A kcal calculator** works out your daily maintenance, and follows the weight you log. Your answers are kept only if you allow health data. Stats shows your kcal each day beside it.
+- **Adding a task**: pick its date from a calendar, tap the pictures of who it is for, or press More for everything else. The Today, Tomorrow and Next week buttons are gone, there and when you edit a task. Typing “tomorrow” still works.
+- **Tasks is simpler**: no streak, no planning the day and no All lists. It opens on the list you last used.
+- **Changing the calendar’s view** no longer leaves the month over the agenda for a moment.
+- **Your goals for the year are in your Trackers profile**, each with a progress bar. Trackers has no streaks any more, nor their reminder.
+- **Trackers’ tabs** are now TV Shows, Movies and Books.
+
 ## v2.0.52 — 2026-12-28
 
 **Confetti, a day to plan, and a brighter Fitness**

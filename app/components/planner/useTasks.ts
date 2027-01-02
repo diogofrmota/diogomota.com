@@ -5,7 +5,7 @@ import { newId, useChanges, useShown } from "@/components/common/changes";
 import { focusAfterDelete, focusAfterUndo } from "@/components/common/refocus";
 import { useUndo, type Undoable } from "@/components/common/Undo";
 import { beforeLeaving } from "@/lib/before-leaving";
-import { datePlus, localParts } from "@/lib/calendar";
+import { localParts } from "@/lib/calendar";
 import { exitMs, motion } from "@/lib/motion";
 import { memberName } from "@/lib/names";
 import type { Group } from "@/lib/group-types";
@@ -86,9 +86,6 @@ function tickedLabel(tasks: readonly Task[], day: string) {
   if (!repeat) return `Ticked off “${task.title}”`;
   return `Next ${dueText(nextDue({ ...task, repeat }, day), day, false).replace("Due", "due")}: “${task.title}”`;
 }
-
-/** The Undo of a change to a task still on screen: `placed`, the date it had, keeps it where it was meanwhile (dueFirst). */
-export type ChangedTask = Undoable & { placed?: ReadonlyMap<string, string | null> };
 
 /** The Undo of a deleted list: which, and the one it was before, for its place in Edit lists. */
 export type DeletedList = Undoable & { deletedList: { id: string; beforeId: string | null } };
@@ -325,39 +322,6 @@ export function useTasks(userId: string) {
 
   /** The task as it is now, for an Undo pressed later. */
   const taskNow = useCallback((id: string) => tasksOf(latestRef.current).find((task) => task.id === id), [latestRef]);
-  // Changes tasks where they are, with one Undo for them all, which only puts back what is still as this left it:
-  // someone else may have changed it since.
-  const changeTasks = useCallback(
-    (label: string, changed: readonly { task: Task; fields: TaskFields; before: TaskFields }[]) => {
-      const day = today();
-      const was = (from: TaskFields, { fields }: { fields: TaskFields }): TaskFields => ({
-        ...(fields.dueDate !== undefined && { dueDate: from.dueDate ?? null }),
-        ...(fields.assigneeIds && { assigneeIds: from.assigneeIds }),
-      });
-      for (const each of changed)
-        change({ kind: "updateTask", id: each.task.id, fields: each.fields, today: day, was: was(each.task, each) });
-      const [first] = changed;
-      const undoable: ChangedTask = {
-        ...(changed.length === 1 && {
-          id: first.task.id,
-          placed: new Map([[first.task.id, first.task.dueDate]]),
-        }),
-        label,
-        commit: () => {},
-        onUndo: () => {
-          for (const each of changed) {
-            const now = taskNow(each.task.id);
-            const given = was(each.fields, each);
-            if (now && !clashes(now, each.before, given).length)
-              change({ kind: "updateTask", id: each.task.id, fields: each.before, today: today(), was: given });
-          }
-        },
-      };
-      schedule(undoable);
-    },
-    [change, schedule, taskNow],
-  );
-
   const actions = useMemo(
     () => ({
       /** Returns the new list's id. */
@@ -398,19 +362,22 @@ export function useTasks(userId: string) {
       },
       moveList: (id: string, beforeId: string | null) => change({ kind: "moveList", id, beforeId }),
       /**
-       * With what quick add read from the words, if anything: when it's due, how often, for whom.
+       * With what quick add read from the words or was picked, if anything: when it's due, how often, for
+       * whom; and, from its whole form, its notes and checklist, under an id it has already.
        * `top`: before the others, where the field is; at the end, from a field at the foot.
        * Returns its id.
        */
       addTask(
         listId: string,
         title: string,
-        fields: Partial<Pick<Task, "dueDate" | "repeat" | "repeatRule" | "assigneeIds" | "notes" | "checklist">> = {},
+        fields: Partial<
+          Pick<Task, "id" | "dueDate" | "repeat" | "repeatRule" | "assigneeIds" | "notes" | "checklist">
+        > = {},
         top = true,
       ) {
         const assigneeIds = fields.assigneeIds ?? [];
         const task: Task = {
-          id: newId(),
+          id: fields.id ?? newId(),
           listId,
           title,
           notes: fields.notes ?? "",
@@ -474,33 +441,21 @@ export function useTasks(userId: string) {
           },
         });
       },
-      /** To tomorrow; a repeating one keeps its day: only this one waits. */
-      moveToTomorrow(task: Task) {
-        changeTasks(`Moved “${task.title}” to tomorrow${task.repeat && task.dueDate ? ", only this time" : ""}`, [
-          { task, ...toDay(task, datePlus(today(), 1)) },
-        ]);
-      },
-      /** What is overdue, all to today. */
-      moveToToday(tasks: readonly Task[]) {
-        const day = today();
-        changeTasks(
-          `Moved ${tasks.length} ${tasks.length === 1 ? "task" : "tasks"} to today`,
-          tasks.map((task) => ({ task, ...toDay(task, day) })),
-        );
-      },
-      /** The day planned (PlanSheet): what was picked is due on it, what was put off the day after. One Undo for all of it. */
-      planDay(label: string, day: string, picked: readonly Task[], later: readonly Task[]) {
-        const moves = [
-          ...picked.filter((task) => task.dueDate !== day).map((task) => ({ task, ...toDay(task, day) })),
-          ...later.map((task) => ({ task, ...toDay(task, datePlus(day, 1)) })),
-        ];
-        if (moves.length) changeTasks(label, moves);
-        else near.tell(label);
-      },
-      give(task: Task, to: Group["members"][number]) {
-        changeTasks(`Gave “${task.title}” to ${memberName(to)}`, [
-          { task, fields: { assigneeIds: [to.id] }, before: { assigneeIds: task.assigneeIds } },
-        ]);
+      /** To someone else, with an Undo that only puts back what is still as this left it: another may have changed it since. */
+      give({ id, title, assigneeIds }: Task, to: Group["members"][number]) {
+        const before = { assigneeIds };
+        const given = { assigneeIds: [to.id] };
+        change({ kind: "updateTask", id, fields: given, today: today(), was: before });
+        schedule({
+          id,
+          label: `Gave “${title}” to ${memberName(to)}`,
+          commit: () => {},
+          onUndo: () => {
+            const now = taskNow(id);
+            if (now && !clashes(now, before, given).length)
+              change({ kind: "updateTask", id, fields: before, today: today(), was: given });
+          },
+        });
       },
       /** Ticks a task off: it moves to Done (or comes back, repeating) tickedMs after the last tick, with Undo. */
       tickTask,
@@ -532,21 +487,7 @@ export function useTasks(userId: string) {
         });
       },
     }),
-    [
-      change,
-      send,
-      complete,
-      changeTasks,
-      schedule,
-      near,
-      taskNow,
-      tickTask,
-      untickTask,
-      untickTheirs,
-      undo,
-      latestRef,
-      userId,
-    ],
+    [change, send, complete, schedule, near, taskNow, tickTask, untickTask, untickTheirs, undo, latestRef, userId],
   );
 
   return {
@@ -586,12 +527,3 @@ export const stillToTick = (lists: readonly TaskList[], ticked: ReadonlyMap<stri
   tasksOf(lists).filter(
     (task) => ticked.has(task.id) && !task.isComplete && (!task.repeat || task.dueDate === ticked.get(task.id)),
   );
-
-/** To another day: a repeating task keeps its own, only this one moves. With what puts it back. */
-const toDay = (task: Task, dueDate: string): { fields: TaskFields; before: TaskFields } => ({
-  fields: { dueDate, ...(task.repeat && { movedFrom: task.movedFrom ?? task.dueDate }) },
-  before: {
-    dueDate: task.dueDate,
-    ...(task.repeat && { repeatDay: task.repeatDay ?? null, movedFrom: task.movedFrom ?? null }),
-  },
-});

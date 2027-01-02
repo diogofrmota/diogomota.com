@@ -12,7 +12,7 @@ export const GET = apiRoute({ label: "Reading the notifications" }, async ({ use
   publicKey: await pushPublicKey(),
 }));
 
-// PATCH /api/planner/notifications {reminderMinutes, tasks, changes, episodes?, friends?, streak?, evening?}: what you want to be told.
+// PATCH /api/planner/notifications {reminderMinutes, tasks, changes, episodes?, friends?, evening?}: what you want to be told.
 export const PATCH = apiRoute({ label: "Changing the notifications", body: notificationSettings }, ({ user, body }) =>
   saveNotificationSettings(user.id, body),
 );

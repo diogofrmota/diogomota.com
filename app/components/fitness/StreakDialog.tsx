@@ -11,7 +11,7 @@ import { countOf, formatNumber, mondayOf, type FitnessData } from "@/lib/fitness
 import { useFitness } from "./fitness-data";
 import { levelIn, milestonesIn, scoresOf, streakIn } from "./habits";
 import { GoalBar, Ring } from "./parts";
-import { Medal, milestoneLooks } from "./ProgressMilestones";
+import { Medal, milestoneLooks } from "./StatsMilestones";
 import { remindersOn } from "./RemindersDialog";
 import { Sheet } from "./Sheet";
 import styles from "./Fitness.module.css";
@@ -174,7 +174,7 @@ export function StreakDialog() {
             <span data-metric={milestoneLooks[next.id].metric}>
               <GoalBar value={next.value} goal={next.at} />
             </span>
-            <p className={styles.cardNote}>Your next milestone. All of them are in Progress.</p>
+            <p className={styles.cardNote}>Your next milestone. All of them are in Stats.</p>
           </Fact>
         )}
       </div>

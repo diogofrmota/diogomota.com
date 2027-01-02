@@ -1,4 +1,4 @@
-/* Fitness's Today: the week, the day's rings, and its cards for logging. The
+/* A day in Fitness, in Diet and Workout: its week, its rings, and the cards for logging. The
    colors (--metric, by data-metric), the cards and the numbers are Fitness.module.css's. */
 
 /* --- The day and its week --------------------------------------------------------- */
@@ -46,14 +46,38 @@
   font-weight: var(--weight-semibold);
   text-transform: uppercase;
 }
-/* In the place of the date: a full target, reaching over the lines around it. */
-.backToToday.backToToday {
-  order: -1;
-  justify-self: start;
-  margin-block: calc((var(--text-xs) * 1.5 - var(--control-height)) / 2);
-  padding-inline: 0;
+/* The day's name, pressed, goes to any other: the device's own date field is over it, unseen. */
+.dayLabel {
+  position: relative;
+  grid-template-columns: minmax(0, auto) auto;
+  align-items: end;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  border-radius: var(--radius-md);
+}
+.dayLabel > svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+  margin-bottom: 0.5rem;
   color: var(--accent);
-  font-size: var(--text-xs);
+}
+.dayLabel:has(.anyDay:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+.anyDay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  /* Smaller, an iPhone zooms in on it. */
+  font-size: 1rem;
+  cursor: pointer;
 }
 /* No room for the day beside its arrows: over them. */
 @container (max-width: 15rem) {
@@ -156,9 +180,33 @@
   }
 }
 
+/* A day gone by: which one, and back to today, under the top bar while the cards go by. */
+.pastDay {
+  position: sticky;
+  top: calc(var(--top-bar-height) + var(--space-2));
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  padding: 0 var(--space-1) 0 var(--space-4);
+  border-radius: var(--radius-xl);
+  background: color-mix(in oklch, var(--accent) 16%, var(--surface));
+}
+.pastDay > svg {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--accent);
+}
+.pastDay p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
 /* A ring's track, clear of the card it is on. */
-.track,
-.weekStat svg > circle:first-child {
+.track {
   stroke: color-mix(in oklch, var(--metric) 26%, var(--surface));
 }
 
@@ -224,6 +272,29 @@
   }
   .lead > button {
     grid-column: 2;
+    grid-row: 1;
+  }
+}
+
+/* A race waiting for its result: the pencil that changes it, at the end. */
+.raceLead.raceLead {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.raceLead > .leadText {
+  grid-column: 1 / -1;
+}
+.raceLead > button {
+  grid-row: 2;
+}
+@media (min-width: 48rem) {
+  .raceLead.raceLead {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .raceLead > .leadText {
+    grid-column: 1;
+  }
+  .raceLead > button {
+    grid-column: auto;
     grid-row: 1;
   }
 }
@@ -420,7 +491,7 @@
   width: 1.75rem;
   height: 1.75rem;
 }
-/* Today counts already: lit. */
+/* The day counts already: lit. */
 .tile[data-on] .flame {
   color: var(--flame);
   fill: color-mix(in oklch, var(--flame) 30%, transparent);
@@ -994,32 +1065,8 @@ input.number[aria-invalid="true"] {
   transform: rotate(45deg);
 }
 
-/* --- Training ---------------------------------------------------------------------- */
+/* --- Training, and meals ------------------------------------------------------------- */
 
-.training,
-.trainingDay,
-.trainingWeek,
-.block {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-}
-.training {
-  gap: var(--space-4);
-}
-.trainingDay,
-.trainingWeek {
-  gap: var(--space-3);
-}
-.block {
-  gap: var(--space-2);
-}
-.block h4 {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-}
 .rowName {
   display: -webkit-box;
   overflow: hidden;
@@ -1042,109 +1089,127 @@ input.number[aria-invalid="true"] {
   flex-basis: 100%;
   max-width: 100%;
 }
-@container (min-width: 40rem) {
-  .training {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-8);
+
+/* A meal on one line, what it was and its kcal; the meals like it from before under it. */
+.mealForm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5.5rem auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+.mealForm > p,
+.mealForm > ul,
+.mealMore {
+  grid-column: 1 / -1;
+}
+.mealKcal input {
+  text-align: right;
+}
+.addMeal > svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+@container (max-width: 24rem) {
+  /* The plus alone says it. */
+  .addMeal {
+    min-width: var(--control-height);
+    padding-inline: var(--space-3);
+  }
+  .addMeal > span {
+    display: none;
   }
 }
-.weekStats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+@container (max-width: 15rem) {
+  .mealForm {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .mealForm > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+.suggested {
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.weekStat {
+.suggested > li {
+  max-width: 100%;
+}
+.suggested button {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-width: 0;
-}
-.weekStatIcon {
-  display: grid;
-  color: var(--metric);
-}
-.weekStatIcon svg {
-  /* The ring keeps its size in large text. */
-  width: min(var(--icon-md), 22px);
-  height: min(var(--icon-md), 22px);
-}
-.weekStat p {
-  display: grid;
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
-  font-variant-numeric: tabular-nums;
-  line-height: var(--leading-snug);
-}
-.weekStat strong {
-  color: var(--text);
-  font-family: var(--rounded);
-  font-size: var(--text-lg);
-  font-weight: var(--weight-bold);
-}
-
-/* The next race: the days left in a block of its color, then what it is and its goal. */
-.race {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  width: 100%;
-  padding: var(--space-2);
+  max-width: 100%;
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
   border: 0;
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-full);
   background: var(--metric-soft);
-  color: var(--text);
+  color: var(--metric);
   font: inherit;
-  text-align: left;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
   cursor: pointer;
-  transition: scale var(--duration-fast) var(--ease-out);
 }
-.race:active {
-  scale: var(--press);
+.suggested button > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.race > svg {
+.suggested button > :last-child {
   flex: none;
-  width: var(--icon-md);
-  height: var(--icon-md);
-  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 @media (hover: hover) {
-  .race:hover {
-    background: color-mix(in oklch, var(--metric) 22%, var(--surface));
+  .suggested button:hover {
+    background: color-mix(in oklch, var(--metric) 24%, var(--surface));
   }
 }
-.raceDays {
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  flex: none;
-  min-width: 3.25rem;
-  min-height: 3.25rem;
-  padding: var(--space-1);
-  border-radius: var(--radius-lg);
-  background: var(--vivid);
-  color: var(--bg);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  line-height: 1.1;
+.meals:focus {
+  outline: none;
 }
-.raceDays strong {
+.mealAmount {
+  flex: none;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.mealEdit {
+  padding-block: var(--space-2);
+}
+.mealMore {
+  display: flex;
+  justify-content: space-between;
+}
+
+/* The kcal calculator: how active, one under the other, and what it all comes to. */
+.activities {
+  display: grid;
+  gap: var(--space-2);
+}
+.activities small {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: normal;
+}
+.maintenance {
+  display: block;
+  padding: var(--space-4);
+  border-radius: var(--radius-xl);
+  background: var(--metric-soft);
+  text-wrap: pretty;
+}
+.maintenance strong {
+  display: block;
+  color: var(--metric);
   font-family: var(--rounded);
   font-size: var(--text-xl);
   font-variant-numeric: tabular-nums;
 }
-.raceDays svg {
-  width: var(--icon-md);
-  height: var(--icon-md);
-}
-.raceName {
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-snug);
-  overflow-wrap: anywhere;
-}
+
 /* --- Large text on a phone: one thing under another ------------------------------------ */
 
 @container (max-width: 13rem) {
@@ -1157,15 +1222,8 @@ input.number[aria-invalid="true"] {
     padding-inline: var(--space-2);
   }
   .lead > button > svg,
-  .actions > button > svg,
-  .race > svg {
+  .actions > button > svg {
     display: none;
-  }
-  .race {
-    flex-wrap: wrap;
-  }
-  .race > :nth-child(2) {
-    flex-basis: 100%;
   }
   .tick {
     gap: var(--space-2);
@@ -1210,7 +1268,7 @@ input.number[aria-invalid="true"] {
   color: var(--metric);
 }
 
-/* A supplement just removed: its Undo as tall as its row was. */
+/* A supplement or a meal just removed: its Undo as tall as its row was. */
 .removedRow > * {
   flex: 1;
 }
@@ -1278,8 +1336,7 @@ input.number[aria-invalid="true"] {
   .tile:active,
   .quick:active:not(:disabled),
   .weigh > button[aria-label]:active:not(:disabled),
-  .tick:active,
-  .race:active {
+  .tick:active {
     scale: none;
   }
 }

@@ -1,26 +1,22 @@
 "use client";
-import { queryOptions, useMutationState, useQuery, type QueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
-import { CheckIcon, FlameIcon, TrophyIcon } from "@/components/common/icons";
+import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
+import { CheckIcon, TrophyIcon } from "@/components/common/icons";
 import { sayMoment } from "@/components/common/moments";
 import {
   doneDays,
-  doneOn,
   manyInADay,
   plannerMoments,
   plannerMomentText,
-  plannerStreak,
   withTaskChange,
   type PlannerMoment,
   type PlannerProgress,
 } from "@/lib/planner-progress";
 import { dueTasks, type TaskList } from "@/lib/task-types";
 import { applyTaskChange, plannerKeys, plannerRequest, taskChanges, type TaskChange } from "./planner-data";
-import { useToday } from "./useToday";
 
 // What the user ticked off each day (lib/task-ticks.ts), kept in this browser as the rest of
-// Planner is: with the changes not sent yet put in it, so the count and the streak move with
-// the tick, offline too. planner-data.ts puts in what is saved and loads it again.
+// Planner is: with the changes not sent yet put in it, so the count moves with the tick,
+// offline too. planner-data.ts puts in what is saved and loads it again.
 
 const progressQuery = queryOptions<PlannerProgress>({
   queryKey: plannerKeys.progress,
@@ -44,33 +40,9 @@ function progressNow(client: QueryClient): PlannerProgress | null {
   return withChanges(progress, changes);
 }
 
-/**
- * The days with something ticked off, the streak they make, and today's count. `days` is null
- * until they have loaded; `failed`: they couldn't be, and there is no copy here, with why and
- * `reload`, which tries again.
- */
-export function useProgress() {
-  const today = useToday();
-  const query = useQuery(progressQuery);
-  const changes = useMutationState({
-    filters: { mutationKey: taskChanges.changeKey, status: "pending" },
-    select: ({ state }) => state.variables as TaskChange,
-  });
-  const { refetch, data } = query;
-  const failed = data
-    ? ""
-    : (query.error?.message ?? (query.fetchStatus === "paused" ? "You’re offline. Connect to see this." : ""));
-  return useMemo(() => {
-    const days = data ? doneDays(withChanges(data, changes)) : null;
-    return {
-      days,
-      streak: days && plannerStreak(days, today),
-      done: days ? doneOn(days, today) : 0,
-      today,
-      failed,
-      reload: () => void refetch(),
-    };
-  }, [data, changes, today, failed, refetch]);
+/** Keeps the days loaded, for celebrateTicks to compare with. */
+export function useProgress(): void {
+  useQuery(progressQuery);
 }
 
 // --- What ticking off reached -----------------------------------------------------------
@@ -78,7 +50,6 @@ export function useProgress() {
 const icons: Record<PlannerMoment["kind"], () => React.ReactNode> = {
   clear: CheckIcon,
   tasks: TrophyIcon,
-  streak: FlameIcon,
 };
 
 /** Each is said once: undone and ticked again isn't reached twice. */

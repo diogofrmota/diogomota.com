@@ -11,7 +11,7 @@ import {
   type UniqueIdentifier,
 } from "@dnd-kit/core";
 import { arrayMove, SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ComponentProps } from "react";
 import { PlusIcon } from "@/components/common/icons";
 import { useMedia } from "@/hooks/useMedia";
 import { motion } from "@/lib/motion";
@@ -117,6 +117,7 @@ export function TaskBoard({
   group,
   userId,
   onAdd,
+  onMore,
   onMove,
   onMoveTo,
   onClear,
@@ -129,6 +130,7 @@ export function TaskBoard({
   group: Group;
   userId: string;
   onAdd: (tasks: NewTask[]) => void;
+  onMore: (task: NewTask, added: (task: NewTask) => void) => void;
   onMove: (listId: string, id: string, beforeId: string | null) => void;
   onMoveTo: (id: string, listId: string, beforeId: string | null) => void;
   /** Clear done: these tasks, the ones a column shows under Done. */
@@ -254,7 +256,7 @@ export function TaskBoard({
             ticking={ticking}
             row={row}
             onClear={onClear}
-            add={{ lists, group, userId, onAdd }}
+            add={{ lists, group, userId, onAdd, onMore }}
           />
         ))}
         <button type="button" className={styles.newColumn} aria-label="New list" title="New list" onClick={onNewList}>
@@ -290,7 +292,7 @@ function Column({
   ticking: ReadonlySet<string>;
   row: (task: Task, index?: number) => RowProps;
   onClear: (tasks: Task[]) => void;
-  add: { lists: TaskList[]; group: Group; userId: string; onAdd: (tasks: NewTask[]) => void };
+  add: Pick<ComponentProps<typeof AddTaskForm>, "lists" | "group" | "userId" | "onAdd" | "onMore">;
 }) {
   // The whole column's tasks take a card dropped on them, an empty one's too.
   const { setNodeRef } = useDroppable({ id: columnPrefix + list.id, disabled: filtering });

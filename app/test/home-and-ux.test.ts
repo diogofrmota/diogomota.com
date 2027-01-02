@@ -15,10 +15,10 @@ describe("home (docs/decisions/0014)", () => {
     expect(homeApps.flatMap(appsOf)).toEqual(apps);
     expect(homeApps.map((app) => app.name)).toEqual(["Planner", "Trackers", "Fitness"]);
     expect(appsOf(homeApps[0]).map((app) => app.name)).toEqual(["Calendar", "Tasks", "Recipes"]);
-    // Trackers opens on Movies, with TV Shows and Books its other tabs; Books isn't an app of its own on home.
+    // Trackers opens on TV Shows, with Movies and Books its other tabs; Books isn't an app of its own on home.
     expect(appsOf(homeApps[1]).map((app) => app.name)).toEqual(["Movies & TV Shows", "Books"]);
-    expect(homeApps[1].sections?.map((section) => section.name)).toEqual(["Movies", "TV Shows", "Books"]);
-    expect(homeApps[1].href).toBe("/movies");
+    expect(homeApps[1].sections?.map((section) => section.name)).toEqual(["TV Shows", "Movies", "Books"]);
+    expect(homeApps[1].href).toBe("/shows");
     // Only Planner is the group's: a lock on its page.
     expect(homeApps.filter((app) => app.private).map((app) => app.id)).toEqual(["planner"]);
   });

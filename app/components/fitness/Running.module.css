@@ -1,4 +1,4 @@
-/* Running and races: the Running side of Workouts, and the forms of a run and a
+/* Running and races: the Running side of Workout, and the forms of a run and a
    race. Its colors and numbers are Fitness's (--metric, --rounded and
    --card-radius, Fitness.module.css). */
 
@@ -8,7 +8,7 @@
   gap: var(--space-6);
 }
 
-/* What to do and the week: one under the other on a phone; wider, the race beside the other two. */
+/* The next race and the week: one under the other on a phone; wider, side by side. */
 .top {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -17,27 +17,6 @@
 @media (min-width: 48rem) {
   .top {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: auto;
-  }
-  .top > .saved,
-  .top > .toLog {
-    grid-column: 1 / -1;
-  }
-  .top > .next,
-  .top > .nextSkeleton {
-    grid-row: span 2;
-  }
-  /* Without a race: Log a run over the week, and planning one beside them. */
-  .top > .noRace {
-    grid-column: 2;
-    grid-row: span 2;
-  }
-  .top:not([data-race]) > .actions,
-  .top:not([data-race]) > .week {
-    grid-column: 1;
-  }
-  .top:not([data-race]) {
-    grid-auto-flow: dense;
   }
 }
 
@@ -50,12 +29,10 @@
   line-clamp: 2;
 }
 
-/* --- A race to log, the next race ---------------------------------------------------- */
+/* --- The next race ------------------------------------------------------------------ */
 
 /* A card's edit or ×, in its corner, clear of its first line. */
 .next,
-.due,
-.alsoToLog,
 .saved {
   position: relative;
 }
@@ -65,53 +42,6 @@
   right: var(--space-2);
   border-radius: 50%;
   color: inherit;
-}
-
-.toLog {
-  display: grid;
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.toLogText {
-  display: grid;
-  gap: var(--space-1);
-  min-width: 0;
-}
-.due .toLogText > .label {
-  color: var(--text);
-}
-.due .toLogText {
-  padding-right: var(--control-height);
-}
-.toLogName {
-  margin: 0;
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-  overflow-wrap: anywhere;
-}
-.alsoToLog {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  padding: var(--space-3) calc(var(--control-height) + var(--space-3)) var(--space-3) var(--space-5);
-  border-radius: var(--card-radius);
-  background: var(--surface);
-}
-.alsoToLog .toLogText {
-  flex: 1 1 10rem;
-}
-@media (min-width: 48rem) {
-  .due.due {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    padding-right: calc(var(--control-height) + var(--space-5));
-  }
-  .due .toLogText {
-    padding-right: 0;
-  }
 }
 
 .next.next {
@@ -187,19 +117,6 @@
   align-content: center;
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-}
-.actions > * {
-  flex: 1 1 8rem;
-  min-height: 3.25rem;
-}
-.actions > button {
-  padding-inline: var(--space-2);
-}
-
 /* --- What was just saved ---------------------------------------------------------------- */
 
 .saved.saved {
@@ -264,9 +181,6 @@
 }
 .nextSkeleton {
   min-height: 15rem;
-}
-.actions > span {
-  border-radius: var(--radius-full);
 }
 .weekSkeleton {
   min-height: 13rem;
